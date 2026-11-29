@@ -250,7 +250,7 @@ def contract_loosenings(base: SideContracts, head: SideContracts, tree: PullTree
         return []
     if head.config is None:
         return [f"import-linter config in {base.config} removed"]
-    lines = [session_loosening(option) for option in SESSION_OPTIONS
+    lines = [f"import-linter changes {option}" for option in SESSION_OPTIONS
              if _session_loosened(option, base.session[option], head.session[option])]
     gone = {} if tree is None else _gone(struck_modules(base, head), head, tree)
     for name, contract in base.contracts.items():
@@ -260,10 +260,6 @@ def contract_loosenings(base: SideContracts, head: SideContracts, tree: PullTree
         elif tree is None or not _guards_nothing(contract, gone, head, tree):
             lines.append(f'import contract "{name}" removed')
     return sorted(lines + _adapter_id_loosenings(base, head))
-
-
-def session_loosening(option: str) -> str:
-    return f"import-linter changes {option}"
 
 
 def _session_loosened(option: str, before: object, after: object) -> bool:
