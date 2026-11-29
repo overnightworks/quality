@@ -356,6 +356,7 @@ PIP = Tool(commands=frozenset({"pip", "pip3"}), module="pip")
 PIPX = Tool(commands=frozenset({"pipx"}), module=None)
 UV = Tool(commands=frozenset({"uv"}), module=None)
 UVX = Tool(commands=frozenset({"uvx"}), module=None)
+UV_WITH_OPTIONS = frozenset({"-w", "--with"})
 PYTHON_INSTALLS = (
     PythonInstall(PIP, ("install",), "pip install", lockable_by_hash=True),
     PythonInstall(UV, ("pip", "install"), "uv pip install", lockable_by_hash=True),
@@ -364,7 +365,7 @@ PYTHON_INSTALLS = (
     PythonInstall(UV, ("tool", "install"), "uv tool install"),
     PythonInstall(UV, ("tool", "run"), "uv tool run"),
     PythonInstall(UVX, (), "uvx"),
-    PythonInstall(UV, ("run",), "uv run --with", fetching_options=frozenset({"--with", "-w"})),
+    PythonInstall(UV, ("run",), "uv run --with", fetching_options=UV_WITH_OPTIONS),
 )
 REQUIREMENT_FILE_OPTIONS = frozenset({"-r", "--requirement", "--requirements"})
 REQUIREMENT_SOURCE_OPTIONS = frozenset({"-e", "--editable", "--group"})
@@ -380,8 +381,7 @@ INSTALL_VALUE_OPTIONS = frozenset(
         "--no-binary", "--only-binary", "--extra", "--proxy",
     }
 )
-UV_RUN_VALUE_OPTIONS = frozenset({"-w", "--with", "--env-file", "--package"})
-VALUE_OPTIONS = REQUIREMENT_FILE_OPTIONS | REQUIREMENT_SOURCE_OPTIONS | INSTALL_VALUE_OPTIONS | UV_RUN_VALUE_OPTIONS
+VALUE_OPTIONS = REQUIREMENT_FILE_OPTIONS | REQUIREMENT_SOURCE_OPTIONS | INSTALL_VALUE_OPTIONS | UV_WITH_OPTIONS
 REDIRECTION = re.compile(r"[<>]+&?")
 FILE_DESCRIPTOR = re.compile(r"\d+")
 URL_SCHEME = "://"
