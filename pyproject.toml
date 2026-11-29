@@ -73,6 +73,7 @@ precision = 2
 
 [tool.importlinter]
 root_packages = ["quality"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "quality's layers, top to bottom"
@@ -130,4 +131,15 @@ layers = [
     "process",
     "rules",
     "installation",
+]
+
+[[tool.importlinter.contracts]]
+name = "only web opens network connections through urllib"
+type = "forbidden"
+source_modules = ["quality"]
+forbidden_modules = ["urllib"]
+ignore_imports = [
+    "quality.* -> urllib.error",
+    "quality.* -> urllib.parse",
+    "quality.web -> urllib.request",
 ]
