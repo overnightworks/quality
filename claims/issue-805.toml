@@ -1,5 +1,5 @@
 claim_id = "cbf6d13b08954c13bb7b54b762387498"
-agent = "Claude 8aac325a-d3b1-4573-9a6f-efcaa79d4c33"
+agent = "Claude b025d7fc-bacc-46c9-823f-ef878f590438"
 role = "builder"
 base = "575c054d0ae747c87b4a5ed6549e82e8bcd79eae"
 branch = "claude/issue-805-python-tool-installs-runtime-install"
