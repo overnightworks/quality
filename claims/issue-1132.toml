@@ -1,8 +1,0 @@
-claim_id = "eb1804e622154fed901c9ca757e1e40e"
-agent = "Claude b025d7fc-bacc-46c9-823f-ef878f590438"
-role = "builder"
-base = "575c054d0ae747c87b4a5ed6549e82e8bcd79eae"
-branch = "claude/issue-1132-session-options-only-adding-imports"
-scope = ["docs/rules.md", "src/quality/architecture.py", "tests/test_architecture_loosening.py", "tests/test_verdict_loosenings.py"]
-opened_commit = "4f7d15abd4e0e0a3a0f4298a2b6820de03dc1dc4"
-whole_reason = "One judge's session-option comparison, its sentences and its boundary tests."
