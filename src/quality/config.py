@@ -324,9 +324,16 @@ def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, Lay
 def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]:
     """The one validation of the whole config: one parse, one unknown-key check, and every entry of every table; the base
     side reads a root and a layout entry by its identity only."""
+    return _validated_parse(config_entries.parse(text, EXAMPLE), side)
+
+
+@overload
+def _validated_parse(document: dict, side: Literal[ConfigSide.HEAD]) -> _Document: ...
+@overload
+def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]: ...
+def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]:
     base = side is ConfigSide.BASE
     examples = {name: shape.example_on(side) for name, shape in TABLE_SHAPES.items()}
-    document = config_entries.parse(text, EXAMPLE)
     tables = {name: config_entries.table_named(document, name, examples[name]) for name in TABLE_SHAPES}
     _refuse_unknown_keys(document, tables, examples)
     gate = tables["gate"]
@@ -512,7 +519,10 @@ def load_gate_settings(text: str | None, *, side: ConfigSide) -> GateSettings[Ro
 def load_gate_settings(text: str | None, *, side: ConfigSide) -> GateSettings[RootEntry, LayoutEntry]:
     """mandatory_jobs is judged before legacy, so a config wrong in both is refused for mandatory_jobs. `side` says whose text it is: the base is read by
     identity only, so a caller names it and none reads a base strictly by leaving it out."""
-    document = _validated_document(_present(text), side)
+    return _gate_settings(_validated_document(_present(text), side))
+
+
+def _gate_settings[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: _Document[RootRecord, LayoutRecord]) -> GateSettings[RootRecord, LayoutRecord]:
     jobs = _mandatory_jobs(document.gate)
     legacy = _legacy_mode(document.gate)
     return GateSettings(
@@ -538,14 +548,8 @@ def read_gate_settings(repo: Path) -> GateSettings:
 def read_gate_table(repo: Path) -> GateSettings:
     """The `[gate]` table alone, judged as the gate judges it; every other table belongs to the release a repository
     pins, which may require entries a newer quality refuses or the reverse. The allow lists stay empty."""
-    text = _present(_read_config_text(repo))
-    gate = config_entries.table_named(config_entries.parse(text, EXAMPLE), "gate", EXAMPLE)
-    unknown = set(gate) - TABLE_SHAPES["gate"].keys
-    if unknown:
-        raise config_entries.ConfigError(f"{config_entries.CONFIG_PATH} has {config_entries.unknown_keys(unknown)} - {KNOWN_KEYS}")
-    jobs = _mandatory_jobs(gate)
-    legacy = _legacy_mode(gate)
-    return GateSettings(jobs, legacy, _declarations(gate), sonar=_sonar(gate, legacy))
+    document = config_entries.parse(_present(_read_config_text(repo)), EXAMPLE)
+    return _gate_settings(_validated_parse({"gate": document["gate"]} if "gate" in document else {}, ConfigSide.HEAD))
 
 
 def runs_sonar(repo: Path) -> bool:
