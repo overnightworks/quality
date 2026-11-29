@@ -189,6 +189,7 @@ NO_FINDING = [
     "uv pip install --require-hashes -c constraints.txt -r requirements.txt",
     "pip install --require-hashes -r requirements.txt > log.txt",
     "pip install --require-hashes -r requirements.txt >/dev/null 2>&1",
+    "pip install --require-hashes -r requirements.txt &> log.txt",
     "uv pip install --require-hashes --requirements requirements.txt",
     "uv pip install --require-hashes -rrequirements.txt",
     *[

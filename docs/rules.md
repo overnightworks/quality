@@ -1702,9 +1702,13 @@ switches the rule off. It first ships in v0.12.0, so a dependent meets it at its
 quality's own checkout needs no workflow edit. The Python rows (RUNTIME-11 to RUNTIME-13) first ship in the first release
 after v0.28.0, so a dependent meets them at its first bump past that release. They leave these gaps: `npx`, `bunx`, `pnpm
 dlx`, `cargo install`, `go install` (a row arrives with the first fleet caller), a `pip` or `uv` option that takes a value
-and that the reader does not know, before the subcommand (`pip --log f install x`), `uv lock` before `uv sync --frozen`,
-`uv build`, and a Python install on a line the reader cannot read to its end. A Python install whose command is built at
-run time (`eval "pip install x"`, `"$UV" pip install x`, `$(which pip) install x`) is no finding, though the same forms of an operating-system package manager are `invalid`
+and that the reader does not know, before the subcommand (`pip --log f install x` is no finding) or in a call locked by hash
+(`pip install --require-hashes -r f --src d` is an `installs` finding), `uv run --with-requirements r.txt t` and `uv run
+--with-editable . t` (no finding), short options bundled in one word (`uv run -qw x t` and `pip install --require-hashes -r f
+-qe.` are no finding, `pip install --require-hashes -qr f` is an `installs` finding), a `-r` file whose origin the reader
+cannot see (`-r /dev/stdin`, a file an earlier step downloaded), `uv lock` before `uv sync --frozen`, `uv build`, and a
+Python install on a line the reader cannot read to its end. A Python install whose command is built at run time
+(`eval "pip install x"`, `"$UV" pip install x`, `$(which pip) install x`) is no finding, though the same forms of an operating-system package manager are `invalid`
 (RUNTIME-6). zizmor reads no npm or gem install behind `sudo`, `timeout` or `-c`, and no `pnpm install x`. An npm or gem
 install proof has no exception route: at the first such caller, the `adhoc-packages` audit goes off in `zizmor.yml` and
 `runtime-install` takes rows for those ecosystems. SonarCloud is no reader of these calls.

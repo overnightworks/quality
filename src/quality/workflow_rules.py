@@ -398,7 +398,7 @@ PYTHON_INSTALLS = (
     PythonInstall(UVX, (), "uvx"),
     PythonInstall(UV, ("run",), "uv run --with", fetching_options=UV_WITH_OPTIONS, value_options=UV_RUN_VALUE_OPTIONS),
 )
-REDIRECTION = re.compile(r"[<>]+&?")
+REDIRECTION = re.compile(r"&?[<>]+&?")
 FILE_DESCRIPTOR = re.compile(r"\d+")
 URL_SCHEME = "://"
 STANDARD_INPUT = "-"
