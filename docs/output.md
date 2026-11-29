@@ -128,7 +128,7 @@ rows, by area:
   `runs live` (`pytest can select tests marked live`) or `invalid` (`-m expression cannot be read`,
   `command is built at run time, pytest -m cannot be read`, `command cannot be read to its end`), its fix naming the `-m`
   expression and no marker ([rules](rules.md)); a `runtime-install`
-  finding is `installs` (the manager and the install word, as `apt-get install`, or `a download runs as a shell script`)
+  finding is `installs` (the manager and the install word, as `apt-get install`, the words of a Python call, as `uv pip install`, `uvx` or `uv run --with`, or `a download runs as a shell script`)
   or `invalid` (`command cannot be read to its end`, `command is built at run time, an install cannot be read`), its fix
   naming the routes (the lockfile, the runner image, an image pinned by digest) and the marker ([rules](rules.md));
   - ROW-28: an actionlint finding names the scanner and holds its message whole as its one detail line;
