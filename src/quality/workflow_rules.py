@@ -19,7 +19,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import Enum, auto
-from itertools import dropwhile
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -332,26 +331,29 @@ def _playwright_install_fact(command: Sequence[str]) -> str | None:
 
 @dataclass(frozen=True)
 class PythonInstall:
-    """A call that fetches a Python tool or package outside a lock: the tool, the words its arguments open with once the flags before them are dropped, the flag that makes a call of `opening` fetch (None when `opening` alone does), the fact it is reported as, and whether `--require-hashes` with `-r` files alone locks it."""
+    """A call that fetches a Python tool or package outside a lock: the tool, the words its arguments open with once the options between them are dropped, the options of the call that make `opening` fetch (none when `opening` alone does), the fact it is reported as, and whether `--require-hashes` with `-r` files alone locks it."""
 
     tool: Tool
     opening: tuple[str, ...]
     fact: str
-    flag: str | None = None
+    fetching_options: frozenset[str] = frozenset()
     lockable_by_hash: bool = False
 
     def reads(self, arguments: Sequence[str]) -> bool:
-        subcommand = tuple(dropwhile(_is_flag, arguments))
-        if subcommand[: len(self.opening)] != self.opening:
-            return False
-        rest = subcommand[len(self.opening) :]
-        if self.flag is not None:
-            return any(word == self.flag or word.startswith(f"{self.flag}=") for word in rest)
-        return not (self.lockable_by_hash and _is_locked_by_hash(rest))
+        words = _without_redirections(arguments)
+        for opener in self.opening:
+            _, words = _leading_options(words)
+            if words[:1] != (opener,):
+                return False
+            words = words[1:]
+        if self.fetching_options:
+            options, _ = _leading_options(words)
+            return any(name in self.fetching_options for name, _ in options)
+        return not (self.lockable_by_hash and _is_locked_by_hash(words))
 
 
 PIP = Tool(commands=frozenset({"pip", "pip3"}), module="pip")
-PIPX = Tool(commands=frozenset({"pipx"}), module="pipx")
+PIPX = Tool(commands=frozenset({"pipx"}), module=None)
 UV = Tool(commands=frozenset({"uv"}), module=None)
 UVX = Tool(commands=frozenset({"uvx"}), module=None)
 PYTHON_INSTALLS = (
@@ -362,37 +364,86 @@ PYTHON_INSTALLS = (
     PythonInstall(UV, ("tool", "install"), "uv tool install"),
     PythonInstall(UV, ("tool", "run"), "uv tool run"),
     PythonInstall(UVX, (), "uvx"),
-    PythonInstall(UV, ("run",), "uv run --with", flag="--with"),
+    PythonInstall(UV, ("run",), "uv run --with", fetching_options=frozenset({"--with", "-w"})),
 )
-REQUIREMENT_FLAGS = frozenset({"-r", "--requirement"})
-REQUIREMENT_FILE_PREFIX = "--requirement="
-HASHES_FLAG = "--require-hashes"
-INSTALL_VALUE_FLAGS = frozenset(
-    {"-c", "--constraint", "-p", "--python", "-i", "--index-url", "--extra-index-url", "-f", "--find-links", "-t", "--target", "--prefix"}
+REQUIREMENT_FILE_OPTIONS = frozenset({"-r", "--requirement", "--requirements"})
+REQUIREMENT_SOURCE_OPTIONS = frozenset({"-e", "--editable", "--group"})
+HASHES_OPTION = "--require-hashes"
+NO_HASHES_OPTION = "--no-require-hashes"
+INSTALL_VALUE_OPTIONS = frozenset(
+    {
+        "-c", "--constraint", "--constraints",
+        "-i", "--index-url", "--extra-index-url", "--index", "--default-index", "--index-strategy",
+        "-f", "--find-links",
+        "-p", "--python",
+        "-t", "--target", "--prefix", "--cache-dir",
+        "--no-binary", "--only-binary", "--extra", "--proxy",
+    }
 )
+UV_RUN_VALUE_OPTIONS = frozenset({"-w", "--with", "--env-file", "--package"})
+VALUE_OPTIONS = REQUIREMENT_FILE_OPTIONS | REQUIREMENT_SOURCE_OPTIONS | INSTALL_VALUE_OPTIONS | UV_RUN_VALUE_OPTIONS
+REDIRECTION = re.compile(r"[<>]+&?")
+FILE_DESCRIPTOR = re.compile(r"\d+")
+URL_SCHEME = "://"
+STANDARD_INPUT = "-"
+OPTIONS_END = "--"
 
 
-def _is_flag(word: str) -> bool:
-    return word.startswith("-")
-
-
-def _is_locked_by_hash(arguments: Sequence[str]) -> bool:
-    """Whether the install words after `install` hold `--require-hashes` and name their requirements only as `-r <file>`; a word no flag takes is a requirement of its own, so a flag that takes a value and is not in `INSTALL_VALUE_FLAGS` leaves its value a finding."""
-    from_files = False
+def _without_redirections(words: Sequence[str]) -> tuple[str, ...]:
+    """The words without the shell's redirections: an operator, the file descriptor before it and the target after it."""
+    kept: list[str] = []
     index = 0
-    while index < len(arguments):
-        word = arguments[index]
-        index += 1
-        if word in REQUIREMENT_FLAGS:
-            from_files = from_files or index < len(arguments)
+    while index < len(words):
+        if FILE_DESCRIPTOR.fullmatch(words[index]) and REDIRECTION.fullmatch(words[index + 1] if index + 1 < len(words) else ""):
             index += 1
-        elif word.startswith(REQUIREMENT_FILE_PREFIX):
-            from_files = True
-        elif _is_flag(word):
-            index += word in INSTALL_VALUE_FLAGS
+        if REDIRECTION.fullmatch(words[index]):
+            index += 2
         else:
-            return False
-    return from_files and HASHES_FLAG in arguments
+            kept.append(words[index])
+            index += 1
+    return tuple(kept)
+
+
+def _split_option(word: str) -> tuple[str, str | None]:
+    """The name of an option and the value written on it, `--name=value` or `-Xvalue`, None when it has none."""
+    if word.startswith("--"):
+        name, equals, value = word.partition("=")
+        return name, value if equals else None
+    if len(word) > 2:
+        return word[:2], word[2:]
+    return word, None
+
+
+def _leading_options(words: Sequence[str]) -> tuple[list[tuple[str, str | None]], tuple[str, ...]]:
+    """The options the words open with, each as its name and its value (the next word for an option of `VALUE_OPTIONS` that carries none), and the words from the first one that is no option; `--` and a lone `-` are no option."""
+    options: list[tuple[str, str | None]] = []
+    index = 0
+    while index < len(words) and words[index].startswith("-") and words[index] not in {OPTIONS_END, STANDARD_INPUT}:
+        name, value = _split_option(words[index])
+        index += 1
+        if value is None and name in VALUE_OPTIONS:
+            value = words[index] if index < len(words) else None
+            index += 1
+        options.append((name, value))
+    return options, tuple(words[index:])
+
+
+def _is_file_operand(value: str | None) -> bool:
+    return value is not None and value != STANDARD_INPUT and URL_SCHEME not in value
+
+
+def _is_locked_by_hash(words: Sequence[str]) -> bool:
+    """Whether the words after `install` are only options, hold `--require-hashes` and no `--no-require-hashes`, and take every requirement from a `-r <file>` that is a file and no URL or standard input; `-e`, `--editable` and `--group` add a requirement outside a file. An option that takes a value and is not in `VALUE_OPTIONS` leaves its value a requirement."""
+    options, rest = _leading_options(words)
+    names = {name for name, _ in options}
+    files = [value for name, value in options if name in REQUIREMENT_FILE_OPTIONS]
+    return (
+        not rest
+        and HASHES_OPTION in names
+        and not names & {NO_HASHES_OPTION, *REQUIREMENT_SOURCE_OPTIONS}
+        and bool(files)
+        and all(map(_is_file_operand, files))
+    )
 
 
 def _python_install_fact(command: Sequence[str]) -> str | None:
