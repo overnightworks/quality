@@ -258,8 +258,8 @@ def test_a_reason_with_a_mention_a_fence_and_a_control_character_stays_out_of_th
     assert gh.comments == [log_body(findings="", rulings=SONGMAKER_RULING)]
 
 
-def test_the_closing_line_counts_the_seconds_from_the_answer(capsys):
-    """MERGE-36: the closing line counts the seconds from the answer, the base comparison after it included."""
+def test_the_closing_line_counts_the_seconds_from_the_end_of_the_rows(capsys):
+    """MERGE-36: the closing line counts the seconds from the end of the rows, the base comparison after it included."""
     gh = FakeGh()
     seconds = [100.0]
 
@@ -536,8 +536,8 @@ class RefusingGh(FakeGh):
         "not posted",
     ],
 )
-def test_a_stdout_that_refuses_a_row_after_the_answer_leaves_the_attempt_whole(moment, gh_kwargs, code, written, err, sequence, capsys, monkeypatch, tmp_path):
-    """MERGE-45: a stdout that refuses a row after the answer takes no further row or closing line, and the steps, the
+def test_a_stdout_that_refuses_a_row_after_the_rows_leaves_the_attempt_whole(moment, gh_kwargs, code, written, err, sequence, capsys, monkeypatch, tmp_path):
+    """MERGE-45: a stdout that refuses a row after the rows takes no further row or closing line, and the steps, the
     pair and the exit stay the run's own."""
     shown = tmp_path / "stdout"
     with shown.open("w", buffering=1) as stream:

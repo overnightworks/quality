@@ -157,7 +157,8 @@ It applies these rules:
   Only the `size`
   rule leaves the file out: `clone` and the report still read it. quality cannot see what the declared job runs.
 
-  The pull request's review reads what the declared job runs where it judges the declaration against its item.
+  Review practice, not ruled: the pull request's review reads what the declared job runs where it judges the declaration
+  against its item.
 
   - SIZE-4: Functions are measured as follows.
 
