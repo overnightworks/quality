@@ -50,9 +50,9 @@ def facts(findings) -> list[tuple[FindingEvent, str, int | None, str]]:
     return [(finding.event, finding.path, finding.line, finding.fact) for finding in findings]
 
 
-def extent_of(repo: Path) -> int:
+def verdict_of(repo: Path):
     (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
-    return verdict.extent
+    return verdict
 
 
 def missing(fact: str, line: int | None = ADDOPTS_LINE, path: str = ONE_FILE):
@@ -70,7 +70,7 @@ def missing(fact: str, line: int | None = ADDOPTS_LINE, path: str = ONE_FILE):
     "flags",
     [
         LISTING,
-        "--durations 0 --durations-min 1",
+        f"--durations 0 --durations-min {LIMIT}",
         f"--durations-min={LIMIT} --durations=0",
         f"--durations=20 --durations=0 --durations-min={LIMIT}",
         f"--durations=0 --durations-min=5 --durations-min={LIMIT}",
@@ -81,7 +81,8 @@ def missing(fact: str, line: int | None = ADDOPTS_LINE, path: str = ONE_FILE):
 def test_addopts_that_list_every_phase_above_the_unit_limit_are_clean(build_repo, table, quoting, flags):
     """DURATIONS-1, DURATIONS-2: the two flags in either table, a list or a string, read as pytest reads them; the last of each counts."""
     repo = build_repo({ONE_FILE: pyproject(quoting(flags), table)})
-    assert (rule_findings(repo, RULE), extent_of(repo)) == ([], 1)
+    verdict = verdict_of(repo)
+    assert (list(verdict.findings), verdict.extent) == ([], 1)
 
 
 @pytest.mark.integration
@@ -90,8 +91,8 @@ def test_addopts_that_list_every_phase_above_the_unit_limit_are_clean(build_repo
     ("flags", "fact"),
     [
         ("-n auto", NO_DURATIONS),
-        ("--durations=abc --durations-min=1", NO_DURATIONS),
-        ("--durations --durations-min=1", NO_DURATIONS),
+        (f"--durations=abc --durations-min={LIMIT}", NO_DURATIONS),
+        (f"--durations --durations-min={LIMIT}", NO_DURATIONS),
         (f"--durations=20 --durations-min={LIMIT}", slowest(20)),
         (f"--durations=0 --durations=20 --durations-min={LIMIT}", slowest(20)),
         ("--durations=0", NO_FLOOR),
@@ -154,17 +155,19 @@ def test_a_pytest_table_without_a_readable_addopts_line_is_judged_at_the_table(b
 def test_a_locked_pytest_without_a_pytest_table_is_judged_at_the_file_and_the_fix_names_ini_options(build_repo):
     """DURATIONS-1, DURATIONS-3: a pyproject beside a uv.lock that locks pytest is judged though it holds no table."""
     repo = build_repo({"uv.lock": lock("pytest"), ONE_FILE: '[project]\nname = "x"\n'})
-    (finding,) = rule_findings(repo, RULE)
+    verdict = verdict_of(repo)
+    (finding,) = verdict.findings
     assert (finding.path, finding.line, finding.fact) == (ONE_FILE, None, NO_DURATIONS)
     assert finding.fix == f"add {LISTING} to addopts in [tool.pytest.ini_options]"
-    assert extent_of(repo) == 1
+    assert verdict.extent == 1
 
 
 @pytest.mark.integration
 def test_a_pyproject_without_a_table_beside_a_lock_without_pytest_is_not_judged(build_repo):
     """DURATIONS-1: a project that does not lock pytest and holds no pytest table is clean at extent 0."""
     repo = build_repo({"uv.lock": lock("pytest-cov"), ONE_FILE: '[project]\nname = "x"\n'})
-    assert (rule_findings(repo, RULE), extent_of(repo)) == ([], 0)
+    verdict = verdict_of(repo)
+    assert (list(verdict.findings), verdict.extent) == ([], 0)
 
 
 @pytest.mark.integration
@@ -177,14 +180,16 @@ def test_a_workspace_root_that_locks_pytest_is_judged_beside_the_member_that_hol
             "svc/pyproject.toml": pyproject(json.dumps(LISTING)),
         }
     )
-    assert (facts(rule_findings(repo, RULE)), extent_of(repo)) == (missing(NO_DURATIONS, None), 2)
+    verdict = verdict_of(repo)
+    assert (facts(verdict.findings), verdict.extent) == (missing(NO_DURATIONS, None), 2)
 
 
 @pytest.mark.integration
 def test_a_pyproject_that_holds_a_table_and_sits_beside_a_pytest_lock_is_judged_once(build_repo):
     """DURATIONS-1: the table and the lock name one file, which counts once."""
     repo = build_repo({"uv.lock": lock("pytest"), ONE_FILE: pyproject('"-q"')})
-    assert (len(rule_findings(repo, RULE)), extent_of(repo)) == (1, 1)
+    verdict = verdict_of(repo)
+    assert (len(verdict.findings), verdict.extent) == (1, 1)
 
 
 @pytest.mark.integration

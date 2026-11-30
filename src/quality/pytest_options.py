@@ -40,6 +40,13 @@ SEPARATOR = "--"
 ADDOPTS_KEY = "addopts"
 # Pytest reads its configuration from `[tool.pytest.ini_options]` (ini strings) or from `[tool.pytest]` (native TOML types).
 TABLES = (("tool", "pytest", "ini_options"), ("tool", "pytest"))
+
+
+def table_heading(path: Sequence[str]) -> str:
+    return f"[{'.'.join(path)}]"
+
+
+FIRST_TABLE_HEADING = table_heading(TABLES[0])
 PYTEST_HEADING = re.compile(r"\s*\[\s*tool\s*\.\s*pytest\s*(\.\s*ini_options\s*)?\]")
 ADDOPTS_ASSIGNMENT = re.compile(r"\s*addopts\s*=")
 
@@ -133,7 +140,7 @@ def pytest_table(name: str, content: bytes) -> PytestTable | None:
     path, table = found
     addopts = tuple(options(_addopts_words(name, table[ADDOPTS_KEY]))) if ADDOPTS_KEY in table else None
     addopts_line, heading_line = _lines(content.decode("utf-8"))
-    return PytestTable(f"[{'.'.join(path)}]", addopts, addopts_line, heading_line)
+    return PytestTable(table_heading(path), addopts, addopts_line, heading_line)
 
 
 def _table(path: Sequence[str], document: Mapping) -> dict | None:

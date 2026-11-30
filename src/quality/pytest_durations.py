@@ -11,6 +11,7 @@ from quality import fleet_sources, layout
 from quality.pytest_options import (
     DURATIONS_MIN_NAMES,
     DURATIONS_NAMES,
+    FIRST_TABLE_HEADING,
     PYTEST_PACKAGE,
     Option,
     PytestTable,
@@ -21,7 +22,6 @@ from quality.rules import Rule
 
 # The machine side of the unit limit that docs/proof.md names, in seconds.
 UNIT_LIMIT_SECONDS = 1
-DEFAULT_TABLE = "[tool.pytest.ini_options]"
 FIX = f"add --durations=0 --durations-min={UNIT_LIMIT_SECONDS} to addopts in {{}}"
 NO_DURATIONS_FACT = "pytest lists no per-test durations"
 NO_FLOOR_FACT = "pytest sets no duration floor"
@@ -52,7 +52,7 @@ def _finding(name: str, table: PytestTable | None) -> Finding | None:
     if fact is None:
         return None
     line = None if table is None else table.addopts_line or table.heading_line
-    fix = FIX.format(DEFAULT_TABLE if table is None else table.heading)
+    fix = FIX.format(FIRST_TABLE_HEADING if table is None else table.heading)
     return Finding(Rule.PYTEST_DURATIONS, name, line, fact, fix, event=FindingEvent.MISSING)
 
 
