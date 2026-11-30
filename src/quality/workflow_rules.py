@@ -757,5 +757,3 @@ def _minutes(value: yaml.Node | None) -> Decimal | None:
     if not isinstance(value, yaml.ScalarNode) or value.style or not MINUTES.fullmatch(value.value):
         return None
     return Decimal(value.value) or None
-
-
