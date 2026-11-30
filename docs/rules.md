@@ -2220,10 +2220,14 @@ The `test-twin` rule, in the `debt` area, counts two kinds of copying in the tra
   group; the fix is one table whose case ids name the behaviours.
 - TWIN-3: **Copied helpers.** Helpers of two or more files whose streams are equal with names and literals kept, from 8
   tokens, form a group, whatever the functions are called. A copy that differs by one literal is no copy here.
-- TWIN-4: **The note.** The unit of both counts is the group. One `open` note under the `debt` area at the location `.` reads
-  `24 groups of test twins · 20 groups of copied test helpers`; a count of zero leaves its half out, and no note stands when both
-  are zero. The rule holds no finding, its extent is 0 and it is never measured only, so every other row, the closing line and the
-  exit are what `size` and `clone` make them, in every state of the baseline, a red area included.
+- TWIN-7: **Counted per file.** A group of n test twins counts n − 1 in its file; a group of copied helpers counts once in each
+  test file it stands in. The note sums the files.
+- TWIN-8: **Clone's share.** A group of copied helpers is left out when its stream with names and literals folded, the one
+  `clone` measures, holds `clone`'s 40 tokens or more: `clone` already counts its pairs.
+- TWIN-4: **The note.** One `open` note under the `debt` area at the location `.` reads `24 test twins · 20 copied test
+  helpers`; a count of zero leaves its half out, and no note stands when both are zero.
+- TWIN-9: **Only the note.** The rule holds no finding, its extent is 0 and it is never measured only, so in every baseline
+  state every other row, the closing line and the exit are what `size` and `clone` make them.
 - TWIN-5: **Refusals.** The rule reads the sources the `debt` area read; when they cannot be read the area is refused as
   before and no note stands. It needs no baseline, so a baseline that cannot be read refuses `size` and `clone` (CLONE-9) and the
   note still stands. A file Python cannot parse is skipped without a refusal; `size` and `clone` refuse it.
