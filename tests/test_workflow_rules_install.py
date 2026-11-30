@@ -1,5 +1,5 @@
 """What only `runtime-install` decides: which commands install, which Python tools install outside a lock and which downloads run as a shell. Every mechanic it shares
-with `pytest-workers` is in test_workflow_rules_script.py."""
+with `pytest-workers` is in test_run_script_rule.py."""
 
 import pytest
 

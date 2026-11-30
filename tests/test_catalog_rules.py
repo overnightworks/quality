@@ -4,7 +4,7 @@ import pytest
 
 from quality.report import FindingEvent
 from quality.rules import Rule
-from quality.workflow_rules import UNREADABLE_FACT
+from quality.run_script_rule import UNREADABLE_FACT
 from tests.support.check import check_output, check_result, rule_findings, rule_notes
 
 pytestmark = pytest.mark.integration
