@@ -16,7 +16,7 @@ dependencies = [
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@4121b57c138942ba02d1ea3959a4260ac428d777",
     "packaging>=24",
     "ruff==0.17.6",
-    "zizmor==1.32.0",
+    "zizmor==1.33.1",
 ]
 
 [project.scripts]
