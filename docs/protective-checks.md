@@ -1,6 +1,6 @@
 # Protective checks
 
-The checks no trial removes or weakens, under bounds 4 and 7 of the operator's bounds (`instructions/OPERATORS.md` in overnightworks/marketplace):
+The checks no trial removes or weakens, under bounds 4 and 7 of the operator's bounds (`docs/contract/OPERATORS.md` in overnightworks/marketplace):
 
 - the secret and advisory scans
 - the restore test

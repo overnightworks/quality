@@ -42,7 +42,7 @@ from quality.check import (
     judge_repository,
     judge_staged_change,
 )
-from quality.checkout import COMMIT_SHA, OutsideWorkTree, gate_pin
+from quality.checkout import COMMIT_SHA, OutsideWorkTree
 from quality.cli_help import (
     CHECK_HELP,
     MERGE_HELP,
@@ -55,6 +55,7 @@ from quality.cli_help import (
     VERDICT_HELP,
 )
 from quality.config_entries import REPOSITORY_NAME
+from quality.gate_calls import gate_pin
 from quality.gh import GhRunner, run_gh
 from quality.merge import HEAD_OPTION, RemoteFor, github_remote, run_merge
 from quality.output import (

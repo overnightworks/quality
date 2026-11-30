@@ -12,8 +12,8 @@ from importlib.metadata import distribution
 from pathlib import Path
 from typing import NoReturn
 
-from quality import DISTRIBUTION, __version__, checkout, installation, output, process
-from quality.checkout import GatePin, GateState, NoGatePin, OwnGate, UnknownGatePin
+from quality import DISTRIBUTION, __version__, checkout, gate_calls, installation, output, process
+from quality.gate_calls import GatePin, GateState, NoGatePin, OwnGate, UnknownGatePin
 from quality.installation import DirectoryOrigin, VcsOrigin
 from quality.output import Glyph, Row
 from quality.report import CannotJudge, Command, Instruction, Release, Step
@@ -191,7 +191,7 @@ def judging_release(
     the guard in `environment` marks as re-executed never re-executes again."""
     fetch = _run_at_pin(environment, command)
     top = checkout.work_tree_top(root)
-    pin = checkout.gate_pin(top)
+    pin = gate_calls.gate_pin(top)
     match pin:
         case NoGatePin() if staged:
             return _installed_release(running)
@@ -253,7 +253,7 @@ def release_records(environment: Mapping[str, str]) -> Path | None:
 
 
 def is_recorded(records: Path | None, commit: str, release: str) -> bool:
-    """Both parts come validated from `checkout.gate_pin`, so the name holds no path character."""
+    """Both parts come validated from `gate_calls.gate_pin`, so the name holds no path character."""
     return records is not None and (records / f"{commit}-{release}").exists()
 
 
