@@ -15,7 +15,7 @@ local `uses:`, declares `timeout-minutes` as a plain number of at most 15, or of
 
 import math
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import Enum, auto
@@ -25,7 +25,6 @@ import yaml
 
 from quality import checkout
 from quality.baseline_file import FIX_COMMAND, Baseline, JobKey, JobMinutes
-from quality.checkout import Document, PullRequestEvent
 from quality.output import SEPARATOR
 from quality.pytest_options import WORKERS_NAMES, Option, pytest_arguments, running_options
 from quality.ratchet import CeilingFix
@@ -43,20 +42,29 @@ from quality.run_script import (
     command_words,
     line_problems,
     logical_lines,
-    physical_lines,
     tool_arguments,
 )
 from quality.workflow_document import (
+    PUSH_FILTER_KEYS,
+    Document,
     Job,
     Marker,
+    PullRequestEvent,
+    UnfollowableCall,
+    UnreadableTrigger,
     composed,
     guarded,
     hidden,
     hides_keys,
     jobs,
     line_of,
+    mapping_entries,
+    mapping_values,
     parsed,
-    readable,
+    physical_lines,
+    pull_request_events,
+    pushes_to_main,
+    reached_workflows,
     readable_workflows,
     run_steps,
     scalar_text,
@@ -100,21 +108,16 @@ def check_pr_concurrency(root: Path, tracked: list[str]) -> RuleResult:
     roots = 0
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
-        events = checkout.pull_request_events(document)
+        events = pull_request_events(document)
         if events:
             roots += 1
             findings.extend(_concurrency_findings(name, document, events))
     return RuleResult(findings, roots, False)
 
 
-def pull_request_workflows(texts: Mapping[str, str | checkout.Unread]) -> list[str]:
-    """The paths of the workflows a pull request triggers among `texts` (`checkout.workflow_texts`' mapping), in its order."""
-    return [name for name, text in readable(texts) if checkout.pull_request_events(parsed(name, text))]
-
-
 def _concurrency_findings(name: str, document: Document, events: frozenset[PullRequestEvent]) -> Iterator[Finding]:
     """The findings of a pull-request workflow's top-level `concurrency`."""
-    top = checkout.mapping_entries(document.root)
+    top = mapping_entries(document.root)
     fix = _fix(events)
 
     def finding(event: FindingEvent, line: int | None, fact: str) -> Finding:
@@ -143,7 +146,7 @@ def _group_and_flag(name: str, document: Document, key: yaml.ScalarNode, node: y
         return Entry(scalar_text(node), line_of(key)), None
     if not isinstance(node, yaml.MappingNode):
         raise unreadable(name, "concurrency is neither a mapping nor a string")
-    entries = checkout.mapping_entries(node)
+    entries = mapping_entries(node)
     return _entry(name, document, entries.get(GROUP_KEY)), _entry(name, document, entries.get(FLAG_KEY))
 
 
@@ -649,7 +652,7 @@ def _judged_jobs(root: Path, tracked: list[str]) -> list[tuple[str, Document, Jo
         (name, documents[name], job)
         for name in _reached(documents, roots)
         for job in jobs(name, documents[name])
-        if "uses" not in checkout.mapping_values(job.mapping)
+        if "uses" not in mapping_values(job.mapping)
     ]
 
 
@@ -666,19 +669,19 @@ def _unmeasured_entries(held: JobMinutes, limits: Limits) -> Iterator[Finding]:
 def _root_document(name: str, text: str) -> Document:
     """The parsed workflow; one whose `push` filters an alias or a merge key could hide cannot be judged."""
     document = parsed(name, text)
-    if _hides_push(document, checkout.mapping_values(document.root).get("on")):
+    if _hides_push(document, mapping_values(document.root).get("on")):
         raise hidden(name)
     return document
 
 
 def _hides_push(document: Document, triggers: yaml.Node | None) -> bool:
-    push = checkout.mapping_values(triggers).get("push")
+    push = mapping_values(triggers).get("push")
     if push is None:
         return False
     if document.is_alias(push) or hides_keys(document, push):
         return True
-    filters = checkout.mapping_values(push)
-    return any(_hides_items(document, filters[key]) for key in checkout.PUSH_FILTER_KEYS if key in filters)
+    filters = mapping_values(push)
+    return any(_hides_items(document, filters[key]) for key in PUSH_FILTER_KEYS if key in filters)
 
 
 def _hides_items(document: Document, node: yaml.Node) -> bool:
@@ -688,21 +691,21 @@ def _hides_items(document: Document, node: yaml.Node) -> bool:
 
 def _is_root(name: str, document: Document) -> bool:
     try:
-        pushes = checkout.pushes_to_main(document)
-    except checkout.UnreadableTrigger as error:
+        pushes = pushes_to_main(document)
+    except UnreadableTrigger as error:
         raise unreadable(name, error.reason) from error
-    return pushes or bool(checkout.pull_request_events(document))
+    return pushes or bool(pull_request_events(document))
 
 
 def _reached(documents: dict[str, Document | None], roots: frozenset[str]) -> list[str]:
     try:
-        return checkout.reached_workflows(documents, roots, lambda name: _called_files(name, documents[name]))
-    except checkout.UnfollowableCall as error:
+        return reached_workflows(documents, roots, lambda name: _called_files(name, documents[name]))
+    except UnfollowableCall as error:
         raise unreadable(error.caller, f"it calls {error.uses}, which {error.because}") from error
 
 
 def _called_files(name: str, document: Document) -> list[str]:
-    calls = (guarded(name, document, checkout.mapping_values(job.mapping).get("uses")) for job in jobs(name, document))
+    calls = (guarded(name, document, mapping_values(job.mapping).get("uses")) for job in jobs(name, document))
     return [call.value for call in calls if isinstance(call, yaml.ScalarNode)]
 
 
@@ -734,7 +737,7 @@ def _limit_findings(name: str, document: Document, job: Job, ceiling: int | None
 
 def _read_limit(name: str, document: Document, mapping: yaml.MappingNode) -> tuple[tuple[yaml.Node, yaml.Node] | None, Decimal | None]:
     """The job's `timeout-minutes` key and value, and the minutes the value spells, each None where there is none."""
-    limit = checkout.mapping_entries(mapping).get(TIMEOUT_KEY)
+    limit = mapping_entries(mapping).get(TIMEOUT_KEY)
     return limit, None if limit is None else _minutes(guarded(name, document, limit[1]))
 
 
@@ -754,18 +757,3 @@ def _minutes(value: yaml.Node | None) -> Decimal | None:
     if not isinstance(value, yaml.ScalarNode) or value.style or not MINUTES.fullmatch(value.value):
         return None
     return Decimal(value.value) or None
-
-
-def job_names(root: Path, tracked: list[str]) -> frozenset[str]:
-    """The names the run lists for the jobs of every tracked workflow: a job's `name:` when it is a plain string, else its id.
-    A `name:` that holds an expression is no name the run lists, so it adds none."""
-    names: set[str] = set()
-    for name, text in readable_workflows(root, tracked):
-        document = parsed(name, text)
-        for job in jobs(name, document):
-            label = guarded(name, document, checkout.mapping_values(job.mapping).get("name"))
-            if label is None:
-                names.add(job.id)
-            elif isinstance(label, yaml.ScalarNode) and label.value and "${{" not in label.value:
-                names.add(label.value)
-    return frozenset(names)

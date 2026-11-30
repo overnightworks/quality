@@ -2,17 +2,14 @@
 them, which of them are workflow files, whether the checkout is quality's own, and the
 turning of a refused read into `cannot judge`."""
 
-import fnmatch
 import os
 import re
 import subprocess
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum, StrEnum, auto
+from enum import Enum, auto
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
-
-import yaml
 
 from quality import process, repository
 from quality.report import CannotJudge, Command, Finding, RuleResult, Step, shell_word
@@ -30,9 +27,7 @@ GITHUB = "https://github.com/"
 GATE_REPOSITORY = "overnightworks/quality"
 GATE_URL = f"{GITHUB}{GATE_REPOSITORY}"
 RELEASE_TAGS_SECONDS = 60
-LOCAL_PREFIXES = ("./", "$/")
 DEFAULT_BRANCH = "main"
-NULL_WORDS = frozenset({"", "~", "null", "Null", "NULL"})
 RELEASE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 QUALITY_REMOTE = re.compile(
@@ -44,7 +39,6 @@ ORIGIN_REMOTE = "origin"
 REMOTE_DEFAULT_BRANCH = f"{ORIGIN_REMOTE}/{DEFAULT_BRANCH}"
 DEFAULT_BRANCH_REF = f"refs/remotes/{REMOTE_DEFAULT_BRANCH}"
 FETCH_DEFAULT_BRANCH_STEP = Command(f"git fetch {ORIGIN_REMOTE} {DEFAULT_BRANCH}")
-BLOCK_STYLES = frozenset({"|", ">"})
 
 
 class OutsideWorkTree(CannotJudge):
@@ -284,199 +278,6 @@ def workflow_texts(clone: Path, tracked: list[str]) -> dict[str, str | Unread]:
             continue
         texts[name] = Unread.ABSENT if text is None else text
     return texts
-
-
-class _AliasMarkingLoader(yaml.BaseLoader):
-    """A loader whose alias is a node of its own, standing where the alias stands, so a comment is read after the alias
-    and never after its anchor; `alias_starts` holds where each alias stood."""
-
-    def __init__(self, stream: str) -> None:
-        super().__init__(stream)
-        self.alias_starts: set[int] = set()
-
-    def compose_node(self, parent: yaml.Node | None, index: object) -> yaml.Node | None:
-        alias = self.peek_event() if self.check_event(yaml.AliasEvent) else None
-        node = super().compose_node(parent, index)
-        if alias is None or node is None:
-            return node
-        self.alias_starts.add(alias.start_mark.index)
-        return _standing_at(node, alias)
-
-
-def _standing_at(node: yaml.Node, alias: yaml.Event) -> yaml.Node:
-    """A node of the anchored node's kind and content, marked as standing where `alias` stands."""
-    if isinstance(node, yaml.ScalarNode):
-        return yaml.ScalarNode(node.tag, node.value, alias.start_mark, alias.end_mark, style="")
-    return type(node)(node.tag, list(node.value), alias.start_mark, alias.end_mark, flow_style=node.flow_style)
-
-
-@dataclass(frozen=True)
-class Document:
-    """A workflow's node tree, and where in its text an alias stood."""
-
-    root: yaml.Node | None
-    alias_starts: frozenset[int]
-
-    def is_alias(self, node: yaml.Node) -> bool:
-        return node.start_mark.index in self.alias_starts
-
-
-def _construct(loader: yaml.BaseLoader) -> None:
-    try:
-        loader.get_single_data()
-    finally:
-        loader.dispose()
-
-
-class UnreadableWorkflow(Exception):
-    """The loader refuses a workflow's text."""
-
-
-def composed_document(text: str) -> Document:
-    """The document's node tree, once the loader has accepted the text, so a text it refuses is refused here too and
-    never read through the copies the alias marking makes."""
-    try:
-        # BaseLoader keeps scalars strings, so no conversion can fail; ValueError is the scanner's chr() on a \U escape past U+10FFFF
-        _construct(yaml.BaseLoader(text))
-        loader = _AliasMarkingLoader(text)
-        try:
-            return Document(loader.get_single_node(), frozenset(loader.alias_starts))
-        finally:
-            loader.dispose()
-    except (yaml.YAMLError, RecursionError, ValueError) as error:
-        raise UnreadableWorkflow(str(error)) from error
-
-
-def mapping_entries(node: object) -> dict[str, tuple[yaml.ScalarNode, yaml.Node]]:
-    """A mapping node's scalar keys with their key node and value, the last of a repeated key winning, as the loader's dict keeps it."""
-    if not isinstance(node, yaml.MappingNode):
-        return {}
-    return {key.value: (key, value) for key, value in node.value if isinstance(key, yaml.ScalarNode)}
-
-
-def mapping_values(node: object) -> dict[str, yaml.Node]:
-    return {name: value for name, (_, value) in mapping_entries(node).items()}
-
-
-class PullRequestEvent(StrEnum):
-    """The events whose runs belong to a pull request."""
-
-    PULL_REQUEST = "pull_request"
-    PULL_REQUEST_TARGET = "pull_request_target"
-    PULL_REQUEST_REVIEW = "pull_request_review"
-
-
-def pull_request_events(document: Document) -> frozenset[PullRequestEvent]:
-    """The pull-request events a workflow's `on:` names, as a string, a list or the keys of a mapping."""
-    triggers = mapping_values(document.root).get("on")
-    if isinstance(triggers, yaml.ScalarNode):
-        names = {triggers.value}
-    elif isinstance(triggers, yaml.SequenceNode):
-        names = {item.value for item in triggers.value if isinstance(item, yaml.ScalarNode)}
-    else:
-        names = set(mapping_values(triggers))
-    return frozenset(event for event in PullRequestEvent if event.value in names)
-
-
-class UnreadableTrigger(Exception):
-    """A `push:` the reader cannot take to its end; `reason` says which part."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-def pushes_to_main(document: Document) -> bool:
-    """Whether the workflow's `on:` names `push` in a way that can run for the default branch: the bare event, or a
-    mapping whose `branches` match it or whose `branches-ignore` leave it; a mapping with only `tags` does not. A pattern
-    matches as `fnmatch` reads it with `**` as `*`; a `!` pattern is not read, so the reading errs toward a root. A `push`
-    that is neither empty nor a mapping, and a filter that is not a string or a list of strings, are refused."""
-    triggers = mapping_values(document.root).get("on")
-    if isinstance(triggers, yaml.ScalarNode):
-        return triggers.value == "push"
-    if isinstance(triggers, yaml.SequenceNode):
-        return any(isinstance(item, yaml.ScalarNode) and item.value == "push" for item in triggers.value)
-    push = mapping_values(triggers).get("push")
-    if push is None:
-        return False
-    if isinstance(push, yaml.MappingNode):
-        return _filters_admit_default_branch(mapping_values(push))
-    if isinstance(push, yaml.ScalarNode) and not push.style and push.value in NULL_WORDS:
-        return True
-    raise UnreadableTrigger("push is neither empty nor a mapping")
-
-
-def _patterns(filters: Mapping[str, yaml.Node], key: str) -> list[str] | None:
-    """The patterns of a push filter: a string is one pattern; None where the filter is not given."""
-    node = filters.get(key)
-    if node is None:
-        return None
-    items = node.value if isinstance(node, yaml.SequenceNode) else [node]
-    if not all(isinstance(item, yaml.ScalarNode) for item in items):
-        raise UnreadableTrigger(f"{key} is not a string or a list of strings")
-    return [item.value for item in items]
-
-
-def _matches_default_branch(pattern: str) -> bool:
-    return fnmatch.fnmatchcase(DEFAULT_BRANCH, pattern.replace("**", "*"))
-
-
-PUSH_FILTER_KEYS = ("branches", "branches-ignore", "tags")
-
-
-def _filters_admit_default_branch(filters: Mapping[str, yaml.Node]) -> bool:
-    branches, ignored, tags = (_patterns(filters, key) for key in PUSH_FILTER_KEYS)
-    if branches is not None:
-        return any(_matches_default_branch(pattern) for pattern in branches if not pattern.startswith("!"))
-    if ignored is not None:
-        return not any(_matches_default_branch(pattern) for pattern in ignored)
-    return tags is None
-
-
-class UnfollowableCall(Exception):
-    """A local `uses:` of a judged workflow that names no tracked workflow in the tree."""
-
-    def __init__(self, caller: str, uses: str, because: str) -> None:
-        super().__init__(f"{caller} calls {uses}, which {because}")
-        self.caller = caller
-        self.uses = uses
-        self.because = because
-
-
-def reached_workflows(
-    documents: Mapping[str, Document | None], roots: Collection[str], local_calls: Callable[[str], Iterable[str]]
-) -> list[str]:
-    """The roots and every workflow they call through a local `uses:`, each once, in the order of `documents`, which
-    maps each tracked workflow to its document, None for one gone from the tree. `local_calls` gives the `uses:` values
-    of a judged workflow; one that names no tracked workflow in the tree is refused."""
-    judged_names: set[str] = set()
-    pending = [name for name in documents if name in roots]
-    while pending:
-        caller = pending.pop()
-        if caller in judged_names:
-            continue
-        judged_names.add(caller)
-        pending.extend(_called(documents, caller, uses) for uses in local_calls(caller) if uses.startswith(LOCAL_PREFIXES))
-    return [name for name in documents if name in judged_names]
-
-
-def _called(documents: Mapping[str, Document | None], caller: str, uses: str) -> str:
-    """The tracked workflow a local `uses:` names, which the tree holds."""
-    path = uses.removeprefix(next(prefix for prefix in LOCAL_PREFIXES if uses.startswith(prefix)))
-    if not is_workflow(PurePosixPath(path)) or str(PurePosixPath(path)) != path:
-        raise UnfollowableCall(caller, uses, "is no workflow file of the workflow folder")
-    if path not in documents:
-        raise UnfollowableCall(caller, uses, "is not a tracked workflow")
-    if documents[path] is None:
-        raise UnfollowableCall(caller, uses, "is not in the tree")
-    return path
-
-
-def job_calls(document: object) -> Iterator[yaml.ScalarNode]:
-    for job in mapping_values(mapping_values(document).get("jobs")).values():
-        uses = mapping_values(job).get("uses")
-        if isinstance(uses, yaml.ScalarNode):
-            yield uses
 
 
 def _github_repository(url: str) -> str | None:

@@ -1,22 +1,224 @@
-"""A tracked workflow as the rules over `.github/workflows` read it: its text, its node tree, the one guarded walk over its
-jobs, steps and `env:` mappings, the comment marker that clears a finding, and the `run:` steps of the workflows a pull
-request triggers. An alias or a merge key that could hide what a rule reads, and a `jobs` or a job that is no mapping, make
-the workflow one the rules cannot judge. The module reads text only; the rules judge what it yields."""
+"""A tracked workflow as quality reads it: its text, the node tree the one YAML loader composes with where an alias stood, the
+events that trigger it (a pull request, a push to main), the workflows it reaches through a local `uses:`, the one guarded
+walk over its jobs, steps and `env:` mappings, a `run:` script's physical lines, the job names a run lists, the comment marker
+that clears a finding, and the `run:` steps of the workflows a pull request triggers. An alias or a merge key that could hide
+what a rule reads, and a `jobs` or a job that is no mapping, make the workflow one the rules cannot judge. The module reads
+text only; its callers judge what it yields."""
 
+import fnmatch
 import re
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from enum import StrEnum
+from pathlib import Path, PurePosixPath
 
 import yaml
 
 from quality import checkout
-from quality.checkout import Document
+from quality.checkout import DEFAULT_BRANCH, is_workflow
 from quality.report import CannotJudge, Instruction
 from quality.rules import Rule
-from quality.run_script import ScriptLine, logical_lines, physical_lines
+from quality.run_script import ScriptLine, logical_lines
 
 MERGE_KEY = "<<"
+LOCAL_PREFIXES = ("./", "$/")
+NULL_WORDS = frozenset({"", "~", "null", "Null", "NULL"})
+BLOCK_STYLES = frozenset({"|", ">"})
+RUN_EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+DYNAMIC_EXPRESSION = "$EXPRESSION"
+
+
+class _AliasMarkingLoader(yaml.BaseLoader):
+    """A loader whose alias is a node of its own, standing where the alias stands, so a comment is read after the alias
+    and never after its anchor; `alias_starts` holds where each alias stood."""
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self.alias_starts: set[int] = set()
+
+    def compose_node(self, parent: yaml.Node | None, index: object) -> yaml.Node | None:
+        alias = self.peek_event() if self.check_event(yaml.AliasEvent) else None
+        node = super().compose_node(parent, index)
+        if alias is None or node is None:
+            return node
+        self.alias_starts.add(alias.start_mark.index)
+        return _standing_at(node, alias)
+
+
+def _standing_at(node: yaml.Node, alias: yaml.Event) -> yaml.Node:
+    """A node of the anchored node's kind and content, marked as standing where `alias` stands."""
+    if isinstance(node, yaml.ScalarNode):
+        return yaml.ScalarNode(node.tag, node.value, alias.start_mark, alias.end_mark, style="")
+    return type(node)(node.tag, list(node.value), alias.start_mark, alias.end_mark, flow_style=node.flow_style)
+
+
+@dataclass(frozen=True)
+class Document:
+    """A workflow's node tree, and where in its text an alias stood."""
+
+    root: yaml.Node | None
+    alias_starts: frozenset[int]
+
+    def is_alias(self, node: yaml.Node) -> bool:
+        return node.start_mark.index in self.alias_starts
+
+
+def _construct(loader: yaml.BaseLoader) -> None:
+    try:
+        loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
+class UnreadableWorkflow(Exception):
+    """The loader refuses a workflow's text."""
+
+
+def composed_document(text: str) -> Document:
+    """The document's node tree, once the loader has accepted the text, so a text it refuses is refused here too and
+    never read through the copies the alias marking makes."""
+    try:
+        # BaseLoader keeps scalars strings, so no conversion can fail; ValueError is the scanner's chr() on a \U escape past U+10FFFF
+        _construct(yaml.BaseLoader(text))
+        loader = _AliasMarkingLoader(text)
+        try:
+            return Document(loader.get_single_node(), frozenset(loader.alias_starts))
+        finally:
+            loader.dispose()
+    except (yaml.YAMLError, RecursionError, ValueError) as error:
+        raise UnreadableWorkflow(str(error)) from error
+
+
+def mapping_entries(node: object) -> dict[str, tuple[yaml.ScalarNode, yaml.Node]]:
+    """A mapping node's scalar keys with their key node and value, the last of a repeated key winning, as the loader's dict keeps it."""
+    if not isinstance(node, yaml.MappingNode):
+        return {}
+    return {key.value: (key, value) for key, value in node.value if isinstance(key, yaml.ScalarNode)}
+
+
+def mapping_values(node: object) -> dict[str, yaml.Node]:
+    return {name: value for name, (_, value) in mapping_entries(node).items()}
+
+
+class PullRequestEvent(StrEnum):
+    """The events whose runs belong to a pull request."""
+
+    PULL_REQUEST = "pull_request"
+    PULL_REQUEST_TARGET = "pull_request_target"
+    PULL_REQUEST_REVIEW = "pull_request_review"
+
+
+def pull_request_events(document: Document) -> frozenset[PullRequestEvent]:
+    """The pull-request events a workflow's `on:` names, as a string, a list or the keys of a mapping."""
+    triggers = mapping_values(document.root).get("on")
+    if isinstance(triggers, yaml.ScalarNode):
+        names = {triggers.value}
+    elif isinstance(triggers, yaml.SequenceNode):
+        names = {item.value for item in triggers.value if isinstance(item, yaml.ScalarNode)}
+    else:
+        names = set(mapping_values(triggers))
+    return frozenset(event for event in PullRequestEvent if event.value in names)
+
+
+class UnreadableTrigger(Exception):
+    """A `push:` the reader cannot take to its end; `reason` says which part."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def pushes_to_main(document: Document) -> bool:
+    """Whether the workflow's `on:` names `push` in a way that can run for the default branch: the bare event, or a
+    mapping whose `branches` match it or whose `branches-ignore` leave it; a mapping with only `tags` does not. A pattern
+    matches as `fnmatch` reads it with `**` as `*`; a `!` pattern is not read, so the reading errs toward a root. A `push`
+    that is neither empty nor a mapping, and a filter that is not a string or a list of strings, are refused."""
+    triggers = mapping_values(document.root).get("on")
+    if isinstance(triggers, yaml.ScalarNode):
+        return triggers.value == "push"
+    if isinstance(triggers, yaml.SequenceNode):
+        return any(isinstance(item, yaml.ScalarNode) and item.value == "push" for item in triggers.value)
+    push = mapping_values(triggers).get("push")
+    if push is None:
+        return False
+    if isinstance(push, yaml.MappingNode):
+        return _filters_admit_default_branch(mapping_values(push))
+    if isinstance(push, yaml.ScalarNode) and not push.style and push.value in NULL_WORDS:
+        return True
+    raise UnreadableTrigger("push is neither empty nor a mapping")
+
+
+def _patterns(filters: Mapping[str, yaml.Node], key: str) -> list[str] | None:
+    """The patterns of a push filter: a string is one pattern; None where the filter is not given."""
+    node = filters.get(key)
+    if node is None:
+        return None
+    items = node.value if isinstance(node, yaml.SequenceNode) else [node]
+    if not all(isinstance(item, yaml.ScalarNode) for item in items):
+        raise UnreadableTrigger(f"{key} is not a string or a list of strings")
+    return [item.value for item in items]
+
+
+def _matches_default_branch(pattern: str) -> bool:
+    return fnmatch.fnmatchcase(DEFAULT_BRANCH, pattern.replace("**", "*"))
+
+
+PUSH_FILTER_KEYS = ("branches", "branches-ignore", "tags")
+
+
+def _filters_admit_default_branch(filters: Mapping[str, yaml.Node]) -> bool:
+    branches, ignored, tags = (_patterns(filters, key) for key in PUSH_FILTER_KEYS)
+    if branches is not None:
+        return any(_matches_default_branch(pattern) for pattern in branches if not pattern.startswith("!"))
+    if ignored is not None:
+        return not any(_matches_default_branch(pattern) for pattern in ignored)
+    return tags is None
+
+
+class UnfollowableCall(Exception):
+    """A local `uses:` of a judged workflow that names no tracked workflow in the tree."""
+
+    def __init__(self, caller: str, uses: str, because: str) -> None:
+        super().__init__(f"{caller} calls {uses}, which {because}")
+        self.caller = caller
+        self.uses = uses
+        self.because = because
+
+
+def reached_workflows(
+    documents: Mapping[str, Document | None], roots: Collection[str], local_calls: Callable[[str], Iterable[str]]
+) -> list[str]:
+    """The roots and every workflow they call through a local `uses:`, each once, in the order of `documents`, which
+    maps each tracked workflow to its document, None for one gone from the tree. `local_calls` gives the `uses:` values
+    of a judged workflow; one that names no tracked workflow in the tree is refused."""
+    judged_names: set[str] = set()
+    pending = [name for name in documents if name in roots]
+    while pending:
+        caller = pending.pop()
+        if caller in judged_names:
+            continue
+        judged_names.add(caller)
+        pending.extend(_called(documents, caller, uses) for uses in local_calls(caller) if uses.startswith(LOCAL_PREFIXES))
+    return [name for name in documents if name in judged_names]
+
+
+def _called(documents: Mapping[str, Document | None], caller: str, uses: str) -> str:
+    """The tracked workflow a local `uses:` names, which the tree holds."""
+    path = uses.removeprefix(next(prefix for prefix in LOCAL_PREFIXES if uses.startswith(prefix)))
+    if not is_workflow(PurePosixPath(path)) or str(PurePosixPath(path)) != path:
+        raise UnfollowableCall(caller, uses, "is no workflow file of the workflow folder")
+    if path not in documents:
+        raise UnfollowableCall(caller, uses, "is not a tracked workflow")
+    if documents[path] is None:
+        raise UnfollowableCall(caller, uses, "is not in the tree")
+    return path
+
+
+def job_calls(document: object) -> Iterator[yaml.ScalarNode]:
+    for job in mapping_values(mapping_values(document).get("jobs")).values():
+        uses = mapping_values(job).get("uses")
+        if isinstance(uses, yaml.ScalarNode):
+            yield uses
 
 
 def unreadable(name: str, reason: str) -> CannotJudge:
@@ -42,15 +244,15 @@ def readable(texts: Mapping[str, str | checkout.Unread]) -> Iterator[tuple[str, 
 
 def composed(name: str, text: str) -> Document:
     try:
-        return checkout.composed_document(text)
-    except checkout.UnreadableWorkflow as error:
+        return composed_document(text)
+    except UnreadableWorkflow as error:
         raise unreadable(name, "it is no YAML quality can read") from error
 
 
 def parsed(name: str, text: str) -> Document:
     """The parsed workflow; one whose top mapping or `on:` an alias or a merge key could hide the keys of cannot be judged."""
     document = composed(name, text)
-    top = checkout.mapping_entries(document.root)
+    top = mapping_entries(document.root)
     triggers = top.get("on")
     hidden_at_top = hides_keys(document, document.root)
     hidden_in_triggers = triggers is not None and _hides_events(document, triggers[1])
@@ -61,7 +263,7 @@ def parsed(name: str, text: str) -> Document:
 
 def hides_keys(document: Document, mapping: yaml.Node | None) -> bool:
     """Whether a merge key stands in the mapping, or an alias stands as one of its keys."""
-    entries = checkout.mapping_entries(mapping)
+    entries = mapping_entries(mapping)
     return MERGE_KEY in entries or any(document.is_alias(key) for key, _ in entries.values())
 
 
@@ -82,7 +284,7 @@ def guarded(name: str, document: Document, node: yaml.Node | None) -> yaml.Node 
 
 def scalar_text(node: yaml.ScalarNode) -> str:
     """A block scalar is read by its content: the loader keeps its final line breaks, which `>-` would drop."""
-    return node.value.rstrip("\n") if node.style in checkout.BLOCK_STYLES else node.value
+    return node.value.rstrip("\n") if node.style in BLOCK_STYLES else node.value
 
 
 def line_of(node: yaml.Node) -> int:
@@ -101,13 +303,13 @@ class Job:
 def jobs(name: str, document: Document) -> list[Job]:
     """The entries of `jobs`, which an alias or a merge key could hide, and each of which must be a mapping."""
     top = guarded(name, document, document.root)
-    entries = guarded(name, document, checkout.mapping_values(top).get("jobs"))
+    entries = guarded(name, document, mapping_values(top).get("jobs"))
     if entries is None:
         return []
     if not isinstance(entries, yaml.MappingNode):
         raise unreadable(name, "jobs is not a mapping")
     found = []
-    for job_id, (key, job) in checkout.mapping_entries(entries).items():
+    for job_id, (key, job) in mapping_entries(entries).items():
         if not isinstance(guarded(name, document, job), yaml.MappingNode):
             raise unreadable(name, f"job {job_id} is not a mapping")
         found.append(Job(job_id, key, job))
@@ -116,15 +318,30 @@ def jobs(name: str, document: Document) -> list[Job]:
 
 def steps(name: str, document: Document, job: Job) -> list[yaml.Node]:
     """The steps of the job, each of which an alias or a merge key could hide."""
-    listed = guarded(name, document, checkout.mapping_values(job.mapping).get("steps"))
+    listed = guarded(name, document, mapping_values(job.mapping).get("steps"))
     return [guarded(name, document, step) for step in listed.value] if isinstance(listed, yaml.SequenceNode) else []
+
+
+def job_names(root: Path, tracked: list[str]) -> frozenset[str]:
+    """The names the run lists for the jobs of every tracked workflow: a job's `name:` when it is a plain string, else its id.
+    A `name:` that holds an expression is no name the run lists, so it adds none."""
+    names: set[str] = set()
+    for name, text in readable_workflows(root, tracked):
+        document = parsed(name, text)
+        for job in jobs(name, document):
+            label = guarded(name, document, mapping_values(job.mapping).get("name"))
+            if label is None:
+                names.add(job.id)
+            elif isinstance(label, yaml.ScalarNode) and label.value and "${{" not in label.value:
+                names.add(label.value)
+    return frozenset(names)
 
 
 def run_steps(name: str, document: Document) -> Iterator[tuple[yaml.Node, yaml.ScalarNode]]:
     """Every step of every job that has a `run:`, with that `run:`."""
     for job in jobs(name, document):
         for step in steps(name, document, job):
-            run = checkout.mapping_values(step).get("run")
+            run = mapping_values(step).get("run")
             if run is not None:
                 yield step, _script(name, document, run)
 
@@ -135,6 +352,16 @@ def _script(name: str, document: Document, run: yaml.Node) -> yaml.ScalarNode:
     if not isinstance(run, yaml.ScalarNode):
         raise unreadable(name, "run is not a string")
     return run
+
+
+def physical_lines(run: yaml.ScalarNode) -> list[tuple[str, int]]:
+    """The value line by line, as the shell reads it; a literal block scalar keeps each file line, any other style the first."""
+    lines = run.value.split("\n")
+    if run.style == "|":
+        first = run.start_mark.line + 2
+        return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first + offset) for offset, line in enumerate(lines[: len(lines) - run.value.endswith("\n")])]
+    first = run.start_mark.line + (2 if run.style == ">" else 1)
+    return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first) for line in lines]
 
 
 @dataclass(frozen=True)
@@ -150,9 +377,14 @@ def pull_request_run_steps(root: Path, tracked: list[str]) -> Iterator[PullReque
     """Every `run:` step of every workflow a pull request triggers, its script read line by line; the walk the rules over `run:` scripts share."""
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
-        if checkout.pull_request_events(document):
+        if pull_request_events(document):
             for step, run in run_steps(name, document):
                 yield PullRequestRunStep(name, step, tuple(logical_lines(physical_lines(run))))
+
+
+def pull_request_workflows(texts: Mapping[str, str | checkout.Unread]) -> list[str]:
+    """The paths of the workflows a pull request triggers among `texts` (`checkout.workflow_texts`' mapping), in its order."""
+    return [name for name, text in readable(texts) if pull_request_events(parsed(name, text))]
 
 
 def environment_values(name: str, document: Document, variables: Collection[str]) -> Iterator[tuple[str, str, int]]:
@@ -161,8 +393,8 @@ def environment_values(name: str, document: Document, variables: Collection[str]
     for job in jobs(name, document):
         owners += [job.mapping, *steps(name, document, job)]
     for owner in owners:
-        environment = guarded(name, document, checkout.mapping_values(owner).get("env"))
-        for variable, (_, value) in checkout.mapping_entries(environment).items():
+        environment = guarded(name, document, mapping_values(owner).get("env"))
+        for variable, (_, value) in mapping_entries(environment).items():
             if variable in variables and isinstance(guarded(name, document, value), yaml.ScalarNode):
                 yield variable, scalar_text(value), line_of(value)
 
