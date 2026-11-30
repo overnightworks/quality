@@ -1,0 +1,8 @@
+claim_id = "5cdb303224964b38a201acaf8ad7a4cc"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "1615b96b06785947b50aaee5504576c768c7ce5f"
+branch = "claude/issue-1160-twin-note-counts-held-units"
+scope = ["docs/output.md", "docs/rules.md", "src/quality/twins.py", "tests/support/twins.py", "tests/test_twins.py"]
+opened_commit = "dd72e72d93791e5d63fc40b5344780609a3ff428"
+whole_reason = "One change of the note's unit from groups to per-file places: the counting in twins.py, the spec lines that state it, the output sentence that names it and the tests that pin it change together."
