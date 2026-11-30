@@ -134,14 +134,14 @@ def test_a_symlinked_subject_maps_a_test(build_repo):
     [
         (["src/x.test.ts"], [("src/x.test.ts", RULE)], []),
         (["src/x.spec.ts"], [("src/x.spec.ts", RULE)], []),
-        (["tests/e2e/stage.spec.ts"], [("tests/e2e/stage.spec.ts", RULE)], []),
+        (["tests/e2e/stage.spec.ts"], [("tests/e2e/stage.spec.ts", RULE)], ["tests/e2e/stage.spec.ts"]),
         (["src/x.test.ts"], [("src/x.test.ts", "file-suffix")], ["src/x.test.ts"]),
         ([], [("src/gone.test.ts", RULE)], ["src/gone.test.ts"]),
     ],
-    ids=["a declared test", "a declared spec", "a declared spec in the spec folder", "declared under another rule", "a stale declaration"],
+    ids=["a declared test", "a declared spec", "a declared spec in the spec folder, which needs no declaration", "declared under another rule", "a stale declaration"],
 )
-def test_a_declaration_exempts_a_frontend_test_from_every_case(build_repo, tracked, declarations, expected):
-    """LAYOUT-47, LAYOUT-51, SUFFIX-10, SUFFIX-12, SUFFIX-13: one declaration covers its own rule only, and a stale one is one finding."""
+def test_a_declaration_exempts_a_frontend_test_it_needs_and_is_a_finding_where_it_stops_none(build_repo, tracked, declarations, expected):
+    """LAYOUT-47, LAYOUT-51, SUFFIX-10, SUFFIX-12, SUFFIX-21: one declaration covers its own rule only, and a stale or needless one is one finding."""
     config = ONE_JOB + "".join(declaring(path, rule=rule) for path, rule in declarations)
     assert red(build_repo({**frontend(*tracked), CONFIG: config}), RULE) == expected
 

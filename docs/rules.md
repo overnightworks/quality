@@ -687,8 +687,8 @@ It applies these rules:
   - AGENTS-16: A tracked root file named `AGENTS.md` in another case is a `misnamed` finding, fact "the document set's
     path is exact", fix "rename it to AGENTS.md", and its content is not judged.
   - AGENTS-17: A `[[layout.allow]]` entry with the rule `agents-md` and a nested path stops AGENTS-15 for that path
-    only; an entry for the root `AGENTS.md` is no finding and exempts nothing, and an entry for a root file in another
-    case leaves AGENTS-16 standing.
+    only; one for the root `AGENTS.md`, or for a root file in another case, stops no finding and is `unused`
+    (SUFFIX-21).
   - AGENTS-18: An entry with the rule `agents-md` whose path no tracked file has is an `unused` finding as SUFFIX-12
     says.
   - AGENTS-19: Placement reads no file and needs no root file or remote: a nested file that is a symlink, gone from disk
@@ -742,8 +742,9 @@ It applies these rules:
   ```
 
   - ROOT-9: A declaration that matches no tracked root entry is a finding;
-  - ROOT-10: a declaration of a tracked base-list entry or of a tracked entry a case names is clean, whether or not the
-    case's condition is met.
+  - ROOT-10: a declaration of a tracked base-list entry, or of a tracked entry whose case's condition is met, is
+    `unused`, fact `on quality's base list` or `accepted where <condition>`, fix deleting it; one whose condition fails
+    is clean.
   - ROOT-11: A finding's row names the entry and says `unlisted` (its fact adds the base list's spelling for a name that
     differs only in case, the spelling of the case that names it, and the condition of a case that names the entry)
   - ROOT-12: with both ways out in the fix, move it to its owner's directory or declare it with a reason, the item that
@@ -773,7 +774,9 @@ It applies these rules:
   unlisted; a Flux bootstrap deeper than `clusters/<name>/flux-system/` is unlisted, and a condition is met by the name
   alone, so an empty or symlinked `frontend/package.json` meets it (ROOT-16); what `docker/` holds beside its
   Dockerfiles is not judged, and a `docker/` whose Dockerfiles lie only in subfolders, or are named plain `Dockerfile`,
-  is unlisted.
+  is unlisted; the form of a root or layout entry's `ends` is judged, never the state of the item it names, so an entry
+  whose item closed while it stays (dropped, closed by a partial landing) is clean while its release needs it; the item
+  that an `ends` names deletes its entry in its own done-when.
 - `file-suffix`:
   - SUFFIX-1: a tracked file whose basename has no suffix is a finding,
   - SUFFIX-2: unless it is executable (index mode 100755), a symlink (120000) or a gitlink (160000),
@@ -803,7 +806,10 @@ It applies these rules:
   - SUFFIX-11: and one `script-name` entry covers both the shape and the location of its path.
   - SUFFIX-12: A declared path that is not tracked is a finding of the declared rule, `unused`,
   - SUFFIX-13: whose fix deletes every `[[layout.allow]]` entry of that path (an untracked path makes each of its
-    entries stale; the fix names no rule); a declaration for a file that already complies is clean.
+    entries stale; the fix names no rule).
+  - SUFFIX-21: A tracked path whose declaration stops no finding of its rule is `unused` of that rule, fact
+    `[[layout.allow]] stops no <rule> finding`, fix deleting that rule's entry; the release a repository pins decides
+    which findings exist.
   - SUFFIX-14: A suffixless file says `tracked`
   - SUFFIX-15: with both ways out, give it a suffix or declare it with its keys, in prose with no command;
   - SUFFIX-16: findings are sorted by path and all printed.
@@ -965,7 +971,7 @@ It applies these rules:
     rule `test-import` on the importer's path, which exempts all its imports
   - TESTIMPORT-16: (an untracked declared path is a finding; a `test-layout` declaration does not cover it). Importers
     are decoded as Python 3.14 reads source and parsed:
-  - TESTIMPORT-17: a file that does not parse (`<path> is not valid Python (...)`)
+  - TESTIMPORT-17: a file that does not parse, a declared importer included (`<path> is not valid Python (...)`)
   - TESTIMPORT-18: or cannot be read
   - TESTIMPORT-19: makes the `files` row `✗ not checked` with the reason (exit 2); no other file is read.
   - TESTIMPORT-20: All findings print sorted by path and line and no configuration switches the rule off.

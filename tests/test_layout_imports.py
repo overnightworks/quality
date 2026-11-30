@@ -186,3 +186,26 @@ def test_a_declaration_exempts_only_its_importer_under_its_own_rule(build_repo, 
     """TESTIMPORT-15, SUFFIX-10, SUFFIX-12: a declaration covers its importer under its own rule; a stale one is red."""
     repo = build_repo(project({"tests/conftest.py": "", "tests/support/y.py": "import conftest\n", CONFIG: config}))
     assert red(repo, RULE) == expected
+
+
+def test_a_declaration_for_an_importer_with_nothing_red_is_unused(build_repo):
+    """SUFFIX-21: an importer importing nothing red has nothing to stop."""
+    repo = build_repo(project({"tests/support/y.py": "import json\n", CONFIG: ONE_JOB + declaring("tests/support/y.py", rule=RULE)}))
+    (finding,) = rule_findings(repo, RULE)
+    assert (finding.path, finding.event, finding.fact) == ("tests/support/y.py", FindingEvent.UNUSED, "[[layout.allow]] stops no test-import finding")
+
+
+def test_a_declared_importer_that_does_not_parse_is_unparsable(build_repo, capsys):
+    """TESTIMPORT-17: a declared importer is parsed too."""
+    repo = build_repo(project({"tests/support/y.py": "def broken(:\n", CONFIG: ONE_JOB + declaring("tests/support/y.py", rule=RULE)}))
+    code, output = check_output(capsys, repo)
+    assert code == 2
+    assert f"{refusal_row('files')}tests/support/y.py is not valid Python (" in output
+
+
+def test_a_tracked_declared_importer_missing_from_disk_is_unused(build_repo):
+    """SUFFIX-21."""
+    repo = build_repo(project({"tests/support/y.py": "import json\n", CONFIG: ONE_JOB + declaring("tests/support/y.py", rule=RULE)}))
+    (repo / "tests" / "support" / "y.py").unlink()
+    (finding,) = rule_findings(repo, RULE)
+    assert (finding.path, finding.event) == ("tests/support/y.py", FindingEvent.UNUSED)

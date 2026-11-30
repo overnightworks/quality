@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from quality import checkout, repository
 from quality.config_allowances import LayoutAllowance, declared_paths
 from quality.markdown_fences import live_line_indexes
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, allowance_clause, stale_declaration
+from quality.report import CannotJudge, Finding, FindingEvent, Instruction, allowance_clause, apply_declarations
 from quality.rules import Rule
 
 CLAUDE_NESTED_NAME = ".claude/claude.md"
@@ -71,7 +71,7 @@ def check_agents_md(
     root: Path, tracked: list[str], repositories: list[str], allowances: Sequence[LayoutAllowance]
 ) -> list[Finding]:
     """A tracked AGENTS.md sits at the root only, in exact case, unless `allowances` declare a nested path against
-    this rule; a declaration of an untracked path is a finding too.
+    this rule; a declaration of an untracked path, or of one with nothing to stop, is a finding too.
 
     The root AGENTS.md has a title that is the name of one of the GitHub `repositories` (`owner/name`), then only
     the sections of the document set once and in order, within its size.
@@ -88,25 +88,24 @@ def check_agents_md(
 
 
 def _placement_findings(tracked: list[str], declared: set[str]) -> list[Finding]:
-    """The `misplaced` and `misnamed` findings of the tracked AGENTS.md files and the `unused` ones of the `declared`
-    paths no tracked file has, sorted by path."""
-    found = [_placement_finding(path, declared) for path in tracked if path != AGENTS_FILE]
-    stale = [stale_declaration(path, Rule.AGENTS_MD) for path in declared - set(tracked)]
-    return sorted([*(finding for finding in found if finding), *stale], key=lambda finding: finding.path)
+    """The `misnamed` findings of the tracked AGENTS.md files, which no declaration stops, and the `misplaced` ones with
+    the `unused` declarations `apply_declarations` makes of them, sorted by path."""
+    guidance = [path for path in tracked if path != AGENTS_FILE and PurePosixPath(path).name.casefold() == AGENTS_FILE.casefold()]
+    misnamed = [path for path in guidance if path.casefold() == AGENTS_FILE.casefold()]
+    misplaced = [_misplaced(path) for path in guidance if path not in misnamed]
+    return sorted(
+        [*map(_misnamed, misnamed), *apply_declarations(Rule.AGENTS_MD, misplaced, declared, tracked)],
+        key=lambda finding: finding.path,
+    )
 
 
-def _placement_finding(path: str, declared: set[str]) -> Finding | None:
-    if PurePosixPath(path).name.casefold() != AGENTS_FILE.casefold():
-        return None
-    if path.casefold() == AGENTS_FILE.casefold():
-        fact, fix, event = "the document set's path is exact", f"rename it to {AGENTS_FILE}", FindingEvent.MISNAMED
-    elif path in declared:
-        return None
-    else:
-        fix = (f"move what an agent needs into the root {AGENTS_FILE} or delete it, "
-               f"or {allowance_clause(Rule.AGENTS_MD)}")
-        fact, event = "guidance outside the root file", FindingEvent.MISPLACED
-    return Finding(Rule.AGENTS_MD, path, None, fact, fix, event=event)
+def _misnamed(path: str) -> Finding:
+    return Finding(Rule.AGENTS_MD, path, None, "the document set's path is exact", f"rename it to {AGENTS_FILE}", event=FindingEvent.MISNAMED)
+
+
+def _misplaced(path: str) -> Finding:
+    fix = f"move what an agent needs into the root {AGENTS_FILE} or delete it, or {allowance_clause(Rule.AGENTS_MD)}"
+    return Finding(Rule.AGENTS_MD, path, None, "guidance outside the root file", fix, event=FindingEvent.MISPLACED)
 
 
 def _shape_findings(text: str, tracked: list[str], repositories: list[str]) -> list[Finding]:

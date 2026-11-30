@@ -7,7 +7,7 @@ from pathlib import PurePosixPath
 
 from quality import checkout, python_imports, ratchet
 from quality.config_allowances import LayoutAllowance, declared_paths
-from quality.report import Finding, FindingEvent, Unparsable, allowance_clause, stale_declaration
+from quality.report import Finding, FindingEvent, Unparsable, allowance_clause, apply_declarations
 from quality.rules import Rule
 
 EXECUTABLE_MODE = "100755"
@@ -56,12 +56,10 @@ WRAPPED_NAME = re.compile(r"__(.+)__")
 
 def check_file_suffix(modes: Mapping[str, str], allowances: Sequence[LayoutAllowance]) -> list[Finding]:
     """Every tracked file without a suffix is executable, a symlink or gitlink, a dotfile, tool-mandated or declared;
-    a declaration of an untracked path is a finding too. `modes` maps each tracked path to its index mode. Findings are
-    sorted by path."""
-    declared = declared_paths(allowances, Rule.FILE_SUFFIX)
-    findings = [_suffixless(path) for path, mode in modes.items() if path not in declared and _lacks_suffix(path, mode)]
-    findings += [stale_declaration(path, Rule.FILE_SUFFIX) for path in declared - modes.keys()]
-    return sorted(findings, key=lambda finding: finding.path)
+    a declaration of an untracked path, or of a path with nothing to stop, is a finding too. `modes` maps each tracked
+    path to its index mode. Findings are sorted by path."""
+    findings = [_suffixless(path) for path, mode in modes.items() if _lacks_suffix(path, mode)]
+    return apply_declarations(Rule.FILE_SUFFIX, findings, declared_paths(allowances, Rule.FILE_SUFFIX), modes.keys())
 
 
 def _lacks_suffix(path: str, mode: str) -> bool:
@@ -107,17 +105,15 @@ def _judged_scripts(
     allowances: Sequence[LayoutAllowance],
     problem_of: Callable[[str, bytes], tuple[FindingEvent, str, str] | None],
 ) -> list[Finding]:
-    declared = declared_paths(allowances, rule)
     findings = []
     for path, mode in modes.items():
         content = contents.get(path)
-        if content is None or path in declared or not _is_script(path, mode, content):
+        if content is None or not _is_script(path, mode, content):
             continue
         if problem := problem_of(path, content):
             event, fact, fix = problem
             findings.append(Finding(rule, path, None, fact, fix, event=event))
-    findings += [stale_declaration(path, rule) for path in declared - modes.keys()]
-    return sorted(findings, key=lambda finding: finding.path)
+    return apply_declarations(rule, findings, declared_paths(allowances, rule), modes.keys())
 
 
 def _under_tests(path: str) -> bool:
@@ -239,23 +235,21 @@ def check_test_layout(modes: Mapping[str, str], allowances: Sequence[LayoutAllow
     `fixtures/` folder or a file in the top-level `e2e/`, and no `__init__.py` lies there outside `fixtures/`; a
     `test_*.py` outside `fixtures/` and the top-level `e2e/` lies in the folder that mirrors its module and is named
     `test_<module>[_<aspect>].py`, or lies directly beside the `support/` folder that holds a tracked helper it is named
-    after (LAYOUT-50); a declaration of an untracked path is a finding too. A project is judged when it
+    after (LAYOUT-50); a declaration of an untracked path, or of a path with nothing to stop, is a finding too. A project is judged when it
     has a package. A Vitest test of a frontend project lies beside the file it tests and a Playwright spec in the
     project's spec folder (LAYOUT-51)."""
-    declared = declared_paths(allowances, Rule.TEST_LAYOUT)
     tracked = [PurePosixPath(path) for path in modes]
     mirrors = {
         project.tests_directory: _ProjectMirror.of(project, tracked)
         for project in python_projects(modes)
         if project.packages
     }
-    findings = _frontend_findings(modes, declared, mirrors.keys())
+    findings = _frontend_findings(modes, mirrors.keys())
     for path in tracked:
         tests = next((tests for tests in mirrors if tests in path.parents), None)
-        if tests is not None and str(path) not in declared:
+        if tests is not None:
             findings += _test_layout_findings(path, tests, mirrors[tests])
-    findings += [stale_declaration(path, Rule.TEST_LAYOUT) for path in declared - modes.keys()]
-    return sorted(findings, key=lambda finding: finding.path)
+    return apply_declarations(Rule.TEST_LAYOUT, findings, declared_paths(allowances, Rule.TEST_LAYOUT), modes.keys())
 
 
 def _test_layout_findings(path: PurePosixPath, tests: PurePosixPath, mirror: _ProjectMirror) -> list[Finding]:
@@ -441,7 +435,7 @@ def _mirror_finding(path: PurePosixPath, problems: Sequence[_Problem]) -> Findin
     return _test_layout_finding(str(path), FindingEvent.MISPLACED, facts, fixes)
 
 
-def _frontend_findings(modes: Mapping[str, str], declared: set[str], python_tests: Iterable[PurePosixPath]) -> list[Finding]:
+def _frontend_findings(modes: Mapping[str, str], python_tests: Iterable[PurePosixPath]) -> list[Finding]:
     """A frontend test sits beside a file it tests and a spec lies in its project's spec folder; a path under a judged Python
     `tests/` is left to the Python cases."""
     projects = {PurePosixPath(project) for project in frontend_projects(modes)}
@@ -450,7 +444,7 @@ def _frontend_findings(modes: Mapping[str, str], declared: set[str], python_test
     for path, mode in modes.items():
         file = PurePosixPath(path)
         project = next((folder for folder in file.parents if folder in projects), None)
-        if project is None or path in declared or mode == GITLINK_MODE or not _is_judged_test(file):
+        if project is None or mode == GITLINK_MODE or not _is_judged_test(file):
             continue
         if any(tests in file.parents for tests in python_tests):
             continue
@@ -553,16 +547,12 @@ def check_test_import(
     """No importer imports a test module or a conftest: every `import` and `from ... import` statement is read, in a
     function or under `if TYPE_CHECKING:` too, and an absolute name is red when its components are the trailing
     components of a target's path, a relative one when it resolves to the target's path; a from-import checks its
-    module and each imported name. A declaration exempts its importer; a declaration of an untracked path is a finding.
+    module and each imported name. A declaration exempts its importer, which is still parsed; a declaration of an untracked
+    path, or of an importer with nothing to stop, is a finding.
     `contents` holds the bytes of `test_import_candidates`. Findings are sorted by path and line."""
-    declared = declared_paths(allowances, Rule.TEST_IMPORT)
     targets = ImportTargets.among(file for file, _, _ in _judged_paths(modes, links=True) if _is_import_target(file))
-    findings = []
-    for path, content in contents.items():
-        if path not in declared:
-            findings += _import_findings(path, content, targets)
-    findings += [stale_declaration(path, Rule.TEST_IMPORT) for path in declared - modes.keys()]
-    return sorted(findings, key=lambda finding: (finding.path, finding.line or 0))
+    findings = [finding for path, content in contents.items() for finding in _import_findings(path, content, targets)]
+    return apply_declarations(Rule.TEST_IMPORT, findings, declared_paths(allowances, Rule.TEST_IMPORT), modes.keys())
 
 
 def _judged_paths(modes: Mapping[str, str], *, links: bool = False) -> Iterator[tuple[PurePosixPath, PurePosixPath, tuple[str, ...]]]:
