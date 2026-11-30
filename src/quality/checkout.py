@@ -250,13 +250,6 @@ def read_release_tags(access: process.GitAccess, every_second: Callable[[int], N
     return release_tags_listed(listed.stdout)
 
 
-class TaggedCommit(NamedTuple):
-    """The commit a release tag points at, and the time it was committed."""
-
-    commit: str
-    committed: datetime
-
-
 def read_release_dates(
     access: process.GitAccess, tags: Iterable[str], every_second: Callable[[int], None] | None = None
 ) -> dict[str, datetime]:
@@ -282,6 +275,19 @@ def read_release_dates(
         listed = git_in_scratch("for-each-ref", f"--format=%(refname:strip=2) {COMMITTED_TIME}", "refs/tags")
     times = (line.split(" ") for line in listed.splitlines())
     return {tag: datetime.fromtimestamp(int(seconds), UTC) for tag, seconds in times}
+
+
+class DatedReleases(NamedTuple):
+    """The release tags of the gate repository: the commit each points at and the time that commit was committed."""
+
+    commits: ReleaseTags
+    committed: dict[str, datetime]
+
+
+def read_dated_release_tags(access: process.GitAccess) -> DatedReleases:
+    """`read_release_tags` and `read_release_dates` of every release tag it lists, which fail as they do."""
+    tags = read_release_tags(access)
+    return DatedReleases(tags, read_release_dates(access, tags))
 
 
 def release_order(tag: str) -> tuple[int, ...]:

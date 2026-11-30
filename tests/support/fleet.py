@@ -3,11 +3,12 @@ import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 
 from quality import cli
+from quality.checkout import DatedReleases
 from quality.fleet import ListingFetch, TagReader
 from quality.report import CannotJudge
 from quality.rules import Rule
@@ -18,6 +19,15 @@ GITHUB_BASE_VARIABLE = "FAKE_GITHUB_BASE"
 # GIT_CONFIG_COUNT itself.
 GITHUB_REDIRECT = f'set -- -c "url.${GITHUB_BASE_VARIABLE}.insteadOf=https://github.com/" "$@"'
 NEWEST, OLDER = "b" * 40, "a" * 40
+
+
+REPORT_NOW = datetime(2026, 11, 6, 12, tzinfo=UTC)
+RELEASE_AGE = timedelta(days=2, hours=5)  # how long before `REPORT_NOW` each release of `dated` was committed
+
+
+def dated(commits: Mapping[str, str]) -> DatedReleases:
+    """The release tags `commits` names, each committed `RELEASE_AGE` before `REPORT_NOW`."""
+    return DatedReleases(dict(commits), {tag: REPORT_NOW - RELEASE_AGE for tag in commits})
 
 
 RELEASES = {"v0.9.0": OLDER, "v0.10.0": NEWEST}  # the newest by version, not by text
@@ -77,7 +87,7 @@ def report_in(
     monkeypatch,
     clock: Callable[[], float],
     words: tuple[str, ...] = (),
-    tags: TagReader = lambda: RELEASES,
+    tags: TagReader = lambda: dated(RELEASES),
     environment: Mapping[str, str] | None = None,
     fetch_listing: ListingFetch | None = None,
 ) -> Printed:
@@ -87,7 +97,7 @@ def report_in(
         release_tags=tags,
         fetch_listing=fetch_listing or Listing({}),
         clock=clock,
-        now=lambda: datetime(2026, 11, 6, 12, tzinfo=UTC),
+        now=lambda: REPORT_NOW,
         environment=environment or {},
     )
     printed = capsys.readouterr()

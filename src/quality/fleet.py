@@ -37,6 +37,7 @@ from quality import (
     gate_calls,
     layout,
     output,
+    pin_lag,
     process,
     ratchet,
     report,
@@ -154,7 +155,7 @@ SWITCHED_RULES = tuple(rule for rule in RELEASES if rule not in EVERY_RELEASE_EN
 MATRIX_COLUMNS = (*FIXED_MATRIX_COLUMNS, *(rule.rule for rule in SWITCHED_RULES))
 
 
-TagReader = Callable[[], checkout.ReleaseTags]
+TagReader = Callable[[], checkout.DatedReleases]
 
 
 class ReleaseTagsError(Exception):
@@ -363,17 +364,18 @@ def select_repositories(fleet: Fleet, token: str, fetch_listing: ListingFetch) -
     return tuple(selected[key] for key in sorted(selected))
 
 
-def release_tags_or_none(tags: checkout.ReleaseTags | ReleaseTagsError) -> checkout.ReleaseTags | None:
-    return None if isinstance(tags, ReleaseTagsError) else tags
+def release_tags_or_none(tags: checkout.DatedReleases | ReleaseTagsError) -> checkout.ReleaseTags | None:
+    return None if isinstance(tags, ReleaseTagsError) else tags.commits
 
 
-def read_release_tags() -> checkout.ReleaseTags:
-    """Release tag -> commit of the gate repository, the annotated ones peeled, read anonymously; no tag is unreadable."""
+def read_release_tags() -> checkout.DatedReleases:
+    """Release tag -> commit and commit time of the gate repository, the annotated ones peeled, read anonymously; no tag is
+    unreadable."""
     try:
-        tags = checkout.read_release_tags(process.Anonymous())
+        tags = checkout.read_dated_release_tags(process.Anonymous())
     except process.ProcessError as error:
         raise ReleaseTagsError(str(error)) from error
-    if not tags:
+    if not tags.commits:
         raise ReleaseTagsError("no release tag")
     return tags
 
@@ -466,7 +468,7 @@ def git(
 
 
 def render(
-    rows: list[Row], today: date, tags: checkout.ReleaseTags | ReleaseTagsError, ci_time: fleet_ci_time.FleetCiTime,
+    rows: list[Row], today: date, tags: checkout.DatedReleases | ReleaseTagsError, lags: pin_lag.Lags, ci_time: fleet_ci_time.FleetCiTime,
     between: list[fleet_clones.RepositoryPair],
 ) -> tuple[str, ...]:
     heading = f"**Fleet report, {today.isoformat()}, quality {__version__}**"
@@ -474,7 +476,7 @@ def render(
     pins = release_tags_or_none(tags)
     matrix_heading = f"**Repo × rule, {newest_release_words(tags)}**"
     every_release = f"Every gate release enforces {words_joined([rule.rule for rule in EVERY_RELEASE_ENFORCES])}."
-    matrix = table_lines(MATRIX_COLUMNS, (matrix_cells(row, pins) for row in rows))
+    matrix = table_lines(MATRIX_COLUMNS, (matrix_cells(row, pins, lags) for row in rows))
     ci_heading = f"**CI time, last {fleet_ci_time.WINDOW_DAYS} days{output.SEPARATOR}{output.counted(ci_time.calls, 'API call')}**"
     ci_table = table_lines(fleet_ci_time.COLUMNS, (fleet_ci_time.table_cells(name, ci_time) for name in ci_time.rows))
     between_table = table_lines(fleet_clones.COLUMNS, (pair.cells for pair in between))
@@ -506,6 +508,7 @@ def run_report(
     show((output.Row(output.Glyph.NOTE, FLEET_SUBJECT, FleetEvent.FOUND, sources, count=len(names), counts_plural=False),))
     tags = _read_tags(release_tags, show)
     pins = release_tags_or_none(tags)
+    lags = {} if isinstance(tags, ReleaseTagsError) else pin_lag.lags_of(tags.committed, now)
     run_deadline = RunDeadline(started + REPORT_DEADLINE_SECONDS, clock)
     # One worker, so the requests stay serial; it reads beside the clones, which wait on git alone.
     with ThreadPoolExecutor(max_workers=1) as worker:
@@ -513,11 +516,11 @@ def run_report(
             fleet_ci_time.read_fleet_ci_time, names, today, environment.get(process.JOB_TOKEN_VARIABLE, ""), fetch_listing,
             checkout.DEFAULT_BRANCH, run_deadline,
         )
-        rows = _measure_rows(names, pins, show, run_deadline)
+        rows = _measure_rows(names, pins, lags, show, run_deadline)
         between = fleet_clones.pairs_between([unit for row in rows if isinstance(row, Measured) for unit in row.units])
         ci_time = reading.result()
     show(tuple(_unread_ci_time_row(name, row) for name, row in ci_time.rows.items() if row == fleet_ci_time.PartlyRead(fleet_ci_time.UNREADABLE)))
-    tables = render(rows, today, tags, ci_time, between)
+    tables = render(rows, today, tags, lags, ci_time, between)
     output.write_lines(tables, channels.out)
     try:
         output.append_step_summary(tables, environment)
@@ -530,7 +533,7 @@ def run_report(
         except OSError as error:
             output.write_pair(f"{fleet_ci_time.DOCUMENT_PATH} is not writable{output.SEPARATOR}{error}", (FIX_THEN_RERUN,), channels.err)
             return EXIT_NOT_MEASURED
-    problems = report_problems(rows, pins, tags)
+    problems = report_problems(rows, pins, lags, tags)
     if problems:
         output.write_pair(output.SEPARATOR.join((*problems, "the tables say so")), (Command(REPORT_COMMAND),), channels.err)
         return EXIT_NOT_MEASURED
@@ -540,14 +543,14 @@ def run_report(
 
 
 def _measure_rows(
-    names: tuple[str, ...], pins: checkout.ReleaseTags | None, show: Callable[[tuple[output.Row, ...]], None],
+    names: tuple[str, ...], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, show: Callable[[tuple[output.Row, ...]], None],
     run_deadline: RunDeadline,
 ) -> list[Row]:
     rows: list[Row] = []
     for name in names:
         time_left = run_deadline.left()
         measured = measure_repository(name, time_left)
-        show((report_row(measured, pins, time_left - run_deadline.left()),))
+        show((report_row(measured, pins, lags, time_left - run_deadline.left()),))
         rows.append(measured)
     return rows
 
@@ -556,7 +559,7 @@ def _unread_ci_time_row(name: str, reading: fleet_ci_time.PartlyRead) -> output.
     return output.Row(output.Glyph.COULD_NOT_CHECK, name, FleetEvent.PARTLY_READ, reading.reason, descriptive=True)
 
 
-def _read_tags(release_tags: TagReader, show: Callable[[tuple[output.Row, ...]], None]) -> checkout.ReleaseTags | ReleaseTagsError:
+def _read_tags(release_tags: TagReader, show: Callable[[tuple[output.Row, ...]], None]) -> checkout.DatedReleases | ReleaseTagsError:
     """The gate's release tags, read before any clone so each row's glyph is final when it prints; a failed read is its row."""
     try:
         return release_tags()
@@ -565,25 +568,25 @@ def _read_tags(release_tags: TagReader, show: Callable[[tuple[output.Row, ...]],
         return error
 
 
-def unread_files(row: Measured, pins: checkout.ReleaseTags | None) -> tuple[str, ...]:
+def unread_files(row: Measured, pins: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> tuple[str, ...]:
     """The files the row's matrix cells could not read, each once, in cell order."""
-    cells = matrix_cells(row, pins)
+    cells = matrix_cells(row, pins, lags)
     return tuple(dict.fromkeys(file for cell in cells if isinstance(cell, CannotRead) for file in cell.files))
 
 
-def report_row(row: Row, pins: checkout.ReleaseTags | None, seconds: float) -> output.Row:
+def report_row(row: Row, pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, seconds: float) -> output.Row:
     if isinstance(row, Unjudged):
         return output.Row(output.Glyph.COULD_NOT_CHECK, row.name, FleetEvent.NOT_MEASURED, row.reason, descriptive=True)
-    unread = unread_files(row, pins)
+    unread = unread_files(row, pins, lags)
     if unread:
         return output.Row(output.Glyph.COULD_NOT_CHECK, row.name, FleetEvent.PARTLY_READ, str(CannotRead(unread)), descriptive=True)
     return output.Row(output.Glyph.CLEAN, row.name, FleetEvent.MEASURED, f"{row.commit}{output.SEPARATOR}{output.format_duration(seconds)}")
 
 
-def report_problems(rows: list[Row], pins: checkout.ReleaseTags | None, tags: checkout.ReleaseTags | ReleaseTagsError) -> list[str]:
+def report_problems(rows: list[Row], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, tags: checkout.DatedReleases | ReleaseTagsError) -> list[str]:
     """What keeps the report from being whole, in the pair's order; empty when every repository was measured."""
     not_measured = sum(isinstance(row, Unjudged) for row in rows)
-    partly_read = sum(isinstance(row, Measured) and bool(unread_files(row, pins)) for row in rows)
+    partly_read = sum(isinstance(row, Measured) and bool(unread_files(row, pins, lags)) for row in rows)
     problems = []
     if not_measured:
         problems.append(f"{not_measured} of {output.counted(len(rows), 'repository', 'repositories')} not measured")
@@ -598,17 +601,17 @@ def words_joined(words: list[str]) -> str:
     return f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else "".join(words)
 
 
-def newest_release_words(tags: checkout.ReleaseTags | ReleaseTagsError) -> str:
+def newest_release_words(tags: checkout.DatedReleases | ReleaseTagsError) -> str:
     if isinstance(tags, ReleaseTagsError):
         return f"newest release unreadable ({tags}), pins shown as commits"
-    return f"newest release {newest_release(tags)}"
+    return f"newest release {newest_release(tags.commits)}"
 
 
 def newest_release(tags: checkout.ReleaseTags) -> str:
     return max(tags, key=checkout.release_order)
 
 
-def matrix_cells(row: Row, tags: checkout.ReleaseTags | None) -> tuple[Cell, ...]:
+def matrix_cells(row: Row, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> tuple[Cell, ...]:
     if not isinstance(row, Measured):
         return (row.name, status_label(row), *("",) * (len(MATRIX_COLUMNS) - 2))
     if row.workflows.unreadable:
@@ -617,8 +620,8 @@ def matrix_cells(row: Row, tags: checkout.ReleaseTags | None) -> tuple[Cell, ...
     release = gate_release(row.workflows.gate, is_gate, tags)
     return (
         row.name,
-        pin_cell(row.workflows.gate, "no gate", is_gate, tags),
-        pin_cell(row.workflows.codeql, "none", is_gate, tags),
+        pin_cell(row.workflows.gate, "no gate", is_gate, tags, lags),
+        pin_cell(row.workflows.codeql, "none", is_gate, tags, lags),
         *settings_cells(row.declared, release),
         *(rule_cell(rule, release, row.declared) for rule in SWITCHED_RULES),
     )
@@ -706,14 +709,16 @@ def switch_words(switch: Switch, declared: Declared) -> Cell:
     return ENFORCED if present else absent
 
 
-def pin_cell(calls: tuple[gate_calls.Call, ...], absent: str, is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> str:
+def pin_cell(
+    calls: tuple[gate_calls.Call, ...], absent: str, is_gate_repository: bool, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags
+) -> str:
     """The repository's own file counts only in the gate's repository; a remote ref is named by its release tag."""
     own = [SELF for call in calls if call.ref is None and is_gate_repository]
-    pins = [pin_words(call.ref, tags) for call in calls if call.ref is not None]
+    pins = [pin_words(call.ref, tags, lags) for call in calls if call.ref is not None]
     return CALLER_SEPARATOR.join(sorted({*own, *pins})) or absent
 
 
-def pin_words(ref: str, tags: checkout.ReleaseTags | None) -> str:
+def pin_words(ref: str, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> str:
     commit = checkout.commit_of(ref)
     if commit is None:
         return f"{ref} (not a commit)"
@@ -723,7 +728,8 @@ def pin_words(ref: str, tags: checkout.ReleaseTags | None) -> str:
     tag = released_tag(commit, tags)
     if tag is None:
         return f"{short} (no release)"
-    return tag if tag == newest_release(tags) else f"{tag} (behind)"
+    lag = lags[tag]
+    return tag if lag is None else f"{tag} (behind {lag.days} days)"
 
 
 def released_tag(commit: str, tags: checkout.ReleaseTags) -> str | None:

@@ -44,6 +44,14 @@ def lag_of(release: str, committed: Mapping[str, datetime], now: datetime) -> La
     return Lag(oldest, committed[oldest], age // DAY, age > BOUND_DAYS * DAY)
 
 
+type Lags = dict[str, Lag | None]
+
+
+def lags_of(committed: Mapping[str, datetime], now: datetime) -> Lags:
+    """The lag of a pin at each of the releases in `committed`."""
+    return {release: lag_of(release, committed, now) for release in committed}
+
+
 def _finding(pin: gate_calls.GatePin, lag: Lag, newest: str) -> Finding:
     committed = f"{lag.committed.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
     fact = output.SEPARATOR.join((f"pins {pin.release}", f"lacks {lag.release} of {committed}"))
