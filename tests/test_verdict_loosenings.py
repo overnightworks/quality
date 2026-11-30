@@ -22,7 +22,7 @@ from tests.support.architecture import (
     contracts_toml,
     loosened,
 )
-from tests.support.baselines import adapter_table, spec_table
+from tests.support.baselines import adapter_table, spec_table, twin_table
 from tests.support.generated_files import generated_config
 from tests.support.verdict import declaration, gate_config, job
 
@@ -30,6 +30,7 @@ CHECKS = gate_config("checks")
 GUARDED = contracts_ini({"guarded": FORBIDDEN})
 QWEN = "GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock"
 PRESENTATOR = "overnightworks/agent-presentator#371 of 2026-10-21"
+TEST_A, TEST_B = "tests/test_a.py", "tests/test_b.py"
 GRADIO = "        reason: gradio caps pillow<13; no image input"
 
 
@@ -129,6 +130,10 @@ UNDECLARED_KINDS = [
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), adapter_table({"tests/api": 3})), id="an adapter import count raised"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), adapter_table({"tests/api": 2, "tests/app": 1})), id="an adapter import directory added"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), ""), id="the adapter import baseline removed"),
+    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 2}})), id="a test twin count raised"),
+    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 1, "helpers": 1}, TEST_B: {"helpers": 1}})),
+         id="a copied test helper kind and a file added"),
+    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), ""), id="the test twin baseline removed"),
     kind(CHECKS, CHECKS, imports=(GUARDED, None), id="an import-linter config removed"),
     kind(CHECKS, CHECKS, imports=(GUARDED, contracts_ini({"guarded": FORBIDDEN}, roots=("shop", "extra"))),
          id="a session option changed"),
@@ -173,6 +178,11 @@ PRINTED = {
     "an adapter import count raised": ["    ! adapter import baseline raises tests/api 2 -> 3"],
     "an adapter import directory added": ["    ! adapter import baseline adds tests/app 1"],
     "the adapter import baseline removed": ["    ! adapter import baseline removed"],
+    "a test twin count raised": [f"    ! test twin baseline raises {TEST_A} twins 1 -> 2"],
+    "a copied test helper kind and a file added": [
+        f"    ! test twin baseline adds {TEST_A} helpers 1", f"    ! test twin baseline adds {TEST_B} helpers 1"
+    ],
+    "the test twin baseline removed": ["    ! test twin baseline removed"],
     "an import-linter config removed": ["    ! import-linter config in .importlinter removed"],
     "a session option changed": ["    ! import-linter changes root_packages"],
     "a contract removed": ['    ! import contract "guarded" removed'],
@@ -476,4 +486,28 @@ def test_a_removed_config_is_the_only_line_whatever_the_adapter_id_was():
 )
 def test_an_adapter_import_table_loosens_only_by_a_raised_or_added_count_or_its_removal(baselines, expected):
     """ADAPTERIMPORT-29, BASELINE-8: a base without the table is an adoption, and the lines stand after the spec lines."""
+    assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
+
+
+@pytest.mark.parametrize(
+    ("baselines", "expected"),
+    [
+        pytest.param(("", twin_table({TEST_A: {"twins": 2}})), [], id="a base without the table: adoption"),
+        pytest.param((None, twin_table({TEST_A: {"twins": 2}})), [], id="no base file: adoption of the file"),
+        pytest.param((twin_table({TEST_A: {"twins": 2}}), twin_table({TEST_A: {"twins": 2}})), [], id="equal"),
+        pytest.param(
+            (twin_table({TEST_A: {"twins": 2, "helpers": 1}, TEST_B: {"twins": 1}}), twin_table({TEST_A: {"twins": 1}})),
+            [], id="lowered, a kind and a file dropped",
+        ),
+        pytest.param((twin_table({TEST_A: {"twins": 2}}), "[test_twins]\n"), [], id="the table held and emptied"),
+        pytest.param(("", ""), [], id="neither side holds the table"),
+        pytest.param(
+            (adapter_table({"tests/api": 1}) + twin_table({TEST_A: {"twins": 1}}), adapter_table({"tests/api": 2}) + twin_table({TEST_A: {"twins": 2}})),
+            ["    ! adapter import baseline raises tests/api 1 -> 2", f"    ! test twin baseline raises {TEST_A} twins 1 -> 2"],
+            id="the twin lines stand after the adapter lines",
+        ),
+    ],
+)
+def test_a_test_twin_table_loosens_only_by_a_raised_or_added_count_or_its_removal(baselines, expected):
+    """TWIN-22, BASELINE-8: a base without the table is an adoption, and the lines stand last."""
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected

@@ -1,5 +1,8 @@
-from quality import baseline_file
+import pytest
+
+from quality import baseline_file, fleet
 from quality.rules import Area, Rule
+from tests.support.door import ROOT
 
 
 def test_every_rule_has_an_area():
@@ -12,3 +15,17 @@ def test_every_area_holds_a_rule():
 
 def test_the_debt_help_line_explains_the_ceiling_file():
     assert f"debt ceiling ({baseline_file.BASELINE_PATH})" in Area.DEBT.help_line
+
+
+@pytest.mark.integration
+def test_quality_holds_no_table_whose_switch_no_release_names_yet():
+    """#916 invariant: a gate older than the release that names a table's switch refuses the table as unknown (BASELINE-25), so
+    a table whose switch is main only stays out of quality's own baseline until that release."""
+    declared = fleet.read_declared(ROOT, [])
+    held = [
+        rule.value
+        for rule in Rule
+        for change in rule.release.switched
+        if change.release is None and change.switch in fleet.TABLE_OF_SWITCH and fleet.switch_words(change.switch, declared) == fleet.ENFORCED
+    ]
+    assert held == [], f"{baseline_file.BASELINE_PATH} holds the table of {held}, whose switch no release names yet: strip it before committing"
