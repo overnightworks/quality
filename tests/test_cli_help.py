@@ -515,7 +515,7 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
     ],
 )
 def test_a_wrong_invocation_is_the_pair_on_stderr_and_exit_2(capsys, argv, group, fact, help_owner):
-    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24, HELP-29: each wrong invocation is the
+    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24, HELP-29, MERGE-125: each wrong invocation is the
     pair in its own words on stderr with exit 2, and nothing is printed on stdout."""
     wording = fact.format(sep=SEPARATOR, commands=commands_of(*group), areas=", ".join(Area))
     code = cli.main(argv, environment={})

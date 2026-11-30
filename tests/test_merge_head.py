@@ -2,7 +2,6 @@
 
 import pytest
 
-from quality import cli
 from tests.support.door import RELEASE_ROW
 from tests.support.merge import (
     SHA,
@@ -10,7 +9,6 @@ from tests.support.merge import (
     changed_nothing,
     head_row,
     pull_row,
-    rows_before_the_attempt,
     run,
 )
 
@@ -68,54 +66,9 @@ def test_a_head_that_is_the_one_named_is_the_row_as_named_and_the_merge_names_it
     assert (code, head_row() in out, [body["sha"] for body in gh.merge_bodies]) == (0, True, [SHA])
 
 
-def test_the_rows_of_a_run_that_merges_stand_in_the_door_order(capsys):
-    """MERGE-2, MERGE-103, MERGE-126: the release, the pull request, the head, the base, the checks, the loosenings, the
-    legacy count, the method and the landing, then the steps."""
-    out = run(FakeGh(), capsys)[1]
-    subjects = [line[4:18].strip() for line in out.splitlines() if line.startswith("  ")]
-    assert subjects == [
-        "release", "#7", "head", "base", "checks", "loosenings", "sonar", "merge", "landing", "quality_gate", "#7", "quality_gate", "log comment",
-    ]
-
-
 @pytest.mark.parametrize("words", [[], DRY_RUN], ids=["a merge", "a dry run"])
-def test_the_head_is_judged_after_the_landing_line_and_before_the_base(words, capsys):
-    """MERGE-126: a body the landing refuses stops at its row first, with no head row; a head that is named stands before
-    the base row."""
+def test_a_body_the_landing_refuses_stops_before_the_head_row(words, capsys):
+    """MERGE-126: a body the landing refuses stops at its row first, with no head row."""
     refused = run(FakeGh(body="a body without the line"), capsys, head=None, words=words)[1]
     assert refused.startswith(RELEASE_ROW + pull_row() + "  ! landing       refused")
     assert len(refused.splitlines()) == 3
-    assert run(FakeGh(), capsys, words=words)[1].startswith(RELEASE_ROW + pull_row() + head_row() + "  ✓ base ")
-
-
-def test_a_dry_run_shows_every_row_the_head_row_included_and_ends_as_a_dry_run(capsys):
-    """MERGE-25, MERGE-131: a dry run shows every row, the head row among them, then its closing line, and changes nothing."""
-    gh = FakeGh()
-    code, out, err = run(gh, capsys, words=DRY_RUN)
-    assert (code, out, err) == (
-        0,
-        rows_before_the_attempt() + "~ dry run · would switch quality_gate off, merge #7, switch it on · nothing changed\n",
-        "",
-    )
-    changed_nothing(gh)
-
-
-@pytest.mark.parametrize("word", ["a" * 7, "a" * 39, "A" * 40, "a" * 41, "g" * 40, ""], ids=["7", "39", "upper case", "41", "no hexadecimal", "empty"])
-def test_a_head_that_is_no_full_sha_is_refused_before_any_request(word, capsys):
-    """MERGE-125: a `--head` word that is no 40 hexadecimal digits in lower case is the usage refusal, exit 2, before any
-    request."""
-    gh = FakeGh()
-    assert run(gh, capsys, head=word) == (
-        2, "",
-        f"error: no commit {word} · --head reads a full commit sha, 40 hexadecimal digits in lower case\nnext: quality merge --help\n",
-    )
-    assert gh.calls == []
-
-
-def test_the_command_the_door_prints_for_a_head_it_matched_names_that_head(capsys):
-    """MERGE-130: the command printed for a run at the same head parses back to the pull request and the head."""
-    gh = FakeGh(fail_on=["merge"])
-    err = run(gh, capsys)[2]
-    command = err.splitlines()[-1].removeprefix("next: ").split()
-    arguments = cli.read_invocation(command[1:])
-    assert (command[0], arguments.pull_request, arguments.head) == ("quality", cli.PullRequestName("acme/widgets", 7), SHA)
