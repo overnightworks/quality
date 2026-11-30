@@ -2474,7 +2474,9 @@ reason = "gradio caps pillow<13; no image input"
   position](output.md#refusals) (`[[advisories.allow]] entry 2`), except the last two, which name the `id` and `lock` and the
   key; [`check secrets --staged` reads only `[secrets]`](gate.md#declared-loosenings).
 - A new allowance, and one whose `until` moves later, is a [declared loosening](gate.md#declared-loosenings) the allowance
-  makes itself, so only the door merges it. The pull request writes the allowance, so its item, date and
+  makes itself, so only the door merges it.
+  A later `until` is declared only by a later `date` than the base entry's (VERDICT-84); otherwise the line is
+  undeclared and the door refuses it. The pull request writes the allowance, so its item, date and
   reason prove nothing alone: the review judges the allowance against the ruling its item holds, and the door merges only the
   head named to it. An `id` that is an alias covers every
   group carrying it in that lock, while the door names the `id` and the lock, not the packages.

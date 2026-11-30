@@ -565,7 +565,11 @@ ADDS_QWEN = "advisory allowance adds GHSA-462x-pgg6-55fp in " + QWEN + " until 2
         (gate_config("A"), gate_config("A") + allowance_config(until=datetime.date(2099, 12, 31)),
          [allows(f"adds GHSA-462x-pgg6-55fp in {QWEN} until 2099-12-31"), ONLY_DECLARED]),
         (gate_config("A") + allowance_config(), gate_config("A") + allowance_config(until=datetime.date(2027, 7, 31)),
-         [allows(f"extends GHSA-462x-pgg6-55fp in {QWEN} to 2027-07-31"), ONLY_DECLARED]),
+         [f"    ! advisory allowance extends GHSA-462x-pgg6-55fp in {QWEN} to 2027-07-31", "! red"]),
+        (gate_config("A") + allowance_config(),
+         gate_config("A") + allowance_config(until=datetime.date(2027, 7, 31), date=datetime.date(2026, 11, 2)),
+         [declared(f"advisory allowance extends GHSA-462x-pgg6-55fp in {QWEN} to 2027-07-31", f"{PRESENTATOR} of 2026-11-02"),
+          ONLY_DECLARED]),
         (gate_config("A") + allowance_config(), gate_config("A") + allowance_config(until=datetime.date(2026, 12, 31)), ["✓ green"]),
         (gate_config("A") + allowance_config(), gate_config("A") + allowance_config(reason="reworded"), ["✓ green"]),
         (gate_config("A") + allowance_config(), gate_config("A") + allowance_config(item="#116"), ["✓ green"]),
@@ -592,16 +596,16 @@ ADDS_QWEN = "advisory allowance adds GHSA-462x-pgg6-55fp in " + QWEN + " until 2
          [declared(B_REMOVED), allows(f"adds GHSA-462x-pgg6-55fp in {QWEN} until 2027-01-31"), ONLY_DECLARED]),
     ],
     ids=[
-        "adds", "adds with a far until", "extends", "until earlier", "reason reworded", "item changed",
+        "adds", "adds with a far until", "extends with the date of the base", "extends with a later date", "until earlier", "reason reworded", "item changed",
         "date changed", "deleted", "lock changed", "a pnpm lock", "id changed", "adoption",
         "unchanged", "a gate.loosened entry for an allowance", "next to an undeclared removal",
         "control characters in id and lock", "next to a declared removal",
     ],
 )
 def test_an_advisory_allowance_declares_its_own_loosening(judged, base, head, expected):
-    """VERDICT-64, VERDICT-65, VERDICT-66, VERDICT-67, NPM-1, ALLOW-10: an allowance the base lacks, or whose
-    until the head moves later, is a loosening declared with the allowance's own item and date; nothing else about an
-    allowance loosens, and a [[gate.loosened]] entry naming one matches nothing."""
+    """VERDICT-64, VERDICT-65, VERDICT-66, VERDICT-67, VERDICT-84, NPM-1, ALLOW-10: an allowance the base lacks, or
+    whose until the head moves later with a later date, is a loosening declared with the allowance's own item and
+    date, a later until without a later date is undeclared; nothing else about an allowance loosens, and a [[gate.loosened]] entry naming one matches nothing."""
     assert judged(base, head, A_RAN) == (0 if expected == ["✓ green"] else 1, expected)
 
 

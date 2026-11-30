@@ -265,6 +265,7 @@ entry; the door reads an entry's form, never its item.
 - VERDICT-65: An earlier
   `until`, a changed `reason`, `item` or `date`, and a deleted allowance loosen nothing; a changed `id` or `lock` is a
   new allowance.
+- VERDICT-84: An allowance whose `until` the head moves later is declared only when its `date` is later than the base entry's `date`; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until` beneath.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
