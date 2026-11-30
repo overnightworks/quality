@@ -162,15 +162,14 @@ def test_a_run_with_many_attempts_is_read_whole_through_the_pager():
     """VERDICT-11: a run whose jobs span many pages is read whole, page by page, as GitHub pages them."""
     template = json.loads((FIXTURES / "jobs-page1.json").read_text(encoding="utf-8"))["jobs"][0]
     run_jobs = [{**template, "id": number, "run_attempt": 1 + number // 32} for number in range(128)]
-    page_size = JOBS_PAGE_SIZE
     served = []
 
     def fetch(url):
-        start = len(served) * page_size
+        start = len(served) * JOBS_PAGE_SIZE
         served.append(url)
-        body = json.dumps({"total_count": len(run_jobs), "jobs": run_jobs[start : start + page_size]})
-        more = start + page_size < len(run_jobs)
+        body = json.dumps({"total_count": len(run_jobs), "jobs": run_jobs[start : start + JOBS_PAGE_SIZE]})
+        more = start + JOBS_PAGE_SIZE < len(run_jobs)
         return body, '<https://api.example/next>; rel="next"' if more else None
 
     assert len(read_jobs("o/r", "1", fetch)) == len(run_jobs)
-    assert len(served) == -(-len(run_jobs) // page_size)
+    assert len(served) == -(-len(run_jobs) // JOBS_PAGE_SIZE)
