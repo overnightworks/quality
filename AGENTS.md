@@ -8,7 +8,7 @@
 - `mise --cd src/quality/mise install --locked`: install the scanners `src/quality/mise/mise.toml` pins; needs mise; run on a fresh machine and after each change of that file.
 - `uv run quality check`: quality's own gate on this checkout; needs those scanners and network, since every run asks
   the server about the advisory databases.
-- `quality merge <owner/repo>#<pr>`: the door past a red gate; an agent runs it, and it merges only on the operator's consent at the head it merges.
+- `quality merge <owner/repo>#<pr> --head <sha>`: the door past a red gate; an agent runs it for a pull request red only for declared loosenings or legacy findings, naming the head its reviewers judged.
 - `gh workflow run release.yml -R overnightworks/quality -f version=X.Y.Z`: dispatch quality's release; an agent runs it once the release pull request's review and CI are green.
 
 ## Rules
@@ -19,7 +19,7 @@
 
 ## Owners
 
-- The operator decides every merge past a red gate.
+- The operator granted the head the merge past a red gate, through `quality merge`, of a pull request red only for loosenings he ruled or legacy findings.
 
 ## Documents
 
