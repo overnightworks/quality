@@ -1,5 +1,4 @@
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -8,7 +7,7 @@ from quality.config import GateSettings, LegacyMode
 from quality.ratchet import NO_RENAMES
 from quality.report import CannotJudge
 from quality.sides import Side
-from quality.verdict import JOBS_URL, MAX_PAGES, JobEvent, JobKind, JobOutcome, judge, read_jobs
+from quality.verdict import JOBS_PAGE_SIZE, MAX_PAGES, JobEvent, JobKind, JobOutcome, judge, read_jobs
 from tests.support.verdict import (
     GREEN_GATE,
     job,
@@ -163,7 +162,7 @@ def test_a_run_with_many_attempts_is_read_whole_through_the_pager():
     """VERDICT-11: a run whose jobs span many pages is read whole, page by page, as GitHub pages them."""
     template = json.loads((FIXTURES / "jobs-page1.json").read_text(encoding="utf-8"))["jobs"][0]
     run_jobs = [{**template, "id": number, "run_attempt": 1 + number // 32} for number in range(128)]
-    page_size = int(re.search(r"per_page=(\d+)", JOBS_URL).group(1))
+    page_size = JOBS_PAGE_SIZE
     served = []
 
     def fetch(url):
