@@ -26,27 +26,57 @@ def joined(*sources: str) -> str:
 @pytest.mark.parametrize(
     ("files", "expected"),
     [
-        ({"tests/test_a.py": joined(twin_test("test_one", "a"), twin_test("test_two", "x"))}, {"tests/test_a.py": 1}),
-        ({"tests/test_a.py": joined(twin_test("test_one", 1), twin_test("test_two", 2), twin_test("test_three", 3))}, {"tests/test_a.py": 2}),
-        ({"tests/test_a.py": joined(twin_test("test_one", 1), twin_test("test_two", 2), twin_test("test_five", 5), twin_test("test_three", 3, passes=4), twin_test("test_four", 3, passes=4))}, {"tests/test_a.py": 3}),
-        ({"tests/test_a.py": joined(twin_test("test_one", 1, passes=2), twin_test("test_two", 2, passes=2))}, {}),
-        ({"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two").replace("run", "other"))}, {}),
-        ({"tests/test_a.py": twin_test("test_one"), "tests/test_b.py": twin_test("test_two")}, {}),
+        ({A: joined(twin_test("test_one", "a"), twin_test("test_two", "x"))}, {A: 1}),
+        ({A: joined(twin_test("test_one", 1), twin_test("test_two", 2), twin_test("test_three", 3))}, {A: 2}),
         (
             {
-                "tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two")),
-                "tests/test_b.py": joined(twin_test("test_one"), twin_test("test_two")),
+                A: joined(
+                    twin_test("test_one", 1),
+                    twin_test("test_two", 2),
+                    twin_test("test_five", 5),
+                    twin_test("test_three", 3, passes=4),
+                    twin_test("test_four", 3, passes=4),
+                )
             },
-            {"tests/test_a.py": 1, "tests/test_b.py": 1},
+            {A: 3},
+        ),
+        ({A: joined(twin_test("test_one", 1, passes=2), twin_test("test_two", 2, passes=2))}, {}),
+        ({A: joined(twin_test("test_one"), twin_test("test_two").replace("run", "other"))}, {}),
+        ({A: twin_test("test_one"), B: twin_test("test_two")}, {}),
+        (
+            {
+                A: joined(twin_test("test_one"), twin_test("test_two")),
+                B: joined(twin_test("test_one"), twin_test("test_two")),
+            },
+            {A: 1, B: 1},
         ),
         ({"src/a.py": joined(twin_test("test_one"), twin_test("test_two"))}, {}),
         ({"tests/a.ts": joined(twin_test("test_one"), twin_test("test_two"))}, {}),
-        ({"tests/test_a.py": joined(twin_test("check_one"), twin_test("check_two"))}, {}),
-        ({"tests/test_a.py": joined(twin_test("test_one", decorator="@one\n"), twin_test("test_two", decorator="@two\n"))}, {"tests/test_a.py": 1}),
-        ({"tests/test_a.py": "class TestA:\n" + "".join(f"    {line}\n" for line in joined(twin_test("test_one"), twin_test("test_two")).splitlines())}, {"tests/test_a.py": 1}),
-        ({"tests/test_a.py": "def test_outer():\n" + "".join(f"    {line}\n" for line in joined(twin_test("test_one"), twin_test("test_two")).splitlines())}, {"tests/test_a.py": 1}),
-        ({"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two")), "tests/test_b.py": "def broken(:\n"}, {"tests/test_a.py": 1}),
-        ({"tests/test_a.py": joined(twin_test("test_one").replace("def", "async def"), twin_test("test_two").replace("def", "async def"))}, {"tests/test_a.py": 1}),
+        ({A: joined(twin_test("check_one"), twin_test("check_two"))}, {}),
+        ({A: joined(twin_test("test_one", decorator="@one\n"), twin_test("test_two", decorator="@two\n"))}, {A: 1}),
+        (
+            {
+                A: "class TestA:\n"
+                + "".join(f"    {line}\n" for line in joined(twin_test("test_one"), twin_test("test_two")).splitlines())
+            },
+            {A: 1},
+        ),
+        (
+            {
+                A: "def test_outer():\n"
+                + "".join(f"    {line}\n" for line in joined(twin_test("test_one"), twin_test("test_two")).splitlines())
+            },
+            {A: 1},
+        ),
+        ({A: joined(twin_test("test_one"), twin_test("test_two")), B: "def broken(:\n"}, {A: 1}),
+        (
+            {
+                A: joined(
+                    twin_test("test_one").replace("def", "async def"), twin_test("test_two").replace("def", "async def")
+                )
+            },
+            {A: 1},
+        ),
     ],
     ids=[
         "two twins count one in their file",
@@ -91,7 +121,10 @@ def folded_helper(name: str, tokens: int) -> str:
         ({A: helper("first", passes=0), B: helper("second", passes=0)}, {}),
         ({A: joined(helper("first"), helper("second"))}, {}),
         ({A: helper("first"), "src/b.py": helper("second")}, {}),
-        ({"tests/conftest.py": helper("first"), "tests/support/b.py": helper("second")}, {"tests/conftest.py": 1, "tests/support/b.py": 1}),
+        (
+            {"tests/conftest.py": helper("first"), "tests/support/b.py": helper("second")},
+            {"tests/conftest.py": 1, "tests/support/b.py": 1},
+        ),
         ({A: twin_test("test_one"), B: twin_test("test_two")}, {}),
         ({A: folded_helper("first", 39), B: folded_helper("second", 39)}, {A: 1, B: 1}),
         ({A: folded_helper("first", 40), B: folded_helper("second", 40)}, {}),
@@ -122,15 +155,19 @@ def test_a_file_counts_each_copied_helper_group_it_stands_in_below_clones_floor(
     ("files", "note"),
     [
         (
-            {"tests/test_a.py": joined(twin_test("test_one", 1), twin_test("test_two", 2)), "tests/b.py": helper("a"), "tests/c.py": helper("b")},
+            {
+                A: joined(twin_test("test_one", 1), twin_test("test_two", 2)),
+                "tests/b.py": helper("a"),
+                "tests/c.py": helper("b"),
+            },
             "1 test twin · 2 copied test helpers",
         ),
-        ({"tests/test_a.py": joined(twin_test("test_one", 1), twin_test("test_two", 2))}, "1 test twin"),
+        ({A: joined(twin_test("test_one", 1), twin_test("test_two", 2))}, "1 test twin"),
         ({"tests/b.py": helper("a"), "tests/c.py": helper("b")}, "2 copied test helpers"),
         (
             {
-                "tests/test_a.py": joined(twin_test("test_one", 1), twin_test("test_two", 2)),
-                "tests/test_b.py": joined(twin_test("test_one", 1), twin_test("test_two", 2)),
+                A: joined(twin_test("test_one", 1), twin_test("test_two", 2)),
+                B: joined(twin_test("test_one", 1), twin_test("test_two", 2)),
             },
             "2 test twins",
         ),
@@ -149,13 +186,13 @@ def test_the_debt_area_gets_one_open_note_at_the_repository(build_repo, capsys, 
 @pytest.mark.integration
 def test_no_note_prints_when_both_counts_are_zero(build_repo):
     """TWIN-4."""
-    assert rule_notes(build_repo({"tests/test_a.py": twin_test("test_one")}), Rule.TEST_TWIN) == []
+    assert rule_notes(build_repo({A: twin_test("test_one")}), Rule.TEST_TWIN) == []
 
 
 @pytest.mark.integration
 def test_the_rule_stands_in_the_debt_area_after_the_job_timeouts_and_only_reports(build_repo):
     """TWIN-9, TWIN-6: the rule's result holds no finding and is not measured only; its release switch is report-only."""
-    result = check_result(build_repo({"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two"))}))
+    result = check_result(build_repo({A: joined(twin_test("test_one"), twin_test("test_two"))}))
     debt = next(area for area in result.areas if area.area is Area.DEBT)
     rules = [verdict.rule for verdict in debt.verdicts]
     verdict = debt.verdicts[rules.index(Rule.TEST_TWIN)]
@@ -168,9 +205,13 @@ def test_the_rule_stands_in_the_debt_area_after_the_job_timeouts_and_only_report
 def test_every_other_line_and_the_exit_stay_as_the_same_run_without_the_rule(tmp_path, capsys, state):
     """TWIN-9: the note is the only line the rule adds, in every state of the baseline. The second repository has the same
     size and clone rows, because those streams fold names and literals, and no twin or copied helper."""
-    twins_files = {"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two")), "tests/b.py": helper("a"), "tests/c.py": helper("b")}
+    twins_files = {
+        A: joined(twin_test("test_one"), twin_test("test_two")),
+        "tests/b.py": helper("a"),
+        "tests/c.py": helper("b"),
+    }
     plain_files = {
-        "tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two").replace("run", "other")),
+        A: joined(twin_test("test_one"), twin_test("test_two").replace("run", "other")),
         "tests/b.py": helper("a"),
         "tests/c.py": helper("b", literal=2),
     }
@@ -181,7 +222,7 @@ def test_every_other_line_and_the_exit_stay_as_the_same_run_without_the_rule(tmp
 @pytest.mark.integration
 def test_a_baseline_that_cannot_be_read_refuses_size_and_clone_and_the_note_still_prints(build_repo):
     """TWIN-5, CLONE-9."""
-    repo = build_repo({"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two")), BASELINE_PATH: "[size\n"})
+    repo = build_repo({A: joined(twin_test("test_one"), twin_test("test_two")), BASELINE_PATH: "[size\n"})
     assert set(refusals(repo)) == {Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT}
     assert len(rule_notes(repo, Rule.TEST_TWIN)) == 1
 
@@ -190,7 +231,7 @@ def test_a_baseline_that_cannot_be_read_refuses_size_and_clone_and_the_note_stil
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def test_sources_that_cannot_be_read_refuse_the_area_and_print_no_note(build_repo):
     """TWIN-5."""
-    repo = build_repo({"tests/test_a.py": joined(twin_test("test_one"), twin_test("test_two"))})
-    Path(repo, "tests/test_a.py").chmod(0)
+    repo = build_repo({A: joined(twin_test("test_one"), twin_test("test_two"))})
+    Path(repo, A).chmod(0)
     assert Rule.TEST_TWIN in refusals(repo)
     assert rule_notes(repo, Rule.TEST_TWIN) == []
