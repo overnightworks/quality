@@ -11,6 +11,7 @@ folded holds `clones.MIN_TOKENS`. A case table stands in a decorator, which no s
 
 import ast
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from quality import clones
@@ -26,8 +27,8 @@ NOTE_PATH = "."
 class TwinCounts:
     """Per test file, the twins beyond the first of each group and the copied helper groups the file stands in."""
 
-    tests: dict[str, int]
-    helpers: dict[str, int]
+    tests: Mapping[str, int]
+    helpers: Mapping[str, int]
 
 
 def count_twins(sources: dict[str, bytes]) -> TwinCounts:
