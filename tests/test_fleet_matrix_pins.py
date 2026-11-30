@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from quality import baseline_file
 from quality.fleet import (
     COLUMNS,
     MATRIX_COLUMNS,
@@ -63,10 +64,19 @@ CLONE_TABLE_PIN = "e" * 40
 CLONE_RELEASES = {**FIRST_RELEASES, "v0.4.0": CLONE_RELEASE, "v0.5.0": CLONE_TABLE_PIN}
 
 
+HELD_TABLE_FIELDS = {
+    "has_clone_table": baseline_file.CLONES,
+    "has_literal_table": baseline_file.LITERAL_TEXT,
+    "has_spec_table": baseline_file.SPEC_CITATIONS,
+}
+
+
 def declared(**fields) -> Declared:
-    """A clone that declares nothing, with the given fields set."""
-    return Declared(**{"settings": None, "has_baseline": False, "has_clone_table": False, "has_literal_table": False, "has_spec_table": False, "has_import_config": False, "has_adapter_contract": False, "has_judged_project": False,
-                       "declares_catalogs": False, "unreadable": frozenset(), **fields})
+    """A clone that declares nothing, with the given fields set; a `has_..._table` field says it holds that table."""
+    tables = frozenset(HELD_TABLE_FIELDS[name] for name, held in fields.items() if name in HELD_TABLE_FIELDS and held)
+    others = {name: value for name, value in fields.items() if name not in HELD_TABLE_FIELDS}
+    return Declared(**{"settings": None, "has_baseline": False, "tables": tables, "has_import_config": False, "has_adapter_contract": False, "has_judged_project": False,
+                       "declares_catalogs": False, "unreadable": frozenset(), **others})
 
 
 CLONE = Rule.CLONE.release
