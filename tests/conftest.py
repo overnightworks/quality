@@ -384,8 +384,8 @@ def github_base(remotes, monkeypatch) -> None:
 
 @pytest.fixture(autouse=True)
 def unserved_github(fake_git, github_base) -> None:
-    """Looks every `https://github.com/` repository up below `remotes`, where nothing is served unless a test serves
-    it, so no test reaches github.com by accident."""
+    """Looks up below `remotes` every git call that names `https://github.com/`, where nothing is served unless a test
+    serves it, so no such call reaches github.com by accident."""
     fake_git(GITHUB_REDIRECT)
 
 
