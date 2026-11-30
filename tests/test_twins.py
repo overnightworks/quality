@@ -175,8 +175,22 @@ def test_a_file_counts_each_copied_helper_group_it_stands_in_below_clones_floor(
             {A: joined(twin_test("test_one", 1), twin_test("test_two", 2), twin_test("test_three", 3))},
             "2 test twins",
         ),
+        (
+            {
+                "tests/b.py": joined(helper("a"), helper("x", literal="s")),
+                "tests/c.py": joined(helper("b"), helper("y", literal="s")),
+            },
+            "4 copied test helpers",
+        ),
     ],
-    ids=["both", "twins only", "copies only", "plural", "a group of three in one file sums to two"],
+    ids=[
+        "both",
+        "twins only",
+        "copies only",
+        "plural",
+        "a group of three in one file sums to two",
+        "a file standing in two helper groups counts two",
+    ],
 )
 def test_the_debt_area_gets_one_open_note_at_the_repository(build_repo, capsys, files, note):
     """TWIN-4, TWIN-7: the note sums the files; a count of zero leaves its half out."""
