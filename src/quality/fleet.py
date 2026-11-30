@@ -604,11 +604,7 @@ def words_joined(words: list[str]) -> str:
 def newest_release_words(tags: checkout.DatedReleases | ReleaseTagsError) -> str:
     if isinstance(tags, ReleaseTagsError):
         return f"newest release unreadable ({tags}), pins shown as commits"
-    return f"newest release {newest_release(tags.commits)}"
-
-
-def newest_release(tags: checkout.ReleaseTags) -> str:
-    return max(tags, key=checkout.release_order)
+    return f"newest release {checkout.newest_release(tags.commits)}"
 
 
 def matrix_cells(row: Row, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> tuple[Cell, ...]:

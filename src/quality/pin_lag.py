@@ -78,7 +78,7 @@ def check_pin_lag(
             raise process.ProcessError("no release tag")
         oldest = oldest_release_lacked(pin.release, tags)
         committed = checkout.read_release_dates(access, [] if oldest is None else [oldest])
-        return max(tags, key=checkout.release_order), lag_of(pin.release, committed, now)
+        return checkout.newest_release(tags), lag_of(pin.release, committed, now)
 
     try:
         newest, lag = deadline.retried(

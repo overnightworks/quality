@@ -293,6 +293,10 @@ def release_order(tag: str) -> tuple[int, ...]:
     return tuple(int(number) for number in match.groups()) if match else ()
 
 
+def newest_release(tags: Iterable[str]) -> str:
+    return max(tags, key=release_order)
+
+
 def commit_of(ref: str) -> str | None:
     """The ref lowercased when it has the shape of a full commit, else None."""
     commit = ref.lower()
