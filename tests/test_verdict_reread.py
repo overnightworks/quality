@@ -444,7 +444,7 @@ def reread(capsys, monkeypatch, run_env, pull_request):
             2,
             ['· run 2 reads GitHub first listed "checks" (attempt 1) as in_progress',
              '! checks running attempt 1 · in_progress',
-             ("error: https://api.github.com/repos/o/r/actions/runs/1/jobs?filter=all&per_page=100 "
+             (f"error: {verdict.JOBS_URL.format(repo='o/r', run_id='1')} "
              "did not return the expected jobs page: KeyError('total_count')"), *NEXT_LINES[()]],
             10,
             id="in_progress, then a page without total_count",

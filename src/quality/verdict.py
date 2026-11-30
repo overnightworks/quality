@@ -40,8 +40,10 @@ from quality.sides import (
     read_renames,
 )
 
-JOBS_URL = "https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100"
-MAX_PAGES = 10
+JOBS_PAGE_SIZE = 20
+MAX_JOBS = 1000
+JOBS_URL = f"https://api.github.com/repos/{{repo}}/actions/runs/{{run_id}}/jobs?filter=all&per_page={JOBS_PAGE_SIZE}"
+MAX_PAGES = MAX_JOBS // JOBS_PAGE_SIZE
 MAX_REREADS = 12
 REREAD_INTERVAL_SECONDS = 10
 NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')

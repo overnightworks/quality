@@ -100,7 +100,7 @@ mandatory_jobs = ["checks"]
   that lists an entry late or drops one never hides a failure an earlier answer showed.
 - VERDICT-11: The verdict reads every page of the run's jobs.
 - VERDICT-12: A read whose jobs differ in number from the count the
-  listing gives, or that runs past 10 pages, cannot be judged.
+  listing gives, or that holds more than 1 000 jobs, cannot be judged.
 - VERDICT-13: On a pull request, removing a job the base config holds is the loosening `mandatory job "x" removed`, and the base's
   job is still judged; a declared removal (below) is no longer judged.
 - VERDICT-14: The gate's own jobs are judged through `needs` (the row `! quality / sonar  failure`, the check name GitHub shows)
