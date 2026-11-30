@@ -1710,8 +1710,8 @@ at its first bump to that release.
 
 No configuration
 switches the rule off. It first ships in v0.12.0, so a dependent meets it at its first bump to that release.
-quality's own checkout needs no workflow edit. The Python rows (RUNTIME-11 to RUNTIME-13) first ship in the first release
-after v0.28.0, so a dependent meets them at its first bump past that release. They leave these gaps: `npx`, `bunx`, `pnpm
+quality's own checkout needs no workflow edit. The Python rows (RUNTIME-11 to RUNTIME-13) first ship in v0.29.0,
+so a dependent meets them at its first bump to that release. They leave these gaps: `npx`, `bunx`, `pnpm
 dlx`, `cargo install`, `go install` (a row arrives with the first fleet caller), a `pip` or `uv` option that takes a value
 and that the reader does not know, before the subcommand (`pip --log f install x` is no finding), among `uv run`'s options
 when `uv run --help` does not list it (`uv run --python-preference only-system --with x t` is no finding) or in a call
@@ -2361,7 +2361,7 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
   no loosening.
 
 The `spec-length` rule, in the `debt` area, bounds each spec rule that a change adds or edits. It is always enforced and reads no
-table and no configuration; the rules it counts are the ones CITE-1 defines.
+table and no configuration; the rules it counts are the ones CITE-1 defines. It first ships in v0.29.0.
 
 - SPECLENGTH-1: **The limit.** A live spec rule that a change adds or edits and that has more than 40 words is a `too long`
   finding at its definition, and the run is red. A rule of exactly 40 words is clean.
@@ -2789,7 +2789,7 @@ spec, tap and junit reporters.
 - DURATIONS-4: **Facts.** `pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor` or `pytest hides phases under <s> s`; the fix is `add --durations=0 --durations-min=1 to addopts in <table>`, the table found or `[tool.pytest.ini_options]`.
 - DURATIONS-5: **No marker.** Nothing clears a finding: `addopts` holds for every layer and every call, a script's included, and a flow call may still raise its own floor to its layer's limit, which this rule does not read.
 - DURATIONS-6: **What cannot be read.** A `pyproject.toml` that is no UTF-8 TOML, and an `addopts` that is neither shell words nor a list of strings, are exit `2` naming the file (RANDOM-3); a non-numeric value counts as absent.
-- DURATIONS-7: **No release, no switch.** No configuration switches the rule off and no declaration table exists. It first ships in the next release, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+- DURATIONS-7: **No release, no switch.** No configuration switches the rule off and no declaration table exists. It first ships in v0.29.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
 Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own `--durations` or `--durations-min`; a configuration in `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini` or `setup.cfg`; `-p no:terminal`.
 
