@@ -150,6 +150,13 @@ def test_a_read_that_never_answers_is_tried_after_3_9_and_27_seconds_and_then_ca
     assert sleeps == [3, 9, 27]
 
 
+def test_a_gate_repository_without_a_release_tag_cannot_judge(caller, released):
+    """PINLAG-4."""
+    released()
+    with pytest.raises(CannotJudge):
+        pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), lambda _: None)
+
+
 def test_a_remote_that_never_answers_is_exit_two_through_the_door(caller, public, monkeypatch, capsys):
     """PINLAG-4."""
     monkeypatch.setattr(pin_lag, "RETRY_DELAYS_SECONDS", (0, 0, 0))
