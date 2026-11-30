@@ -31,6 +31,9 @@ from quality.sides import BaseSide, Side
 
 SHA_PREFIX_LENGTH = 12
 UNRULED_FIX = "write the operator's ruling that lets it in on the entry in quality/config.toml, its item and its date"
+LATER_DATE_FIX = (
+    "write the operator's ruling for the later until on the entry in quality/config.toml, its item and a date after {date}"
+)
 
 
 @dataclass(frozen=True)
@@ -81,15 +84,19 @@ def _secret_allowance_loosenings(base: BaseSettings, head: GateSettings) -> list
 
 
 def _allowance_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
-    """Each head allowance the base lacks, or whose `until` the head moves later, declared by its own item and date."""
-    base_until = {allowance.key: allowance.until for allowance in base.advisory_allowances}
+    """Each head allowance the base lacks, or whose `until` the head moves later, declared by its own item and date;
+    a later `until` is declared only by a `date` later than the base entry's."""
+    base_allowances = {allowance.key: allowance for allowance in base.advisory_allowances}
     loosenings = []
     for allowance in head.advisory_allowances:
-        until = base_until.get(allowance.key)
-        if until is None:
+        held = base_allowances.get(allowance.key)
+        if held is None:
             what = f"advisory allowance adds {allowance.id} in {allowance.lock} until {allowance.until.isoformat()}"
-        elif allowance.until > until:
+        elif allowance.until > held.until:
             what = f"advisory allowance extends {allowance.id} in {allowance.lock} to {allowance.until.isoformat()}"
+            if allowance.date <= held.date:
+                loosenings.append(Loosening(what, None, LATER_DATE_FIX.format(date=held.date.isoformat())))
+                continue
         else:
             continue
         loosenings.append(Loosening(what, Declaration(what, allowance.item, allowance.date, allowance.reason)))

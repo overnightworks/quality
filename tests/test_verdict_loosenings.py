@@ -147,7 +147,8 @@ UNDECLARED_KINDS = [
 ]
 SELF_DECLARED_KINDS = [
     kind(CHECKS, CHECKS + allowance_config(), id="an advisory allowance added"),
-    kind(CHECKS + allowance_config(), CHECKS + allowance_config(until=datetime.date(2027, 7, 31)), id="an advisory allowance extended"),
+    kind(CHECKS + allowance_config(), CHECKS + allowance_config(until=datetime.date(2027, 7, 31), date=datetime.date(2026, 11, 2)),
+         id="an advisory allowance extended"),
     kind(CHECKS, CHECKS + generated_config(), id="a generated file"),
 ]
 PRINTED = {
@@ -182,7 +183,7 @@ PRINTED = {
     "the adapter id moved": [f'    ! import contract id {ADAPTER_CONTRACT_ID} moves "guarded" -> "other"'],
     "a secret allowance added": [f"    ! secret allowance adds api-key in src/app.py{output.SEPARATOR}sha256 aaaaaaaaaaaa"],
     "an advisory allowance added": [f"    ! advisory allowance adds {QWEN} until 2027-01-31 · {PRESENTATOR}", GRADIO],
-    "an advisory allowance extended": [f"    ! advisory allowance extends {QWEN} to 2027-07-31 · {PRESENTATOR}", GRADIO],
+    "an advisory allowance extended": [f"    ! advisory allowance extends {QWEN} to 2027-07-31 · overnightworks/agent-presentator#371 of 2026-11-02", GRADIO],
     "a generated file": [
         "    ! size leaves out generated file frontend/src/lib/api/types.ts · #174 of 2026-10-30",
         "        reason: written by scripts/generate_types.py, proven by its --check",
@@ -215,6 +216,18 @@ def test_an_allowance_or_generated_text_copied_into_a_declaration_matches_nothin
     what = first.removeprefix("    ! ").rsplit(output.SEPARATOR, 1)[0]
     again = judged(base_config, head_config + declaration(what), baselines, imports)
     assert ([declared.what for declared in again.stale], again.blocked) == ([what], True)
+
+
+def test_a_later_until_without_a_later_date_is_undeclared_with_its_fix():
+    """VERDICT-84."""
+    head = CHECKS + allowance_config(until=datetime.date(2027, 7, 31))
+    assert printed(judged(CHECKS + allowance_config(), head, ("", ""), (None, None))) == [
+        f"    ! advisory allowance extends {QWEN} to 2027-07-31",
+        (
+            "        fix: write the operator's ruling for the later until on the entry in quality/config.toml, "
+            "its item and a date after 2026-10-21"
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
