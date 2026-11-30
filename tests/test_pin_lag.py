@@ -121,11 +121,13 @@ def test_a_repository_pinning_its_gate_in_two_workflows_at_one_release_is_judged
     assert len(findings_of(repo)) == 1
 
 
-def test_quality_s_own_checkout_is_not_judged_and_reads_nothing(caller, public):
-    """PINLAG-5."""
+def test_quality_s_own_checkout_is_not_judged_and_reads_nothing(caller, monkeypatch, capsys):
+    """PINLAG-5: a read of the unserved gate repository would refuse the area."""
+    monkeypatch.setattr(pin_lag, "RETRY_DELAYS_SECONDS", (0, 0, 0))
     own = {WORKFLOW_FILE: "on: push\njobs:\n  gate:\n    uses: ./.github/workflows/gate.yml\n"}
     repo = with_github_remote(caller(own), checkout.GATE_REPOSITORY)
-    assert findings_of(repo) == []
+    _, out, _ = fixed(capsys, repo, *CHECK_WORKFLOWS)
+    assert (refused(out, "workflows"), findings_of(repo)) == (False, [])
 
 
 class Sleeps(list):
