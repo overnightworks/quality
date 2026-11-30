@@ -433,14 +433,25 @@ LAYOUT_RULE_IDS = "agents-md, file-suffix, script-header, script-name, test-impo
             '[[layout.allow]]\npath = "NOTES"\nrule = [1]\nreason = "r"\nends = "#2"\n',
             f"{CONFIG_PATH} [[layout.allow]] entry 1 needs rule as one of {LAYOUT_RULE_IDS}",
         ),
+        (
+            '[[layout.allow]]\npath = "NOTES"\nrule = "naming"\nreason = "r"\nends = "#2"\n',
+            f"{CONFIG_PATH} [[layout.allow]] entry 1 needs rule as one of {LAYOUT_RULE_IDS}",
+        ),
     ],
-    ids=["an unknown rule", "a duplicate declaration", "an unhashable rule"],
+    ids=["an unknown rule", "a duplicate declaration", "an unhashable rule", "the naming rule"],
 )
 def test_a_layout_allowance_refusal_names_the_rules_in_plain_words(entries, message):
-    """REFUSAL-23: the refusal of a [[layout.allow]] entry prints rule ids as plain words, never an enum's or a list's repr."""
+    """REFUSAL-23, NAMING-17: the refusal of a [[layout.allow]] entry prints rule ids as plain words, never an enum's or a list's repr."""
     with pytest.raises(ConfigError) as refused:
         load_declarations(entries)
     assert refused.value.fact == message
+
+
+def test_no_config_table_declares_a_naming_deviation():
+    """NAMING-17: the deviations are quality's own file, so a `[[naming.allow]]` table is an unknown key."""
+    with pytest.raises(ConfigError) as refused:
+        load_declarations('[[naming.allow]]\nname = "x"\n')
+    assert refused.value.fact.startswith(f"{CONFIG_PATH} has unknown key naming")
 
 
 def test_a_layout_declaration_for_agents_md_is_read_as_written():
@@ -628,8 +639,8 @@ REFUSALS = all_refusals()
     ids=[f"{refusal.id} ({loader})" for refusal in REFUSALS for loader in refusal.loaders],
 )
 def test_a_config_refusal_carries_its_whole_fact_and_its_example_apart(refusal, loader, tmp_path):
-    """REFUSAL-20, REFUSAL-21, REFUSAL-24: every refusal names its table, entry position and unmet need as the fact,
-    without a Python repr, and carries the example the table owns as TOML lines, or none."""
+    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3: every refusal names its table, entry position and unmet need as
+    the fact, without a Python repr, and carries the example the table owns as TOML lines, or none."""
     error = refused_by(refusal, loader, tmp_path)
     assert (error.fact, error.example) == (refusal.fact, refusal.example)
 
