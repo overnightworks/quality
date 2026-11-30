@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
+from yaml.nodes import ScalarNode
 
 from quality.checkout import (
     GATE_REPOSITORY,
@@ -81,7 +81,7 @@ def read_workflows(clone: Path, tracked: list[str]) -> Workflows:
     return workflows_of(workflow_texts(clone, tracked))
 
 
-def _release_after(text: str, uses: yaml.ScalarNode) -> str | None:
+def _release_after(text: str, uses: ScalarNode) -> str | None:
     """The release the comment after the `uses:` value names, on the line the value ends on and with nothing after it;
     a block scalar ends on the line after its text, so none stands after it."""
     if uses.style in BLOCK_STYLES:
