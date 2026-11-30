@@ -5,8 +5,9 @@ turning of a refused read into `cannot judge`."""
 import os
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum, auto
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -27,6 +28,8 @@ GITHUB = "https://github.com/"
 GATE_REPOSITORY = "overnightworks/quality"
 GATE_URL = f"{GITHUB}{GATE_REPOSITORY}"
 RELEASE_TAGS_SECONDS = 60
+# The commit's time of an annotated tag (the `*` fields name the object it points at) or of a lightweight one.
+COMMITTED_TIME = "%(if)%(*committerdate:unix)%(then)%(*committerdate:unix)%(else)%(committerdate:unix)%(end)"
 DEFAULT_BRANCH = "main"
 RELEASE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
@@ -245,6 +248,40 @@ def read_release_tags(access: process.GitAccess, every_second: Callable[[int], N
     if listed.returncode != 0:
         raise process.ProcessError(f"git exited {listed.returncode}")
     return release_tags_listed(listed.stdout)
+
+
+class TaggedCommit(NamedTuple):
+    """The commit a release tag points at, and the time it was committed."""
+
+    commit: str
+    committed: datetime
+
+
+def read_release_dates(
+    access: process.GitAccess, tags: Iterable[str], every_second: Callable[[int], None] | None = None
+) -> dict[str, datetime]:
+    """The committer time of the commit each of `tags` points at, read by one depth-1, tree-less fetch of the tags from the
+    gate repository's remote into a scratch repository, in `access`. A git that fails is a `ProcessError`, as in
+    `read_release_tags`; no tag is none."""
+    refs = [f"refs/tags/{tag}:refs/tags/{tag}" for tag in tags]
+    if not refs:
+        return {}
+    with process.scratch_directory() as scratch:
+        network = process.network_git(access, scratch)
+
+        def git_in_scratch(*arguments: str) -> str:
+            ran = process.run_bounded_in_own_group(
+                network.command(*arguments), RELEASE_TAGS_SECONDS, network.environment, cwd=scratch, every_second=every_second
+            )
+            if ran.returncode != 0:
+                raise process.ProcessError(f"git exited {ran.returncode}")
+            return ran.stdout
+
+        git_in_scratch("init", "--quiet")
+        git_in_scratch("fetch", "--quiet", "--depth=1", "--filter=tree:0", "--no-tags", "--", GATE_URL, *refs)
+        listed = git_in_scratch("for-each-ref", f"--format=%(refname:strip=2) {COMMITTED_TIME}", "refs/tags")
+    times = (line.split(" ") for line in listed.splitlines())
+    return {tag: datetime.fromtimestamp(int(seconds), UTC) for tag, seconds in times}
 
 
 def release_order(tag: str) -> tuple[int, ...]:

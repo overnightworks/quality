@@ -265,15 +265,15 @@ def live_database(monkeypatch) -> None:
 
 
 @pytest.fixture
-def fake_git(tmp_path, monkeypatch):
-    """Puts a `git` first on PATH that runs every `preamble` (shell) installed so far, in order, and then the real git."""
+def fake_git(tmp_path_factory, monkeypatch):
+    """Puts a `git` first on PATH that runs every `preamble` (shell) installed so far, in order, and then the real git;
+    it lies outside the test's `tmp_path`, which a repository a test builds there would track."""
     real_git = shutil.which("git")
+    fake_bin = tmp_path_factory.mktemp("fake-git")
     preambles: list[str] = []
 
     def install(preamble: str) -> None:
-        fake_bin = tmp_path / "fake-git"
         if not preambles:
-            fake_bin.mkdir()
             monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
         preambles.append(preamble)
         (fake_bin / "git").write_text("#!/bin/sh\n" + "\n".join(preambles) + f'\nexec {real_git} "$@"\n')
@@ -372,6 +372,13 @@ def remotes(tmp_path) -> Path:
 def github_base(remotes, monkeypatch) -> None:
     """Where `https://github.com/` is served from; a test may point it at a local HTTP host instead."""
     monkeypatch.setenv(GITHUB_BASE_VARIABLE, f"{remotes}/")
+
+
+@pytest.fixture(autouse=True)
+def unserved_github(fake_git, github_base) -> None:
+    """Looks every `https://github.com/` repository up below `remotes`, where nothing is served unless a test serves
+    it, so no test reaches github.com by accident."""
+    fake_git(GITHUB_REDIRECT)
 
 
 @pytest.fixture

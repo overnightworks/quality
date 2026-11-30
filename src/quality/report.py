@@ -226,6 +226,7 @@ class FindingEvent(StrEnum):
     SECRET = "secret"  # noqa: S105 - the event word of a secret finding and no password
     PRINT_CALL = "print call"
     OPEN = "open"
+    BEHIND = "behind"
 
 
 class NoteEvent(StrEnum):
