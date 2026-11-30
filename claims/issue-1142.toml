@@ -1,0 +1,8 @@
+claim_id = "530115ec221647c6a1202f0acc442763"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "2ec5162c273cd4d3b843684bc3084a1cac0cfb81"
+branch = "claude/issue-1142-gate-calls-leave-checkout"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/quality/checkout.py", "src/quality/cli.py", "src/quality/fleet.py", "src/quality/gate_calls.py", "src/quality/merge.py", "src/quality/pin.py", "src/quality/pr_workflows.py", "tests/test_checkout.py", "tests/test_fleet_matrix_pins.py", "tests/test_gate_calls.py"]
+opened_commit = "5b607ef54dc26e4c6c24da2860fcf9f49e979204"
+whole_reason = "S1 moves one decision out of checkout.py, so its new module, the five callers that import it, its layer line, the split test module and the architecture sentence land together."
