@@ -1,8 +1,0 @@
-claim_id = "a83f6cd2c5f340c0998b88bda6992a23"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "a51fd4c6cb73b44b33d555f572bf5b9b02e8ccbe"
-branch = "claude/issue-1144-unneeded-declaration-is-unused"
-scope = ["docs/rules.md", "src/quality/agent_guidance.py", "src/quality/layout.py", "src/quality/report.py", "src/quality/root_layout.py", "tests/test_agent_guidance_agents_md.py", "tests/test_catalog_rules.py", "tests/test_layout.py", "tests/test_layout_frontend.py", "tests/test_layout_imports.py", "tests/test_layout_tests.py", "tests/test_root_layout.py", "tests/test_scanners.py"]
-opened_commit = "621ab304e0d25ed45cd1b59a7290c6aedd6fd6d4"
-whole_reason = "One rule change across root-layout and the six layout rules: the one owner of how a declaration applies, its four callers and their spec lines, each too small to land alone."
