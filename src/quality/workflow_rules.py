@@ -1,10 +1,7 @@
-"""Four rules over the tracked workflows, each reading a closed list of forms and judging anything outside it a finding.
+"""Three rules over the tracked workflows, each reading a closed list of forms and judging anything outside it a finding.
 
 `pr-concurrency`: a workflow a pull request triggers sets a top-level `concurrency` that groups a pull-request run by its
 number and cancels only pull-request runs; no expression is read.
-
-`pytest-workers`: every pytest call that runs tests in a `run:` script passes `-n` with more than zero workers or carries a
-`# pytest-workers: <reason>` marker; the script is read as POSIX shell words, never run.
 
 `runtime-install`: no `run:` script installs through an operating-system package manager or a Python tool outside a lock,
 or pipes a download into a shell, unless the step carries a `# runtime-install: <reason>` marker on the line above; the
@@ -26,7 +23,6 @@ import yaml
 from quality import checkout
 from quality.baseline_file import FIX_COMMAND, Baseline, JobKey, JobMinutes
 from quality.output import SEPARATOR
-from quality.pytest_options import WORKERS_NAMES, Option, pytest_arguments, running_options
 from quality.ratchet import CeilingFix
 from quality.report import CannotJudge, Example, Finding, FindingEvent, Note, NoteEvent, RuleResult
 from quality.rules import Rule
@@ -36,14 +32,12 @@ from quality.run_script import (
     PIPES,
     SHELLS,
     LineReading,
-    ScriptLine,
     Segment,
     Tool,
     command_words,
-    line_problems,
-    logical_lines,
     tool_arguments,
 )
+from quality.run_script_rule import UNREADABLE_FACT, Problem, ScriptRule, judge_scripts
 from quality.workflow_document import (
     PUSH_FILTER_KEYS,
     Document,
@@ -52,7 +46,6 @@ from quality.workflow_document import (
     PullRequestEvent,
     UnfollowableCall,
     UnreadableTrigger,
-    composed,
     guarded,
     hidden,
     hides_keys,
@@ -61,12 +54,10 @@ from quality.workflow_document import (
     mapping_entries,
     mapping_values,
     parsed,
-    physical_lines,
     pull_request_events,
     pushes_to_main,
     reached_workflows,
     readable_workflows,
-    run_steps,
     scalar_text,
     unreadable,
 )
@@ -185,93 +176,6 @@ def _fix(events: frozenset[PullRequestEvent]) -> Example:
     """The canonical block, with the group that tells a combined workflow's events apart."""
     group = GROUP_BY_EVENT if len(events) > 1 else GROUP
     return Example(FIX_LABEL, ("concurrency:", f"  group: {group}", f"  cancel-in-progress: {FLAG}"))
-
-
-PYTEST_FIX = "pass -n auto, or explain on the line above: # pytest-workers: <reason>"
-WITHOUT_WORKERS_FACT = "pytest runs without -n"
-ZERO_WORKERS_FACT = "pytest runs with -n 0"
-BAD_COUNT_FACT = "-n count is not a number above zero or auto"
-UNREADABLE_FACT = "command cannot be read to its end"
-RUN_TIME_FACT = "command is built at run time, pytest -n cannot be read"
-PYTEST_WORD = re.compile(r"(?<![\w-])pytest(?![\w-])")
-WHOLE_NUMBER = re.compile(r"\d+", re.ASCII)
-AUTOMATIC_COUNTS = frozenset({"auto", "logical"})
-Problem = tuple[FindingEvent, str]
-
-
-@dataclass(frozen=True)
-class ScriptRule:
-    """What one rule over the `run:` scripts brings: its marker, its reading of a line and its fix."""
-
-    rule: Rule
-    marker: Marker
-    reading: LineReading[Problem]
-    fix: str
-
-
-def _pytest_problem(parts: Sequence[Segment], index: int) -> Problem | None:
-    called = running_options(parts[index])
-    return None if called is None else _workers_problem(called)
-
-
-PYTEST_RULE = ScriptRule(
-    Rule.PYTEST_WORKERS,
-    Marker.of(Rule.PYTEST_WORKERS, above_step=False),
-    LineReading(
-        judge=_pytest_problem,
-        starts_call=lambda command: pytest_arguments(command) is not None,
-        holds_hidden_word=lambda text: bool(PYTEST_WORD.search(text)),
-        unreadable=(FindingEvent.INVALID, UNREADABLE_FACT),
-        built_at_run_time=(FindingEvent.INVALID, RUN_TIME_FACT),
-    ),
-    PYTEST_FIX,
-)
-
-
-def check_pytest_workers(root: Path, tracked: list[str]) -> RuleResult:
-    """Every pytest call in a `run:` of a tracked workflow, judged; the extent is how many workflows were read."""
-    return judge_scripts(PYTEST_RULE, root, tracked)
-
-
-def judge_scripts(script_rule: ScriptRule, root: Path, tracked: list[str]) -> RuleResult:
-    """Every `run:` step of every tracked workflow, read line by line under the rule; the extent is how many workflows were read."""
-    findings: list[Finding] = []
-    read = 0
-    for name, text in readable_workflows(root, tracked):
-        read += 1
-        file_lines = text.split("\n")
-        marked = script_rule.marker.lines(file_lines)
-        for step, run in run_steps(name, composed(name, text)):
-            if not script_rule.marker.clears_step(file_lines, step):
-                lines = list(logical_lines(physical_lines(run)))
-                marks = script_rule.marker.per_line_marks(file_lines, marked, step, run)
-                try:
-                    findings.extend(_script_findings(script_rule, name, lines, file_lines, marks))
-                except CannotJudge as error:
-                    raise unreadable(name, error.reason.fact) from error
-    return RuleResult(findings, read, False)
-
-
-def _script_findings(script_rule: ScriptRule, name: str, lines: list[ScriptLine], file_lines: list[str], marked: frozenset[int]) -> Iterator[Finding]:
-    reading = script_rule.reading
-    holds_hidden_word = reading.holds_hidden_word("\n".join(line.text for line in lines))
-    for line in lines:
-        if script_rule.marker.clears(file_lines, marked, line.first, line.last):
-            continue
-        for event, fact in line_problems(line.text, reading, holds_hidden_word):
-            yield Finding(script_rule.rule, name, line.first, fact, script_rule.fix, event=event)
-
-
-def _workers_problem(called: Sequence[Option]) -> Problem | None:
-    counts = [option.value for option in called if option.name in WORKERS_NAMES]
-    if not counts:
-        return FindingEvent.SERIAL, WITHOUT_WORKERS_FACT
-    count = counts[-1]
-    if count in AUTOMATIC_COUNTS:
-        return None
-    if WHOLE_NUMBER.fullmatch(count):
-        return None if count.strip("0") else (FindingEvent.SERIAL, ZERO_WORKERS_FACT)
-    return FindingEvent.INVALID, BAD_COUNT_FACT
 
 
 INSTALL_FIX = (
