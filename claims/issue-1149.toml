@@ -1,0 +1,8 @@
+claim_id = "05053e2c43c0457e936aa204061166b7"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "769343d850ec597e4bda15323e6f230ad00c0aa0"
+branch = "claude/issue-1149-ratchet-follow-takes-rename-carry"
+scope = ["pyproject.toml", "src/quality/baseline_fix.py", "src/quality/loosenings.py", "src/quality/ratchet.py", "src/quality/ratchet_follow.py", "tests/test_ratchet_follow.py", "tests/test_ratchet_follow_renames.py", "tests/test_ratchet_renames.py"]
+opened_commit = "09816929006064ab745624ae727437690b5e8ced"
+whole_reason = "One move of the ceiling's rename carry and base comparison out of ratchet.py, so its two importers, their tests' imports, the renamed test module and the layer line land together."
