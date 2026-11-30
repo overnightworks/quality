@@ -90,11 +90,20 @@ def test_findings_are_all_printed_sorted_by_path_with_both_ways_out(build_repo, 
     assert red(repo) == []
 
 
-def test_a_declared_file_is_clean_and_a_declaration_for_a_compliant_file_stays_clean(build_repo):
-    """SUFFIX-4, SUFFIX-13: a declared file is clean; a declaration for a compliant file stays clean."""
-    config = ONE_JOB + declaring("docs/EDGE_SHA") + declaring("LICENSE") + declaring("docs/guide.md")
-    repo = build_repo({**GUIDANCE, "docs/EDGE_SHA": "x", "LICENSE": "x", "docs/guide.md": "x", CONFIG: config})
+def test_a_declared_file_that_needs_it_is_clean(build_repo):
+    """SUFFIX-4, SUFFIX-21: a declared file that is red without its declaration is clean."""
+    repo = build_repo({**GUIDANCE, "deploy/EDGE_SHA": "x", CONFIG: ONE_JOB + declaring("deploy/EDGE_SHA")})
     assert red(repo) == []
+
+
+def test_a_declaration_for_a_compliant_path_is_unused_beside_the_findings_of_other_rules(build_repo):
+    """SUFFIX-13, SUFFIX-21: a tracked path whose declaration stops no finding of its rule is `unused` of that rule."""
+    config = ONE_JOB + declaring("docs/guide.md") + declaring("LICENSE") + declaring("bin/run")
+    repo = build_repo({**GUIDANCE, "docs/guide.md": "x", "LICENSE": "x", "bin/run": "#!/bin/sh\necho hi\n", CONFIG: config})
+    in_index(repo, "update-index", "--chmod=+x", "bin/run")
+    assert red(repo) == ["LICENSE", "bin/run", "docs/guide.md"]
+    assert {finding.fact for finding in rule_findings(repo, Rule.FILE_SUFFIX)} == {"[[layout.allow]] stops no file-suffix finding"}
+    assert (red(repo, Rule.SCRIPT_NAME), red(repo, Rule.SCRIPT_HEADER)) == (["bin/run"], ["bin/run"])
 
 
 def test_a_declaration_for_an_untracked_path_is_a_finding(build_repo, capsys):
@@ -337,11 +346,31 @@ def test_a_declaration_for_an_untracked_script_names_its_own_rule(build_repo, ca
     assert_prints_as_kind(capsys, repo, rule, FindingEvent.UNUSED)
 
 
-def test_a_declaration_for_a_compliant_script_stays_clean(build_repo, capsys):
-    """SUFFIX-13: a declaration for a file that already complies is clean."""
+def test_a_script_declaration_stopping_no_finding_of_its_rule_is_unused_and_the_other_rule_stays_clean(build_repo):
+    """SUFFIX-21: one decision per path and rule."""
     config = ONE_JOB + declaring("scripts/run_it.sh", rule="script-name") + declaring("scripts/run_it.sh", rule="script-header")
-    repo = build_repo({**GUIDANCE, "scripts/run_it.sh": SHELL_HEADER, CONFIG: config})
-    assert check_output(capsys, repo)[0] == 0
+    repo = build_repo({**GUIDANCE, "scripts/run_it.sh": "#!/bin/sh\necho hi\n", CONFIG: config})
+    (finding,) = rule_findings(repo, Rule.SCRIPT_NAME)
+    assert (finding.event, finding.fact, finding.fix) == (
+        FindingEvent.UNUSED, "[[layout.allow]] stops no script-name finding", "delete its [[layout.allow]] entry from quality/config.toml",
+    )
+    assert red(repo, Rule.SCRIPT_HEADER) == []
+
+
+def test_a_declaration_for_a_path_the_script_rules_never_take_is_unused(build_repo):
+    """SCRIPT-2, SUFFIX-21: a path under a tests folder is no script candidate."""
+    repo = build_repo({**GUIDANCE, "tests/run_it.sh": "#!/bin/sh\n", CONFIG: ONE_JOB + declaring("tests/run_it.sh", rule="script-name")})
+    (finding,) = rule_findings(repo, Rule.SCRIPT_NAME)
+    assert (finding.path, finding.event, finding.fact) == ("tests/run_it.sh", FindingEvent.UNUSED, "[[layout.allow]] stops no script-name finding")
+
+
+@pytest.mark.parametrize("rule", SCRIPT_RULES)
+def test_a_tracked_declared_script_missing_from_disk_is_unused(build_repo, rule):
+    """SUFFIX-21."""
+    repo = build_repo({**GUIDANCE, "scripts/run_it.sh": "set -e\n", CONFIG: ONE_JOB + declaring("scripts/run_it.sh", rule=rule)})
+    (repo / "scripts/run_it.sh").unlink()
+    (finding,) = rule_findings(repo, rule)
+    assert (finding.path, finding.event, finding.fact) == ("scripts/run_it.sh", FindingEvent.UNUSED, f"[[layout.allow]] stops no {rule} finding")
 
 
 def test_script_findings_are_all_printed_sorted_by_path_in_exact_case(build_repo, capsys):

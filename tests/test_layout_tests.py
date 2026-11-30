@@ -114,16 +114,23 @@ def test_a_symlink_and_a_gitlink_under_tests_are_judged_by_their_own_name(build_
         (["tests/helpers.py"], [("tests/helpers.py", RULE)], []),
         (["tests/helpers.py"], [("tests/helpers.py", "file-suffix")], ["tests/helpers.py"]),
         ([], [("tests/gone.py", RULE)], ["tests/gone.py"]),
-        (["tests/test_cli.py"], [("tests/test_cli.py", RULE)], []),
+        (["tests/test_cli.py"], [("tests/test_cli.py", RULE)], ["tests/test_cli.py"]),
+        (["tests/test_restart_wait.py", "tests/support/restart.py"], [("tests/test_restart_wait.py", RULE)], ["tests/test_restart_wait.py"]),
     ],
-    ids=["declared", "declared under another rule", "not tracked", "already complying"],
+    ids=["declared", "declared under another rule", "not tracked", "already complying", "a test named after its helper"],
 )
-def test_a_declaration_covers_only_its_own_rule_and_a_stale_one_is_a_finding(build_repo, tracked, declarations, expected):
-    """SUFFIX-10, SUFFIX-12, SUFFIX-13: a declaration covers only its own rule, a stale one is a finding, and a
-    compliant path stays clean."""
+def test_a_declaration_stops_only_a_finding_of_its_own_rule_and_one_stopping_none_is_a_finding(build_repo, tracked, declarations, expected):
+    """SUFFIX-10, SUFFIX-12, SUFFIX-21: a declaration covers only its own rule, a stale or needless one is a finding."""
     config = ONE_JOB + "".join(declaring(path, rule=rule) for path, rule in declarations)
     repo = build_repo({**ROOT_PROJECT, **dict.fromkeys(tracked, ""), CONFIG: config})
     assert red(repo, RULE) == expected
+
+
+def test_a_declared_test_of_a_project_without_a_package_is_unused_since_the_project_is_not_judged(build_repo):
+    """LAYOUT-4, SUFFIX-21."""
+    repo = build_repo({**GUIDANCE, "pyproject.toml": "", "tests/test_x.py": "", CONFIG: ONE_JOB + declaring("tests/test_x.py", rule=RULE)})
+    (finding,) = rule_findings(repo, RULE)
+    assert (finding.path, finding.event, finding.fact) == ("tests/test_x.py", FindingEvent.UNUSED, "[[layout.allow]] stops no test-layout finding")
 
 
 def test_a_malformed_layout_table_cannot_be_judged_for_test_layout(build_repo, capsys):

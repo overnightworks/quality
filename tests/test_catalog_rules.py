@@ -19,10 +19,6 @@ FIX = (
 )
 MAKEFILE = "Makefile"
 GNU_MAKEFILE = "GNUmakefile"
-CONFIG = "quality/config.toml"
-ROOT_MAKEFILE_ALLOWANCE = (
-    '[[root.allow]]\nentry = "Makefile"\nreason = "the root Makefile holds the make goals of the workflows"\nends = "#2"\n'
-)
 COVERED_MAKEFILE = (
     ".PHONY: lint wire-check words-check\n"
     "lint: wire-check words-check\n"
@@ -327,7 +323,6 @@ def test_a_make_goal_that_reaches_the_check_in_the_makefile_is_clean(build_repo,
             "pyproject.toml": pyproject(DECLARED),
             WORKFLOW: workflow("make lint"),
             MAKEFILE: COVERED_MAKEFILE,
-            CONFIG: ROOT_MAKEFILE_ALLOWANCE,
         }
     )
     code, _ = check_output(capsys, repo)
@@ -350,7 +345,6 @@ def test_a_make_goal_that_does_not_reach_the_check_gets_the_missing_finding(buil
             "pyproject.toml": pyproject(DECLARED),
             WORKFLOW: workflow(run),
             MAKEFILE: COVERED_MAKEFILE,
-            CONFIG: ROOT_MAKEFILE_ALLOWANCE,
         }
     )
     code, out = check_output(capsys, repo)
@@ -589,7 +583,7 @@ def test_a_makefile_symlinked_out_of_the_repository_is_exit_two_only_when_it_is_
 ):
     """CATALOG-23, CATALOG-24: the file is read only when no counted step calls the check directly; a link out of the
     repository is refused naming `Makefile`."""
-    repo = covered(build_repo, steps_workflow(*runs), **{MAKEFILE: COVERED_MAKEFILE, CONFIG: ROOT_MAKEFILE_ALLOWANCE})
+    repo = covered(build_repo, steps_workflow(*runs), **{MAKEFILE: COVERED_MAKEFILE})
     outside = elsewhere / MAKEFILE
     outside.write_text(COVERED_MAKEFILE)
     (repo / MAKEFILE).unlink()

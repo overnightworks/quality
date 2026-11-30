@@ -98,17 +98,23 @@ _CASES_BY_SPELLING = {case.entry.casefold(): case for case in ROOT_CASES}
 
 def check_root_layout(tracked: list[str], allowances: Sequence[RootEntry]) -> list[Finding]:
     """Every tracked root entry, a directory with its trailing `/`, is on the base list, accepted by its case or declared;
-    a declaration that matches no tracked root entry is a finding too. Findings are sorted by entry."""
+    a declaration that matches no tracked root entry, or of an entry the base list or its case already accepts, is a finding
+    too. Findings are sorted by entry."""
     entries = {name.partition("/")[0] + "/" if "/" in name else name for name in tracked}
     declared = {allowance.entry for allowance in allowances}
     tracked_paths = frozenset(tracked)
     findings = [
         _unlisted_root_entry(entry)
-        for entry in entries - ROOT_BASE_ENTRIES - declared
-        if not _accepted_by_case(entry, tracked_paths)
+        for entry in entries - declared
+        if not _needs_no_declaration(entry, tracked_paths)
     ]
     findings += [_stale_root_declaration(entry, entries) for entry in declared - entries]
+    findings += [_needless_root_declaration(entry) for entry in declared & entries if _needs_no_declaration(entry, tracked_paths)]
     return sorted(findings, key=lambda finding: finding.path)
+
+
+def _needs_no_declaration(entry: str, tracked: frozenset[str]) -> bool:
+    return entry in ROOT_BASE_ENTRIES or _accepted_by_case(entry, tracked)
 
 
 def _accepted_by_case(entry: str, tracked: frozenset[str]) -> bool:
@@ -134,6 +140,11 @@ def _unlisted_root_entry(entry: str) -> Finding:
         f"move it to its owner's directory, or declare it in {CONFIG_PATH} with {ROOT_ALLOWANCE_HEADING}: the entry, {DECLARATION_NEEDS}",
         event=FindingEvent.UNLISTED,
     )
+
+
+def _needless_root_declaration(entry: str) -> Finding:
+    fact = "on quality's base list" if entry in ROOT_BASE_ENTRIES else f"accepted where {_CASES_BY_ENTRY[entry].condition.sentence}"
+    return Finding(Rule.ROOT_LAYOUT, entry, None, fact, delete_entry_fix(ROOT_ALLOWANCE_HEADING), event=FindingEvent.UNUSED)
 
 
 def _stale_root_declaration(entry: str, tracked_entries: set[str]) -> Finding:

@@ -173,10 +173,13 @@ def test_the_rule_is_on_in_a_repository_without_a_config(build_repo, capsys):
     assert (code, red(repo, Rule.ROOT_LAYOUT)) == (1, ["notes.txt"])
 
 
-def test_a_declared_entry_is_green_and_a_base_list_entry_may_be_declared(build_repo):
+def test_a_declared_entry_that_needs_it_is_green_and_a_base_list_entry_declared_is_unused(build_repo, capsys):
     """ROOT-8, ROOT-10."""
     repo = build_repo({**GUIDANCE, "notes.txt": "x", CONFIG: root_declaring("notes.txt") + root_declaring("HEART.md")})
-    assert red(repo, Rule.ROOT_LAYOUT) == []
+    (finding,) = rule_findings(repo, Rule.ROOT_LAYOUT)
+    assert (finding.path, finding.event, finding.fact) == ("HEART.md", FindingEvent.UNUSED, "on quality's base list")
+    assert finding.fix == f"delete its [[root.allow]] entry from {CONFIG_PATH}"
+    assert_prints_as_kind(capsys, repo, Rule.ROOT_LAYOUT, FindingEvent.UNUSED)
 
 
 def test_a_declaration_matching_no_tracked_entry_is_red_and_names_it(build_repo, capsys):
@@ -383,11 +386,38 @@ def test_a_root_symlink_named_like_a_case_directory_is_a_file_entry_and_unlisted
 
 
 @pytest.mark.parametrize(
-    "files",
-    [{"frontend/package.json": "{}"}, {"frontend/index.html": "x"}],
-    ids=["a case entry whose condition is met", "a case entry whose condition fails"],
+    ("entry", "files"),
+    [
+        ("frontend/", {"frontend/package.json": "{}"}),
+        ("legal/", {"legal/datenschutz.html": "x"}),
+        ("packages/", {"packages/a/pyproject.toml": "x"}),
+        ("plugins/", {"plugins/a/.claude-plugin/plugin.json": "{}"}),
+        ("docker/", {"docker/build.Dockerfile": "x"}),
+        ("clusters/", {"clusters/pc/flux-system/gotk-sync.yaml": "x"}),
+    ],
+    ids=["frontend", "legal", "packages", "plugins", "docker", "clusters"],
 )
-def test_a_declared_case_entry_is_green_and_never_unused(build_repo, files):
-    """ROOT-10, ROOT-18."""
-    repo = build_repo({**GUIDANCE, **files, CONFIG: root_declaring("frontend/")})
+def test_a_declared_case_entry_whose_condition_is_met_is_unused_with_its_own_condition(build_repo, entry, files):
+    """ROOT-10, ROOT-18, ROOT-19, ROOT-20, ROOT-21, ROOT-23, ROOT-24."""
+    repo = build_repo({**GUIDANCE, **files, CONFIG: root_declaring(entry)})
+    (finding,) = rule_findings(repo, Rule.ROOT_LAYOUT)
+    sentence = next(case.condition.sentence for case in ROOT_CASES if case.entry == entry)
+    assert (finding.path, finding.event, finding.fact) == (entry, FindingEvent.UNUSED, f"accepted where {sentence}")
+
+
+@pytest.mark.parametrize(
+    "files",
+    [{"frontend/index.html": "x"}, {"Frontend/package.json": "{}"}],
+    ids=["a case entry whose condition fails", "a spelling no case names"],
+)
+def test_a_declared_entry_whose_case_condition_fails_or_is_no_case_is_green(build_repo, files):
+    """ROOT-3, ROOT-10, ROOT-18."""
+    entry = next(iter(files)).partition("/")[0] + "/"
+    repo = build_repo({**GUIDANCE, **files, CONFIG: root_declaring(entry)})
+    assert red(repo, Rule.ROOT_LAYOUT) == []
+
+
+def test_a_declared_entry_whose_ends_names_a_closed_item_is_judged_by_its_need_alone(build_repo):
+    """ROOT-10: the form of `ends` is judged, never the state of the item it names."""
+    repo = build_repo({**GUIDANCE, "specs/a.md": "x", CONFIG: root_declaring("specs/", ends="#1")})
     assert red(repo, Rule.ROOT_LAYOUT) == []

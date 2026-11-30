@@ -1,11 +1,12 @@
 import shlex
 import unicodedata
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from quality.config import Allowance
 from quality.config_allowances import DECLARATION_NEEDS, LAYOUT_ALLOWANCE_HEADING
-from quality.config_entries import CONFIG_PATH, ConfigError
+from quality.config_entries import CONFIG_PATH, ConfigError, delete_entry_fix
 
 
 @dataclass(frozen=True)
@@ -88,13 +89,35 @@ def allowance_clause(rule: str) -> str:
     return f"declare it in {CONFIG_PATH} with {LAYOUT_ALLOWANCE_HEADING}: its path, the rule {rule}, {DECLARATION_NEEDS}"
 
 
-def stale_declaration(path: str, rule: str) -> Finding:
+def _stale_declaration(path: str, rule: str) -> Finding:
     return Finding(
         rule, path, None,
         f"{LAYOUT_ALLOWANCE_HEADING} matches no tracked file",
         f"delete every {LAYOUT_ALLOWANCE_HEADING} entry for it from {CONFIG_PATH}",
         event=FindingEvent.UNUSED,
     )
+
+
+def _unneeded_declaration(path: str, rule: str) -> Finding:
+    return Finding(
+        rule, path, None,
+        f"{LAYOUT_ALLOWANCE_HEADING} stops no {rule} finding",
+        delete_entry_fix(LAYOUT_ALLOWANCE_HEADING),
+        event=FindingEvent.UNUSED,
+    )
+
+
+def apply_declarations(rule: str, findings: Iterable[Finding], declared: set[str], tracked: Collection[str]) -> list[Finding]:
+    """The one owner of how `[[layout.allow]]` entries meet a rule's findings: `findings` are what the rule finds at every
+    path, a declared one included. A finding at a declared path is stopped; a declared tracked path with no such finding is
+    `unused` since its declaration stops nothing, and a declared path that is not tracked is `unused` too. Sorted by path and line."""
+    findings = list(findings)
+    stopped = {finding.path for finding in findings if finding.path in declared}
+    tracked_paths = set(tracked)
+    kept = [finding for finding in findings if finding.path not in declared]
+    kept += [_stale_declaration(path, rule) for path in declared - tracked_paths]
+    kept += [_unneeded_declaration(path, rule) for path in declared & tracked_paths - stopped]
+    return sorted(kept, key=lambda finding: (finding.path, finding.line or 0))
 
 
 # A gate run's own steps: a fix in the checkout reaches the gate through a push, any other through a re-run.

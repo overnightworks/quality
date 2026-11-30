@@ -468,6 +468,8 @@ MISNAMED_FACT = "the document set's path is exact"
 MISNAMED_FIX = "rename it to AGENTS.md"
 UNUSED_FACT = "[[layout.allow]] matches no tracked file"
 UNUSED_FIX = "delete every [[layout.allow]] entry for it from quality/config.toml"
+NEEDLESS_FACT = "[[layout.allow]] stops no agents-md finding"
+NEEDLESS_FIX = "delete its [[layout.allow]] entry from quality/config.toml"
 MISPLACED, MISNAMED, UNUSED = FindingEvent.MISPLACED, FindingEvent.MISNAMED, FindingEvent.UNUSED
 
 
@@ -553,16 +555,37 @@ def test_the_fix_s_clause_entered_as_written_clears_the_finding(build_repo):
     assert placed(repo) == []
 
 
-def test_a_declared_root_agents_md_is_no_finding_and_its_shape_is_still_judged(build_repo):
+def test_a_declared_root_agents_md_is_unused_and_its_shape_is_still_judged(build_repo):
     """AGENTS-17."""
     repo = with_github_remote(build_repo({"AGENTS.md": "# other\n", CONFIG: ONE_JOB + declaring("AGENTS.md", rule=Rule.AGENTS_MD)}))
-    assert [event for _, event, _, _ in placed(repo)] == [TITLE]
+    assert [(path, event) for path, event, _, _ in placed(repo)] == [("AGENTS.md", UNUSED), ("AGENTS.md", TITLE)]
 
 
-def test_a_declared_root_agents_md_in_another_case_stays_misnamed(build_repo):
+def test_a_declared_root_agents_md_in_another_case_stays_misnamed_and_is_unused(build_repo):
     """AGENTS-17, AGENTS-16."""
     repo = build_repo({"agents.md": "x\n", CONFIG: ONE_JOB + declaring("agents.md", rule=Rule.AGENTS_MD)})
-    assert placed(repo) == [("agents.md", MISNAMED, MISNAMED_FACT, MISNAMED_FIX)]
+    assert placed(repo) == [
+        ("agents.md", MISNAMED, MISNAMED_FACT, MISNAMED_FIX),
+        ("agents.md", UNUSED, NEEDLESS_FACT, NEEDLESS_FIX),
+    ]
+
+
+def test_each_agents_md_declaration_is_judged_by_the_finding_it_stops(build_repo):
+    """AGENTS-16, AGENTS-17: a nested file it stops is clean; the root file, a misnamed one and a file that is none are `unused`."""
+    declared = ("docs/AGENTS.md", "AGENTS.md", "agents.md", "README.md")
+    config = ONE_JOB + "".join(declaring(path, rule=Rule.AGENTS_MD) for path in declared)
+    repo = with_github_remote(build_repo({"docs/AGENTS.md": "x\n", "AGENTS.md": "# other\n", "agents.md": "x\n", "README.md": "x\n", CONFIG: config}))
+    assert [(path, event) for path, event, _, _ in placed(repo)] == [
+        ("AGENTS.md", UNUSED), ("README.md", UNUSED), ("agents.md", MISNAMED), ("agents.md", UNUSED), ("AGENTS.md", TITLE),
+    ]
+
+
+def test_a_declared_root_agents_md_is_refused_without_a_remote_before_any_unused_finding(build_repo, capsys):
+    """AGENTS-13, AGENTS-17."""
+    repo = build_repo({"AGENTS.md": "# other\n", CONFIG: ONE_JOB + declaring("AGENTS.md", rule=Rule.AGENTS_MD)})
+    git(repo, "remote", "remove", "origin")
+    code, output = run(capsys, repo)
+    assert (code, placed(repo), NO_REMOTE in output) == (2, [], True), output
 
 
 @pytest.mark.parametrize("name", ["agents.md", "Agents.md"])
@@ -591,11 +614,10 @@ def test_a_path_declared_untracked_under_two_rules_is_one_unused_finding_per_rul
     ] * 2
 
 
-def test_a_declaration_of_a_tracked_complying_file_is_clean(build_repo, capsys):
-    """AGENTS-18."""
+def test_a_declaration_of_a_tracked_complying_file_is_unused(build_repo):
+    """AGENTS-17, SUFFIX-21."""
     repo = with_github_remote(build_repo({**ROOT, "README.md": "x\n", CONFIG: ONE_JOB + declaring("README.md", rule=Rule.AGENTS_MD)}))
-    code, output = run(capsys, repo)
-    assert (code, placed(repo)) == (0, []), output
+    assert placed(repo) == [("README.md", UNUSED, NEEDLESS_FACT, NEEDLESS_FIX)]
 
 
 def test_a_misplaced_finding_prints_the_path_and_nothing_of_the_file(build_repo, capsys):
