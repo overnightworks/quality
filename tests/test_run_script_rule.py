@@ -13,7 +13,7 @@ from quality.node_test_random import check_node_test_random
 from quality.pytest_workers import check_pytest_workers
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
-from quality.workflow_rules import check_runtime_install
+from quality.runtime_install import check_runtime_install
 from tests.support.check import check_output as run
 from tests.support.check import (
     env_row_stands,
