@@ -5,9 +5,9 @@ import shutil
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from quality import DISTRIBUTION, installation, process
+from quality import DISTRIBUTION, checkout, installation, process
 from quality.config import SECRETS_ALLOW, Allowance, secret_allowance_entry
 from quality.config_entries import CONFIG_PATH, entry_name
 from quality.deadline import RunDeadline
@@ -365,6 +365,29 @@ def scan_workflows(
     scan = deadline.run([str(binary), *scanner.arguments, *workflows], cwd=root)
     log(scanner.name, scan.returncode, scan.stderr)
     return scanner_findings(scanner, scan.stdout, scan.returncode, scan.stderr)
+
+
+def check_secrets(
+    root: Path, allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog
+) -> RuleResult:
+    try:
+        return scan_secrets(root, allowances, deadline, log)
+    except process.ProcessError as error:
+        raise CannotJudge(str(error)) from error
+
+
+def check_workflows(
+    root: Path, rule: Rule, tracked: list[str], locate_zizmor: Callable[[], str],
+    deadline: RunDeadline, log: ScannerLog,
+) -> RuleResult:
+    workflows = checkout.on_disk(root, [name for name in tracked if checkout.is_workflow(PurePosixPath(name))])
+    judged = workflows
+    if rule is Rule.WORKFLOW_SECURITY:
+        judged = [*workflows, *checkout.on_disk(root, [name for name in tracked if checkout.is_action(PurePosixPath(name))])]
+    try:
+        return RuleResult(scan_workflows(root, rule, judged, locate_zizmor, deadline, log), len(workflows), False)
+    except process.ProcessError as error:
+        raise CannotJudge(str(error)) from error
 
 
 def scanner_findings(scanner: _Scanner, report_text: str, exit_code: int, stderr: str = "") -> list[Finding]:
