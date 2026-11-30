@@ -34,6 +34,7 @@ from quality import (
     fleet_ci_time,
     fleet_clones,
     fleet_suites,
+    gate_calls,
     layout,
     output,
     process,
@@ -209,7 +210,7 @@ class Measured:
     pairs: dict[ratchet.Area, int]
     units: list[clones.Unit]
     suites: suites.Suites
-    workflows: checkout.Workflows
+    workflows: gate_calls.Workflows
     declared: Declared
 
 
@@ -404,7 +405,7 @@ def measure_repository(name: str, time_left: float) -> Row:
             sources = ratchet.read_sources(clone, tracked)
         except report.CannotJudge as error:
             return Unjudged(name, f"cannot measure ({str(error).replace(str(clone), name)})")
-        workflows = checkout.read_workflows(clone, tracked)
+        workflows = gate_calls.read_workflows(clone, tracked)
         declared = read_declared(clone, tracked)
     tree = ratchet.measure(sources)
     units = clones.units_of(sources, name)
@@ -633,7 +634,7 @@ def settings_cells(declared: Declared, release: Gate | str) -> tuple[Cell, Cell]
     return (str(len(declared.settings.mandatory_jobs)), declared.settings.legacy.value)
 
 
-def gate_release(calls: tuple[checkout.Call, ...], is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> Gate | str:
+def gate_release(calls: tuple[gate_calls.Call, ...], is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> Gate | str:
     """The oldest release the gate calls are: a tag, main for the gate's own file, else why there is none."""
     pins = [
         pin_release(call.ref, tags) if call.ref is not None else Gate.MAIN
@@ -705,7 +706,7 @@ def switch_words(switch: Switch, declared: Declared) -> Cell:
     return ENFORCED if present else absent
 
 
-def pin_cell(calls: tuple[checkout.Call, ...], absent: str, is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> str:
+def pin_cell(calls: tuple[gate_calls.Call, ...], absent: str, is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> str:
     """The repository's own file counts only in the gate's repository; a remote ref is named by its release tag."""
     own = [SELF for call in calls if call.ref is None and is_gate_repository]
     pins = [pin_words(call.ref, tags) for call in calls if call.ref is not None]

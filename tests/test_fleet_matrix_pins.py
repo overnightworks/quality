@@ -6,7 +6,6 @@ import subprocess
 
 import pytest
 
-from quality.checkout import Call
 from quality.fleet import (
     COLUMNS,
     MATRIX_COLUMNS,
@@ -16,6 +15,7 @@ from quality.fleet import (
     pin_cell,
     rule_cell,
 )
+from quality.gate_calls import Call
 from quality.rules import Rule, RuleRelease, Switch, SwitchChange
 from tests.support.fleet import (
     FIRST_RELEASE_COMMIT,
