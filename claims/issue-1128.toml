@@ -1,7 +1,0 @@
-claim_id = "221b4ed88e0e453b8e7947605973d0b7"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "603397f4043b98d86a60b769db9c56e4c2beb100"
-branch = "claude/issue-1128-only-web-imports-urllib-request"
-scope = ["pyproject.toml", "quality/config.toml"]
-opened_commit = "bb178106ec6c161433d456ae7f5503d33c61df0b"
