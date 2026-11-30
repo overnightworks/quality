@@ -1,9 +1,11 @@
 """The `quality report` release matrix."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from quality import baseline_file, checkout
-from quality.checkout import GATE_REPOSITORY
+from quality.checkout import GATE_REPOSITORY, DatedReleases
 from quality.config import LegacyMode
 from quality.fleet import (
     MATRIX_COLUMNS,
@@ -13,8 +15,19 @@ from quality.fleet import (
 from quality.rules import Rule
 from tests.support.architecture import FORBIDDEN, adapter_contract, contracts_toml, toml
 from tests.support.baselines import ceiling
-from tests.support.fleet import FIRST_RELEASE_COMMIT, FIRST_RELEASES, LITERAL_TEXT, NEWEST, OLDER, UNRELEASED, row
-from tests.support.git_repositories import git, head_commit
+from tests.support.fleet import (
+    FIRST_RELEASE_COMMIT,
+    FIRST_RELEASES,
+    LITERAL_TEXT,
+    NEWEST,
+    OLDER,
+    RELEASE_AGE,
+    REPORT_NOW,
+    UNRELEASED,
+    dated,
+    row,
+)
+from tests.support.git_repositories import tag_release
 from tests.support.layout import declaring, root_declaring
 
 pytestmark = pytest.mark.integration
@@ -46,7 +59,7 @@ def caller(uses: str) -> dict[str, str]:
     ("ref", "cell"),
     [
         (NEWEST, "v0.10.0"),
-        (OLDER, "v0.9.0 (behind)"),
+        (OLDER, f"v0.9.0 (behind {RELEASE_AGE.days} days)"),
         (UNRELEASED, "ccccccc (no release)"),
         ("main", "main (not a commit)"),
         ("v0.3.1", "v0.3.1 (not a commit)"),
@@ -54,9 +67,9 @@ def caller(uses: str) -> dict[str, str]:
     ids=["newest tag", "older tag", "no tag", "branch", "tag name"],
 )
 def test_the_gate_cell_names_the_release_the_pinned_commit_is(fleet_report, public, ref, cell):
-    """FLEET-4, FLEET-5, FLEET-6, FLEET-10, FLEET-27: the tag the SHA points at, `(behind)` when not the newest;
+    """FLEET-4, FLEET-5, FLEET-6, FLEET-10, FLEET-27, FLEET-132: the tag the SHA points at, `(behind D days)` when not the newest;
     the `# v` comment is not read."""
-    code, output = fleet_report(public("pinned", caller(f"{GATE}@{ref} # v0.3.1")))
+    code, output = fleet_report(public("pinned", caller(f"{GATE}@{ref} # v0.3.1")), now=REPORT_NOW)
     assert code == 0, output
     assert matrix_row(output, "o/pinned")[1:3] == [cell, "none"]
 
@@ -82,8 +95,8 @@ def test_two_callers_with_two_pins_are_both_named_and_joined(fleet_report, publi
         ".github/workflows/a.yml": f"jobs:\n  one:\n    uses: {GATE}@{NEWEST}\n",
         ".github/workflows/b.yaml": f"jobs:\n  two:\n    uses: {GATE}@{OLDER}\n",
     }
-    _, output = fleet_report(public("both", files))
-    assert matrix_row(output, "o/both")[1] == "v0.10.0 · v0.9.0 (behind)"
+    _, output = fleet_report(public("both", files), now=REPORT_NOW)
+    assert matrix_row(output, "o/both")[1] == f"v0.10.0 · v0.9.0 (behind {RELEASE_AGE.days} days)"
 
 
 @pytest.mark.parametrize(
@@ -140,11 +153,28 @@ def test_the_codeql_cell_reads_its_own_pin_or_says_none(fleet_report, public):
     """FLEET-2, FLEET-7."""
     gate = caller(f"{GATE}@{NEWEST}")
     scan = {".github/workflows/code.yml": f"jobs:\n  scan:\n    uses: {CODEQL}@{OLDER}\n", **gate}
-    _, output = fleet_report(public("scanned", scan), public("unscanned", gate))
-    assert matrix_row(output, "o/scanned")[1:3] == ["v0.10.0", "v0.9.0 (behind)"]
+    _, output = fleet_report(public("scanned", scan), public("unscanned", gate), now=REPORT_NOW)
+    assert matrix_row(output, "o/scanned")[1:3] == ["v0.10.0", f"v0.9.0 (behind {RELEASE_AGE.days} days)"]
     assert matrix_row(output, "o/unscanned")[1:3] == ["v0.10.0", "none"]
 
 
+
+
+def test_a_pin_behind_counts_its_days_from_the_oldest_release_it_lacks(fleet_report, public):
+    """FLEET-132: a later release does not restart the count."""
+    committed = {"v0.9.0": REPORT_NOW - 30 * timedelta(days=1), "v0.10.0": REPORT_NOW - timedelta(days=4, hours=3), "v0.11.0": REPORT_NOW}
+    releases = DatedReleases({"v0.9.0": OLDER, "v0.10.0": NEWEST, "v0.11.0": UNRELEASED}, committed)
+    _, output = fleet_report(public("lagging", caller(f"{GATE}@{OLDER}")), tags=lambda: releases, now=REPORT_NOW)
+    assert matrix_row(output, "o/lagging")[1] == "v0.9.0 (behind 4 days)"
+
+
+def test_release_dates_git_cannot_fetch_make_the_release_tags_unreadable(gate_clone, remotes, fake_git):
+    """FLEET-25: the tags are read with their dates, so a failed date read is an unreadable tag read."""
+    directory = remotes / gate_clone({"a": "1\n"})
+    tag_release(directory, "v0.1.0", datetime(2026, 11, 1, tzinfo=UTC))
+    fake_git('case " $* " in *" fetch "*) exit 3;; esac')
+    with pytest.raises(ReleaseTagsError, match="git exited 3"):
+        read_release_tags()
 
 
 def test_a_cannot_judge_row_keeps_its_label_in_the_matrix(fleet_report, public, missing):
@@ -155,11 +185,12 @@ def test_a_cannot_judge_row_keeps_its_label_in_the_matrix(fleet_report, public, 
     assert matrix_row(output, "o/gone")[1:] == [label] + [""] * (len(MATRIX_COLUMNS) - 2)
 
 
-def test_the_report_reads_the_commit_of_each_release_tag_of_the_gate_repository(gate_clone, remotes):
-    """FLEET-1: a gate repository with a release tag is read as that tag's commit."""
+def test_the_report_reads_the_commit_and_its_time_of_each_release_tag_of_the_gate_repository(gate_clone, remotes):
+    """FLEET-1: a gate repository with a release tag is read as that tag's commit and the time it was committed."""
     directory = remotes / gate_clone({"a": "1\n"})
-    git(directory, "tag", "v0.1.0")
-    assert read_release_tags() == {"v0.1.0": head_commit(directory)}
+    committed = datetime(2026, 11, 1, 8, tzinfo=UTC)
+    commit = tag_release(directory, "v0.1.0", committed)
+    assert read_release_tags() == DatedReleases({"v0.1.0": commit}, {"v0.1.0": committed})
 
 
 @pytest.mark.parametrize(
@@ -203,7 +234,7 @@ def cell(output: str, name: str, column: str) -> str:
 
 
 def first_releases(tags: dict[str, str] = FIRST_RELEASES):
-    return lambda: tags
+    return lambda: dated(tags)
 
 
 def unreadable_tags() -> dict[str, str]:

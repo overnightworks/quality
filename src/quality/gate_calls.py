@@ -27,7 +27,8 @@ GATE_FILE = "gate.yml"
 CODEQL_FILE = "codeql.yml"
 RELEASE_COMMENT = re.compile(rf"\s+# ?(?P<release>{RELEASE_TAG.pattern})\s*")
 LINE_BREAKS = re.compile("[\r\n\x85\u2028\u2029]")
-NOT_PINNED_STEP = Instruction("pin the gate as docs/gate.md shows: @<commit sha> # v<tag>")
+PIN_FORM = "as docs/gate.md shows: @<commit sha> # v<tag>"
+NOT_PINNED_STEP = Instruction(f"pin the gate {PIN_FORM}")
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path, PosixPath, PurePosixPath
 
 import pytest
@@ -19,7 +20,14 @@ pytest.register_assert_rewrite("tests.support")  # before the first import of a 
 
 from tests.support.advisories import PublishedDatabases, advisory, zipped
 from tests.support.door import check_door
-from tests.support.fleet import GITHUB_BASE_VARIABLE, GITHUB_REDIRECT, RELEASES, TEST_OWNER, write_fleet
+from tests.support.fleet import (
+    GITHUB_BASE_VARIABLE,
+    GITHUB_REDIRECT,
+    RELEASES,
+    TEST_OWNER,
+    dated,
+    write_fleet,
+)
 from tests.support.git_repositories import GIT_IDENTITY, head_commit, make_repo, put
 from tests.support.github_remote import with_github_remote
 from tests.support.scanners import CLEAN_SCANS, OUTPUTS, fake_scanner, serving, write_mise
@@ -265,15 +273,15 @@ def live_database(monkeypatch) -> None:
 
 
 @pytest.fixture
-def fake_git(tmp_path, monkeypatch):
-    """Puts a `git` first on PATH that runs every `preamble` (shell) installed so far, in order, and then the real git."""
+def fake_git(tmp_path_factory, monkeypatch):
+    """Puts a `git` first on PATH that runs every `preamble` (shell) installed so far, in order, and then the real git;
+    it lies outside the test's `tmp_path`, which a repository a test builds there would track."""
     real_git = shutil.which("git")
+    fake_bin = tmp_path_factory.mktemp("fake-git")
     preambles: list[str] = []
 
     def install(preamble: str) -> None:
-        fake_bin = tmp_path / "fake-git"
         if not preambles:
-            fake_bin.mkdir()
             monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
         preambles.append(preamble)
         (fake_bin / "git").write_text("#!/bin/sh\n" + "\n".join(preambles) + f'\nexec {real_git} "$@"\n')
@@ -345,9 +353,9 @@ PublicRepo = Callable[..., str]
 def fleet_report(capsys, tmp_path, public, monkeypatch) -> Callable[..., tuple[int, str]]:
     """Runs `quality report` in a folder whose fleet file lists the given `owner/name`s."""
 
-    def run(*repositories: str, tags: fleet_module.TagReader = lambda: RELEASES) -> tuple[int, str]:
+    def run(*repositories: str, tags: fleet_module.TagReader = lambda: dated(RELEASES), now: datetime | None = None) -> tuple[int, str]:
         monkeypatch.chdir(write_fleet(tmp_path / "fleet", repositories))
-        code = cli.main(["report"], release_tags=tags)
+        code = cli.main(["report"], release_tags=tags, **({} if now is None else {"now": lambda: now}))
         return code, capsys.readouterr().out
 
     return run
@@ -374,11 +382,17 @@ def github_base(remotes, monkeypatch) -> None:
     monkeypatch.setenv(GITHUB_BASE_VARIABLE, f"{remotes}/")
 
 
+@pytest.fixture(autouse=True)
+def unserved_github(fake_git, github_base) -> None:
+    """Looks up below `remotes` every git call that names `https://github.com/`, where nothing is served unless a test
+    serves it, so no such call reaches github.com by accident."""
+    fake_git(GITHUB_REDIRECT)
+
+
 @pytest.fixture
-def public(remotes, scratch, fake_git, github_base) -> PublicRepo:
+def public(remotes, scratch, github_base) -> PublicRepo:
     """Serves a repository as `https://github.com/<owner>/<name>`, which the report clones as it clones a public one.
     A repository nobody served fails with git exit 128 and never reaches the network."""
-    fake_git(GITHUB_REDIRECT)
 
     def build(name: str, files: dict[str, str], owner: str = TEST_OWNER) -> str:
         directory = remotes / owner / name

@@ -95,6 +95,7 @@ layers = [
     "baseline_fix",
     "pin",
     "advisories",
+    "pin_lag",
     "python_lint",
     "literal_text | locator_text | logging_rule",
     "render_pass",

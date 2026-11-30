@@ -1,13 +1,14 @@
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from quality import checkout, cli, process
 from tests.support.door import CHECK_WORD, FIX_WORDS, check_door, door_in
-from tests.support.git_repositories import git, head_commit, make_repo
+from tests.support.git_repositories import git, head_commit, make_repo, tag_release
 from tests.support.github_remote import with_github_remote
 
 
@@ -339,3 +340,15 @@ def test_release_tags_are_the_peeled_commits_of_annotated_and_lightweight_tags(g
         git(directory, "tag", *tag)
     tip = head_commit(directory)
     assert checkout.read_release_tags(process.Anonymous()) == {"v0.1.0": tip, "v0.2.0": tip}
+
+
+@pytest.mark.integration
+def test_release_dates_are_the_commit_times_of_annotated_and_lightweight_tags(gate_clone, remotes):
+    """PINLAG-3: the date of a tag is its commit's committer time, whether the tag is annotated or not; no tag has none."""
+    directory = remotes / gate_clone({"a": "1\n"})
+    first, second = datetime(2026, 11, 1, 8, tzinfo=UTC), datetime(2026, 11, 2, 9, 30, tzinfo=UTC)
+    tag_release(directory, "v0.1.0", first)
+    tag_release(directory, "v0.2.0", second, annotated=True)
+    tag_release(directory, "v0.3.0", datetime(2026, 11, 3, tzinfo=UTC))
+    assert checkout.read_release_dates(process.Anonymous(), ["v0.1.0", "v0.2.0"]) == {"v0.1.0": first, "v0.2.0": second}
+    assert checkout.read_release_dates(process.Anonymous(), []) == {}

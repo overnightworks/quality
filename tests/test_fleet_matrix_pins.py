@@ -36,8 +36,8 @@ def gate_call(ref: str | None) -> Call:
 def test_the_repositorys_own_workflow_file_is_self_only_in_the_gates_repository():
     """FLEET-8: `./` and `$/` name the gate's own file only where the repository is the gate's."""
     own = (gate_call(None),)
-    assert pin_cell(own, "no gate", True, RELEASES) == "self"
-    assert pin_cell(own, "no gate", False, RELEASES) == "no gate"
+    assert pin_cell(own, "no gate", True, RELEASES, {}) == "self"
+    assert pin_cell(own, "no gate", False, RELEASES, {}) == "no gate"
 
 
 @pytest.mark.integration

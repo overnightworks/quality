@@ -131,6 +131,8 @@ rows, by area:
   finding is `installs` (the manager and the install word, as `apt-get install`, the words of a Python call, as `uv pip install`, `uvx` or `uv run --with`, or `a download runs as a shell script`)
   or `invalid` (`command cannot be read to its end`, `command is built at run time, an install cannot be read`), its fix
   naming the routes (the lockfile, the runner image, an image pinned by digest) and the marker ([rules](rules.md));
+  a `pin-lag` finding is `behind` at the first workflow that pins the gate, with no line (`pins <release> · lacks <release> of
+  <date> UTC`), its fix naming the newest release and the form of the pin ([rules](rules.md));
   - ROW-28: an actionlint finding names the scanner and holds its message whole as its one detail line;
   - ROW-29: a row with a finding or
     a refusal does not say `offline audits only`;

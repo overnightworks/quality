@@ -1,4 +1,6 @@
+import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 from quality.baseline_file import BASELINE_PATH
@@ -36,6 +38,17 @@ def stage(repo: Path, files: dict[str, str]) -> None:
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(content)
     git(repo, "add", "-f", *files)
+
+
+def tag_release(repo: Path, tag: str, committed: datetime, annotated: bool = False) -> str:
+    """Tags a new empty commit of `repo` that is committed at `committed`, annotated or not; returns the commit."""
+    stamp = {"GIT_AUTHOR_DATE": committed.isoformat(), "GIT_COMMITTER_DATE": committed.isoformat()}
+    subprocess.run(
+        ["git", "-C", str(repo), *GIT_IDENTITY, "commit", "-q", "--allow-empty", "-m", tag],
+        check=True, env={**os.environ, **stamp},
+    )
+    git(repo, "tag", *(["-a", tag, "-m", tag] if annotated else [tag]))
+    return head_commit(repo)
 
 
 def head_commit(repo: Path) -> str:

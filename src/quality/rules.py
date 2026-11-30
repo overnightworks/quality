@@ -66,7 +66,7 @@ class Area(StrEnum):
     DEBT = "debt", "size, near copies and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
-    WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the languages standard's catalog-check and render-pass"
+    WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass"
     DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), and pytest's per-test durations (addopts)"
     CODE = "code", "Python source: security findings and print calls"
 
@@ -120,6 +120,7 @@ class Rule(StrEnum):
     PYTEST_WORKERS = "pytest-workers", Area.WORKFLOWS, RELEASE_0_11, Switch.ALWAYS
     RUNTIME_INSTALL = "runtime-install", Area.WORKFLOWS, RELEASE_0_12, Switch.ALWAYS
     LIVE_LAYER = "live-layer", Area.WORKFLOWS, RELEASE_0_25, Switch.ALWAYS
+    PIN_LAG = "pin-lag", Area.WORKFLOWS, None, Switch.ALWAYS
     CATALOG_CHECK = (
         "catalog-check", Area.WORKFLOWS, RELEASE_0_12, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_13, Switch.CATALOG_DECLARATION)
     )

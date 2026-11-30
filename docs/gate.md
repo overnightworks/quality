@@ -209,6 +209,9 @@ load it, so removing the declaration or pointing it at a job that is not mandato
 no loosening event exists for it. Any other key, or a value that is not a non-empty string, is exit `2` in the door
 (RENDER-3).
 
+**Gate currency:** "every caller keeps its gate pin within 3 days of each quality release". `pin-lag` ([rules](rules.md))
+checks it; the standard's trigger is the first release that carries the rule, which each caller pins within 3 days.
+
 ### Declared loosenings
 
 - VERDICT-52: A pull request that loosens the gate declares each loosening in its `quality/config.toml`, one
