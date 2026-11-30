@@ -31,6 +31,7 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R5 | a sharded mandatory job keeps its name as an aggregator job that needs every shard | the verdict: a name the run holds only as shard legs is `missing  not in the run` (VERDICT-7), and dropping the name from the config is a loosening (VERDICT-13), both in `docs/gate.md`; whether the aggregator fails on a failed or skipped shard is not machine-read |
 | R6 | the unit and integration layers run in random order with the seed printed | `pytest-random` (RANDOM-1 and on), `vitest-random` (VITEST-1 and on), `node-test-random` (NODETEST-1 and on) |
 | R7 | no workflow runs the live layer | `live-layer` (LIVE-1 and on): a pytest call that can select a test marked `live` is a finding. No coverage check stands beside it, since coverage is measured only inside CI runs and no workflow runs the live layer; a call behind a script is left to the live layer's own boundary (LIVE-8) |
+| R8 | every pytest configuration lists each test phase slower than the unit layer's limit in the CI log: `--durations=0` and a `--durations-min` of at most that limit in `addopts` | `pytest-durations` (DURATIONS-1 and on) |
 
 ## The rules only judgement sees
 
@@ -40,6 +41,7 @@ The audit skill's `tests` lens judges them per repository on the standing audit'
 - Cases that differ only in data are one parametrized test; shared arrangement lives in fixtures and builders.
 - A test waits for a condition through one wait helper or an event, never for a fixed time.
 - The slowest tests of each layer are known: a unit test over one second or a flow test over thirty is examined.
+- An integration test over five seconds is examined as well. pytest's figure is its list of each setup, call and teardown phase above the unit limit, which R8 holds in every pytest configuration; a listed test's layer is the one `Tests per layer` counts it in (FLEET-120, FLEET-121). vitest's default reporter prints each test above `slowTestThreshold` (300 ms unless set), and Playwright's `list` and node's `spec` and `tap` reporters print each test's duration, so a TypeScript project sets nothing; a reporter that drops them, or a threshold above the unit limit, is not machine-read.
 
 ## The numbers
 
@@ -62,7 +64,7 @@ A breach reaches the operator only as a mail through the platform's alert route,
 
 ## Where the standard bends
 
-Only the operator rules a deviation. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); a workflow outside the gate's caller is declared with its reason (R4).
+Only the operator rules a deviation. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; a workflow outside the gate's caller is declared with its reason (R4).
 
 ## Covered repositories
 
