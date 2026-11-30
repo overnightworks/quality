@@ -11,9 +11,9 @@ from quality.baseline_file import (
     load_baseline,
     render_baseline,
 )
-from quality.ratchet import (
+from quality.ratchet import Renames
+from quality.ratchet_follow import (
     RaisedEntry,
-    Renames,
     carried_base,
     follow_renames,
     named_paths,
