@@ -1,7 +1,0 @@
-claim_id = "6c38385149e5455eae5ebf92ecaa41bf"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "2ec5162c273cd4d3b843684bc3084a1cac0cfb81"
-branch = "claude/issue-1145-protective-checks-contract-path"
-scope = ["docs/protective-checks.md"]
-opened_commit = "bc04e48f74c3da959260bddb3c18296e06e4585b"
