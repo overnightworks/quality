@@ -1,8 +1,0 @@
-claim_id = "05451fcf11c247e49c3f16d1c24e15d6"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "a51fd4c6cb73b44b33d555f572bf5b9b02e8ccbe"
-branch = "claude/issue-1156-allowance-later-until-needs-later-date"
-scope = ["docs/gate.md", "docs/rules.md", "src/quality/loosenings.py", "tests/test_verdict.py", "tests/test_verdict_loosenings.py"]
-opened_commit = "cb04a57a8b82a1d4e000c95f22d6757a3b880a64"
-whole_reason = "One verdict rule: the date comparison in its one owner, its spec line and the prose beside the ruled bullets, and the two test modules that pin the extended allowance today."
