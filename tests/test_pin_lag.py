@@ -144,17 +144,19 @@ def test_a_read_that_fails_once_is_tried_again_and_judged(caller, released, fake
 
 def test_a_read_that_never_answers_is_tried_after_3_9_and_27_seconds_and_then_cannot_judge(caller, public):
     """PINLAG-4."""
+    root = caller(gate_call("v0.9.0"))
     sleeps: list[float] = []
     with pytest.raises(CannotJudge):
-        pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps.append)
+        pin_lag.check_pin_lag(root, RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps.append)
     assert sleeps == [3, 9, 27]
 
 
 def test_a_gate_repository_without_a_release_tag_cannot_judge(caller, released):
     """PINLAG-4."""
     released()
+    root = caller(gate_call("v0.9.0"))
     with pytest.raises(CannotJudge):
-        pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), lambda _: None)
+        pin_lag.check_pin_lag(root, RunDeadline.starting(lambda: 0.0), datetime.now(UTC), lambda _: None)
 
 
 def test_a_remote_that_never_answers_is_exit_two_through_the_door(caller, public, monkeypatch, capsys):
