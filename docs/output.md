@@ -170,8 +170,8 @@ rows, by area:
 - `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, and an owner that names no code
   found in its file is `unused` ([rules](rules.md)). A `logging` finding is no finding row but an `open` note at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
-- `debt`: the `test-twin` rule is no finding row but one `open` note at `.`, its fact the groups of test twins and of
-  copied test helpers it counts (TWIN-4); so is `spec-citation` without a `[spec_citations]` table, its fact the spec IDs no
+- `debt`: the `test-twin` rule is no finding row but one `open` note at `.`, its fact the test twins and
+  copied test helpers it counts (TWIN-4, TWIN-7); so is `spec-citation` without a `[spec_citations]` table, its fact the spec IDs no
   test cites, the cited IDs no spec defines and the IDs defined twice (CITE-4). With the table its findings are `uncited` (at
   the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test`), `undefined` and `retired` (at the
   citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`), `duplicate` (at the later definition,
