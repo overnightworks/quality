@@ -214,31 +214,6 @@ def _judge_lint(lint: python_lint.Lint | CannotJudge, judge: Callable[[python_li
         return CannotJudge(str(error))
 
 
-def check_secrets(
-    root: Path, allow_lists: AllowLists | CannotJudge, deadline: RunDeadline, log: scanners.ScannerLog
-) -> RuleResult:
-    try:
-        return scanners.scan_secrets(root, _required(allow_lists).secrets, deadline, log)
-    except process.ProcessError as error:
-        raise CannotJudge(str(error)) from error
-
-
-def check_workflows(
-    root: Path, rule: Rule, tracked: list[str], locate_zizmor: Callable[[], str],
-    deadline: RunDeadline, log: scanners.ScannerLog,
-) -> RuleResult:
-    workflows = checkout.on_disk(root, [name for name in tracked if checkout.is_workflow(PurePosixPath(name))])
-    judged = workflows
-    if rule is Rule.WORKFLOW_SECURITY:
-        judged = [*workflows, *checkout.on_disk(root, [name for name in tracked if checkout.is_action(PurePosixPath(name))])]
-    try:
-        return RuleResult(
-            scanners.scan_workflows(root, rule, judged, locate_zizmor, deadline, log), len(workflows), False
-        )
-    except process.ProcessError as error:
-        raise CannotJudge(str(error)) from error
-
-
 def check_advisories(
     root: Path, tracked: list[str], allow_lists: AllowLists | CannotJudge, deadline: RunDeadline,
     log: scanners.ScannerLog, cache: Path | None,
@@ -670,7 +645,7 @@ def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
         inputs.running,
         Area.SECRETS,
         scanners.GITLEAKS,
-        lambda: check_secrets(inputs.root, inputs.allow_lists, inputs.deadline, log),
+        lambda: scanners.check_secrets(inputs.root, _required(inputs.allow_lists).secrets, inputs.deadline, log),
     )
     return _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)
 
@@ -682,7 +657,7 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
             inputs.running,
             Area.WORKFLOWS,
             scanner.name,
-            partial(check_workflows, inputs.root, rule, inputs.tracked, inputs.locate_zizmor, inputs.deadline, log),
+            partial(scanners.check_workflows, inputs.root, rule, inputs.tracked, inputs.locate_zizmor, inputs.deadline, log),
         )
         for rule, scanner in scanners.WORKFLOW_SCANNERS.items()
     }

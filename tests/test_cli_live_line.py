@@ -9,7 +9,7 @@ from typing import TextIO
 
 import pytest
 
-from quality import check, cli, scanners
+from quality import cli, scanners
 from tests.support.advisories import uv_lock
 from tests.support.door import RELEASE_ROW, check_door, staged_door
 from tests.support.git_repositories import stage
@@ -154,7 +154,7 @@ def test_an_exception_in_a_check_takes_the_line_down(build_repo, window, monkeyp
         raise Broken
 
     repo = build_repo({"README.md": "x\n"})
-    monkeypatch.setattr(check, "check_secrets", raising)
+    monkeypatch.setattr(scanners, "check_secrets", raising)
     terminal = window(80)
     stdout = io.StringIO()
     with pytest.raises(Broken):
