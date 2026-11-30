@@ -1,8 +1,0 @@
-claim_id = "da3771d0d00c487ba8c9780e4d07d8a1"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "2ec5162c273cd4d3b843684bc3084a1cac0cfb81"
-branch = "claude/issue-1135-the-merge-door-merges-on-the-operator-s"
-scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/VISION.md", "docs/commands.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "docs/runbooks/merge.md", "pyproject.toml", "src/quality/cli.py", "src/quality/cli_help.py", "src/quality/merge.py", "src/quality/merge_consent.py", "src/quality/output.py", "src/quality/verdict.py", "tests/support/merge.py", "tests/support/verdict.py", "tests/test_architecture_loosening.py", "tests/test_cli_help.py", "tests/test_clones_baseline.py", "tests/test_merge.py", "tests/test_merge_allowances.py", "tests/test_merge_attempt.py", "tests/test_merge_consent.py", "tests/test_merge_dry_run.py", "tests/test_merge_head.py", "tests/test_merge_landing.py", "tests/test_merge_release.py", "tests/test_merge_rows.py", "tests/test_output.py", "tests/test_root_layout.py", "tests/test_verdict_allowances.py", "tests/test_verdict_frame.py", "tests/test_verdict_generated.py", "tests/test_verdict_renames.py", "tests/test_verdict_struck.py"]
-opened_commit = "0422188252611c3244696885a3d85990d9467235"
-whole_reason = "One door change: the consent check leaves with its module, texts, spec lines and test support, and the head pin, the log record and the verdict's closing words that take over its jobs land with it, so no state between them merges a red pull request unpinned or says the wrong party merges."
