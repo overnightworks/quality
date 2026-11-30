@@ -531,7 +531,9 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-3: They come from the job-level `uses:` of each tracked
   `.github/workflows/*.yml|yaml`, parsed as data and never run.
 - FLEET-4: A pin to a commit (40 hexadecimal digits, in
-  either case) shows the release tag at that commit, with `(behind)` when it is not the newest;
+  either case) shows the release tag at that commit;
+- FLEET-132: a pin behind the newest release shows `(behind D days)`, D the whole 24-hour periods since the tagged commit of
+  the oldest release it lacks;
 - FLEET-5: `<7 characters> (no release)` when no tag points there,
 - FLEET-6: `<ref> (not a commit)` for a branch or tag name,
 - FLEET-7: `no gate` or `none` without a caller,

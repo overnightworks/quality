@@ -67,7 +67,7 @@ def caller(uses: str) -> dict[str, str]:
     ids=["newest tag", "older tag", "no tag", "branch", "tag name"],
 )
 def test_the_gate_cell_names_the_release_the_pinned_commit_is(fleet_report, public, ref, cell):
-    """FLEET-4, FLEET-5, FLEET-6, FLEET-10, FLEET-27: the tag the SHA points at, `(behind D days)` when not the newest, D the whole days since the oldest release it lacks was committed;
+    """FLEET-4, FLEET-5, FLEET-6, FLEET-10, FLEET-27, FLEET-132: the tag the SHA points at, `(behind D days)` when not the newest;
     the `# v` comment is not read."""
     code, output = fleet_report(public("pinned", caller(f"{GATE}@{ref} # v0.3.1")), now=REPORT_NOW)
     assert code == 0, output
@@ -161,7 +161,7 @@ def test_the_codeql_cell_reads_its_own_pin_or_says_none(fleet_report, public):
 
 
 def test_a_pin_behind_counts_its_days_from_the_oldest_release_it_lacks(fleet_report, public):
-    """FLEET-4: a later release does not restart the count."""
+    """FLEET-132: a later release does not restart the count."""
     committed = {"v0.9.0": REPORT_NOW - 30 * timedelta(days=1), "v0.10.0": REPORT_NOW - timedelta(days=4, hours=3), "v0.11.0": REPORT_NOW}
     releases = DatedReleases({"v0.9.0": OLDER, "v0.10.0": NEWEST, "v0.11.0": UNRELEASED}, committed)
     _, output = fleet_report(public("lagging", caller(f"{GATE}@{OLDER}")), tags=lambda: releases, now=REPORT_NOW)

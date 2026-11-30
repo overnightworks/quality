@@ -1772,6 +1772,17 @@ is reported (its fix is a tracked Dockerfile), while a simple `RUN apt-get insta
 (`apt-get -s install`, `--simulate`, `--dry-run`, and `apt-get --print-uris`, which prints download addresses and
 installs nothing) reads as the real call.
 
+`pin-lag` bounds how far a repository's gate pin lags behind quality's releases: N is 3 days, one number in quality. It reads
+the pin as the door does (`docs/gate.md`) and the releases from quality's remote.
+
+- PINLAG-1: `pin-lag`, in the `workflows` area, is red once the repository's gate pin lacks a quality release whose tagged commit is more than 3 × 24 hours old; its finding names the pin, that release and that commit's date.
+- PINLAG-2: The clock starts at the oldest release the pin lacks and no later release restarts it; a pin at the newest release older than 3 days, or at any later one, is clean.
+- PINLAG-3: A run that judges the `workflows` area reads the releases and their tagged commits' dates from quality's remote, never from the running code.
+- PINLAG-4: A failed read is tried again after 3, 9 and 27 seconds while the run's time allows; a read that still fails is exit `2`.
+- PINLAG-5: Of several gate pins the oldest counts; quality's own checkout, which pins no release, is not judged.
+- PINLAG-6: N is one number in quality, the same for every repository, and no configuration changes it; a longer time for one repository is a deviation of the standard, which only the operator rules.
+- PINLAG-7: A day is a 24-hour period from the commit's timestamp; exactly 3 × 24 hours behind is clean, one second more red.
+
 - CATALOG-1: The `catalog-check` rule, in the `workflows` area, requires a covered repository's pull-request workflows to call the
   generator's check. A repository is covered when its tracked root `pyproject.toml` declares `overnightworks-design` with the
   extra `catalogs` in `[project] dependencies`, in a group of `[project.optional-dependencies]` or in a group of
