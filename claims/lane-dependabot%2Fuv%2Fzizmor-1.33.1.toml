@@ -1,7 +1,0 @@
-claim_id = "415347e4d67d4b2cb1efe73447a97fae"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "e1b2c288f8a284d6f2c301d8e7442aa57925a78c"
-branch = "dependabot/uv/zizmor-1.33.1"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "c7ecc9e9a21a4f011f92ffd895753beb5ec3b7cb"
