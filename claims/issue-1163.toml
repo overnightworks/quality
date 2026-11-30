@@ -3,5 +3,6 @@ agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
 role = "builder"
 base = "e17256c30fde0c86170e3d7047229a4d1494c001"
 branch = "claude/issue-1163-verdict-jobs-page-size"
-scope = ["src/quality/verdict.py", "tests/test_verdict_fixtures.py"]
+scope = ["docs/gate.md", "src/quality/verdict.py", "tests/test_verdict_fixtures.py", "tests/test_verdict_reread.py"]
 opened_commit = "cc97e22715875a28dded800e4905d19cbd79b0b5"
+whole_reason = "One page size change: its spec line VERDICT-12 in docs/gate.md and the one test that wrote the old URL out move with it."
