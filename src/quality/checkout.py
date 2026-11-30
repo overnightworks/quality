@@ -250,9 +250,7 @@ def read_release_tags(access: process.GitAccess, every_second: Callable[[int], N
     return release_tags_listed(listed.stdout)
 
 
-def read_release_dates(
-    access: process.GitAccess, tags: Iterable[str], every_second: Callable[[int], None] | None = None
-) -> dict[str, datetime]:
+def read_release_dates(access: process.GitAccess, tags: Iterable[str]) -> dict[str, datetime]:
     """The committer time of the commit each of `tags` points at, read by one depth-1, tree-less fetch of the tags from the
     gate repository's remote into a scratch repository, in `access`. A git that fails is a `ProcessError`, as in
     `read_release_tags`; no tag is none."""
@@ -264,7 +262,7 @@ def read_release_dates(
 
         def git_in_scratch(*arguments: str) -> str:
             ran = process.run_bounded_in_own_group(
-                network.command(*arguments), RELEASE_TAGS_SECONDS, network.environment, cwd=scratch, every_second=every_second
+                network.command(*arguments), RELEASE_TAGS_SECONDS, network.environment, cwd=scratch
             )
             if ran.returncode != 0:
                 raise process.ProcessError(f"git exited {ran.returncode}")
