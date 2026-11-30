@@ -9,7 +9,7 @@ from enum import Enum, StrEnum
 from functools import partial
 from typing import Literal, overload
 
-from quality import architecture, checkout
+from quality import architecture, checkout, gate_calls
 from quality.base_branch import MergeMethod, choose_merge_method, compare_with_tip
 from quality.baseline_file import BASELINE_PATH
 from quality.config import Declaration, GateSettings, LegacyMode
@@ -80,7 +80,7 @@ RED = "failure"
 COMPLETED = "completed"
 PENDING_STATUS = "pending"
 
-Judging = Callable[[checkout.GateState, str, str], JudgingRelease]
+Judging = Callable[[gate_calls.GateState, str, str], JudgingRelease]
 RemoteFor = Callable[[str], str]
 
 
@@ -571,7 +571,7 @@ def read_release(gh: GhRunner, repository: str, pull: Mapping[str, object], reru
         raise CannotJudge("GitHub has no merge commit for the pull request yet, so the release its gate ran at is unknown")
     if not isinstance(sha, str) or not checkout.COMMIT_SHA.fullmatch(sha):
         raise CannotJudge("the merge commit gh names is not a commit sha")
-    state = checkout.gate_pin_of(workflow_texts_at(gh, repository, sha), repository.lower() == checkout.GATE_REPOSITORY)
+    state = gate_calls.gate_pin_of(workflow_texts_at(gh, repository, sha), repository.lower() == checkout.GATE_REPOSITORY)
     return judging(state, repository, rerun)
 
 

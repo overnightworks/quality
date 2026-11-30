@@ -1,0 +1,180 @@
+"""The gate and CodeQL calls a checkout's workflows make and the pin they name: each job-level reusable call of quality's
+`gate.yml` and `codeql.yml` with the release its line names, and what those calls pin of the gate."""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from quality.checkout import (
+    BLOCK_STYLES,
+    GATE_REPOSITORY,
+    LOCAL_PREFIXES,
+    RELEASE_TAG,
+    WORKFLOW_DIRECTORY,
+    Unread,
+    UnreadableWorkflow,
+    commit_of,
+    composed_document,
+    is_quality_checkout,
+    job_calls,
+    release_order,
+    tracked_files,
+    work_tree_top,
+    workflow_texts,
+)
+from quality.report import Instruction, Reason
+
+GATE_FILE = "gate.yml"
+CODEQL_FILE = "codeql.yml"
+RELEASE_COMMENT = re.compile(rf"\s+# ?(?P<release>{RELEASE_TAG.pattern})\s*")
+LINE_BREAKS = re.compile("[\r\n\x85\u2028\u2029]")
+NOT_PINNED_STEP = Instruction("pin the gate as docs/gate.md shows: @<commit sha> # v<tag>")
+
+
+@dataclass(frozen=True)
+class Call:
+    """One job-level `uses:` of a reusable workflow: the ref after `@`, None for the repository's own file; the
+    workflow file it stands in; and the release the comment after it on its line names, None where none does."""
+
+    ref: str | None
+    workflow: str
+    release: str | None
+
+
+@dataclass(frozen=True)
+class Workflows:
+    """What a clone's workflow files say about the gate and CodeQL, read as data."""
+
+    gate: tuple[Call, ...]
+    codeql: tuple[Call, ...]
+    unreadable: tuple[str, ...]
+    absent: tuple[str, ...]
+
+
+def workflows_of(texts: Mapping[str, str | Unread]) -> Workflows:
+    """Parses each workflow text as data, never running anything, and keeps its job-level reusable calls with the
+    release each call's line names."""
+    gate: list[Call] = []
+    codeql: list[Call] = []
+    unreadable: list[str] = []
+    absent: list[str] = []
+    for name, text in texts.items():
+        if text is Unread.ABSENT:
+            absent.append(name)
+            continue
+        if text is Unread.REFUSED:
+            unreadable.append(name)
+            continue
+        try:
+            document = composed_document(text).root
+        except UnreadableWorkflow:
+            unreadable.append(name)
+            continue
+        for uses in job_calls(document):
+            release = _release_after(text, uses)
+            gate.extend(calls_of(uses.value, GATE_FILE, name, release))
+            codeql.extend(calls_of(uses.value, CODEQL_FILE, name, release))
+    return Workflows(tuple(gate), tuple(codeql), tuple(unreadable), tuple(absent))
+
+
+def read_workflows(clone: Path, tracked: list[str]) -> Workflows:
+    return workflows_of(workflow_texts(clone, tracked))
+
+
+def _release_after(text: str, uses: yaml.ScalarNode) -> str | None:
+    """The release the comment after the `uses:` value names, on the line the value ends on and with nothing after it;
+    a block scalar ends on the line after its text, so none stands after it."""
+    if uses.style in BLOCK_STYLES:
+        return None
+    rest = LINE_BREAKS.split(text[uses.end_mark.index :], maxsplit=1)[0]
+    comment = RELEASE_COMMENT.fullmatch(rest)
+    return comment["release"] if comment else None
+
+
+def calls_of(uses: str, workflow_file: str, caller: str, release: str | None) -> list[Call]:
+    """The calls `uses`, standing in the workflow file `caller`, makes of quality's reusable `workflow_file`."""
+    path = f"{WORKFLOW_DIRECTORY}/{workflow_file}"
+    if uses in (f"{prefix}{path}" for prefix in LOCAL_PREFIXES):
+        return [Call(None, caller, release)]
+    file, _, ref = uses.partition("@")
+    owner_and_repository, _, workflow = file.partition(f"/{WORKFLOW_DIRECTORY}/")
+    matches = owner_and_repository.lower() == GATE_REPOSITORY and workflow == workflow_file
+    return [Call(ref, caller, release)] if matches and ref else []
+
+
+@dataclass(frozen=True)
+class NoGatePin:
+    """No tracked workflow calls quality's gate.yml."""
+
+    def version_words(self) -> str:
+        return "no workflow here calls quality's gate.yml"
+
+
+@dataclass(frozen=True)
+class OwnGate:
+    """quality's own checkout calls its own gate.yml: the checkout judges itself."""
+
+    def version_words(self) -> str:
+        return "this checkout of quality judges itself"
+
+
+@dataclass(frozen=True)
+class GatePin:
+    """Every gate call pins this commit, which its line names as this release."""
+
+    commit: str
+    release: str
+    workflows: tuple[str, ...]
+
+    def version_words(self) -> str:
+        return f"this repository's gate pins {self.release}"
+
+
+@dataclass(frozen=True)
+class UnknownGatePin:
+    """The workflows do not say which release the gate runs at; `reason` says why and how to pin."""
+
+    reason: Reason
+
+    def version_words(self) -> str:
+        return self.reason.fact
+
+
+GateState = NoGatePin | OwnGate | GatePin | UnknownGatePin
+
+
+def gate_pin(root: Path) -> GateState:
+    """What the tracked workflows of the checkout at `root` pin of quality's gate."""
+    top = work_tree_top(root)
+    return gate_pin_of(workflow_texts(top, tracked_files(top)), is_quality_checkout(top))
+
+
+def gate_pin_of(texts: Mapping[str, str | Unread], is_quality: bool) -> GateState:
+    """What these workflow texts pin of quality's gate; a call of the repository's own gate.yml counts only in quality's
+    repository, which `is_quality` says this is."""
+    workflows = workflows_of(texts)
+    if workflows.unreadable or workflows.absent:
+        name = (*workflows.unreadable, *workflows.absent)[0]
+        return UnknownGatePin(Reason(f"cannot read {name}, so the gate pin is unknown", (Instruction(f"fix {name}"),)))
+    if is_quality and any(call.ref is None for call in workflows.gate):
+        return OwnGate()
+    pins: dict[tuple[str, str], list[str]] = {}
+    for call in workflows.gate:
+        if call.ref is None:
+            continue
+        commit = commit_of(call.ref)
+        if commit is None or call.release is None:
+            return UnknownGatePin(Reason(f"the gate pin in {call.workflow} is not @<commit sha> # v<tag>", (NOT_PINNED_STEP,)))
+        pins.setdefault((commit, call.release), []).append(call.workflow)
+    if not pins:
+        return NoGatePin()
+    ordered = sorted(pins.items(), key=lambda pin: (release_order(pin[0][1]), pin[0][0]))
+    (commit, release), workflows_pinning = ordered[0]
+    if len(ordered) > 1:
+        (_, other), other_workflows = ordered[1]
+        fact = f"the workflows pin {release} in {min(workflows_pinning)} and {other} in {min(other_workflows)}"
+        return UnknownGatePin(Reason(fact, (Instruction("pin one release in every workflow"),)))
+    return GatePin(commit, release, tuple(sorted(set(workflows_pinning))))
