@@ -10,6 +10,7 @@ from quality import (
     layout,
     process,
     ratchet,
+    ratchet_follow,
     repository,
     spec_citations,
     spec_definitions,
@@ -100,7 +101,7 @@ def _followed(tracked: list[str], lineage: _Lineage | None, held: baseline_file.
     if lineage is None:
         return ratchet.CeilingFix(held, ())
     committed, renames = lineage
-    return ratchet.follow_renames(held, committed, renames, frozenset(tracked))
+    return ratchet_follow.follow_renames(held, committed, renames, frozenset(tracked))
 
 
 def _marked_moves(root: Path, tracked: list[str], sources: dict[str, bytes], renames: ratchet.Renames) -> dict[str, str]:

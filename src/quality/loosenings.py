@@ -17,9 +17,8 @@ from quality.config import (
 from quality.config_allowances import LayoutAllowance, RootAllowance
 from quality.config_entries import Ruling
 from quality.output import SEPARATOR
-from quality.ratchet import (
-    NO_RENAMES,
-    Renames,
+from quality.ratchet import NO_RENAMES, Renames
+from quality.ratchet_follow import (
     added_pairs,
     carried_base,
     moved_path,

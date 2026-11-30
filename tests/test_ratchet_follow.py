@@ -5,9 +5,8 @@ from dataclasses import replace
 import pytest
 
 from quality.baseline_file import ClonePair, JobKey, Key, Metric, Place, fixed_adapter_counts
-from quality.ratchet import (
-    RESTORE_STEP,
-    Renames,
+from quality.ratchet import RESTORE_STEP, Renames
+from quality.ratchet_follow import (
     carried_base,
     follow_renames,
     named_paths,
