@@ -13,10 +13,6 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 
-import yaml
-
-RUN_EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
-DYNAMIC_EXPRESSION = "$EXPRESSION"
 ASSIGNMENT = re.compile(r"\w+=")
 LEXER_PUNCTUATION = frozenset("();<>|&")
 SEPARATOR_CHARACTERS = frozenset("();|&")
@@ -117,16 +113,6 @@ class ScriptLine:
     text: str
     first: int
     last: int
-
-
-def physical_lines(run: yaml.ScalarNode) -> list[tuple[str, int]]:
-    """The value line by line, as the shell reads it; a literal block scalar keeps each file line, any other style the first."""
-    lines = run.value.split("\n")
-    if run.style == "|":
-        first = run.start_mark.line + 2
-        return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first + offset) for offset, line in enumerate(lines[: len(lines) - run.value.endswith("\n")])]
-    first = run.start_mark.line + (2 if run.style == ">" else 1)
-    return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first) for line in lines]
 
 
 def logical_lines(physical: list[tuple[str, int]]) -> Iterator[ScriptLine]:

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from pathlib import Path
 
-from quality import checkout, gate_calls, workflow_rules
+from quality import checkout, gate_calls, workflow_document
 from quality.config_allowances import WORKFLOW_ALLOWANCE_HEADING, WorkflowAllowance, workflow_allowance_entry
 from quality.config_entries import delete_entry_fix
 from quality.report import Example, Finding, FindingEvent, RuleResult
@@ -16,7 +16,7 @@ def check_pr_workflows(root: Path, tracked: list[str], allowances: Sequence[Work
     """Every tracked workflow a pull request triggers, judged; the extent is how many there are. A declaration that
     names no such workflow, or one that is the gate's or CodeQL's caller, is a finding too."""
     texts = checkout.workflow_texts(root, tracked)
-    roots = workflow_rules.pull_request_workflows(texts)
+    roots = workflow_document.pull_request_workflows(texts)
     calls = gate_calls.workflows_of(texts)
     callers = {call.workflow for call in (*calls.gate, *calls.codeql)}
     declared = {allowance.file for allowance in allowances}

@@ -18,7 +18,7 @@ from quality import checkout, makefile, repository
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
 from quality.run_script import LineReading, Segment, Tool, command_words, line_problems, tool_arguments
-from quality.workflow_document import PullRequestRunStep, pull_request_run_steps
+from quality.workflow_document import PullRequestRunStep, mapping_values, pull_request_run_steps
 from quality.workflow_rules import UNREADABLE_FACT
 
 PYPROJECT = "pyproject.toml"
@@ -183,7 +183,7 @@ def _scalar(node: yaml.Node | None) -> str | None:
 
 def _counts(step: PullRequestRunStep) -> bool:
     """Whether the step counts: it is neither `continue-on-error: true` nor run in another directory."""
-    fields = checkout.mapping_values(step.step)
+    fields = mapping_values(step.step)
     return _scalar(fields.get(CONTINUE_ON_ERROR)) != "true" and _scalar(fields.get(WORKING_DIRECTORY)) in (
         None,
         ROOT_DIRECTORY,

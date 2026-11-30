@@ -5,7 +5,7 @@ one of the gate's mandatory jobs. The rule judges presence and gating, never wha
 from collections.abc import Callable
 from pathlib import Path
 
-from quality import catalog_rules, workflow_rules
+from quality import catalog_rules, workflow_document
 from quality.config import Declarations, RenderPass
 from quality.config_entries import CONFIG_PATH
 from quality.report import Finding, FindingEvent, RuleResult
@@ -25,7 +25,7 @@ def _unmet(root: Path, tracked: list[str], render_pass: RenderPass, catalog_coun
     job = render_pass.job
     if job is None:
         return _finding(f"{catalog_count} catalogs and no render pass declared", UNDECLARED_FIX)
-    if job not in workflow_rules.job_names(root, tracked):
+    if job not in workflow_document.job_names(root, tracked):
         return _finding(f'render pass "{job}" is no job of a tracked workflow', NOT_A_JOB_FIX)
     if job not in render_pass.mandatory_jobs:
         return _finding(f'render pass "{job}" is not a mandatory job', f'add "{job}" to [gate] mandatory_jobs')

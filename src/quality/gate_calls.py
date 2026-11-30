@@ -9,23 +9,19 @@ from pathlib import Path
 import yaml
 
 from quality.checkout import (
-    BLOCK_STYLES,
     GATE_REPOSITORY,
-    LOCAL_PREFIXES,
     RELEASE_TAG,
     WORKFLOW_DIRECTORY,
     Unread,
-    UnreadableWorkflow,
     commit_of,
-    composed_document,
     is_quality_checkout,
-    job_calls,
     release_order,
     tracked_files,
     work_tree_top,
     workflow_texts,
 )
 from quality.report import Instruction, Reason
+from quality.workflow_document import BLOCK_STYLES, LOCAL_PREFIXES, UnreadableWorkflow, composed_document, job_calls
 
 GATE_FILE = "gate.yml"
 CODEQL_FILE = "codeql.yml"
