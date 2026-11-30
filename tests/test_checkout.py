@@ -9,6 +9,7 @@ from quality import checkout, cli, process
 from tests.support.door import CHECK_WORD, FIX_WORDS, check_door, door_in
 from tests.support.git_repositories import git, head_commit, make_repo
 from tests.support.github_remote import with_github_remote
+from tests.support.workflow_calls import calling
 
 
 def bare_repository(build_repo, tmp_path):
@@ -479,10 +480,6 @@ def reached(files: dict[str, str | None], roots: list[str]) -> list[str]:
         return [uses.value for uses in checkout.job_calls(documents[name].root)]
 
     return checkout.reached_workflows(documents, roots, calls)
-
-
-def calling(*uses: str) -> str:
-    return "jobs:\n" + "".join(f"  j{number}:\n    uses: {value}\n" for number, value in enumerate(uses))
 
 
 A, B, C = ".github/workflows/a.yml", ".github/workflows/b.yml", ".github/workflows/c.yaml"

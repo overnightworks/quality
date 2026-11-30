@@ -5,6 +5,7 @@ import pytest
 from quality import checkout, gate_calls
 from quality.report import Instruction, Reason
 from tests.support.git_repositories import git
+from tests.support.workflow_calls import calling
 
 
 @pytest.mark.parametrize("workflow_file", ["gate.yml", "codeql.yml"])
@@ -26,8 +27,7 @@ def gate_uses(ref: str) -> str:
 
 
 def jobs(*uses_lines: str) -> str:
-    """A workflow whose jobs each call what one line names, the line written after `uses:` as it stands."""
-    return "on: push\njobs:\n" + "".join(f"  job{number}:\n    uses: {line}\n" for number, line in enumerate(uses_lines))
+    return calling(*uses_lines, on="on: push\n")
 
 
 def gate_calls_of(repo: Path, name: str) -> tuple[gate_calls.Call, ...]:
