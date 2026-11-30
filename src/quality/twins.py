@@ -43,7 +43,7 @@ def count_twins(sources: dict[str, bytes]) -> TwinCounts:
                     test_streams[path, tuple(stream)] += 1
             elif len(stream := clones.tokens(function, names_kept=True, literals_kept=True)) >= MIN_HELPER_TOKENS:
                 helper_files[key := tuple(stream)].add(path)
-                if len(clones.tokens(function, names_kept=False, literals_kept=False)) >= clones.MIN_TOKENS:
+                if clones.unit_stream(function) is not None:
                     clone_counted.add(key)
     return TwinCounts(_twins_per_file(test_streams), _helper_places_per_file(helper_files, clone_counted))
 
