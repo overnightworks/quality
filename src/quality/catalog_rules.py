@@ -18,8 +18,8 @@ from quality import checkout, makefile, repository
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
 from quality.run_script import LineReading, Segment, Tool, command_words, line_problems, tool_arguments
+from quality.run_script_rule import UNREADABLE_FACT
 from quality.workflow_document import PullRequestRunStep, mapping_values, pull_request_run_steps
-from quality.workflow_rules import UNREADABLE_FACT
 
 PYPROJECT = "pyproject.toml"
 DESIGN_DISTRIBUTION = "overnightworks-design"

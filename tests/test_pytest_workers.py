@@ -1,5 +1,5 @@
 """What only `pytest-workers` decides: which calls are pytest and how its worker flag is read. Every mechanic it shares with
-`runtime-install` is in test_workflow_rules_script.py."""
+`runtime-install` is in test_run_script_rule.py."""
 
 import pytest
 

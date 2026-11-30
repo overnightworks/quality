@@ -28,11 +28,12 @@ from quality.pytest_options import (
     pytest_table,
     running_options,
 )
+from quality.pytest_workers import PYTEST_RULE
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 from quality.run_script import Segment, command_start
+from quality.run_script_rule import Problem, ScriptRule, judge_scripts
 from quality.workflow_document import Marker, composed, environment_values, readable_workflows, unreadable
-from quality.workflow_rules import PYTEST_RULE, Problem, ScriptRule, judge_scripts
 
 PLUGIN_PACKAGE = "pytest-randomly"
 ADDOPTS_VARIABLE = "PYTEST_ADDOPTS"
