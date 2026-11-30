@@ -1,7 +1,8 @@
-"""The door for one pull request, `quality merge`: on the operator's consent, switch a repository's gate off, merge it, switch it on again."""
+"""The door for one pull request, `quality merge`: at the head it is given, switch a repository's gate off, merge it, switch it on again."""
 
 import json
 import shlex
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,7 +19,6 @@ from quality.config_entries import CONFIG_PATH
 from quality.gh import GhFailed, GhRunner, file_at, git_access, workflow_texts_at
 from quality.landing import Landing, LandingKind, LandingRefused, landing_of
 from quality.loosenings import renames_can_change
-from quality.merge_consent import Review, consent_lines, read_consent
 from quality.output import (
     DRY_RUN,
     SEPARATOR,
@@ -106,7 +106,7 @@ class DoorEvent(StrEnum):
     RUNNING = "running"
     REFUSED = "refused"
     DECLARED = "declared"
-    GIVEN = "given"
+    AS_NAMED = "as named"
     MISSING = "missing"
     NONE = "none"
     LEGACY_FINDING = "legacy finding"
@@ -136,7 +136,8 @@ def not_merged(why: str) -> str:
     return f"not merged{SEPARATOR}{why}{SEPARATOR}{NOTHING_CHANGED}"
 
 
-REFUSED_ERROR = not_merged("the operator's merge lands only declared loosenings and legacy findings")
+HEAD_OPTION = "--head"
+REFUSED_ERROR = not_merged("the door lands only declared loosenings and legacy findings")
 LANDING = "landing"
 
 type Pair = tuple[str, tuple[Step, ...]]
@@ -186,14 +187,13 @@ class Check:
 
 @dataclass(frozen=True)
 class Door:
-    """What the door settled before the consent: the pull request, the base branch and the tip the verdict compared, its
-    declared loosenings, the legacy count where Sonar failed, the method and the landing."""
+    """What the door settled before the gate is touched: the pull request, the base branch and the tip the verdict
+    compared, its declared loosenings, the legacy count where Sonar failed, the method and the landing."""
 
     repository: str
     pull_request: int
     head_sha: str
     base: str
-    default_branch: str
     tip: str
     declared: tuple[Declaration, ...]
     legacy: int | None
@@ -205,10 +205,18 @@ class Door:
         return [] if self.legacy is None else [f"{self.legacy} legacy finding(s)"]
 
     @property
-    def consent_text(self) -> tuple[str, ...]:
-        """What the operator consents to, the block the door prints for this head."""
-        legacy_branch = None if self.legacy is None else self.default_branch
-        return consent_lines(self.repository, self.pull_request, self.head_sha, self.declared, legacy_branch)
+    def declared_rulings(self) -> list[str]:
+        """Each ruling once, with the count of the declarations resting on it: `2 declared loosening(s) on <a>, 1 on <b>`."""
+        counts = Counter(declaration.ruling() for declaration in self.declared)
+        if not counts:
+            return []
+        (first, count), *others = counts.items()
+        return [f"{count} declared loosening(s) on {first}" + "".join(f", {number} on {ruling}" for ruling, number in others)]
+
+    @property
+    def same_head_command(self) -> Command:
+        """The door again for the head it matched against the value it was given."""
+        return Command(f"{merge_command(self.repository, self.pull_request)} {HEAD_OPTION} {self.head_sha}")
 
 
 def sonar_failed(checks: Sequence[Check]) -> bool:
@@ -427,10 +435,11 @@ def settled_by_github(gh: GhRunner, door: Door, interrupted: bool) -> Outcome:
     return Outcome.UNKNOWN if landed is None or interrupted else Outcome.NOT_MERGED
 
 
-def log_comment(login: str, moment: datetime, door: Door, review: Review, attempt: Attempt) -> str:
+def log_comment(login: str, moment: datetime, door: Door, attempt: Attempt) -> str:
+    """One line naming who ran the door, the head, the legacy count and each ruling; no text a repository wrote."""
     restored = "on" if attempt.restore_error is None else "NOT restored, it may still be off"
     switched = "not switched off" if attempt.outcome is Outcome.NOT_STARTED else "off"
-    why = "; ".join([*door.legacy_count, f"consent review {review.id} at {review.commit_id}"])
+    why = "; ".join([f"head {door.head_sha}", *door.legacy_count, *door.declared_rulings])
     return printable(
         f"{MERGE_COMMAND} run by @{login} at {moment.isoformat(timespec='seconds')}: {why}; merges with a {METHOD_EVENTS[door.merge_method]}; "
         f"{GATE_PROPERTY} {switched} → {attempt.outcome.value} → {restored}."
@@ -593,6 +602,18 @@ def update_steps(repository: str, pull_request: int) -> tuple[Step, ...]:
     )
 
 
+def read_head(repository: str, pull_request: int, named: str | None, live: str) -> Judged[None]:
+    """The head the pull request has now is the one the door was given; no head, or another one, stops the door at its row."""
+    command = merge_command(repository, pull_request)
+    if named is None:
+        steps = (Instruction(f"name the head its reviewers judged: {command} {HEAD_OPTION} <sha>"),)
+        raise Stopped(Row(Glyph.NEEDS_YOU, "head", DoorEvent.MISSING), not_merged(f"{MERGE_COMMAND} needs {HEAD_OPTION} <sha>, the head its reviewers judged"), steps)
+    if live != named:
+        steps = (Instruction(f"have the head reviewed as it is now, then name it with {HEAD_OPTION}"),)
+        raise Stopped(Row(Glyph.NEEDS_YOU, "head", DoorEvent.MOVED, f"now {live[:7]}"), not_merged(f"the pull request's head is {live}, not {named}"), steps)
+    return None, (Row(Glyph.CLEAN, "head", DoorEvent.AS_NAMED, live[:7]),)
+
+
 def read_base(gh: GhRunner, repository: str, pull_request: int, base: str, head_sha: str) -> Judged[str]:
     """The base branch's live tip where the head contains it; a head behind it stops the door at its `!` row."""
     comparison = compare_with_tip(gh, repository, base, head_sha)
@@ -604,10 +625,10 @@ def read_base(gh: GhRunner, repository: str, pull_request: int, base: str, head_
 
 
 def read_base_unmoved(gh: GhRunner, door: Door) -> Judged[None]:
-    """After the consent, before the gate is touched: the tip the rows showed is still the base branch's tip."""
+    """After the rows, before the gate is touched: the tip the rows showed is still the base branch's tip."""
     comparison = compare_with_tip(gh, door.repository, door.base, door.head_sha)
     if comparison.tip != door.tip:
-        steps = update_steps(door.repository, door.pull_request) if comparison.behind_by else (Command(merge_command(door.repository, door.pull_request)),)
+        steps = update_steps(door.repository, door.pull_request) if comparison.behind_by else (door.same_head_command,)
         raise Stopped(Row(Glyph.NEEDS_YOU, "base", DoorEvent.MOVED), not_merged(f"{door.base} moved since the rows were shown"), steps)
     return None, ()
 
@@ -621,14 +642,15 @@ def judge_pull_request(
     remote_for: RemoteFor,
     show: Show,
     judging: Judging,
+    named_head: str | None,
 ) -> tuple[Door, str]:
-    """Each step in the door's order, its rows shown as it passes and the landing's row last, right before the consent;
-    the first step that does not pass stops the door."""
+    """Each step in the door's order, its rows shown as it passes and the landing's row last; the first step that does
+    not pass stops the door. The head is judged after the landing line and before the base."""
     rerun = merge_command(repository, pull_request)
     refused: Pair = (REFUSED_ERROR, (gh_command(repository, pull_request, "checks"),))
     item_line = f"{LandingKind.WORK_ITEM}: or {LandingKind.NO_ITEM}: line"
     landing_refused: Pair = (
-        not_merged(f"the operator's merge ends the merge commit with the pull request body's one {item_line}"),
+        not_merged(f"the door ends the merge commit with the pull request body's one {item_line}"),
         (Instruction(f"give the pull request body exactly one {item_line} outside code blocks, then run {rerun} again"),),
     )
     step = partial(judged, again=Instruction(f"fix what the ✗ row names, then run {rerun} again"), show=show)
@@ -636,6 +658,7 @@ def judge_pull_request(
     facts, pull = step(f"#{pull_request}", lambda: read_pull_request(gh, repository, pull_request), refused, show=held.extend)
     show((read_release(gh, repository, pull, rerun, judging).row(), *held))
     landing = step(LANDING, lambda: read_landing(pull["body"], repository), landing_refused)
+    step("head", lambda: read_head(repository, pull_request, named_head, pull["head"]["sha"]), refused)
     tip = step("base", lambda: read_base(gh, repository, pull_request, pull["base"]["ref"], pull["head"]["sha"]), refused)
     check_runs, sonar_red = step("checks", lambda: read_checks(gh, repository, pull["head"]["sha"], refused), refused)
     verdict, settings = step("loosenings", lambda: read_loosenings(gh, repository, pull, tip, check_runs, sonar_red, environment, remote_for, refused, rerun), refused)
@@ -651,20 +674,7 @@ def judge_pull_request(
         legacy = step("sonar", sonar_step, refused)
     merge_method, login = step("merge", lambda: read_method(gh, repository, facts, pull["base"]["ref"]), refused)
     show((Row(Glyph.NOTE, LANDING, LANDING_EVENTS[landing.kind], landing.value),))
-    return Door(repository, pull_request, pull["head"]["sha"], pull["base"]["ref"], facts["default_branch"], tip, verdict.declared, legacy, merge_method, landing), login
-
-
-def read_consent_row(gh: GhRunner, door: Door) -> Judged[Review]:
-    """The owner's review that carries the text for this head; without one the door stops at the `consent` row with the
-    block below it and the step that gives it."""
-    lines = door.consent_text
-    review = read_consent(gh, door.repository, door.pull_request, door.head_sha, lines)
-    head = door.head_sha[:7]
-    if review is None:
-        missing = Row(Glyph.NEEDS_YOU, "consent", DoorEvent.MISSING, f"no organisation owner's latest review at {head} carries the text below", block=lines)
-        give = Instruction(f"the operator leaves the text above as his review at {head}, then {merge_command(door.repository, door.pull_request)} runs again")
-        raise Stopped(missing, not_merged(f"no consent review at {head}"), (give,))
-    return review, (Row(Glyph.CLEAN, "consent", DoorEvent.GIVEN, f"review {review.id} at {review.commit_id[:7]}"),)
+    return Door(repository, pull_request, pull["head"]["sha"], pull["base"]["ref"], tip, verdict.declared, legacy, merge_method, landing), login
 
 
 MERGE_FACTS = {Outcome.MERGED: "is merged", Outcome.UNKNOWN: "may be merged"}
@@ -695,7 +705,7 @@ def unfinished_pair(door: Door, attempt: Attempt, unposted: str | None) -> Pair:
     if attempt.outcome is Outcome.UNKNOWN:
         steps.append(gh_command(door.repository, number, "view"))
     elif attempt.outcome is not Outcome.MERGED:
-        steps.append(Command(merge_command(door.repository, number)))
+        steps.append(door.same_head_command)
     if unposted is not None:
         facts.append(f"no log comment on #{number}")
         steps.append(Command(shlex.join(["gh", *comment_request(door.repository, number, unposted)]), own_line=True))
@@ -703,7 +713,8 @@ def unfinished_pair(door: Door, attempt: Attempt, unposted: str | None) -> Pair:
 
 
 class Unshown(Exception):
-    """stdout refused a row before the gate was touched, so the operator would consent without the rows he never read."""
+    """stdout refused a row before the gate was touched: the rows are what the agent that ran the door and the lane that
+    reads its output know of the merge, so a door whose reader is gone switches nothing off."""
 
 
 def shown_before_changing(rows: tuple[Row, ...], out: DoorStream) -> None:
@@ -721,6 +732,7 @@ def run_merge(
     repository: str,
     pull_request: int,
     *,
+    head: str | None,
     dry_run: bool,
     gh: GhRunner,
     transport: Transport,
@@ -732,14 +744,13 @@ def run_merge(
     remote_for: RemoteFor = github_remote,
 ) -> int:
     """Every line leaves through `channels`, escaped: rows and the closing line on stdout, the pair on stderr; a release
-    that cannot judge is its pair alone."""
+    that cannot judge is its pair alone. `head` is the commit the door may merge, None where it was not given."""
     out = DoorStream(channels.out)
     show = partial(shown_before_changing, out=out)
     again = Instruction(f"fix what the ✗ row names, then run {merge_command(repository, pull_request)} again")
     try:
         try:
-            door, login = judge_pull_request(repository, pull_request, gh, transport, environment, remote_for, show, judging)
-            review = judged("consent", lambda: read_consent_row(gh, door), (REFUSED_ERROR, ()), again, show=show)
+            door, login = judge_pull_request(repository, pull_request, gh, transport, environment, remote_for, show, judging, head)
         except Stopped as stop:
             return end_at(stop, show, channels)
         except CannotJudge as refusal:
@@ -759,7 +770,7 @@ def run_merge(
     except Stopped as stop:
         return end_at(stop, out.show, channels)
     attempt = switch_off_merge_switch_on(gh, door, out)
-    comment = log_comment(login, now(), door, review, attempt)
+    comment = log_comment(login, now(), door, attempt)
     posted = post_log_comment(gh, door, comment, out)
     if attempt.outcome is Outcome.MERGED and attempt.restore_error is None and posted:
         write_closing_line(Glyph.CLEAN, (f"merged #{pull_request}", f"{GATE_PROPERTY} on again", format_duration(clock() - started)), channels.out)

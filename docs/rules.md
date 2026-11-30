@@ -155,8 +155,10 @@ It applies these rules:
     until `quality check --fix` drops it (`dropped  file is left out as generated`).
 
   Only the `size`
-  rule leaves the file out: `clone` and the report still read it. quality cannot see what the declared job runs; the
-  operator checks it once, in the consent text he reads before he consents.
+  rule leaves the file out: `clone` and the report still read it. quality cannot see what the declared job runs.
+
+  Review practice, not ruled: the pull request's review reads what the declared job runs where it judges the declaration
+  against its item.
 
   - SIZE-4: Functions are measured as follows.
 
@@ -1258,7 +1260,7 @@ It applies these rules:
   - BASELINE-28: so the base is never read and only `check` holds the tree.
 
   A lizard update that measures a function higher therefore turns the pull request that takes it red; a ruled raise is
-  declared (see [Declared loosenings](gate.md#declared-loosenings)) and stays red until the door merges it, on the operator's consent.
+  declared (see [Declared loosenings](gate.md#declared-loosenings)) and stays red until the door merges it.
 - The import contracts only tighten:
   - LOOSE-4: on a pull request `quality verdict` and the door compare the contracts of the three config places at the
     head with the base's, as import-linter parses them (never the raw options, so moving a config between
@@ -1291,7 +1293,7 @@ It applies these rules:
   Ruled by the operator:
 
   - LOOSE-1: Each of these loosenings is red, can be declared with a `[[gate.loosened]]` entry whose `what` is its line
-    exactly, and lands only through the door, on the operator's consent.
+    exactly, and lands only through the door.
   - LOOSE-2: The door reads the import contracts at the merge state and at the base itself and refuses an undeclared
     loosening, even when it was opened for Sonar's legacy findings.
   - LOOSE-3: Removing the whole config file can be declared as well and goes through the door.
@@ -2340,10 +2342,12 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
   `delete its <heading> entry from quality/config.toml`. Without the table neither is judged (CITE-6).
 - CITE-18: **The owner's loosening.** On a pull request a head `[[spec_citations.implemented]]` path the base does not
   declare prints `spec citation leaves <path> to its implementers · <item> of <date>`, declared by the entry's own `item` and
-  `date` and red until the door merges it, on the operator's consent ([gate](gate.md#declared-loosenings)). A base without
-  `quality/config.toml` makes every entry new; an inherited or deleted entry and a changed `reason`, `item` or `date` loosen
-  nothing; a changed `path` is new; a `[[gate.loosened]]` entry with this text matches nothing and is red; without a base
-  nothing is judged. An implementer's foreign prefix is no loosening.
+  `date`.
+- CITE-20: It is red until the door merges it ([gate](gate.md#declared-loosenings)); an inherited or deleted entry and a
+  changed `reason`, `item` or `date` loosen nothing; a changed `path` is new.
+- CITE-21: Without a base nothing is judged.
+- CITE-22: A `[[gate.loosened]]` entry with this text matches nothing and is red.
+- CITE-23: A base without `quality/config.toml` makes every entry new. An implementer's foreign prefix is no loosening.
 - CITE-19: **A foreign prefix defined here.** With the baseline table, a declared prefix that the tree also defines, live or
   retired, is `conflict` at `quality/config.toml` (`[[spec_citations.foreign]] prefix ST is defined here, first at
   docs/spec.md:3`), fix `delete its [[spec_citations.foreign]] entry from quality/config.toml, or give the local IDs a prefix of
@@ -2464,8 +2468,9 @@ reason = "gradio caps pillow<13; no image input"
   position](output.md#refusals) (`[[advisories.allow]] entry 2`), except the last two, which name the `id` and `lock` and the
   key; [`check secrets --staged` reads only `[secrets]`](gate.md#declared-loosenings).
 - A new allowance, and one whose `until` moves later, is a [declared loosening](gate.md#declared-loosenings) the allowance
-  makes itself, so only the door merges it, on the operator's consent. The pull request writes the allowance, so its item, date and
-  reason prove nothing alone: the verdict's red and the door are the gate. An `id` that is an alias covers every
+  makes itself, so only the door merges it. The pull request writes the allowance, so its item, date and
+  reason prove nothing alone: the review judges the allowance against the ruling its item holds, and the door merges only the
+  head named to it. An `id` that is an alias covers every
   group carrying it in that lock, while the door names the `id` and the lock, not the packages.
   Why only the door merges it stands in [gate.md](gate.md#declared-loosenings). The entry's keys, the alias,
   the date format, the expiry line, the unmatched allowance, [the adoption](gate.md#declared-loosenings), no latest
@@ -2475,12 +2480,15 @@ reason = "gradio caps pillow<13; no image input"
 Ruled by the operator:
 
 - An exception stands per advisory in `quality/config.toml`, with a reason, an item and a date (ALLOW-1).
-- A new exception is a loosening: the pull request stays red until the door merges it on the operator's consent (VERDICT-64).
+- A new exception is a loosening: the pull request stays red until the door merges it (VERDICT-64).
 - ALLOW-8: From the merge on, the advisory is green until the date and red again after it.
 - No agent can silence an advisory alone.
 - A pull request cannot move the re-check date later without the operator: a later `until` for an existing exception is
   a loosening like a new one (VERDICT-64).
 - A new exception declares itself: it needs no separate `[[gate.loosened]]` entry (VERDICT-67).
+
+A new exception and a later date are loosenings whose entry names the item that holds the operator's ruling; the pull
+request's independent review judges the entry against it, and the door merges only the head that review judged.
 
 - ADVISORY-8: quality gets each needed database itself on every run (PyPI about 37 MB, npm about 219 MB;
   `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`), checks it, places it in the scan's own 0700

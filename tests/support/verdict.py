@@ -79,7 +79,7 @@ def fetch_jobs(origin: str) -> str:
 SONGMAKER = "overnightworks/songmaker#1345"
 
 
-ONLY_DECLARED = "! red · only declared loosenings · only the operator merges it"
+ONLY_DECLARED = "! red · only declared loosenings · only the door merges it"
 
 
 def declared(what: str, ruling: str = f"{SONGMAKER} of 2026-10-20") -> str:

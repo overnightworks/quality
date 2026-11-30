@@ -24,9 +24,9 @@ from tests.support.merge import (
     base_row,
     changed_nothing,
     closing_line,
-    consenting_to,
     declaring,
     drive,
+    head_row,
     not_judged_pair,
 )
 from tests.support.processes import process_is_gone
@@ -324,7 +324,7 @@ def new_entry(size, path="src/new.py"):
         (OLD_ENTRY, new_entry(90), {}, 1, "size baseline raises function_lines src/new.py f 70 -> 90"),
         (new_entry(200, "src/old.py") + new_entry(300), new_entry(250), {}, 1, "size baseline raises function_lines src/new.py f 200 -> 250"),
         (new_entry(100, "src/old.py") + new_entry(80), new_entry(100), {}, 0, closing_line()),
-        (OLD_ENTRY, new_entry(90), {"checks": SONAR_GREEN, "base_config": ONE_JOB, "merge_config": ONE_JOB + declaring(RAISE), "reviews": consenting_to(RAISE)}, 0, closing_line()),
+        (OLD_ENTRY, new_entry(90), {"checks": SONAR_GREEN, "base_config": ONE_JOB, "merge_config": ONE_JOB + declaring(RAISE)}, 0, closing_line()),
     ],
     ids=["a pure move", "a raise", "a leftover is no allowance", "a lower leftover", "a declared raise"],
 )
@@ -341,6 +341,7 @@ def loosenings_not_judged(fact, tip):
     return (
         RELEASE_ROW
         + "  · #7            open           head aaaaaaa · into main\n"
+        + head_row()
         + base_row(tip)
         + "  ✓ checks        ok             only quality / sonar and quality / verdict are red\n"
         f"  ✗ loosenings    not judged     {fact}\n"
@@ -731,7 +732,6 @@ def test_the_door_refuses_an_undeclared_job_limit_loosening_and_merges_a_declare
     line, declared they merge."""
     options = {
         "checks": SONAR_GREEN, "base_config": ONE_JOB, "merge_config": ONE_JOB + (declaring(what) if is_declared else ""),
-        "reviews": consenting_to(what),
     }
     gh = pulled(tmp_path, base, head, **options)
     assert drive(gh) == (0 if is_declared else 1)

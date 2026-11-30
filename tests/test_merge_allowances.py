@@ -2,9 +2,8 @@
 
 import pytest
 
-from quality.config import Declaration
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING
-from tests.support.merge import GATE_CONFIG, ONE_JOB, SONAR_GREEN, FakeGh, consenting, run
+from tests.support.merge import GATE_CONFIG, ONE_JOB, SONAR_GREEN, FakeGh, run
 from tests.support.verdict_renames import pulled
 
 pytestmark = pytest.mark.integration
@@ -20,17 +19,16 @@ def undeclared_lines(table) -> str:
 
 @EACH_TABLE
 def test_the_door_lands_an_added_entry_with_its_ruling_as_the_verdict_prints_it(table, tmp_path, capsys):
-    """VERDICT-76, VERDICT-77: a declared entry is landable on the owner's consent, shown with its ruling and reason."""
+    """VERDICT-76, VERDICT-77, VERDICT-83: a declared entry is landable, shown with its ruling and reason."""
     entry = table.entry(table.first, reason="stands apart", ruling=RULING)
-    consent = consenting(declared=(Declaration(table.what(table.first), *RULING, "stands apart"),), legacy_branch=None)
-    gh = pulled(tmp_path, None, None, base_config=ONE_JOB, merge_config=ONE_JOB + entry, checks=SONAR_GREEN, reviews=consent)
+    gh = pulled(tmp_path, None, None, base_config=ONE_JOB, merge_config=ONE_JOB + entry, checks=SONAR_GREEN)
     code, out, _ = run(gh, capsys)
     assert (code, declared_lines(table) in out) == (0, True)
 
 
 @EACH_TABLE
 def test_the_door_stops_at_an_added_entry_without_a_ruling_and_shows_its_fix(table, tmp_path, capsys):
-    """VERDICT-77: the undeclared line stands in the stopped row with the fix beneath it, and nothing is merged, though
+    """VERDICT-77, VERDICT-82, VERDICT-83: the undeclared line stands in the stopped row with the fix beneath it, and nothing is merged, though
     a declared entry stands beside it."""
     entries = table.entry(table.first, reason="stands apart", ruling=RULING) + table.entry(table.second)
     gh = pulled(tmp_path, None, None, base_config=ONE_JOB, merge_config=ONE_JOB + entries, checks=SONAR_GREEN)

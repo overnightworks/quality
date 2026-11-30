@@ -212,8 +212,8 @@ no loosening event exists for it. Any other key, or a value that is not a non-em
 ### Declared loosenings
 
 - VERDICT-52: A pull request that loosens the gate declares each loosening in its `quality/config.toml`, one
-  entry per loosening; its `item` names the item whose card asks the operator's consent and its `date` is the day the entry
-  is written:
+  entry per loosening; its `item` names the item that holds the operator's ruling for it and its `date` is that ruling's
+  day:
 
 ```toml
 [[gate.loosened]]
@@ -250,10 +250,14 @@ reason = "the operator ruled the requirement shelf machinery out"
   implemented-document declaration is judged.
 - VERDICT-62: A declared loosening stays red (exit `1`) and says so: below its row it stands as
   `! mandatory job "…" removed · overnightworks/songmaker#1345 of 2026-10-20`, with `reason: …` beneath.
-- VERDICT-63: When nothing else is red, the closing line is `! red · only declared loosenings · only the operator merges it · 4s`,
-  and stderr names the one command: `next: quality merge <owner>/<repo>#<n>`. No entry approves itself:
-  an agent may write one, but the ruleset and `aco land` still need a green `quality / verdict`, and only
-  [the door](commands.md#quality-merge) merges, on the operator's consent.
+- VERDICT-63: When nothing else is red, the closing line is `! red · only declared loosenings · only the door merges it · 4s`,
+  and stderr names the one command: `next: quality merge <owner>/<repo>#<n>`.
+
+No entry approves itself: an agent may write one, but it turns nothing green, since the ruleset and `aco land` still need a
+green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
+loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
+entry; the door reads an entry's form, never its item.
+
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
   `lock` the base lacks prints `advisory allowance adds <id> in <lock> until <until> · <item> of <date>`; one whose
@@ -296,11 +300,12 @@ reason = "the operator ruled the requirement shelf machinery out"
   open item whose landing removes the entry and is never compared. Every entry of an adoption (a base without
   `quality/config.toml`) is added.
 - VERDICT-77: With `item` and `date` written on the entry, the operator's ruling that lets it in, the line is declared by
-  them, as `· <item> of <date>` with `reason: …` beneath. Without them the line is undeclared and has
+  them, as `· <item> of <date>` with `reason: …` beneath.
+- VERDICT-82: Without them the line is undeclared and has
   `fix: write the operator's ruling that lets it in on the entry in quality/config.toml, its item and its date` beneath,
-  where `reason:` stands for a declared line. The verdict is red either way, and only
-  [the door](commands.md#quality-merge), on the operator's consent, lands a declared one: an undeclared one stops the
-  door, whose blocking row shows the same line with the same `fix:`.
+  where `reason:` stands for a declared line.
+- VERDICT-83: The verdict is red either way, and only [the door](commands.md#quality-merge) lands a declared one: an
+  undeclared one stops the door, whose blocking row shows the same line with the same `fix:`.
 - VERDICT-78: An inherited entry, a changed `reason`, `ends` or ruling and a deleted entry loosen nothing; a layout entry
   whose `rule` changes is a new entry.
 - VERDICT-79: The base side of the two tables is read by identity only, `entry` for root and `rule` and `path` for
@@ -329,13 +334,12 @@ reason = "the operator ruled the requirement shelf machinery out"
 
 Ruled by the operator:
 
-- A loosening is declared and stays red, and only the door merges it, on the operator's consent.
+- A loosening is declared and stays red, and only the door merges it.
 - A declared removal of a mandatory job is no longer judged.
 - The door may merge legacy Sonar findings and a declared loosening in one run.
 - Only the door moves an allowance's `until` later, because that date is what brings the advisory back to red.
 - An allowance is its own declaration, with no second `[[gate.loosened]]` entry.
-- The door merges a pull request only on the operator's consent: an organisation owner's latest review on it at the head the door merges, submitted as a comment or an approval and not dismissed, carrying exactly the consent text the door prints for that head, one fenced block, line endings aside. It never reads the comment that shows the operator the text: it recomputes the text at that head and refuses any difference.
-- The consent check is a tripwire for cooperative agents: it holds the cases it lists (an organisation owner's latest review, submitted and not dismissed, at the merged head, carrying exactly that text). It cannot tell the operator's review from one written under his login, by an agent too; the boundary that stops a non-cooperative agent is agents acting on GitHub under their own identity, with the operator's credentials and the board's click out of their reach (platform#885).
+- An agent runs the door on the operator's standing permission, and nothing asks him before a merge.
 
 The reason and the residual risk stand in [ARCHITECTURE](ARCHITECTURE.md), sections 6 and 8.
 

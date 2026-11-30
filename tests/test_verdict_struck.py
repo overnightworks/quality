@@ -11,7 +11,6 @@ from tests.support.merge import (
     TWO_JOBS,
     changed_nothing,
     closing_line,
-    consenting_to,
     declaring,
     drive,
     not_judged_pair,
@@ -268,7 +267,7 @@ def struck_pull(tmp_path, head_contract, merge_files, moves=(), baselines=(None,
 
 
 DECLARED_JOB_REMOVAL = {
-    "checks": SONAR_GREEN, "base_config": TWO_JOBS, "merge_config": ONE_JOB + declaring(B_REMOVED), "reviews": consenting_to(B_REMOVED),
+    "checks": SONAR_GREEN, "base_config": TWO_JOBS, "merge_config": ONE_JOB + declaring(B_REMOVED)
 }
 
 
@@ -329,7 +328,7 @@ def test_the_door_refuses_an_undeclared_removal_of_a_contract_whose_modules_stay
 def test_a_declared_removal_of_a_contract_whose_modules_stay_merges_through_the_door(capsys, tmp_path):
     """LOOSE-1, LOOSE-23: the declared removal is shown and the door merges."""
     gh = struck_pull(
-        tmp_path, DEAD, DELETED, removed=LIVE_CONTRACT, **{**PLAIN_JOBS, "merge_config": ONE_JOB + declaring(REMOVED_LINE), "reviews": consenting_to(REMOVED_LINE)}
+        tmp_path, DEAD, DELETED, removed=LIVE_CONTRACT, **{**PLAIN_JOBS, "merge_config": ONE_JOB + declaring(REMOVED_LINE)}
     )
     assert drive(gh) == 0
     assert f"    ! {REMOVED_LINE} · overnightworks/songmaker#1345 of 2026-10-20\n        reason: ruled\n" in capsys.readouterr().out
@@ -381,7 +380,7 @@ def test_the_verdict_and_the_door_print_the_same_loosening_lines_for_the_same_tw
 def test_the_door_asks_for_no_remote_without_a_strike_and_without_baselines(tmp_path):
     """LOOSE-24: nothing is fetched when no module is struck."""
     gh = pulled(tmp_path, None, None, base_files=SHOP_BASE, checks=SONAR_GREEN, base_config=TWO_JOBS,
-                merge_config=ONE_JOB + declaring(B_REMOVED), reviews=consenting_to(B_REMOVED))
+                merge_config=ONE_JOB + declaring(B_REMOVED))
     gh.files[("pyproject.toml", gh.base_sha)] = contracts_toml({"guarded": DEAD})
     gh.files[("pyproject.toml", gh.merge_sha)] = contracts_toml({"guarded": DEAD})
     gh.remote = None

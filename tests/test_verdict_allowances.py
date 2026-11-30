@@ -33,7 +33,7 @@ def green():
 
 
 def declared(table: Table, name: str, ends: str = "#2"):
-    """The only line is the entry's, declared by its own ruling: red, and only the door, on the operator's consent, lands it."""
+    """The only line is the entry's, declared by its own ruling: red, and only the door lands it."""
     return (((f"{table.what(name, ends)} · {RULED}", ("reason: stands apart",)),), (), False, False)
 
 
@@ -45,8 +45,8 @@ def undeclared(table: Table, *names: str):
 @EACH_TABLE
 @pytest.mark.parametrize("ruled", [True, False], ids=["with its ruling", "without a ruling"])
 def test_an_added_entry_is_red_declared_by_its_ruling_or_undeclared_with_a_fix(table, ruled):
-    """VERDICT-76, VERDICT-77: a head entry whose identity the base lacks prints its line, declared with its own item and
-    date and its reason beneath, or undeclared with the fix beneath."""
+    """VERDICT-76, VERDICT-77, VERDICT-82, VERDICT-83: a head entry whose identity the base lacks prints its line, declared with
+    its own item and date and its reason beneath, or undeclared with the fix beneath."""
     entry = table.entry(table.first, reason="stands apart", ruling=RULING if ruled else None)
     expected = declared(table, table.first) if ruled else undeclared(table, table.first)
     assert judged(CHECKS, CHECKS + entry) == expected

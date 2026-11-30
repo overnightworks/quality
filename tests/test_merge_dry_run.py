@@ -8,6 +8,7 @@ from tests.support.door import RELEASE_ROW
 from tests.support.merge import (
     LEGACY_RED,
     MERGE_SHA,
+    SHA,
     FakeGh,
     Reexecuted,
     ReexecutionPort,
@@ -15,8 +16,12 @@ from tests.support.merge import (
     door_ports,
     drive,
     gate_workflow,
+    head_row,
+    landing_row,
     run,
 )
+
+DRY_RUN_LINE = "~ dry run · would switch quality_gate off, merge #7, switch it on · nothing changed\n"
 
 
 def writes(gh):
@@ -25,11 +30,11 @@ def writes(gh):
 
 @pytest.mark.parametrize("gh_kwargs", [{}, declared_loosening()], ids=["legacy findings", "a declared loosening"])
 def test_a_dry_run_shows_the_rows_and_its_line_and_changes_nothing(gh_kwargs, capsys):
-    """MERGE-23, MERGE-25, MERGE-27: a dry run shows the rows with the consent and its line, and sends no request that
-    changes anything."""
+    """MERGE-23, MERGE-25, MERGE-27, MERGE-131: a dry run shows the rows, the head row among them, and its line, and sends
+    no request that changes anything."""
     gh = FakeGh(**gh_kwargs)
     code, out, err = run(gh, capsys, words=["--dry-run"])
-    assert (code, out.endswith("  ✓ consent       given          review 4101 at aaaaaaa\n~ dry run · would switch quality_gate off, merge #7, switch it on · nothing changed\n"), err, gh.sequence) == (0, True, "", [])
+    assert (code, head_row() in out, out.endswith(landing_row() + DRY_RUN_LINE), err, gh.sequence) == (0, True, True, "", [])
     assert writes(gh) == []
 
 
@@ -46,20 +51,20 @@ def test_a_dry_run_re_executes_with_its_dry_run_word(capsys):
     ports = door_ports(reexecute=port)
     with pytest.raises(Reexecuted):
         drive(gh, words=["--dry-run"], ports=ports)
-    assert [words for _, _, words in port.asked] == [["merge", "acme/widgets#7", "--dry-run"]]
+    assert [words for _, _, words in port.asked] == [["merge", "acme/widgets#7", "--head", SHA, "--dry-run"]]
 
 
 def test_a_dry_run_reads_the_pull_request_asked_for(capsys):
     """MERGE-25, MERGE-27: a dry run names the pull request asked for and sends no request that changes anything."""
-    gh = FakeGh(**declared_loosening(repository="acme/gadgets", pull_request=12))
+    gh = FakeGh(**declared_loosening())
     code, out, _ = run(gh, capsys, repo="acme/gadgets", pull_request="12", words=["--dry-run"])
     login = ("api", "user", "--jq", ".login")
-    named = [[word for word in argv if word.startswith(("repos/", "orgs/"))] for argv in gh.calls if argv != login]
+    named = [[word for word in argv if word.startswith("repos/")] for argv in gh.calls if argv != login]
     assert (code, out.splitlines()[-1]) == (0, "~ dry run · would switch quality_gate off, merge #12, switch it on · nothing changed")
     assert gh.calls.count(("api", "repos/acme/gadgets/pulls/12")) == 1
     assert [word for argv in gh.calls for word in argv if "/pulls/" in word and not word.startswith("repos/acme/gadgets/pulls/12")] == []
     assert [len(words) for words in named] == [1] * len(named)
-    assert [word for (word,) in named if word != "repos/acme/gadgets" and not word.startswith(("repos/acme/gadgets/", "orgs/acme/"))] == []
+    assert [word for (word,) in named if word != "repos/acme/gadgets" and not word.startswith("repos/acme/gadgets/")] == []
     assert gh.calls.count(login) == 1
     assert writes(gh) == []
 
@@ -94,27 +99,27 @@ def test_v_adds_nothing_to_the_door(words, capsys):
 
 
 @pytest.mark.parametrize(
-    ("gh_kwargs", "pattern"),
+    ("gh_kwargs", "pattern", "head"),
     [
-        ({"reviews": []}, r"next: the operator leaves the text above as his review at \w+, then (.+) runs again"),
-        ({"fail_on": ["merge"]}, r"next: (.+)"),
-        ({"later_compare": ("e" * 40, 0)}, r"next: (.+)"),
-        ({"fail_on": ["pull"]}, r"next: fix what the ✗ row names, then run (.+) again"),
+        ({"fail_on": ["merge"]}, r"next: (.+)", SHA),
+        ({"later_compare": ("e" * 40, 0)}, r"next: (.+)", SHA),
+        ({"fail_on": ["pull"]}, r"next: fix what the ✗ row names, then run (.+) again", None),
         (
             {"body": "a body without the line"},
-            r"next: give the pull request body exactly one Work-Item: or No-Item: line outside code blocks, then run (.+) again",
+            r"next: give the pull request body exactly one Work-Item: or No-Item: line outside code blocks, then run (.+) again", None,
         ),
-        ({"merge_config": "[secrets]\nignore = []\n"}, r"next: push the fix to the pull request's branch, then run (.+) again"),
+        ({"merge_config": "[secrets]\nignore = []\n"}, r"next: push the fix to the pull request's branch, then run (.+) again", None),
     ],
-    ids=["no consent", "not merged", "a base that moved", "not judged", "a refused landing line", "a config refused at the merge commit"],
+    ids=["not merged", "a base that moved", "not judged", "a refused landing line", "a config refused at the merge commit"],
 )
-def test_a_next_step_that_names_the_door_again_names_the_pull_request_asked_for(gh_kwargs, pattern, capsys):
-    """MERGE-20, MERGE-68, MERGE-121: a next step that names the door again names the pull request asked for."""
-    gh = FakeGh(**{**declared_loosening(repository="acme/gadgets", pull_request=12), **gh_kwargs})
+def test_a_next_step_that_names_the_door_again_names_the_pull_request_asked_for(gh_kwargs, pattern, head, capsys):
+    """MERGE-20, MERGE-68, MERGE-130: a next step that names the door again names the pull request asked for, and the head
+    where the run matched it."""
+    gh = FakeGh(**{**declared_loosening(), **gh_kwargs})
     _, _, err = run(gh, capsys, repo="acme/gadgets", pull_request="12")
     (step,) = [line for line in err.splitlines() if line.startswith("next: ")]
     command = shlex.split(re.fullmatch(pattern, step)[1])
     arguments = cli.read_invocation(command[1:])
-    assert (command[0], arguments.command, arguments.pull_request, arguments.dry_run) == (
-        "quality", "merge", cli.PullRequestName("acme/gadgets", 12), False,
+    assert (command[0], arguments.command, arguments.pull_request, arguments.head, arguments.dry_run) == (
+        "quality", "merge", cli.PullRequestName("acme/gadgets", 12), head, False,
     )

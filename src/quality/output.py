@@ -119,8 +119,7 @@ class SubLine:
 @dataclass(frozen=True)
 class Row:
     """`glyph subject event fact`, the event a member of an enum the caller owns or a release; with a `count` it reads
-    `3 findings`; a `block` stands below it line by line, escaped and with no row prefix or padding, so a reader copies
-    it whole."""
+    `3 findings`."""
 
     glyph: Glyph
     subject: str
@@ -131,7 +130,6 @@ class Row:
     descriptive: bool = False
     fix: str = ""
     counts_plural: bool = True
-    block: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -305,7 +303,6 @@ def _row_lines(row: Row, channel: Channel, subject_width: int = SUBJECT_WIDTH) -
         text = _fitted(sub.text, f"    {sub.glyph} ", None if sub.whole else channel.width)
         lines.append(f"    {_paint(sub.glyph, GLYPH_STYLE[sub.glyph], styled)} {text}")
         lines += [_paint(f"        {printable(line)}", DIM, styled) for line in sub.below]
-    lines += map(printable, row.block)
     if row.fix:
         lines += _fix_lines(row.fix)
     return lines

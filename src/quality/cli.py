@@ -42,7 +42,7 @@ from quality.check import (
     judge_repository,
     judge_staged_change,
 )
-from quality.checkout import OutsideWorkTree
+from quality.checkout import COMMIT_SHA, OutsideWorkTree
 from quality.cli_help import (
     CHECK_HELP,
     MERGE_HELP,
@@ -57,7 +57,7 @@ from quality.cli_help import (
 from quality.config_entries import REPOSITORY_NAME
 from quality.gate_calls import gate_pin
 from quality.gh import GhRunner, run_gh
-from quality.merge import RemoteFor, github_remote, run_merge
+from quality.merge import HEAD_OPTION, RemoteFor, github_remote, run_merge
 from quality.output import (
     SEPARATOR,
     Channel,
@@ -144,6 +144,7 @@ def main(
         return run_merge(
             arguments.pull_request.repository,
             arguments.pull_request.number,
+            head=arguments.head,
             dry_run=arguments.dry_run,
             gh=gh,
             transport=transport,
@@ -280,6 +281,16 @@ def named_pull_request(word: str) -> PullRequestName:
     return PullRequestName(named["repository"], int(named["number"]))
 
 
+HEAD_SHAPE = f"{HEAD_OPTION} reads a full commit sha, 40 hexadecimal digits in lower case"
+
+
+def named_head(word: str) -> str:
+    """The commit `word` names as a full sha, exactly as git prints it; any other word is the refusal `main` writes."""
+    if COMMIT_SHA.fullmatch(word) is None:
+        raise CannotJudge(f"no commit {word}{SEPARATOR}{HEAD_SHAPE}", help_step(MERGE_COMMAND))
+    return word
+
+
 def read_invocation(argv: list[str] | None) -> argparse.Namespace:
     """The parsed invocation; whatever the command does not take is a refusal, which names that command's help."""
     parser = build_parser()
@@ -324,6 +335,7 @@ def build_parser() -> DoorParser:
     merge_parser.ruled_help = MERGE_HELP
     merge_parser.intermixed = True
     merge_parser.add_argument("pull_request", nargs="?", type=named_pull_request, metavar="OWNER/REPO#N")
+    merge_parser.add_argument(HEAD_OPTION, type=named_head, metavar="SHA")
     merge_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     merge_parser.add_argument("-v", dest="verbose", action="store_true")
     report_parser = commands.add_parser("report", allow_abbrev=False)

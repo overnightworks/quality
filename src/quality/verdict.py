@@ -204,15 +204,9 @@ class Verdict:
         return not (self.loosenings or self.blocked or self.unsettled)
 
 
-def declaration_texts(declaration: Declaration) -> tuple[str, str]:
-    """A declaration as the verdict, the door and the consent text word it: its `what` with its ruling, and its reason."""
-    return f"{declaration.what}{SEPARATOR}{declaration.ruling()}", f"reason: {declaration.reason}"
-
-
 def declaration_line(declaration: Declaration) -> SubLine:
     """A declaration as the verdict and the door show it: its `what`, its ruling, and its reason below."""
-    shown, reason = declaration_texts(declaration)
-    return SubLine(Glyph.NEEDS_YOU, shown, whole=True, below=(reason,))
+    return SubLine(Glyph.NEEDS_YOU, f"{declaration.what}{SEPARATOR}{declaration.ruling()}", whole=True, below=(f"reason: {declaration.reason}",))
 
 
 def loosening_lines(verdict: Verdict) -> tuple[SubLine, ...]:
@@ -613,7 +607,7 @@ def closing(verdict: Verdict, run: GateRun, seconds: float) -> tuple[Glyph, tupl
         return Glyph.CLEAN, ("green", counted(mandatory, "mandatory job"), duration), ()
     if not verdict.blocked and run.pull_request is not None:
         door = Command(merge_command(run.repository, run.pull_request.number))
-        return Glyph.NEEDS_YOU, ("red", "only declared loosenings", "only the operator merges it", duration), (door,)
+        return Glyph.NEEDS_YOU, ("red", "only declared loosenings", "only the door merges it", duration), (door,)
     failed_mandatory = _mandatory(verdict.failed)
     failed_gate = len(verdict.failed) - failed_mandatory
     parts = (

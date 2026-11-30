@@ -20,7 +20,7 @@ DECLARED_B = [
     '    ! mandatory job "B" removed · overnightworks/songmaker#1345 of 2026-10-20',
     "        reason: ruled",
 ]
-ONLY_DECLARED = "! red · only declared loosenings · only the operator merges it · <1s"
+ONLY_DECLARED = "! red · only declared loosenings · only the door merges it · <1s"
 SET_BY_THE_GATE = "next: quality verdict runs as gate.yml's verdict step, which sets it"
 
 

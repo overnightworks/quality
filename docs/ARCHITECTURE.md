@@ -6,8 +6,8 @@ constraints stand. The references ([gate](gate.md), [codeql](codeql.md), [sonar]
 
 ## 1. Context and Scope
 
-The engineer and the agent run `quality check` locally and in the commit hook. The operator consents, in a review, to the door
-(`quality merge`) merging past a red gate. Every gated repository's CI calls the reusable `gate.yml`, which
+The engineer and the agent run `quality check` locally and in the commit hook. The operator rules the loosenings a pull
+request may declare; an agent runs the door (`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which
 runs the check, the SonarCloud job and the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the
 OSV advisory archives, mise with the three scanners it installs, PyPI, which uv installs quality's own dependencies
 from, and design's and logline's git sources on GitHub, the second source of a dependency: `design.catalogs` reads the
@@ -15,8 +15,8 @@ catalogs declaration and the catalog files for the languages rules, and `logline
 
 ```mermaid
 flowchart LR
-    engineer["Engineer / agent<br/>quality check, commit hook"]
-    operator["Operator<br/>consent review"]
+    engineer["Engineer / agent<br/>quality check, commit hook, quality merge"]
+    operator["Operator<br/>rules loosenings"]
     ci["Gated repository's CI<br/>gate.yml"]
     quality(["quality"])
     github["GitHub API and Actions"]
@@ -45,7 +45,6 @@ the blocks, and `quality check` enforces it: a module imports only from the laye
 flowchart TB
     cli["cli.py: the one door; arguments, exit code"]
     door["merge.py, base_branch.py: the door past a red gate and what GitHub says about its base branch"]
-    consent["merge_consent.py: the text the door prints for a head and the owner's review that carries it"]
     verdict["verdict.py, loosenings.py, sides.py: the pull request's verdict, what counts as a loosening, and the two sides it compares"]
     reports["sonar_properties.py, sonar.py, fleet.py: SonarCloud scan wiring and findings, fleet report"]
     check["check.py, staged.py: areas in order, the commit hook"]
@@ -54,7 +53,6 @@ flowchart TB
     rules["rule modules: one decision each"]
     shared["shared layers below the rules"]
     cli --> door
-    door --> consent
     cli --> verdict
     cli --> reports
     cli --> check
@@ -142,7 +140,7 @@ pin through `gh` at the pull request's merge commit and checks every listed name
 quality itself it runs the installed quality, never the pull request's own code. The Sonar token's boundary stands in
 [sonar](sonar.md#quality-sonar-findings). The advisory archive is an unsigned zip over TLS; a local copy is used only
 when the server's ETag and the copy's own md5 agree ([rules](rules.md)). Agents are cooperative and share the operator's
-`gh` login, so the door and its consent check are the agreed path, not a lock; a real lock (agents acting under identities
+`gh` login, so the door is the agreed path, not a lock; a real lock (agents acting under identities
 of their own) belongs to the machine's setup, not to quality.
 
 **Proof strategy.** A test's layer is the `integration` mark in its own source, in the module's `pytestmark` or on the
@@ -157,15 +155,16 @@ cannot judge.
 
 ## 6. Constraints and reasons
 
-- A loosening is declared and stays red; only the door merges it, on the operator's consent: an organisation owner's latest
-  review at the merged head that carries exactly the text the door prints. A pull request writes its own declaration, so the
-  declaration alone proves nothing: an agent could write the declaration and the loosening in one pull request. The consent
-  check is a tripwire for cooperative agents: agents share the operator's `gh` login, so it cannot tell his review from one
-  written under his login; the boundary is agents acting under identities of their own (platform#885).
+- A loosening is declared and stays red; only the door merges it, and only the head named to it. A pull request writes its
+  own declaration, so the declaration alone proves nothing: an agent could write the declaration and the loosening in one
+  pull request. The operator's ruling stands in the item the declaration names, which the pull request's independent review
+  judges for each entry; the door reads an entry's form and merges only the head it is given. Agents share the operator's
+  `gh` login, so the door is the agreed path, not a lock; the boundary is agents acting under identities of their own
+  (platform#885).
 - Callers pin quality's workflows by commit with the tag in a comment, and Dependabot bumps them; quality's own action
   pins move the same way. One release then reaches every caller through a pull request it judges itself, with no token
   that writes to every repository.
-- A repository turns SonarCloud off only in `quality/config.toml`: the verdict holds the config against the base, so switching it off is a loosening only the door merges, on the operator's consent, which a workflow input would not be.
+- A repository turns SonarCloud off only in `quality/config.toml`: the verdict holds the config against the base, so switching it off is a loosening only the door merges, which a workflow input would not be.
 - Every line quality prints follows one grammar of rows, `glyph · subject · event · fact`, the principle hal's output follows too, so a reader or a script learns it once for the fleet.
 - One reusable CodeQL workflow serves the fleet and uploads under the Default Setup's category, so alerts carry over when
   a repository switches.
@@ -197,10 +196,12 @@ cannot judge.
 - Selecting the fleet by a custom property or topic: `quality_gate` means the ruleset applies and the door switches it off, and a
   topic is one more hand step per repository. Reopens when the report should measure exactly the gated repositories.
 - Parallel REST requests in the fleet report: GitHub counts response time against 90 seconds of CPU time per 60 seconds and recommends serial requests, so a pool gains at most 1.5×. Reopens when the read needs more than the deadline holds at serial speed.
+- A consent per door merge (the operator's review, click or prompt before each merge): his step under another name, which his word ended. Reopens when a door merge's declaration names an item that holds no ruling for it.
 - A check that exits 2 with the `uvx --from git+…` command for the pinned release instead of fetching it. Reopens when the operator rules it.
 
 ## 8. Risks and Technical Debt
 
-- Agents share the operator's `gh` login; the door's consent check is a tripwire, not a lock.
+- Agents share the operator's `gh` login, so the door is the agreed path, not a lock.
+- No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds no ruling for it is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell.
 - Each repository is judged by the release it pins, so a fix reaches it only with its next pin move, and a defect stays until then.
 - SonarCloud's engine is downloaded unpinned, an accepted trust boundary ([sonar](sonar.md#quality-sonar-findings)).
