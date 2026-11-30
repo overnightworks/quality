@@ -16,8 +16,12 @@ from quality.rules import Rule
 TEST_OWNER = "o"
 GITHUB_BASE_VARIABLE = "FAKE_GITHUB_BASE"
 # git maps https://github.com/ onto the base before it looks anything up; -c, because the anonymous environment sets
-# GIT_CONFIG_COUNT itself.
-GITHUB_REDIRECT = f'set -- -c "url.${GITHUB_BASE_VARIABLE}.insteadOf=https://github.com/" "$@"'
+# GIT_CONFIG_COUNT itself. Only a call that names the address and carries no redirect of its own is redirected, so
+# another call's arguments and the remote addresses it reports stay as they are.
+GITHUB_REDIRECT = (
+    'case "$*" in *insteadOf*) ;; *https://github.com/*)'
+    f' set -- -c "url.${GITHUB_BASE_VARIABLE}.insteadOf=https://github.com/" "$@";; esac'
+)
 NEWEST, OLDER = "b" * 40, "a" * 40
 
 
