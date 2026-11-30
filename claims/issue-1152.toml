@@ -1,7 +1,0 @@
-claim_id = "2663361480c14b4dbe5a0e53966c28eb"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "769343d850ec597e4bda15323e6f230ad00c0aa0"
-branch = "claude/issue-1152-scanner-wrappers-leave-check"
-scope = ["src/quality/check.py", "src/quality/scanners.py", "tests/test_cli_live_line.py"]
-opened_commit = "0dd5397bc36fd056f89f7d79d4a0296ea326b1c5"
