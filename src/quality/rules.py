@@ -66,7 +66,7 @@ class Area(StrEnum):
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the languages standard's catalog-check and render-pass"
-    DEPENDENCIES = "dependencies", "known advisories, fleet package sources, and the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls)"
+    DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), and pytest's per-test durations (addopts)"
     CODE = "code", "Python source: security findings and print calls"
 
     def __new__(cls, word: str, help_line: str) -> Self:
@@ -128,6 +128,7 @@ class Rule(StrEnum):
     PYTEST_RANDOM = "pytest-random", Area.DEPENDENCIES, RELEASE_0_24, Switch.ALWAYS
     VITEST_RANDOM = "vitest-random", Area.DEPENDENCIES, RELEASE_0_25, Switch.ALWAYS
     NODE_TEST_RANDOM = "node-test-random", Area.DEPENDENCIES, RELEASE_0_26, Switch.ALWAYS
+    PYTEST_DURATIONS = "pytest-durations", Area.DEPENDENCIES, None, Switch.ALWAYS
 
     def __new__(
         cls, rule_id: str, area: Area, first_release: str | None, switch: Switch, *switched: SwitchChange

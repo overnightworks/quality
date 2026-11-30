@@ -54,7 +54,7 @@ external = ["S", "T20"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "scripts"]
-addopts = ["--import-mode=importlib", "--strict-markers"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--durations=0", "--durations-min=1"]
 markers = [
     "integration: starts a process or opens a socket in its setup or call (the audit events in STARTING_EVENTS, tests/conftest.py); a test without it is a unit test",
     "scanner: runs a real scanner that mise installed from quality's manifest (CI installs them)",
@@ -99,7 +99,7 @@ layers = [
     "literal_text | locator_text | logging_rule",
     "render_pass",
     "catalog_rules",
-    "live_layer | node_test_random | pr_workflows | pytest_random | spec_citations | spec_length | vitest_random",
+    "live_layer | node_test_random | pr_workflows | pytest_durations | pytest_random | spec_citations | spec_length | vitest_random",
     "suites",
     "read_attributes | typescript_tokens",
     "twins",

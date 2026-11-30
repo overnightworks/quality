@@ -49,6 +49,11 @@ def read_lock(root: Path, name: str) -> dict:
     return lock
 
 
+def locked_versions(lock: dict) -> dict[str, str]:
+    """The version of each package the lock holds, by canonical name."""
+    return {canonicalize_name(str(package.get("name", ""))): str(package.get("version", "")) for package in lock.get("package", [])}
+
+
 def _lock_findings(name: str, lock: dict) -> list[Finding]:
     findings = []
     for package in lock.get("package", []):
