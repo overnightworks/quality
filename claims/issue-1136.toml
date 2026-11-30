@@ -1,8 +1,0 @@
-claim_id = "ff08991908dd4616912ee9b02abd3e5c"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "a51fd4c6cb73b44b33d555f572bf5b9b02e8ccbe"
-branch = "claude/issue-1136-pytest-durations-rule"
-scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/proof.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/fleet_sources.py", "src/quality/pytest_durations.py", "src/quality/pytest_options.py", "src/quality/pytest_random.py", "src/quality/rules.py", "tests/test_check.py", "tests/test_cli_help.py", "tests/test_pytest_durations.py", "tests/test_pytest_options.py"]
-opened_commit = "273f477460f3f70e44356dd605bfd83d6bd31ce2"
-whole_reason = "One rule from its reader to its documents: the shared addopts reader, the rule and its wiring, quality's own flags and layer line, and the standard's new sentences, each too small to land alone."
