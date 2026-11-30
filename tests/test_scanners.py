@@ -364,6 +364,7 @@ def runs_on(label: str) -> str:
 
 
 INVALID_RUNS_ON = runs_on("${{ foo( }}")
+NPM_INSTALL_BY_NAME = runs_on("ubuntu-latest").replace("run: 'true'", "run: npm install -g x")
 
 
 def workflow_rows(capsys) -> list[tuple[str, FindingEvent, str]]:
@@ -373,18 +374,22 @@ def workflow_rows(capsys) -> list[tuple[str, FindingEvent, str]]:
 
 @pytest.mark.scanner
 @pytest.mark.parametrize(
-    ("workflow", "location", "event"),
+    ("workflow", "location", "event", "audit"),
     [
-        (UNPINNED_WITHOUT_PERMISSIONS, ".github/workflows/w.yml:6", "INSECURE"),
-        (INVALID_RUNS_ON, ".github/workflows/w.yml:5", "INVALID"),
-        (local_reusable_call("."), ".github/workflows/w.yml:7", "INSECURE"),
+        (UNPINNED_WITHOUT_PERMISSIONS, ".github/workflows/w.yml:6", "INSECURE", "zizmor unpinned-uses"),
+        (INVALID_RUNS_ON, ".github/workflows/w.yml:5", "INVALID", "actionlint"),
+        (local_reusable_call("."), ".github/workflows/w.yml:7", "INSECURE", "zizmor self-repository"),
+        (NPM_INSTALL_BY_NAME, ".github/workflows/w.yml:8", "INSECURE", "zizmor adhoc-packages"),
     ],
-    ids=["unpinned-action-without-permissions", "invalid-runs-on-expression", "local-reusable-call-with-dot-slash"],
+    ids=[
+        "unpinned-action-without-permissions", "invalid-runs-on-expression", "local-reusable-call-with-dot-slash",
+        "npm-install-by-name",
+    ],
 )
-def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, workflow, location, event):
-    """WORKFLOW-1: the real scanners fail a known bad workflow at file:line, as a row of its kind."""
+def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, workflow, location, event, audit):
+    """WORKFLOW-1, RUNTIME-14: the real scanners fail a known bad workflow at file:line, as a row of its kind and the audit that reports it."""
     assert scan(workflow_repo(workflow)) == 1
-    assert (location, FindingEvent[event]) in [(found, kind) for found, kind, _ in workflow_rows(capsys)]
+    assert any(found == location and kind is FindingEvent[event] and reported.startswith(audit) for found, kind, reported in workflow_rows(capsys))
 
 
 @pytest.mark.scanner

@@ -6,9 +6,9 @@ number and cancels only pull-request runs; no expression is read.
 `pytest-workers`: every pytest call that runs tests in a `run:` script passes `-n` with more than zero workers or carries a
 `# pytest-workers: <reason>` marker; the script is read as POSIX shell words, never run.
 
-`runtime-install`: no `run:` script installs through an operating-system package manager or pipes a download into a
-shell, unless the step carries a `# runtime-install: <reason>` marker on the line above; the script is read by the same
-reader as `pytest-workers`.
+`runtime-install`: no `run:` script installs through an operating-system package manager or a Python tool outside a lock,
+or pipes a download into a shell, unless the step carries a `# runtime-install: <reason>` marker on the line above; the
+script is read by the same reader as `pytest-workers`.
 
 `job-timeout`: every job of a workflow a pull request or a push to main triggers, and of the workflows those call through a
 local `uses:`, declares `timeout-minutes` as a plain number of at most 15, or of the whole minutes its baseline entry holds."""
@@ -309,17 +309,166 @@ def _holds_install_word(text: str) -> bool:
 
 
 def _install_fact(command: Sequence[str]) -> str | None:
-    """`<manager> <install word>` when the command is an install of the closed table, else None."""
+    """The words of the call when the command is an install of the closed tables, else None."""
+    return _system_install_fact(command) or _playwright_install_fact(command) or _python_install_fact(command)
+
+
+def _system_install_fact(command: Sequence[str]) -> str | None:
+    """`<manager> <install word>` when the command is an install of an operating-system package manager."""
     name = PurePosixPath(command[0]).name if command else ""
-    if name in INSTALL_WORDS:
-        matched = next((word for word in command[1:] if word in INSTALL_WORDS[name]), None)
-        return None if matched is None else f"{name} {matched}"
+    matched = next((word for word in command[1:] if word in INSTALL_WORDS.get(name, ())), None)
+    return None if matched is None else f"{name} {matched}"
+
+
+def _playwright_install_fact(command: Sequence[str]) -> str | None:
     arguments = tool_arguments(command, PLAYWRIGHT)
     if arguments is None:
         return None
     if "install-deps" in arguments:
         return "playwright install-deps"
     return "playwright install --with-deps" if {"install", "--with-deps"} <= set(arguments) else None
+
+
+UV_WITH_OPTIONS = frozenset({"-w", "--with"})
+REQUIREMENT_FILE_OPTIONS = frozenset({"-r", "--requirement", "--requirements"})
+REQUIREMENT_SOURCE_OPTIONS = frozenset({"-e", "--editable", "--group"})
+HASHES_OPTION = "--require-hashes"
+NO_HASHES_OPTION = "--no-require-hashes"
+INSTALL_VALUE_OPTIONS = frozenset(
+    {
+        "-c", "--constraint", "--constraints",
+        "-i", "--index-url", "--extra-index-url", "--index", "--default-index", "--index-strategy",
+        "-f", "--find-links",
+        "-p", "--python",
+        "-t", "--target", "--prefix", "--cache-dir",
+        "--no-binary", "--only-binary", "--extra", "--proxy",
+    }
+)
+PIP_VALUE_OPTIONS = REQUIREMENT_FILE_OPTIONS | REQUIREMENT_SOURCE_OPTIONS | INSTALL_VALUE_OPTIONS
+UV_RUN_VALUE_OPTIONS = UV_WITH_OPTIONS | frozenset(
+    {
+        "--extra", "--no-extra", "--group", "--no-group", "--only-group",
+        "--env-file", "--with-editable", "--with-requirements", "--package",
+        "--python-platform", "--index", "--default-index", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
+        "--index-strategy", "--keyring-provider", "-P", "--upgrade-package",
+        "--resolution", "--prerelease", "--fork-strategy", "--exclude-newer", "--exclude-newer-package",
+        "--no-sources-package", "--reinstall-package", "--link-mode", "-C", "--config-setting", "--config-settings-package",
+        "--no-build-isolation-package", "--no-build-package", "--no-binary-package",
+        "--cache-dir", "--refresh-package", "-p", "--python",
+        "--color", "--allow-insecure-host", "--directory", "--project", "--config-file",
+    }
+)
+
+
+@dataclass(frozen=True)
+class PythonInstall:
+    """A call that fetches a Python tool or package outside a lock: the tool, the words its arguments open with once the options between them are dropped, the options of the call that make `opening` fetch (none when `opening` alone does), the fact it is reported as, the options of the tool that take a value (the next word is theirs), and whether `--require-hashes` with `-r` files alone locks it."""
+
+    tool: Tool
+    opening: tuple[str, ...]
+    fact: str
+    fetching_options: frozenset[str] = frozenset()
+    value_options: frozenset[str] = PIP_VALUE_OPTIONS
+    lockable_by_hash: bool = False
+
+    def reads(self, arguments: Sequence[str]) -> bool:
+        words = _without_redirections(arguments)
+        for opener in self.opening:
+            _, words = _leading_options(words, self.value_options)
+            if words[:1] != (opener,):
+                return False
+            words = words[1:]
+        if self.fetching_options:
+            options, _ = _leading_options(words, self.value_options)
+            return any(name in self.fetching_options for name, _ in options)
+        return not (self.lockable_by_hash and _is_locked_by_hash(words, self.value_options))
+
+
+PIP = Tool(commands=frozenset({"pip", "pip3"}), module="pip")
+PIPX = Tool(commands=frozenset({"pipx"}), module=None)
+UV = Tool(commands=frozenset({"uv"}), module=None)
+UVX = Tool(commands=frozenset({"uvx"}), module=None)
+PYTHON_INSTALLS = (
+    PythonInstall(PIP, ("install",), "pip install", lockable_by_hash=True),
+    PythonInstall(UV, ("pip", "install"), "uv pip install", lockable_by_hash=True),
+    PythonInstall(PIPX, ("install",), "pipx install"),
+    PythonInstall(PIPX, ("run",), "pipx run"),
+    PythonInstall(UV, ("tool", "install"), "uv tool install"),
+    PythonInstall(UV, ("tool", "run"), "uv tool run"),
+    PythonInstall(UVX, (), "uvx"),
+    PythonInstall(UV, ("run",), "uv run --with", fetching_options=UV_WITH_OPTIONS, value_options=UV_RUN_VALUE_OPTIONS),
+)
+REDIRECTION = re.compile(r"&?[<>]+&?")
+FILE_DESCRIPTOR = re.compile(r"\d+")
+URL_SCHEME = "://"
+STANDARD_INPUT = "-"
+OPTIONS_END = "--"
+
+
+def _without_redirections(words: Sequence[str]) -> tuple[str, ...]:
+    """The words without the shell's redirections: an operator, the file descriptor before it and the target after it."""
+    kept: list[str] = []
+    index = 0
+    while index < len(words):
+        if FILE_DESCRIPTOR.fullmatch(words[index]) and REDIRECTION.fullmatch(words[index + 1] if index + 1 < len(words) else ""):
+            index += 1
+        if REDIRECTION.fullmatch(words[index]):
+            index += 2
+        else:
+            kept.append(words[index])
+            index += 1
+    return tuple(kept)
+
+
+def _split_option(word: str) -> tuple[str, str | None]:
+    """The name of an option and the value written on it, `--name=value` or `-Xvalue`, None when it has none."""
+    if word.startswith("--"):
+        name, equals, value = word.partition("=")
+        return name, value if equals else None
+    if len(word) > 2:
+        return word[:2], word[2:]
+    return word, None
+
+
+def _leading_options(words: Sequence[str], value_options: frozenset[str]) -> tuple[list[tuple[str, str | None]], tuple[str, ...]]:
+    """The options the words open with, each as its name and its value (the next word for an option of `value_options` that carries none), and the words from the first one that is no option; `--` and a lone `-` are no option."""
+    options: list[tuple[str, str | None]] = []
+    index = 0
+    while index < len(words) and words[index].startswith("-") and words[index] not in {OPTIONS_END, STANDARD_INPUT}:
+        name, value = _split_option(words[index])
+        index += 1
+        if value is None and name in value_options:
+            value = words[index] if index < len(words) else None
+            index += 1
+        options.append((name, value))
+    return options, tuple(words[index:])
+
+
+def _is_file_operand(value: str | None) -> bool:
+    return value is not None and value != STANDARD_INPUT and URL_SCHEME not in value
+
+
+def _is_locked_by_hash(words: Sequence[str], value_options: frozenset[str]) -> bool:
+    """Whether the words after `install` are only options, hold `--require-hashes` and no `--no-require-hashes`, and take every requirement from a `-r <file>` that is a file and no URL or standard input; `-e`, `--editable` and `--group` add a requirement outside a file. An option that takes a value and is not in `value_options` leaves its value a requirement, so the call is reported."""
+    options, rest = _leading_options(words, value_options)
+    names = {name for name, _ in options}
+    files = [value for name, value in options if name in REQUIREMENT_FILE_OPTIONS]
+    return (
+        not rest
+        and HASHES_OPTION in names
+        and not names & {NO_HASHES_OPTION, *REQUIREMENT_SOURCE_OPTIONS}
+        and bool(files)
+        and all(map(_is_file_operand, files))
+    )
+
+
+def _python_install_fact(command: Sequence[str]) -> str | None:
+    """The fact of the first row of `PYTHON_INSTALLS` whose tool the command calls and which reads its arguments, else None."""
+    for install in PYTHON_INSTALLS:
+        arguments = tool_arguments(command, install.tool)
+        if arguments is not None and install.reads(arguments):
+            return install.fact
+    return None
 
 
 def _names_one_of(command: Sequence[str], names: frozenset[str]) -> bool:

@@ -1,4 +1,4 @@
-"""What only `runtime-install` decides: which commands install and which downloads run as a shell. Every mechanic it shares
+"""What only `runtime-install` decides: which commands install, which Python tools install outside a lock and which downloads run as a shell. Every mechanic it shares
 with `pytest-workers` is in test_workflow_rules_script.py."""
 
 import pytest
@@ -68,6 +68,55 @@ INSTALL_ROWS = [
     ('bash -lc "sudo apt-get install x"', "apt-get install"),
     ('bash -c "apt-get install $(cat pkgs)"', "apt-get install"),
     ("apt-get -s install x", "apt-get install"),
+    ("pip install x", "pip install"),
+    ("pip3 install -r requirements.txt", "pip install"),
+    ("pip install --require-hashes -r requirements.txt x", "pip install"),
+    ("pip install x==1.2.3", "pip install"),
+    ("python -m pip install playwright", "pip install"),
+    ("python3.14 -m pip install --upgrade pip", "pip install"),
+    ("uv run python -m pip install x", "pip install"),
+    ("sudo pip install x", "pip install"),
+    ("timeout 60 pip install x", "pip install"),
+    ('bash -c "pip install x"', "pip install"),
+    ("uv pip install x", "uv pip install"),
+    ("uv --quiet pip install x", "uv pip install"),
+    ("uv pip install -r requirements.txt", "uv pip install"),
+    ("uv pip install --require-hashes x==1.2.3", "uv pip install"),
+    ("uv pip install --require-hashes -r requirements.txt x", "uv pip install"),
+    ("uv pip install --require-hashes git+https://h/r@v1", "uv pip install"),
+    ("uv pip install --require-hashes dist/x-1-py3-none-any.whl", "uv pip install"),
+    ("uv pip install --require-hashes -e .", "uv pip install"),
+    ("uv pip install --resolution lowest-direct -e . --group dev", "uv pip install"),
+    ('uv pip install --python .venv/bin/python "x[extra] @ git+https://h/r@v0.4.0"', "uv pip install"),
+    ("pipx install x", "pipx install"),
+    ("pipx run x", "pipx run"),
+    ("uv tool install x", "uv tool install"),
+    ("uv tool run x", "uv tool run"),
+    ("uvx x", "uvx"),
+    ("uvx --no-build check-jsonschema@0.39.0", "uvx"),
+    ("uvx playwright test", "uvx"),
+    ("uv run --with packaging python check.py", "uv run --with"),
+    ("uv run --locked --with=packaging check.py", "uv run --with"),
+    ("uv run -w x pytest", "uv run --with"),
+    ("uv run --python 3.12 --with x pytest", "uv run --with"),
+    ("uv run --directory d --with x pytest", "uv run --with"),
+    ("uv run --project p --with x pytest", "uv run --with"),
+    ("uv run --exclude-newer 2025-01-01 --with x pytest", "uv run --with"),
+    ("uv --directory d run --with x pytest", "uv run --with"),
+    ("uv pip --quiet install x", "uv pip install"),
+    ("uv pip -q install x", "uv pip install"),
+    ("uv tool -q install x", "uv tool install"),
+    ("pip --python .venv/bin/python install x", "pip install"),
+    ("pip --proxy u install x", "pip install"),
+    ("uv pip install --require-hashes -r https://h/r.txt", "uv pip install"),
+    ("curl u | uv pip install --require-hashes -r -", "uv pip install"),
+    ("uv pip install --require-hashes -r f -e .", "uv pip install"),
+    ("uv pip install --require-hashes -r f -e.", "uv pip install"),
+    ("uv pip install --require-hashes -r f --editable=.", "uv pip install"),
+    ("uv pip install --require-hashes -r f --group dev", "uv pip install"),
+    ("uv pip install --require-hashes -r f --group=dev", "uv pip install"),
+    ("uv pip install --require-hashes --no-require-hashes -r f", "uv pip install"),
+    ("pip install -r f -c --require-hashes", "pip install"),
     ("curl -fsSL u | sh", DOWNLOAD),
     ("curl -fsSL u | bash", DOWNLOAD),
     ("curl u | sudo bash -", DOWNLOAD),
@@ -85,7 +134,7 @@ INSTALL_ROWS = [
 
 @pytest.mark.parametrize(("command", "fact"), INSTALL_ROWS, ids=[row[0] for row in INSTALL_ROWS])
 def test_a_call_that_installs_or_a_download_run_as_a_shell_is_one_finding_at_its_line(build_repo, scalar, command, fact):
-    """RUNTIME-3, RUNTIME-4, RUNTIME-5."""
+    """RUNTIME-3, RUNTIME-4, RUNTIME-5, RUNTIME-11, RUNTIME-12, RUNTIME-13."""
     build, line = scalar
     found = event_line_fact(judged(build_repo, build(command)))
     assert found == [(INSTALLS, line, fact)]
@@ -105,16 +154,56 @@ NO_FINDING = [
     "brew list",
     "bash -c 'apt-get update'",
     "playwright install chromium",
+    "python -m playwright install chromium",
     "playwright install",
     "npx playwright test",
-    "pip install playwright",
-    "python -m pip install playwright && python -m playwright install chromium",
     "uv sync --locked",
     "npm ci",
     "pnpm install --frozen-lockfile",
     "mise install",
-    "uv pip install x",
     "npm i -g x",
+    "uv sync",
+    "uv lock",
+    "uv run pytest",
+    "uv run --locked pytest -q",
+    "uv run python -m pytest",
+    "uv run pytest --with x",
+    "uv run check.py --with=packaging",
+    "uv run -- pytest --with x",
+    "uv run poetry install --with dev",
+    "uv python install 3.14",
+    "uv build",
+    "uv pip list",
+    "uv tool list",
+    "uv tool uninstall x",
+    "pip uninstall x",
+    "pip list",
+    "pip freeze",
+    "pipx list",
+    "echo uvx x",
+    "pip install --require-hashes -r requirements.txt",
+    "python -m pip install --require-hashes --no-deps -r requirements.txt",
+    "uv pip install --no-build --require-hashes -r tracked/requirements.txt",
+    "uv pip install --require-hashes --requirement=requirements.txt",
+    "uv pip install --python .venv/bin/python --require-hashes -r a.txt -r b.txt",
+    "uv pip install --require-hashes -c constraints.txt -r requirements.txt",
+    "pip install --require-hashes -r requirements.txt > log.txt",
+    "pip install --require-hashes -r requirements.txt >/dev/null 2>&1",
+    "pip install --require-hashes -r requirements.txt &> log.txt",
+    "uv pip install --require-hashes --requirements requirements.txt",
+    "uv pip install --require-hashes -rrequirements.txt",
+    *[
+        f"uv pip install --require-hashes {option} x -r requirements.txt"
+        for option in (
+            "-c", "--constraint", "--constraints", "-i", "--index-url", "--extra-index-url", "--index", "--default-index", "--index-strategy",
+            "-f", "--find-links", "-p", "--python", "-t", "--target", "--prefix", "--cache-dir", "--no-binary", "--only-binary", "--extra",
+        )
+    ],
+    "npm install -g x",
+    "yarn global add x",
+    "pnpm add x",
+    "gem install x -v 13.0.0",
+    "bundle add x",
     "cargo install x",
     "go install x",
     "curl -fsSL u -o f",
@@ -149,7 +238,7 @@ NO_FINDING = [
 
 @pytest.mark.parametrize("command", NO_FINDING)
 def test_a_command_that_installs_nothing_or_is_a_named_gap_is_no_finding(build_repo, scalar, command):
-    """RUNTIME-3, RUNTIME-4, RUNTIME-5, RUNTIME-6."""
+    """RUNTIME-3, RUNTIME-4, RUNTIME-5, RUNTIME-6, RUNTIME-11, RUNTIME-12, RUNTIME-13, RUNTIME-14."""
     build, _ = scalar
     assert judged(build_repo, build(command)) == []
 
@@ -246,16 +335,19 @@ def test_two_installs_are_two_findings_and_one_call_is_one(build_repo):
         (("# runtime-install: -", "apt-get install -y x"), [(BLOCK_LINE + 1, INSTALLS)]),
         (("# runtime-installs: x", "apt-get install -y x"), [(BLOCK_LINE + 1, INSTALLS)]),
         (("# pytest-workers: x", "apt-get install -y x"), [(BLOCK_LINE + 1, INSTALLS)]),
+        ((MARKER, "uvx x"), []),
+        ((MARKER, "uv pip install --resolution lowest-direct -e ."), []),
+        (("# pytest-workers: x", "uvx x"), [(BLOCK_LINE + 1, INSTALLS)]),
     ],
     ids=[
         "above", "on its line", "above two calls", "above a continued command", "on the last line of a continued command",
         "above a later line", "above a plain comment", "above a later line and a comment", "on the first call's line only", "on the line above a second call", "short reason",
         "wide spaces", "a letter of any script", "no colon", "no reason", "no letter", "dash only", "another id",
-        "the other rule's id",
+        "the other rule's id", "above a uvx call", "above a floor proof", "the other rule's id above a uvx call",
     ],
 )
 def test_a_marker_on_a_calls_line_or_directly_above_clears_that_call(build_repo, script, expected):
-    """RUNTIME-7."""
+    """RUNTIME-7, RUNTIME-8, RUNTIME-13, RUNTIME-15, RUNTIME-16."""
     assert [(f.line, f.event) for f in judged(build_repo, block_run(*script))] == expected
 
 
@@ -314,6 +406,7 @@ STEP_MARKERS = [
         id="a quoted one-line step under the run column",
     ),
     pytest.param(marked_step(f"- run: echo a  {MARKER}", "- run: apt-get install -y x"), [9], id="a marker on the previous one-line step"),
+    pytest.param(marked_step(MARKER, "- name: t", "  run: uvx x"), [], id="dash column, a Python call"),
     pytest.param(
         marked_step("- name: a", "  run: |", f"    echo a  {MARKER}", "- run: apt-get install -y x"), [11],
         id="a marker trailing the last line of the previous block",
@@ -344,7 +437,7 @@ def test_a_flow_step_has_no_step_form(build_repo, above, steps, line):
 
 
 def test_the_ids_of_the_two_markers_are_not_interchangeable(build_repo):
-    """RUNTIME-7: a `runtime-install` marker clears no pytest call, and a `pytest-workers` marker above a step clears no install."""
+    """RUNTIME-7, RUNTIME-16: a `runtime-install` marker clears no pytest call, and a `pytest-workers` marker above a step clears no install."""
     repo = build_repo({WORKFLOW: block_run("# runtime-install: reason", "pytest")})
     assert [finding.event for finding in rule_findings(repo, Rule.PYTEST_WORKERS)] == [FindingEvent.SERIAL]
     above_step = steps_of() + "      # pytest-workers: reason\n      - name: t\n        run: |\n          pytest\n"
