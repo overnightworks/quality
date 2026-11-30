@@ -607,7 +607,7 @@ def closing(verdict: Verdict, run: GateRun, seconds: float) -> tuple[Glyph, tupl
         return Glyph.CLEAN, ("green", counted(mandatory, "mandatory job"), duration), ()
     if not verdict.blocked and run.pull_request is not None:
         door = Command(merge_command(run.repository, run.pull_request.number))
-        return Glyph.NEEDS_YOU, ("red", "only declared loosenings", "only the operator merges it", duration), (door,)
+        return Glyph.NEEDS_YOU, ("red", "only declared loosenings", "only the door merges it", duration), (door,)
     failed_mandatory = _mandatory(verdict.failed)
     failed_gate = len(verdict.failed) - failed_mandatory
     parts = (

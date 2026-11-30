@@ -250,7 +250,7 @@ reason = "the operator ruled the requirement shelf machinery out"
   implemented-document declaration is judged.
 - VERDICT-62: A declared loosening stays red (exit `1`) and says so: below its row it stands as
   `! mandatory job "…" removed · overnightworks/songmaker#1345 of 2026-10-20`, with `reason: …` beneath.
-- VERDICT-63: When nothing else is red, the closing line is `! red · only declared loosenings · only the operator merges it · 4s`,
+- VERDICT-63: When nothing else is red, the closing line is `! red · only declared loosenings · only the door merges it · 4s`,
   and stderr names the one command: `next: quality merge <owner>/<repo>#<n>`.
 
 No entry approves itself: an agent may write one, but it turns nothing green, since the ruleset and `aco land` still need a

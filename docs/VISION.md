@@ -18,9 +18,9 @@ quality owns and judges the fleet's shared proof and CI-time standard, written i
 - Engineers, who check their repository before they push.
 - The operator, who decides the rare exceptions.
 - Every repository of the fleet, whose changes and releases it judges.
-- overnightworks/marketplace's lane relay, which matches the verdict's closing line
-  `only declared loosenings · only the operator merges it` and its `next: quality merge <owner>/<repo>#<n>` line
-  word for word, so a change to either is asked of marketplace before it lands.
+- overnightworks/marketplace's lane relay, which matches the verdict's closing line by `only declared loosenings`
+  and its `next: quality merge <owner>/<repo>#<n>` line word for word, so a change to either is asked of marketplace
+  before it lands.
 
 ## Deliberate non-goals
 

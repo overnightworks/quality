@@ -8,7 +8,7 @@ Symptom: `quality / verdict` is red on a pull request and no change to the pull 
   pull request introducing it (`[gate] legacy = "fail"`; a taint finding on an unchanged line, a SonarCloud rule-profile
   update);
 - the pull request loosens the gate as the operator ruled, and the verdict's only red row is `! loosenings  N declared`, its
-  closing line `! red · only declared loosenings · only the operator merges it` and `next:` names this command.
+  closing line `! red · only declared loosenings · only the door merges it` and `next:` names this command.
 
 Impact: the pull request cannot merge through `aco land` or the ruleset.
 
