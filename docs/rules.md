@@ -2775,7 +2775,7 @@ spec, tap and junit reporters.
 
 `pytest-durations`, in the `dependencies` area beside `pytest-random`, holds pytest to R8: the CI log lists every test phase slower than the unit layer's limit, so the audit can examine each against its layer's limit ([proof](proof.md)).
 
-- DURATIONS-1: **What it judges.** Each `pyproject.toml` the `python-floor` rule reads that holds `[tool.pytest.ini_options]` or `[tool.pytest]`, and the `pyproject.toml` beside each `uv.lock` that locks `pytest` (RANDOM-1), a workspace root's included. The row's extent is the files judged.
+- DURATIONS-1: **What it judges.** Each `pyproject.toml` the `python-floor` rule reads that holds `[tool.pytest.ini_options]` or `[tool.pytest]` or stands beside a `uv.lock` that locks `pytest` (RANDOM-1), a workspace root's included. The row's extent is the files judged.
 - DURATIONS-2: **The listing.** Its `addopts`, read as RANDOM-4 and RANDOM-7 read it, holds `--durations=0` and a `--durations-min` of at most one second; the last of each counts.
 - DURATIONS-3: **Where.** A file that falls short is one `missing` finding, with the first fact of DURATIONS-4 that holds, at its `addopts` line, else at its pytest table's line, else at the file.
 - DURATIONS-4: **Facts.** `pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor` or `pytest hides phases under <s> s`; the fix is `add --durations=0 --durations-min=1 to addopts in <table>`, the table found or `[tool.pytest.ini_options]`.
