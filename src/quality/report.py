@@ -338,7 +338,15 @@ class StagedExtent:
     files: int
 
 
-type Extent = int | LockExtent | StagedExtent
+@dataclass(frozen=True)
+class TwinExtent:
+    """How much the test twin rule holds: the test twins and the copied test helpers its table allows."""
+
+    twins: int
+    helpers: int
+
+
+type Extent = int | LockExtent | StagedExtent | TwinExtent
 
 
 @dataclass(frozen=True)

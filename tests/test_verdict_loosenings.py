@@ -131,8 +131,8 @@ UNDECLARED_KINDS = [
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), adapter_table({"tests/api": 2, "tests/app": 1})), id="an adapter import directory added"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), ""), id="the adapter import baseline removed"),
     kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 2}})), id="a test twin count raised"),
-    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 1, "helpers": 1}, TEST_B: {"helpers": 1}})),
-         id="a copied test helper kind and a file added"),
+    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 1, "helpers": 1}})), id="a copied test helper kind added"),
+    kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), twin_table({TEST_A: {"twins": 1}, TEST_B: {"helpers": 1}})), id="a test twin file added"),
     kind(CHECKS, CHECKS, (twin_table({TEST_A: {"twins": 1}}), ""), id="the test twin baseline removed"),
     kind(CHECKS, CHECKS, imports=(GUARDED, None), id="an import-linter config removed"),
     kind(CHECKS, CHECKS, imports=(GUARDED, contracts_ini({"guarded": FORBIDDEN}, roots=("shop", "extra"))),
@@ -179,9 +179,8 @@ PRINTED = {
     "an adapter import directory added": ["    ! adapter import baseline adds tests/app 1"],
     "the adapter import baseline removed": ["    ! adapter import baseline removed"],
     "a test twin count raised": [f"    ! test twin baseline raises {TEST_A} twins 1 -> 2"],
-    "a copied test helper kind and a file added": [
-        f"    ! test twin baseline adds {TEST_A} helpers 1", f"    ! test twin baseline adds {TEST_B} helpers 1"
-    ],
+    "a copied test helper kind added": [f"    ! test twin baseline adds {TEST_A} helpers 1"],
+    "a test twin file added": [f"    ! test twin baseline adds {TEST_B} helpers 1"],
     "the test twin baseline removed": ["    ! test twin baseline removed"],
     "an import-linter config removed": ["    ! import-linter config in .importlinter removed"],
     "a session option changed": ["    ! import-linter changes root_packages"],

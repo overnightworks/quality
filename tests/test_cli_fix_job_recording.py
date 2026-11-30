@@ -188,8 +188,8 @@ def test_a_recording_beside_clone_pairs_and_a_lowered_size_entry_names_each_and_
     lowered = build_repo({**files, BASELINE_PATH: ceiling(size=80, clones=False)})
     planned, done = both(capsys, lowered)
     assert (done[0], planned[0]) == (0, 1)
-    assert "✓ debt recorded 1 clone pair, 1 job limit · quality/baseline.toml" in done[1]
-    assert "~ debt to record 1 clone pair, 1 job limit · quality/baseline.toml" in planned[1]
+    assert "✓ debt recorded 1 clone pair, 1 job limit, 0 test twins, 0 copied test helpers · quality/baseline.toml" in done[1]
+    assert "~ debt to record 1 clone pair, 1 job limit, 0 test twins, 0 copied test helpers · quality/baseline.toml" in planned[1]
     assert "ceiling lowered by 1 entry" in done[1]
     notes = [
         "✓ src/old.py:1 lowered function long_one 80 → 62 lines",
@@ -205,8 +205,8 @@ def test_a_recording_beside_clone_pairs_names_both_in_the_row(build_repo, capsys
     files = {**CLONE_FILES, WORKFLOW: workflow(jobs=job("e2e", "20"))}
     repo = build_repo({**files, BASELINE_PATH: ceiling(clones=False)})
     planned, done = both(capsys, repo)
-    assert "✓ debt recorded 1 clone pair, 1 job limit · quality/baseline.toml" in done[1]
-    assert "~ debt to record 1 clone pair, 1 job limit · quality/baseline.toml" in planned[1]
+    assert "✓ debt recorded 1 clone pair, 1 job limit, 0 test twins, 0 copied test helpers · quality/baseline.toml" in done[1]
+    assert "~ debt to record 1 clone pair, 1 job limit, 0 test twins, 0 copied test helpers · quality/baseline.toml" in planned[1]
     assert ("ceiling recorded" in done[1], "ceiling would be recorded" in planned[1]) == (True, True)
 
 

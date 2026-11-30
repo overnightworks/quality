@@ -105,15 +105,23 @@ def test_a_removed_twin_does_not_pay_for_a_new_copy_in_the_same_file(build_repo,
     assert fixed(capsys, repo, "check", "debt")[0] == 1
 
 
-def test_the_debt_row_counts_the_held_twins_and_helpers_and_leaves_a_part_at_zero_out(build_repo, capsys):
-    """TWIN-16: with the table the row adds the held counts, a part at zero left out, and an empty table adds nothing."""
-    files = {A: TWO_TWINS, B: helper("make_b"), C: helper("make_c")}
-    counted_repo = build_repo({**files, **held({A: {"twins": 1}, B: {"helpers": 1}, C: {"helpers": 1}})})
-    empty_repo = build_repo({"src/a.py": "x = 1\n", **held({})})
-    for repo, expected in ((counted_repo, "1 test twin, 2 copied test helpers"), (empty_repo, None)):
-        code, out, _ = fixed(capsys, repo, "check", "debt")
-        fact = area_fact(out, "debt")
-        assert (code, fact.endswith(expected) if expected else "test" not in fact) == (0, True), out
+DEBT_ROWS = {
+    "twins and helpers": ({A: TWO_TWINS, B: helper("make_b"), C: helper("make_c")}, {A: {"twins": 1}, B: {"helpers": 1}, C: {"helpers": 1}}, "1 test twin, 2 copied test helpers"),
+    "twins alone": ({A: TWO_TWINS}, {A: {"twins": 1}}, "1 test twin"),
+}
+
+
+@pytest.mark.parametrize(("files", "table", "expected"), DEBT_ROWS.values(), ids=DEBT_ROWS.keys())
+def test_the_debt_row_counts_the_held_twins_and_helpers_and_leaves_a_part_at_zero_out(build_repo, capsys, files, table, expected):
+    """TWIN-16: with the table the row adds the held counts after the others, a part at zero left out."""
+    code, out, _ = fixed(capsys, build_repo({**files, **held(table)}), "check", "debt")
+    assert (code, area_fact(out, "debt").endswith(f", {expected}")) == (0, True), out
+
+
+def test_an_empty_table_adds_nothing_to_the_debt_row(build_repo, capsys):
+    """TWIN-16."""
+    code, out, _ = fixed(capsys, build_repo({"src/a.py": "x = 1\n", **held({})}), "check", "debt")
+    assert (code, "test" in area_fact(out, "debt")) == (0, False), out
 
 
 def deleted_from_disk(repo, *names):

@@ -78,7 +78,17 @@ from quality.output import (
     write_scanner_runs,
     write_verdict,
 )
-from quality.report import CannotJudge, Command, Extent, Instruction, NoteEvent, StagedExtent, Step, printable
+from quality.report import (
+    CannotJudge,
+    Command,
+    Extent,
+    Instruction,
+    NoteEvent,
+    StagedExtent,
+    Step,
+    TwinExtent,
+    printable,
+)
 from quality.rules import Area, Rule
 from quality.sonar import Transport, fetch_json
 from quality.verdict import MERGE_COMMAND, PageFetcher, github_fetcher, run_verdict
@@ -421,6 +431,8 @@ def _recorded_extent(fix: ratchet.CeilingFix) -> str:
         parts.append(counted(len(fix.ceiling.spec_citations), baseline_file.UNCITED_SPEC_ID))
     if fix.ceiling.adapter_imports:
         parts.append(counted(sum(fix.ceiling.adapter_imports.values()), baseline_file.ADAPTER_EXCEPTION))
+    if fix.ceiling.test_twins is not None:
+        parts.extend(baseline_file.counted_twins(fix.ceiling.test_twins))
     return ", ".join(parts)
 
 
@@ -559,6 +571,9 @@ def _debt_extent(verdict: AreaVerdict, extents: Mapping[Rule, Extent | None]) ->
     entries, pairs = counted(extents[Rule.SIZE], "entry", "entries"), counted(extents[Rule.CLONE], CLONE_PAIR)
     limits = [counted(extents[Rule.JOB_TIMEOUT], baseline_file.JOB_LIMIT)] if extents[Rule.JOB_TIMEOUT] else []
     held_ids = [counted(extents[Rule.SPEC_CITATION], baseline_file.UNCITED_SPEC_ID)] if extents[Rule.SPEC_CITATION] else []
+    if isinstance(held_twins := extents[Rule.TEST_TWIN], TwinExtent):
+        twin_counts = ((held_twins.twins, baseline_file.TwinKind.TWINS), (held_twins.helpers, baseline_file.TwinKind.HELPERS))
+        held_ids += [counted(count, kind.noun) for count, kind in twin_counts if count]
     return _DEBT_EXTENT[verdict.measurement](_DebtCounts(entries, pairs, limits, held_ids))
 
 

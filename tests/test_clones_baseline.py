@@ -81,6 +81,9 @@ def written(capsys, repo: Path) -> tuple[int, list[str]]:
     return code, (captured.out + captured.err).splitlines()
 
 
+NO_TWINS = "\n[test_twins]\n"
+
+
 def baseline_text(repo: Path) -> str:
     return (repo / BASELINE_PATH).read_text(encoding="utf-8")
 
@@ -336,7 +339,7 @@ def test_a_first_recording_writes_both(build_repo, capsys):
     """FIX-11: with no ceiling yet, the fix records the size entries and the pairs."""
     repo = build_repo({"src/a.py": long_function(70), **TWO_FILES})
     assert written(capsys, repo)[0] == 0
-    assert baseline_text(repo).endswith(LONG_ONE + "\n" + FIRST)
+    assert baseline_text(repo).endswith(LONG_ONE + "\n" + FIRST + NO_TWINS)
 
 
 @pytest.mark.integration
@@ -344,7 +347,7 @@ def test_a_fix_over_a_file_without_a_clone_table_records_the_pairs_and_keeps_the
     """FIX-15: a ceiling git never held a `[clones]` table in takes the pairs and no new entry."""
     repo = build_repo({"src/a.py": long_function(70), **TWO_FILES, BASELINE_PATH: LONG_ONE})
     assert written(capsys, repo)[0] == 0
-    assert load_baseline(baseline_text(repo)) == ceiling({Key(Metric.FUNCTION_LINES, "src/a.py", "long_one"): 70}, frozenset({FIRST_PAIR}))
+    assert load_baseline(baseline_text(repo)) == ceiling({Key(Metric.FUNCTION_LINES, "src/a.py", "long_one"): 70}, frozenset({FIRST_PAIR}), test_twins={})
 
 
 @pytest.mark.integration
@@ -352,7 +355,7 @@ def test_a_pair_the_tree_lost_leaves_the_ceiling_and_no_new_pair_enters(build_re
     """FIX-9, FIX-10: a held pair the tree lost goes, and a pair the tree gained stays a finding, not in the ceiling."""
     repo = build_repo({**THREE_FILES, BASELINE_PATH: FIRST + SECOND})
     assert written(capsys, repo)[0] == 1
-    assert load_baseline(baseline_text(repo)) == ceiling({}, frozenset({FIRST_PAIR}))
+    assert load_baseline(baseline_text(repo)) == ceiling({}, frozenset({FIRST_PAIR}), test_twins={})
 
 
 @pytest.mark.integration
@@ -362,13 +365,13 @@ def test_the_written_file_loads_back_with_each_pair_once_under_its_first_side_so
     repo = build_repo(THREE_FILES)
     assert written(capsys, repo)[0] == 0
     first = baseline_text(repo)
-    assert first.endswith(THREE_PAIRS_WRITTEN)
+    assert first.endswith(THREE_PAIRS_WRITTEN + NO_TWINS)
     pairs = frozenset({
         ClonePair.of(Place("tests/test_a.py", "run"), Place("tests/test_b.py", "check")),
         ClonePair.of(Place("tests/test_a.py", "run"), Place("tests/test_c.py", "walk")),
         ClonePair.of(Place("tests/test_b.py", "check"), Place("tests/test_c.py", "walk")),
     })
-    assert load_baseline(first) == ceiling({}, pairs)
+    assert load_baseline(first) == ceiling({}, pairs, test_twins={})
     assert written(capsys, repo)[0] == 0
     assert baseline_text(repo) == first
 
@@ -411,7 +414,7 @@ def test_symbols_and_paths_that_need_quotes_round_trip_through_the_write(build_r
         ClonePair.of(Place(class_path, "Holder.méthode"), Place(functions_path, "f")),
         ClonePair.of(Place(class_path, "Holder.méthode"), Place(functions_path, "f#2")),
     })
-    assert load_baseline(first) == ceiling({}, pairs)
+    assert load_baseline(first) == ceiling({}, pairs, test_twins={})
     assert written(capsys, repo)[0] == 0
     assert baseline_text(repo) == first
 
@@ -422,7 +425,7 @@ def test_a_pair_across_production_and_tests_round_trips(build_repo, capsys):
     repo = build_repo({"src/shop.py": clone_function("price", "a", "b"), "tests/test_shop.py": clone_function("cost", "c", "d")})
     assert written(capsys, repo)[0] == 0
     pair = ClonePair.of(Place("src/shop.py", "price"), Place("tests/test_shop.py", "cost"))
-    assert load_baseline(baseline_text(repo)) == ceiling({}, frozenset({pair}))
+    assert load_baseline(baseline_text(repo)) == ceiling({}, frozenset({pair}), test_twins={})
 
 
 def test_a_size_entry_and_a_pair_load_into_one_baseline():

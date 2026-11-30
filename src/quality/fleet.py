@@ -164,7 +164,7 @@ class ReleaseTagsError(Exception):
 
 TABLE_OF_SWITCH = {
     Switch.CLONE_TABLE: baseline_file.CLONES, Switch.LITERAL_TABLE: baseline_file.LITERAL_TEXT,
-    Switch.SPEC_TABLE: baseline_file.SPEC_CITATIONS,
+    Switch.SPEC_TABLE: baseline_file.SPEC_CITATIONS, Switch.TWIN_TABLE: baseline_file.TEST_TWINS,
 }
 
 

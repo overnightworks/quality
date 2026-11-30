@@ -328,7 +328,8 @@ entry; the door reads an entry's form, never its item.
   entry reads and fetches nothing more than before.
 - A baseline loosening (`size baseline raises …`, `clone baseline adds …`, `job limit baseline raises …`, `spec citation
   baseline adds …`, and `adapter import baseline raises <directory> <from> -> <to>`, `adapter import baseline adds
-  <directory> <count>` or `adapter import baseline removed`, see "The baseline only falls" in [rules](rules.md)) is declared
+  <directory> <count>` or `adapter import baseline removed`, and `test twin baseline raises <file> <twins or helpers> <from> -> <to>`,
+  `test twin baseline adds <file> <twins or helpers> <count>` or `test twin baseline removed`, see "The baseline only falls" in [rules](rules.md)) is declared
   by a `[[gate.loosened]]` entry with the printed text as `what`, like a removed mandatory job.
 - Ruled by the operator: removing, softening or bypassing an import-linter contract declares the same way, with one of these texts as `what`
   (the rule is in [rules](rules.md), "The import contracts only tighten"): `import contract "<name>" removed`,

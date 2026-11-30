@@ -51,7 +51,7 @@ def test_a_first_fix_with_no_baseline_file_records_the_table_last_and_counts_it(
     and the table holds one line per file with its positive counts."""
     repo = build_repo(ONE_TWIN_AND_TWO_COPIES)
     planned, done = both(capsys, repo)
-    assert (done[0], planned[0]) == (0, 0)
+    assert (done[0], planned[0]) == (0, 1)
     assert counts_in(repo) == {(A, "twins"): 1, (B, "helpers"): 1, (C, "helpers"): 1}
     assert f'"{A}" = {{ twins = 1 }}' in (repo / BASELINE_PATH).read_text()
     assert ", 1 test twin, 2 copied test helpers · quality/baseline.toml is new" in done[1]
@@ -78,7 +78,7 @@ def test_the_fix_records_the_table_where_the_baseline_lacks_it_and_git_never_hel
     """TWIN-18, TWIN-19: the row names both counts, zeros included, the dry run plans it, and a second fix changes nothing."""
     repo = build_repo({**files, BASELINE_PATH: rendered(HELD)})
     planned, done = both(capsys, repo)
-    assert (planned[0], done[0], counts_in(repo)) == (0, 0, counts)
+    assert (planned[0], done[0], counts_in(repo)) == (1, 0, counts)
     assert f"debt recorded {fact} · quality/baseline.toml" in done[1]
     assert f"debt to record {fact} · quality/baseline.toml" in planned[1]
     first = digest(repo)

@@ -13,6 +13,7 @@ class Switch(Enum):
     CLONE_TABLE = "a clone table"
     LITERAL_TABLE = "a literal text table"
     SPEC_TABLE = "a spec citation table"
+    TWIN_TABLE = "a test twin table"
     JUDGED_PROJECT = "a judged project"
     REPORT_ONLY = "report only"
     CATALOG_DECLARATION = "a catalogs declaration"
@@ -26,7 +27,7 @@ class SwitchChange:
     switch: Switch
 
 
-STANDS_AS_NOTE_WITHOUT_TABLE = frozenset({Switch.SPEC_TABLE})
+STANDS_AS_NOTE_WITHOUT_TABLE = frozenset({Switch.SPEC_TABLE, Switch.TWIN_TABLE})
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class Area(StrEnum):
     help_line: str
 
     FILES = "files", "what the repository tracks: layout, tests, env files, compose ports, the Python floor, literal page text, catalog texts in test locators"
-    DEBT = "debt", "size, near copies and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
+    DEBT = "debt", "size, near copies, test twins, copied test helpers and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass"
@@ -100,7 +101,7 @@ class Rule(StrEnum):
     SIZE = "size", Area.DEBT, RELEASE_0_3, Switch.SIZE_BASELINE
     CLONE = "clone", Area.DEBT, "v0.4.0", Switch.REPORT_ONLY, SwitchChange("v0.5.0", Switch.CLONE_TABLE)
     JOB_TIMEOUT = "job-timeout", Area.DEBT, RELEASE_0_12, Switch.ALWAYS
-    TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY
+    TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(None, Switch.TWIN_TABLE)
     SPEC_CITATION = "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE)
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
