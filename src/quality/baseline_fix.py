@@ -7,6 +7,7 @@ from quality import (
     baseline_file,
     checkout,
     clones,
+    job_timeout,
     layout,
     process,
     ratchet,
@@ -14,14 +15,15 @@ from quality import (
     repository,
     spec_citations,
     spec_definitions,
-    workflow_rules,
 )
 from quality.config import AllowLists
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Instruction, Note, NoteEvent
+from quality.rules import Rule
 
 AdapterCounts = Callable[[], Mapping[str, int] | None]
 _Lineage = tuple[baseline_file.Baseline, ratchet.Renames]
+RULES_READ_THROUGH = frozenset({Rule.JOB_TIMEOUT})
 
 PLANNED_EVENT = {
     NoteEvent.LOWERED: NoteEvent.LOWER,
@@ -129,7 +131,7 @@ def _with_recorded_jobs(root: Path, tracked: list[str], made: ratchet.CeilingFix
     a first recording carries the table in the ceiling alone, which its row counts."""
     if made.ceiling.job_minutes is not None:
         return made
-    limits = workflow_rules.recordable_job_limits(root, tracked)
+    limits = job_timeout.recordable_job_limits(root, tracked)
     if not limits:
         return made
     return _recording(root, tracked, made, baseline_file.JOB_MINUTES, counted(len(limits), baseline_file.JOB_LIMIT), replace(made.ceiling, job_minutes=limits))
@@ -216,7 +218,7 @@ def fix_ceiling(
     if dry_run:
         gone = _with_what_they_held(gone, followed.ceiling.size)
     lowered = ratchet.lower_ceiling(followed.ceiling, measurements, pairs, gone)
-    jobs = workflow_rules.lower_job_entries(root, tracked, lowered.ceiling)
+    jobs = job_timeout.lower_job_entries(root, tracked, lowered.ceiling)
     changes = (*followed.changes, *lowered.changes, *jobs.changes)
     recorded_jobs = _with_recorded_jobs(root, tracked, replace(jobs, changes=changes))
     cited = _with_spec_citations(root, tracked, sources, declared, recorded_jobs)

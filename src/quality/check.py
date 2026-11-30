@@ -20,6 +20,7 @@ from quality import (
     compose,
     env_file,
     fleet_sources,
+    job_timeout,
     layout,
     literal_text,
     live_layer,
@@ -319,10 +320,10 @@ class AreaVerdict:
 
     @property
     def only_the_fix_refused(self) -> bool:
-        """The fix refused and no rule refused but the job timeouts with the fix's own reason: the fix reads the workflows
-        through that rule, so the one unreadable file stops the fix and not only the check."""
+        """The fix refused and no rule refused but one the fix reads through, with the fix's own reason: the fix reads the tree
+        as that rule does, so the one unreadable file stops the fix and not only the check."""
         return isinstance(self.ceiling, CannotJudge) and all(
-            verdict.refusal is None or (verdict.rule is Rule.JOB_TIMEOUT and verdict.refusal.reason == self.ceiling.reason)
+            verdict.refusal is None or (verdict.rule in baseline_fix.RULES_READ_THROUGH and verdict.refusal.reason == self.ceiling.reason)
             for verdict in self.verdicts
         )
 
@@ -616,7 +617,7 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
     if fixed:
         size = ratchet.after_fix(_required(size), baseline_fix.reported(made, planned=isinstance(ceiling, DryRun)))  # the config was read and the tree is complete
     timeouts = _attempt(
-        lambda: workflow_rules.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else judged_baseline(inputs.root))
+        lambda: job_timeout.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else judged_baseline(inputs.root))
     )
     twin = sources if isinstance(sources, CannotJudge) else twins.check_test_twins(sources)
     held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and this rule only reports
