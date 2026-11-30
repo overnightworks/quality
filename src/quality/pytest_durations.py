@@ -2,7 +2,7 @@
 log, so the audit can examine each against its layer's limit.
 
 One source judges it: the `addopts` of a pyproject's pytest table, which every call and every local run reads. The judged
-files are the pyprojects that hold a pytest table and the pyproject beside each lock that locks pytest."""
+files are the python-floor pyprojects that hold a pytest table or stand beside a lock that locks pytest."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
@@ -28,7 +28,7 @@ NO_FLOOR_FACT = "pytest sets no duration floor"
 
 
 def check_pytest_durations(root: Path, tracked: Sequence[str], pyprojects: Mapping[str, bytes]) -> RuleResult:
-    """The pyprojects that hold a pytest table or sit beside a lock of pytest; the extent is the files judged."""
+    """The python-floor pyprojects that hold a pytest table or stand beside a lock of pytest; the extent is the files judged."""
     tables = {name: pytest_table(name, content) for name, content in pyprojects.items()}
     locking = _beside_a_pytest_lock(root, tracked)
     judged = [name for name, table in tables.items() if table is not None or name in locking]
