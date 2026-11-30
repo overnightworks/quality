@@ -1,0 +1,8 @@
+claim_id = "2bb6891bde024c4b85e79f02e48bc0fa"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "1615b96b06785947b50aaee5504576c768c7ce5f"
+branch = "claude/issue-1159-run-script-rule-and-pytest-workers"
+scope = ["pyproject.toml", "src/quality/catalog_rules.py", "src/quality/check.py", "src/quality/live_layer.py", "src/quality/node_test_random.py", "src/quality/pytest_random.py", "src/quality/pytest_workers.py", "src/quality/run_script_rule.py", "src/quality/workflow_rules.py", "tests/test_catalog_rules.py", "tests/test_pytest_workers.py", "tests/test_run_script_rule.py", "tests/test_workflow_rules_install.py", "tests/test_workflow_rules_pytest.py", "tests/test_workflow_rules_script.py"]
+opened_commit = "afd5bdd81b2e034345a7aaec0198935c7533ed35"
+whole_reason = "S4 moves the run-script walk and the pytest-workers rule out of workflow_rules.py, so their two new modules, the five callers' import lines, the layer placement and the two renamed test modules land together."
