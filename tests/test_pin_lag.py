@@ -65,16 +65,18 @@ def findings_of(repo) -> list[Finding]:
     return rule_findings(repo, Rule.PIN_LAG, named=[Area.WORKFLOWS])
 
 
-def test_a_pin_at_the_newest_release_is_clean(caller, released):
-    """PINLAG-2."""
-    released(("v0.9.0", 20 * DAY), ("v0.10.0", 10 * DAY))
-    assert findings_of(caller(gate_call("v0.10.0"))) == []
-
-
-def test_a_pin_lacking_a_release_younger_than_the_bound_is_clean(caller, released):
-    """PINLAG-1."""
-    released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND - HOURS_OF_MARGIN))
-    assert findings_of(caller(gate_call("v0.9.0"))) == []
+@pytest.mark.parametrize(
+    ("releases", "pinned"),
+    [
+        ((("v0.9.0", 20 * DAY), ("v0.10.0", 10 * DAY)), "v0.10.0"),
+        ((("v0.9.0", 20 * DAY), ("v0.10.0", BOUND - HOURS_OF_MARGIN)), "v0.9.0"),
+    ],
+    ids=["a pin at the newest release", "a pin lacking a release younger than the bound"],
+)
+def test_a_pin_within_the_bound_is_clean(caller, released, releases, pinned):
+    """PINLAG-1, PINLAG-2."""
+    released(*releases)
+    assert findings_of(caller(gate_call(pinned))) == []
 
 
 def test_a_pin_lacking_a_release_older_than_the_bound_is_red_naming_the_pin_the_release_and_its_date(caller, released, capsys):
@@ -107,7 +109,7 @@ def test_a_day_is_twenty_four_hours_from_the_commits_timestamp(age, over_the_bou
 
 
 def test_the_lag_counts_whole_days_of_the_oldest_release_the_pin_lacks():
-    """PINLAG-2, FLEET-4."""
+    """PINLAG-2, FLEET-132."""
     now = datetime(2026, 12, 5, 12, tzinfo=UTC)
     committed = {"v0.2.0": now - 5 * DAY - HOURS_OF_MARGIN, "v0.3.0": now - HOURS_OF_MARGIN}
     assert (pin_lag.lag_of("v0.1.0", committed, now).days, pin_lag.lag_of("v0.3.0", committed, now)) == (5, None)
@@ -130,27 +132,22 @@ def test_quality_s_own_checkout_is_not_judged_and_reads_nothing(caller, monkeypa
     assert (refused(out, "workflows"), findings_of(repo)) == (False, [])
 
 
-class Sleeps(list):
-    def __call__(self, seconds: float) -> None:
-        self.append(seconds)
-
-
 def test_a_read_that_fails_once_is_tried_again_and_judged(caller, released, fake_git, tmp_path):
     """PINLAG-4."""
     released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
     marker = tmp_path / "failed-once"
     fake_git(f'case " $* " in *" ls-remote "*) if [ ! -e {marker} ]; then touch {marker}; exit 3; fi;; esac')
-    sleeps = Sleeps()
-    result = pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps)
-    assert (len(result.findings), list(sleeps)) == (1, [3])
+    sleeps: list[float] = []
+    result = pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps.append)
+    assert (len(result.findings), sleeps) == (1, [3])
 
 
 def test_a_read_that_never_answers_is_tried_after_3_9_and_27_seconds_and_then_cannot_judge(caller, public):
     """PINLAG-4."""
-    sleeps = Sleeps()
+    sleeps: list[float] = []
     with pytest.raises(CannotJudge):
-        pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps)
-    assert list(sleeps) == [3, 9, 27]
+        pin_lag.check_pin_lag(caller(gate_call("v0.9.0")), RunDeadline.starting(lambda: 0.0), datetime.now(UTC), sleeps.append)
+    assert sleeps == [3, 9, 27]
 
 
 def test_a_remote_that_never_answers_is_exit_two_through_the_door(caller, public, monkeypatch, capsys):

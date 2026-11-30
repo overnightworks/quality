@@ -390,10 +390,9 @@ def unserved_github(fake_git, github_base) -> None:
 
 
 @pytest.fixture
-def public(remotes, scratch, fake_git, github_base) -> PublicRepo:
+def public(remotes, scratch, github_base) -> PublicRepo:
     """Serves a repository as `https://github.com/<owner>/<name>`, which the report clones as it clones a public one.
     A repository nobody served fails with git exit 128 and never reaches the network."""
-    fake_git(GITHUB_REDIRECT)
 
     def build(name: str, files: dict[str, str], owner: str = TEST_OWNER) -> str:
         directory = remotes / owner / name
