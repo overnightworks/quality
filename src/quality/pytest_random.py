@@ -11,13 +11,13 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from packaging.utils import canonicalize_name
-
-from quality import fleet_sources, repository
+from quality import fleet_sources
 from quality.pytest_options import (
+    ADDOPTS_KEY,
     AUTOLOAD_NAMES,
     HEADER_NAMES,
     PLUGIN_NAMES,
+    PYTEST_PACKAGE,
     QUIET_NAMES,
     REORDER_NAMES,
     SEED_NAMES,
@@ -25,6 +25,7 @@ from quality.pytest_options import (
     VERBOSITY_NAMES,
     Option,
     options,
+    pytest_table,
     running_options,
 )
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
@@ -33,11 +34,9 @@ from quality.run_script import Segment, command_start
 from quality.workflow_document import Marker, composed, environment_values, readable_workflows, unreadable
 from quality.workflow_rules import PYTEST_RULE, Problem, ScriptRule, judge_scripts
 
-PYTEST_PACKAGE = "pytest"
 PLUGIN_PACKAGE = "pytest-randomly"
 ADDOPTS_VARIABLE = "PYTEST_ADDOPTS"
 AUTOLOAD_VARIABLE = "PYTEST_DISABLE_PLUGIN_AUTOLOAD"
-ADDOPTS_KEY = "addopts"
 EVENTS = frozenset({FindingEvent.UNSHUFFLED, FindingEvent.UNSEEDED})
 MARKER = Marker.of(Rule.PYTEST_RANDOM, above_step=False)
 MISSING_FIX = "add pytest-randomly to the dev dependency group, then uv lock"
@@ -49,10 +48,6 @@ UNSEEDED_FIX = 'drop -q, --verbosity=-1 and --no-header so the log prints "Using
 MARKER_FIX = ", or explain on the line above: # pytest-random: <reason>"
 SWITCHES_OFF_FACT = "pytest-randomly is switched off or its order fixed by {}"
 HIDES_HEADER_FACT = "pytest-randomly's seed header is hidden by {}"
-# Pytest reads its configuration from `[tool.pytest.ini_options]` (ini strings) or from `[tool.pytest]` (native TOML types).
-TABLES = (("tool", "pytest", "ini_options"), ("tool", "pytest"))
-PYTEST_TABLE = re.compile(r"\s*\[\s*tool\s*\.\s*pytest\s*(\.\s*ini_options\s*)?\]")
-ADDOPTS_ASSIGNMENT = re.compile(r"\s*addopts\s*=")
 WHOLE_NUMBER = re.compile(r"[+-]?\d+", re.ASCII)
 PLUGIN_OFF = "no:randomly"
 PLUGIN_LOADS = frozenset({"randomly", "pytest_randomly"})
@@ -71,7 +66,7 @@ def check_pytest_random(root: Path, tracked: Sequence[str], pyprojects: Mapping[
 
 
 def _lock_findings(name: str, lock: dict) -> list[Finding]:
-    versions = {canonicalize_name(str(package.get("name", ""))): str(package.get("version", "")) for package in lock.get("package", [])}
+    versions = fleet_sources.locked_versions(lock)
     if PYTEST_PACKAGE not in versions or PLUGIN_PACKAGE in versions:
         return []
     fact = f"{PYTEST_PACKAGE} {versions[PYTEST_PACKAGE]} is locked without {PLUGIN_PACKAGE}"
@@ -115,47 +110,14 @@ def _header_is_hidden(called: Sequence[Option]) -> bool:
 
 def _addopts_findings(name: str, content: bytes) -> list[Finding]:
     """The finding of one pyproject's `addopts`, at the key's line; no marker clears it, since it holds for every layer."""
-    try:
-        document = repository.parse_toml_file(name, content)
-    except repository.TomlError as error:
-        raise CannotJudge(str(error)) from error
-    table = next((table for path in TABLES if ADDOPTS_KEY in (table := _table(path, document))), None)
-    if table is None:
+    table = pytest_table(name, content)
+    if table is None or table.addopts is None:
         return []
-    problem = flags_problem(list(options(_addopts_words(name, table[ADDOPTS_KEY]))), "addopts")
+    problem = flags_problem(list(table.addopts), ADDOPTS_KEY)
     if problem is None:
         return []
     event, fact = problem
-    line = _addopts_line(content.decode("utf-8"))
-    return [Finding(Rule.PYTEST_RANDOM, name, line, fact, _fix(event), event=event)]
-
-
-def _table(path: Sequence[str], document: dict) -> dict:
-    table = document
-    for section in path:
-        table = table.get(section) if isinstance(table, dict) else None
-    return table if isinstance(table, dict) else {}
-
-
-def _addopts_words(name: str, addopts: object) -> list[str]:
-    if isinstance(addopts, list) and all(isinstance(word, str) for word in addopts):
-        return addopts
-    if not isinstance(addopts, str):
-        raise CannotJudge(f"{name}: {ADDOPTS_KEY} is not a string or a list of strings")
-    try:
-        return shlex.split(addopts)
-    except ValueError as error:
-        raise CannotJudge(f"{name}: {ADDOPTS_KEY} is not shell words ({error})") from error
-
-
-def _addopts_line(text: str) -> int | None:
-    in_table = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("["):
-            in_table = PYTEST_TABLE.match(line) is not None
-        elif in_table and ADDOPTS_ASSIGNMENT.match(line):
-            return number
-    return None
+    return [Finding(Rule.PYTEST_RANDOM, name, table.addopts_line, fact, _fix(event), event=event)]
 
 
 def _fix(event: FindingEvent, marker: bool = False) -> str:

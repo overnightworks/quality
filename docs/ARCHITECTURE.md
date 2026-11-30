@@ -198,6 +198,7 @@ cannot judge.
 - Parallel REST requests in the fleet report: GitHub counts response time against 90 seconds of CPU time per 60 seconds and recommends serial requests, so a pool gains at most 1.5×. Reopens when the read needs more than the deadline holds at serial speed.
 - A consent per door merge (the operator's review, click or prompt before each merge): his step under another name, which his word ended. Reopens when a door merge's declaration names an item that holds no ruling for it.
 - A check that exits 2 with the `uvx --from git+…` command for the pinned release instead of fetching it. Reopens when the operator rules it.
+- Per-test durations in the weekly report, read from junit artifacts or job logs: every repository would upload a report, and the report would download and parse untrusted XML per sampled run inside its deadline, for a list R8 already prints in the log. Reopens when the standing audits cannot read the lists from the logs.
 
 ## 8. Risks and Technical Debt
 

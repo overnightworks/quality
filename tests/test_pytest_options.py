@@ -16,6 +16,8 @@ DECLARED_SPELLINGS = [
     pytest.param(pytest_options.SEED_NAMES, id="seed"),
     pytest.param(pytest_options.REORDER_NAMES, id="reorder"),
     pytest.param(pytest_options.AUTOLOAD_NAMES, id="autoload"),
+    pytest.param(pytest_options.DURATIONS_NAMES, id="durations"),
+    pytest.param(pytest_options.DURATIONS_MIN_NAMES, id="durations floor"),
 ]
 
 

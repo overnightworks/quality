@@ -29,6 +29,7 @@ from quality import (
     node_test_random,
     pr_workflows,
     process,
+    pytest_durations,
     pytest_random,
     python_floor,
     python_lint,
@@ -379,7 +380,7 @@ def _attempt[T](check: Callable[[], T]) -> T | CannotJudge:
         return refusal
 
 
-type Running = Callable[[Area, str], AbstractContextManager[None]]
+type Running = Callable[[Area, str], AbstractContextManager[object]]
 
 
 def _scanned[T](running: Running, area: Area, scanner: str, check: Callable[[], T]) -> T | CannotJudge:
@@ -671,6 +672,16 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
     return _area_verdict(Area.WORKFLOWS, judged, runs)
 
 
+def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | CannotJudge]:
+    """The rules over the pyprojects' pytest tables, which are read once; each refuses with the reason they cannot be read."""
+    pyprojects = _attempt(lambda: _pyproject_contents(inputs.root, _required(inputs.modes)))
+    checks = {Rule.PYTEST_RANDOM: pytest_random.check_pytest_random, Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations}
+    return {
+        rule: pyprojects if isinstance(pyprojects, CannotJudge) else _attempt(partial(check, inputs.root, inputs.tracked, pyprojects))
+        for rule, check in checks.items()
+    }
+
+
 def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     runs, log = _run_log(inputs.verbose)
     advisory = _scanned(
@@ -678,15 +689,12 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
         partial(check_advisories, inputs.root, inputs.tracked, inputs.allow_lists, inputs.deadline, log, inputs.cache),
     )
     fleet_source = _attempt(lambda: fleet_sources.check_fleet_sources(inputs.root, inputs.tracked))
-    pytest_random_result = _attempt(
-        lambda: pytest_random.check_pytest_random(inputs.root, inputs.tracked, _pyproject_contents(inputs.root, _required(inputs.modes)))
-    )
     vitest_random_result = _attempt(
         lambda: vitest_random.check_vitest_random(inputs.root, inputs.tracked, _package_json_contents(inputs.root, _required(inputs.modes)))
     )
     node_test_random_result = _attempt(lambda: node_test_random.check_node_test_random(inputs.root, inputs.tracked))
     rules = {
-        Rule.ADVISORY: advisory, Rule.FLEET_SOURCE: fleet_source, Rule.PYTEST_RANDOM: pytest_random_result,
+        Rule.ADVISORY: advisory, Rule.FLEET_SOURCE: fleet_source, **_judge_pytest_configurations(inputs),
         Rule.VITEST_RANDOM: vitest_random_result, Rule.NODE_TEST_RANDOM: node_test_random_result,
     }
     return _area_verdict(Area.DEPENDENCIES, rules, runs)

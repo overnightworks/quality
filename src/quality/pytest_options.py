@@ -5,14 +5,21 @@ leading `=` of a glued value is dropped. A long option is read by its full name 
 because pytest's parser refuses abbreviations. The letters that take a value and the spellings of every option the rules
 read are declared here, not read from pytest at run time: pytest and its plugins are the caller's, not quality's, and a
 test holds the tables against the parsers installed with quality's own development dependencies. A `@file` argument and an
-option a repository's own plugin adds are not read."""
+option a repository's own plugin adds are not read.
 
-from collections.abc import Iterator, Sequence
+The same options stand in a pyproject's pytest table as its `addopts`, which `pytest_table` reads."""
+
+import re
+import shlex
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from quality import repository
+from quality.report import CannotJudge
 from quality.run_script import Segment, Tool, command_words, tool_arguments
 
-PYTEST = Tool(commands=frozenset({"pytest", "py.test"}), module="pytest")
+PYTEST_PACKAGE = "pytest"
+PYTEST = Tool(commands=frozenset({PYTEST_PACKAGE, "py.test"}), module=PYTEST_PACKAGE)
 WORKERS_NAMES = frozenset({"-n", "--numprocesses"})
 LISTING_NAMES = frozenset({"--collect-only", "--collectonly", "--co"})
 PLUGIN_NAMES = frozenset({"-p"})
@@ -23,11 +30,25 @@ HEADER_NAMES = frozenset({"--no-header"})
 SEED_NAMES = frozenset({"--randomly-seed"})
 REORDER_NAMES = frozenset({"--randomly-dont-reorganize"})
 AUTOLOAD_NAMES = frozenset({"--disable-plugin-autoload"})
+DURATIONS_NAMES = frozenset({"--durations"})
+DURATIONS_MIN_NAMES = frozenset({"--durations-min"})
 # The options of the tables above that take a value, and the value-taking letters no table names.
-_VALUE_NAMES = WORKERS_NAMES | PLUGIN_NAMES | VERBOSITY_NAMES | SEED_NAMES
+_VALUE_NAMES = WORKERS_NAMES | PLUGIN_NAMES | VERBOSITY_NAMES | SEED_NAMES | DURATIONS_NAMES | DURATIONS_MIN_NAMES
 VALUE_LETTERS = frozenset("orkmcW") | {name[1] for name in _VALUE_NAMES if len(name) == 2}
 LONG_VALUE_OPTIONS = frozenset(name for name in _VALUE_NAMES if len(name) > 2)
 SEPARATOR = "--"
+ADDOPTS_KEY = "addopts"
+# Pytest reads its configuration from `[tool.pytest.ini_options]` (ini strings) or from `[tool.pytest]` (native TOML types).
+TABLES = (("tool", "pytest", "ini_options"), ("tool", "pytest"))
+
+
+def table_heading(path: Sequence[str]) -> str:
+    return f"[{'.'.join(path)}]"
+
+
+FIRST_TABLE_HEADING = table_heading(TABLES[0])
+PYTEST_HEADING = re.compile(r"\s*\[\s*tool\s*\.\s*pytest\s*(\.\s*ini_options\s*)?\]")
+ADDOPTS_ASSIGNMENT = re.compile(r"\s*addopts\s*=")
 
 
 @dataclass(frozen=True)
@@ -93,3 +114,61 @@ def running_options(segment: Segment) -> list[Option] | None:
 def lists_only(called: Sequence[Option]) -> bool:
     """Whether the call lists tests and runs none."""
     return any(option.name in LISTING_NAMES for option in called)
+
+
+@dataclass(frozen=True)
+class PytestTable:
+    """The pytest table of one pyproject: its heading as written in the fix, its `addopts` (None when it sets none), and the
+    lines of the key and of the table's first heading (None where the file's text does not tell)."""
+
+    heading: str
+    addopts: tuple[Option, ...] | None
+    addopts_line: int | None
+    heading_line: int | None
+
+
+def pytest_table(name: str, content: bytes) -> PytestTable | None:
+    """The pytest table of the pyproject `content` (the one that sets `addopts`, else the first present), or None when it holds none."""
+    try:
+        document = repository.parse_toml_file(name, content)
+    except repository.TomlError as error:
+        raise CannotJudge(str(error)) from error
+    tables = [(path, table) for path in TABLES if (table := _table(path, document)) is not None]
+    found = next((found for found in tables if ADDOPTS_KEY in found[1]), next(iter(tables), None))
+    if found is None:
+        return None
+    path, table = found
+    addopts = tuple(options(_addopts_words(name, table[ADDOPTS_KEY]))) if ADDOPTS_KEY in table else None
+    addopts_line, heading_line = _lines(content.decode("utf-8"))
+    return PytestTable(table_heading(path), addopts, addopts_line, heading_line)
+
+
+def _table(path: Sequence[str], document: Mapping) -> dict | None:
+    table: object = document
+    for section in path:
+        table = table.get(section) if isinstance(table, dict) else None
+    return table if isinstance(table, dict) else None
+
+
+def _addopts_words(name: str, addopts: object) -> list[str]:
+    if isinstance(addopts, list) and all(isinstance(word, str) for word in addopts):
+        return addopts
+    if not isinstance(addopts, str):
+        raise CannotJudge(f"{name}: {ADDOPTS_KEY} is not a string or a list of strings")
+    try:
+        return shlex.split(addopts)
+    except ValueError as error:
+        raise CannotJudge(f"{name}: {ADDOPTS_KEY} is not shell words ({error})") from error
+
+
+def _lines(text: str) -> tuple[int | None, int | None]:
+    """The line of the `addopts =` key in a pytest table and of the first pytest table heading."""
+    in_table = False
+    addopts_line = heading_line = None
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("["):
+            in_table = PYTEST_HEADING.match(line) is not None
+            heading_line = heading_line or (number if in_table else None)
+        elif in_table and addopts_line is None and ADDOPTS_ASSIGNMENT.match(line):
+            addopts_line = number
+    return addopts_line, heading_line

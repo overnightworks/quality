@@ -2781,6 +2781,18 @@ spec, tap and junit reporters.
   subtests awaited one by one, which keep their order as node documents. A custom reporter counts as printing no seed,
   which is stricter.
 
+`pytest-durations`, in the `dependencies` area beside `pytest-random`, holds pytest to R8: the CI log lists every test phase slower than the unit layer's limit, so the audit can examine each against its layer's limit ([proof](proof.md)).
+
+- DURATIONS-1: **What it judges.** Each `pyproject.toml` the `python-floor` rule reads that holds `[tool.pytest.ini_options]` or `[tool.pytest]` or stands beside a `uv.lock` that locks `pytest` (RANDOM-1), a workspace root's included. The row's extent is the files judged.
+- DURATIONS-2: **The listing.** Its `addopts`, read as RANDOM-4 and RANDOM-7 read it, holds `--durations=0` and a `--durations-min` of at most one second; the last of each counts.
+- DURATIONS-3: **Where.** A file that falls short is one `missing` finding, with the first fact of DURATIONS-4 that holds, at its `addopts` line, else at its pytest table's line, else at the file.
+- DURATIONS-4: **Facts.** `pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor` or `pytest hides phases under <s> s`; the fix is `add --durations=0 --durations-min=1 to addopts in <table>`, the table found or `[tool.pytest.ini_options]`.
+- DURATIONS-5: **No marker.** Nothing clears a finding: `addopts` holds for every layer and every call, a script's included, and a flow call may still raise its own floor to its layer's limit, which this rule does not read.
+- DURATIONS-6: **What cannot be read.** A `pyproject.toml` that is no UTF-8 TOML, and an `addopts` that is neither shell words nor a list of strings, are exit `2` naming the file (RANDOM-3); a non-numeric value counts as absent.
+- DURATIONS-7: **No release, no switch.** No configuration switches the rule off and no declaration table exists. It first ships in the next release, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own `--durations` or `--durations-min`; a configuration in `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini` or `setup.cfg`; `-p no:terminal`.
+
 The `logging` rule, in the `code` area, judges a repository against the machine rules of the fleet standard "Logging" with
 logline's own checker, `logline.check.check` of the logline release quality pins. quality holds no copy of the standard's
 values and runs no logging analysis of its own; a rule's wording and its gaps are logline's README's.
