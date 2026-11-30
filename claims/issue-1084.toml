@@ -1,8 +1,0 @@
-claim_id = "df6eac4e45cc4371b7198330ff49c91a"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "1615b96b06785947b50aaee5504576c768c7ce5f"
-branch = "claude/issue-1084-release-v0-29-0"
-scope = [".github/workflows/gate.yml", "docs/commands.md", "docs/rules.md", "src/quality/rules.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py"]
-opened_commit = "38a4580a7454efc6f5ffd4b194dc8d6c2e954bd2"
-whole_reason = "One release pull request: the release constant and its first_release entries, the gate pins, the first-ships sentences and the matrix-pin cases, each meaningless without the others."
