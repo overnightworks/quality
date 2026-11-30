@@ -105,8 +105,8 @@ def check_root_layout(tracked: list[str], allowances: Sequence[RootEntry]) -> li
     tracked_paths = frozenset(tracked)
     findings = [
         _unlisted_root_entry(entry)
-        for entry in entries - ROOT_BASE_ENTRIES - declared
-        if not _accepted_by_case(entry, tracked_paths)
+        for entry in entries - declared
+        if not _needs_no_declaration(entry, tracked_paths)
     ]
     findings += [_stale_root_declaration(entry, entries) for entry in declared - entries]
     findings += [_needless_root_declaration(entry) for entry in declared & entries if _needs_no_declaration(entry, tracked_paths)]
