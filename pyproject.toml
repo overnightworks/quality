@@ -107,7 +107,7 @@ layers = [
     "adapter_imports",
     "pytest_marks",
     "root_layout",
-    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | workflow_rules",
+    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | workflow_rules",
     "gate_calls | run_script_rule",
     "makefile | marker_expression | pytest_options | workflow_document",
     "spec_definitions",
