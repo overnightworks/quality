@@ -624,13 +624,6 @@ def test_the_step_summary_is_the_one_the_given_environment_names(tmp_path, monke
     assert (named.read_text(), elsewhere.exists()) == ("| a |\n", False)
 
 
-def test_a_block_stands_below_its_row_escaped_with_no_row_prefix():
-    """MERGE-119: a row's block is printed line by line below the row, each line escaped and with no prefix or padding."""
-    row = Row(Glyph.NEEDS_YOU, "consent", Event.CLEAN, block=("```", "reason: a\x1b[8m", "```"))
-    shown = written(io.StringIO, lambda channel: output.write_rows((row,), channel))
-    assert shown == "  ! consent       clean\n```\nreason: a\\x1b[8m\n```\n"
-
-
 def a_stream_that_takes_the_rows(tmp_path):
     return open(tmp_path / "rows", "w", buffering=1), True
 

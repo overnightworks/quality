@@ -204,15 +204,9 @@ class Verdict:
         return not (self.loosenings or self.blocked or self.unsettled)
 
 
-def declaration_texts(declaration: Declaration) -> tuple[str, str]:
-    """A declaration as the verdict, the door and the consent text word it: its `what` with its ruling, and its reason."""
-    return f"{declaration.what}{SEPARATOR}{declaration.ruling()}", f"reason: {declaration.reason}"
-
-
 def declaration_line(declaration: Declaration) -> SubLine:
     """A declaration as the verdict and the door show it: its `what`, its ruling, and its reason below."""
-    shown, reason = declaration_texts(declaration)
-    return SubLine(Glyph.NEEDS_YOU, shown, whole=True, below=(reason,))
+    return SubLine(Glyph.NEEDS_YOU, f"{declaration.what}{SEPARATOR}{declaration.ruling()}", whole=True, below=(f"reason: {declaration.reason}",))
 
 
 def loosening_lines(verdict: Verdict) -> tuple[SubLine, ...]:

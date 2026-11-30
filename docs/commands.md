@@ -33,6 +33,8 @@ runs `quality merge`, or reads `quality --help` or a wrong invocation's pair.
 - HELP-17: (an option may stand between areas),
 - HELP-18: `no pull request <word> · a pull request reads OWNER/REPO#N` for a `quality merge` argument of another form
 - HELP-19: (`no pull request · …` for none, `next:` naming `quality merge --help`),
+- HELP-29: `no commit <word> · --head reads a full commit sha, 40 hexadecimal digits in lower case` for a `quality merge`
+  `--head` word that is no such sha (`next:` naming `quality merge --help`),
 - HELP-20: `unknown argument · <what is left over>` for what the command does not take,
 - HELP-21: and otherwise the parser's own
   sentence;
@@ -660,24 +662,30 @@ door (SCANNER-5).
 
 ## `quality merge`
 
-- MERGE-53: `quality merge <owner/repo>#<pr> [--dry-run] [-v]` is the door past a red gate: it merges the pull request
-  that the gate keeps red only for legacy Sonar findings or for [declared loosenings](gate.md#declared-loosenings), on the
-  operator's consent. The steps to take are in [the runbook](runbooks/merge.md); this is what the command does.
+The steps to take are in [the runbook](runbooks/merge.md); this is what the command does.
+
+- MERGE-53: `quality merge <owner/repo>#<pr> --head <sha> [--dry-run] [-v]` is the door past a red gate: it merges the
+  pull request that the gate keeps red only for legacy Sonar findings or for
+  [declared loosenings](gate.md#declared-loosenings), at the head it is given.
 
 Ruled by the operator:
 
 - A body the door refuses for its line (MERGE-67) stops at `! landing  refused` under the pull request's row instead,
-  the same row as the last one before the consent check (MERGE-5).
+  the same row as the last one of the rows (MERGE-5).
 - `merge` names no aco step; that step belongs in the head's instructions.
 
-- MERGE-54: **Consent.** It runs under the `gh` login of whoever runs it, which needs admin permission on the repository
+- MERGE-54: **Rights.** It runs under the `gh` login of whoever runs it, which needs admin permission on the repository
   (checked first: exit `2`, nothing changed,
-- MERGE-55: the missing right named). An agent runs it, and it merges only on the operator's consent (MERGE-120). That is
-  the agent contract, a tripwire as [gate](gate.md#declared-loosenings) says, not a lock: agents on the operator's machine
-  share his `gh` login, so the door cannot tell his review from one written under his login, and that login could switch
-  `quality_gate` directly. A real lock (agents acting under an identity of their own, with the operator's credentials
-  out of their reach) belongs to the machine's setup, owned by
-  [overnightworks/platform](https://github.com/overnightworks/platform), not to quality; it is a known residual risk.
+- MERGE-55: the missing right named). An agent runs it on the operator's standing permission, and nothing asks him before
+  a merge.
+- MERGE-124: **It asks no one.** It reads no review and no membership and nothing from stdin, and needs no terminal.
+
+That is the agreed path, not a lock, as [gate](gate.md#declared-loosenings) says: agents on the operator's machine share
+his `gh` login, so the door cannot tell who runs it, and that login could switch `quality_gate` directly. A real lock
+(agents acting under an identity of their own, with the operator's credentials out of their reach) belongs to the
+machine's setup, owned by [overnightworks/platform](https://github.com/overnightworks/platform), not to quality; it is a
+known residual risk.
+
 - MERGE-56: **It refuses unless the door is the only way** (exit `1`, nothing changed): the pull request is open
 - MERGE-57: and
   no draft (a draft is refused before its body or any check is read,
@@ -722,28 +730,32 @@ Ruled by the operator:
   that fails, or a rename list that came with a warning, could not be checked, and its `✗ loosenings` row says so in
   the door's words (exit `2`),
 - MERGE-102: never an empty file or rename list.
-- MERGE-104: **The head holds the base's tip** (exit `1`, nothing changed, no log comment): after the landing line and before the
+- MERGE-104: **The head holds the base's tip** (exit `1`, nothing changed, no log comment): after the head row and before the
   checks
 - MERGE-103: the door reads GitHub's comparison of `refs/heads/<base>`, the live tip, with the pull request's
-  head sha, one commit per page. A head that lacks commits of the tip is `! base  behind  <n> commit(s)
-  behind <base>` and `error: not merged · the head lacks <n> commit(s) of <base>, so its checks did not run on what
-  would merge · nothing changed`, `next:` being `gh pr update-branch <pr> --repo <owner/repo>` (on a fork the author may
-  have to allow maintainer edits or update the branch himself), then waiting for the checks, then the door again. A head
-  that contains the tip is `✓ base  up to date  <base> at <tip, 7 characters>`, the row after the
-  pull request's (MERGE-104).
+  head sha, one commit per page.
+- MERGE-133: A head that lacks commits of the tip is `! base  behind  <n> commit(s) behind <base>` and `error: not merged ·
+  the head lacks <n> commit(s) of <base>, so its checks did not run on what would merge · nothing changed`.
+- MERGE-134: `next:` is `gh pr update-branch <pr> --repo <owner/repo>` (on a fork the author may have to allow
+  maintainer edits or update the branch himself), then waiting for the checks, then the door again.
+- MERGE-135: A head that contains the tip is `✓ base  up to date  <base> at <tip, 7 characters>`, the row after the
+  head's (MERGE-104).
 - MERGE-105: A comparison that cannot be read, or whose `behind_by` is no whole number of zero or
   more or whose `base_commit.sha` is no commit sha, is the `✗ base` row (exit `2`), never up to date.
 - MERGE-106: The
   verdict's base side and the fetch of the base commit use the compared tip, never the `base.sha` the pull request
   names.
-- MERGE-107: After the consent and before the gate is touched the comparison is read again, outside the gate's
-  restore: another tip than the one shown is `! base  moved` with `error: not merged · <base> moved since the rows
-  were shown · nothing changed` (exit `1`, no log comment), `next:` being the update step where the head is now behind,
-  else the door again; Ctrl-C during that read ends the run interrupted (exit `130`) with nothing changed.
-  Because the head contains the tip and the default branch only moves forward (`non_fast_forward`), every check run on
-  the head tested the tree that merges. A non-default base that is rewound can leave a head tested against commits
-  since removed, and the few seconds between the gate request and the merge request stay open, since GitHub pins only
-  the head.
+- MERGE-107: After the rows and before the gate is touched the comparison is read again: another tip than the one shown
+  is `! base  moved` with `error: not merged · <base> moved since the rows were shown · nothing changed` (exit `1`).
+- MERGE-136: `next:` is the update step where the head is now behind, else the door again (MERGE-130); no log comment is
+  posted.
+- MERGE-137: Ctrl-C during that read, which is outside the gate's restore, ends the run interrupted (exit `130`) with
+  nothing changed.
+
+Because the head contains the tip and the default branch only moves forward (`non_fast_forward`), every check run on the
+head tested the tree that merges. A non-default base that is rewound can leave a head tested against commits since
+removed, and the few seconds between the gate request and the merge request stay open, since GitHub pins only the head.
+
 - MERGE-63: **The landing line.** The pull request body carries exactly one `Work-Item:` or `No-Item:` line
 - MERGE-64: outside a
   fenced code block,
@@ -776,14 +788,14 @@ Ruled by the operator:
 - MERGE-80: and an anonymous read that
   SonarCloud refuses (a private project answers 404) is exit `2`, naming `SONAR_TOKEN`;
 - MERGE-81: with a token, a 401 or 403 says the token was rejected.
-- MERGE-1: **It shows, then checks the consent:** on stdout the [release](#which-release-judges) that judges first, then a row as each step
+- MERGE-1: **It shows each step:** on stdout the [release](#which-release-judges) that judges first, then a row as each step
   passes:
-- MERGE-2: the pull request (`open`, head, base), the `base` row, the checks, the declared loosenings, each
+- MERGE-2: the pull request (`open`, head, base), the `head` row, the `base` row, the checks, the declared loosenings, each
   [whole](output.md#length) with its `item` and `date` and its `reason` on the line below,
 - MERGE-3: the legacy count
   where Sonar failed,
 - MERGE-4: the merge method (`allowed on <base>`),
-- MERGE-5: and last before the consent check the `landing` row naming the
+- MERGE-5: and last the `landing` row naming the
   line the merge commit ends with (`work item` and `#<n>`, or `no item` and its kind).
 - MERGE-6 (retired).
 - MERGE-7 (retired).
@@ -793,23 +805,26 @@ Ruled by the operator:
 - MERGE-11 (retired).
 - MERGE-12 (retired).
 - MERGE-13 (retired).
-- MERGE-119: **The consent text** is one fenced block the door prints for the head it merges: a line of three backticks,
-  `quality merge consent for <owner/repo>#<pr> at <head sha>`, `legacy findings on <default branch>` where Sonar failed
-  (no count, which moves with each analysis), each declared loosening as its row shows it, `<what> · <item> of <date>` and
-  `reason: <reason>` on the next line, and a line of three backticks. Every line is escaped on its own line and starts
-  with the door's own words, so no value closes the fence early or reaches another line.
-- MERGE-120: **The consent** is an organisation owner's latest review on the pull request: its author an active member of
-  the organisation that holds the repository with the role `admin`, its state a comment or an approval and not dismissed,
-  made at the head the door merges (its `commit_id`), its body the consent text of that head, line endings aside (CRLF read
-  as LF, trailing line ends dropped). The door reads `pulls/<pr>/reviews` and `orgs/<org>/memberships/<login>`.
-- MERGE-121: **Without it** the door stops at `! consent  missing` (exit `1`, nothing changed, a dry run too) with the
-  consent text below the row, whole and with no row prefix, so a reader pastes it as a review, and the pair
-  `error: not merged · no consent review at <head, 7 characters> · nothing changed` with `next:` the operator leaves
-  the text above as his review at that head, then the door runs again. Reviews or a membership that GitHub does not
-  answer, or answers in a shape the door does not read, are the `✗ consent` row (exit `2`). With it the row is
-  `✓ consent  given  review <id> at <commit, 7 characters>`.
-- MERGE-122: The door never reads the comment that shows the operator the text: it recomputes the text at the head and
-  refuses any difference, so a review of an earlier head or of another text is no consent.
+- MERGE-119 (retired).
+- MERGE-120 (retired).
+- MERGE-121 (retired).
+- MERGE-122 (retired).
+- MERGE-125: **`--head`** takes one full commit sha, 40 hexadecimal digits in lower case, as git prints it; any other word
+  is a usage refusal before any request (HELP-29), exit `2`.
+- MERGE-126: **The head** is judged after the release row and the landing line and before the base: the `head` row stands
+  between the pull request's row and the `base` row, and a pin on another release re-executes first.
+- MERGE-127: **Without `--head`** the door stops at `! head  missing` (exit `1`, a dry run too) with
+  `error: not merged · quality merge needs --head <sha>, the head its reviewers judged · nothing changed` and `next:`
+  naming the door with `--head <sha>` as written.
+- MERGE-128: **Another head** than the value, whole or by its start, is `! head  moved  now <head, 7 characters>` (exit
+  `1`, nothing changed, the gate untouched).
+- MERGE-138: Its pair is `error: not merged · the pull request's head is <head, 40 characters>, not <the value> · nothing
+  changed` and `next: have the head reviewed as it is now, then name it with --head`.
+- MERGE-129: **The head the value names** is `✓ head  as named  <head, 7 characters>`, and the merge request carries it as
+  `sha`.
+- MERGE-130: **The two commands** the door prints for a run at the same head (the base moved, a merge that failed) carry
+  `--head <the head in full>`; instructions that follow a new head name the door without it.
+- MERGE-131: A dry run ends as a dry run does and exits `0` only where the same words without `--dry-run` merge.
 - MERGE-14: A refusal is its `!` row and the `error:`/`next:` pair on
   stderr (exit `1`),
 - MERGE-15: each blocking line of the verdict [whole](output.md#length) below the `loosenings`
@@ -824,12 +839,10 @@ Ruled by the operator:
 - MERGE-20: or
   `push the fix to the pull request's branch, then run quality merge <owner/repo>#<pr> again` for the merge commit.
 - MERGE-21 (retired).
-- MERGE-22: Every line it prints, the consent text included, is
-  escaped as [the other doors' lines are](output.md#masking), so a `reason` cannot hide anything before the consent or forge
-  a line.
-- MERGE-23: **Dry run:** `--dry-run` reads and shows every row the door shows, the consent row and, where consent is
-  missing, its text,
-- MERGE-24: refuses where it refuses before the merge (the read after the consent it cannot make),
+- MERGE-22: Every line it prints is
+  escaped as [the other doors' lines are](output.md#masking), so a `reason` cannot hide anything or forge a line.
+- MERGE-23: **Dry run:** `--dry-run` reads and shows every row the door shows, the `head` row included,
+- MERGE-24: refuses where it refuses before the merge (the read after the rows it cannot make),
 - MERGE-25: and in place of the merge ends with
   `~ dry run · would switch quality_gate off, merge #<pr>, switch it on · nothing changed` on stdout (exit `0`);
 - MERGE-26 (retired).
@@ -852,10 +865,10 @@ Ruled by the operator:
 - MERGE-33: the shown text and the log comment name the method),
 - MERGE-34: and sets the property back to `true`
   in every case: merged, merge failed, Ctrl-C.
-- MERGE-35: After the consent each step is a row on stdout as GitHub answers it
+- MERGE-35: After the rows each step is a row on stdout as GitHub answers it
   (`quality_gate  off`, `#<pr>  merged` with the method, `quality_gate  on`, `log comment  posted`),
 - MERGE-36: ending
-  `✓ merged #<pr> · quality_gate on again · <duration>` (counted from the consent) (exit `0`).
+  `✓ merged #<pr> · quality_gate on again · <duration>` (counted from the end of the rows) (exit `0`).
 - MERGE-37: A step
   not done is a `✗` row (`off failed`, `not merged`, `state unknown`, `not restored`, `not posted`) and one pair on
   stderr, exit `2`,
@@ -874,10 +887,11 @@ Ruled by the operator:
   stdout takes no further row and no closing line, and the run does every step and keeps its exit.
 - MERGE-46: **Logged:** one comment on the pull request, opening `quality merge run by @<login>`
 - MERGE-47: (who, when,
+- MERGE-132: the head in full, each declared loosening's ruling once with the count of its declarations (`<k> declared
+  loosening(s) on <item> of <date>, <k> on <item> of <date>`), and no text a repository wrote,
 - MERGE-48: the legacy count,
 - MERGE-49 (retired).
-- MERGE-123: the consent review and the commit it was made at (`consent review <id> at <commit_id>`), with no declaration,
-  which the review holds,
+- MERGE-123 (retired).
 - MERGE-50: `quality_gate off → <outcome> → on`
   (`<outcome>` is `merge`, `merge failed` or `merge state unknown`),
 - MERGE-51: or

@@ -13,6 +13,9 @@ from tests.support.door import CHECK_WORD, DRY_RUN_WORDS, FIX_WORDS, MODULE_DOOR
 from tests.support.git_repositories import git
 from tests.support.terminal import Terminal, without_sgr
 
+HEAD = "a" * 40
+HEAD_SHAPE = "--head reads a full commit sha, 40 hexadecimal digits in lower case"
+
 
 def run_door(arguments: list[str], folder: Path, **extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -71,9 +74,9 @@ def test_the_help_stands_in_its_frame(capsys):
         "  check [AREA ...] [--staged] [--fix] [--dry-run]\n"
         "      Check this repository against the fleet's rules, with the quality\n"
         "      release its gate pins.\n"
-        "  merge OWNER/REPO#N [--dry-run]\n"
+        "  merge OWNER/REPO#N --head SHA [--dry-run]\n"
         "      Merge a pull request whose gate is red only for legacy findings or\n"
-        "      loosenings, on the operator's consent review.\n"
+        "      loosenings, at the head its reviewers judged.\n"
         "  report\n"
         "      Measure every fleet repository: size, debt, the gate release it pins.\n"
         "\n"
@@ -101,15 +104,16 @@ def test_the_help_stands_in_its_frame(capsys):
 def test_the_merge_help_stands_in_its_frame(capsys):
     """HELP-4: the merge help stands in a frame of its own."""
     assert help_of(capsys, ["merge"]) == (
-        "usage: quality merge OWNER/REPO#N [--dry-run] [-v]\n"
+        "usage: quality merge OWNER/REPO#N --head SHA [--dry-run] [-v]\n"
         "\n"
         "Merge a pull request whose gate is red only for legacy findings or loosenings,\n"
-        "once an organisation owner's review at its head holds the consent text the\n"
-        "door prints; without it the door prints the text and refuses.\n"
+        "at the head its reviewers judged; without that head, or at another one, the\n"
+        "door refuses.\n"
         "\n"
         "Options:\n"
-        "  --dry-run   show the rows and the consent, then stop: nothing changes,\n"
-        "              exit 0 where the door would merge\n"
+        "  --head SHA  the head's full commit sha, 40 hexadecimal digits in lower case\n"
+        "  --dry-run   show the rows, then stop: nothing changes, exit 0 where the door\n"
+        "              would merge\n"
         "  -v          show the raw scanner output; the door runs no scanner\n"
         "  -h, --help  show this help\n"
         "\n"
@@ -141,18 +145,22 @@ def test_the_report_help_stands_in_its_frame(capsys):
 
 
 @pytest.mark.parametrize(
-    ("words", "number", "dry_run", "verbose"),
+    ("words", "number", "head", "dry_run", "verbose"),
     [
-        pytest.param(["acme/widgets#7"], 7, False, False, id="name alone"),
-        pytest.param(["acme/widgets#7", "--dry-run"], 7, True, False, id="dry run after"),
-        pytest.param(["--dry-run", "acme/widgets#7"], 7, True, False, id="dry run before"),
-        pytest.param(["-v", "acme/widgets#7", "--dry-run"], 7, True, True, id="every flag"),
+        pytest.param(["acme/widgets#7"], 7, None, False, False, id="name alone"),
+        pytest.param(["acme/widgets#7", "--head", HEAD], 7, HEAD, False, False, id="head after"),
+        pytest.param(["--head", HEAD, "acme/widgets#7"], 7, HEAD, False, False, id="head before"),
+        pytest.param(["acme/widgets#7", "--dry-run"], 7, None, True, False, id="dry run after"),
+        pytest.param(["--dry-run", "acme/widgets#7"], 7, None, True, False, id="dry run before"),
+        pytest.param(["-v", "acme/widgets#7", "--head", HEAD, "--dry-run"], 7, HEAD, True, True, id="every flag"),
     ],
 )
-def test_the_merge_invocation_names_the_pull_request_and_how(words, number, dry_run, verbose):
-    """MERGE-53: the door takes one pull request name, with --dry-run and -v anywhere around it."""
+def test_the_merge_invocation_names_the_pull_request_and_how(words, number, head, dry_run, verbose):
+    """MERGE-53: the door takes one pull request name, with --head, --dry-run and -v anywhere around it."""
     arguments = cli.read_invocation(["merge", *words])
-    assert (arguments.pull_request, arguments.dry_run, arguments.verbose) == (cli.PullRequestName("acme/widgets", number), dry_run, verbose)
+    assert (arguments.pull_request, arguments.head, arguments.dry_run, arguments.verbose) == (
+        cli.PullRequestName("acme/widgets", number), head, dry_run, verbose,
+    )
 
 
 def test_the_check_help_stands_in_its_frame(capsys):
@@ -490,6 +498,13 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
         pytest.param(["merge", "acme/widgets#7", "acme/widgets#9"], (), "unknown argument{sep}acme/widgets#9", "quality merge", id="a second pull request"),
         pytest.param(["merge", "acme/widgets#7", "--dry"], (), "unknown argument{sep}--dry", "quality merge", id="an abbreviated dry run"),
         pytest.param(["merge", "acme/widgets#7", "--verbose"], (), "unknown argument{sep}--verbose", "quality merge", id="the long form of the merge flag"),
+        *(
+            pytest.param(["merge", "acme/widgets#7", "--head", word], (), f"no commit {word}{{sep}}{HEAD_SHAPE}", "quality merge", id=name)
+            for name, word in {
+                "a head of 7 characters": HEAD[:7], "a head of 39 characters": HEAD[:39], "a head in upper case": HEAD.upper(),
+                "a head of 41 characters": HEAD + "a", "a head that is no hexadecimal": "g" * 40, "an empty head": "",
+            }.items()
+        ),
         pytest.param(
             ["emergency-merge", "acme/widgets", "7"],
             (),
@@ -500,7 +515,7 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
     ],
 )
 def test_a_wrong_invocation_is_the_pair_on_stderr_and_exit_2(capsys, argv, group, fact, help_owner):
-    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24: each wrong invocation is the
+    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24, HELP-29: each wrong invocation is the
     pair in its own words on stderr with exit 2, and nothing is printed on stdout."""
     wording = fact.format(sep=SEPARATOR, commands=commands_of(*group), areas=", ".join(Area))
     code = cli.main(argv, environment={})
@@ -514,6 +529,7 @@ def test_a_wrong_invocation_is_the_pair_on_stderr_and_exit_2(capsys, argv, group
         pytest.param(["--nonsense"], "quality", id="missing command behind an option"),
         pytest.param(["--nonsense", "nonsense"], "quality", id="unknown command behind an option"),
         pytest.param(["sonar", "--nonsense"], "quality sonar", id="missing sonar command"),
+        pytest.param(["merge", "acme/widgets#7", "--head"], "quality merge", id="a head with no value"),
     ],
 )
 def test_what_only_the_parser_can_word_stands_in_the_pair(capsys, argv, help_owner):

@@ -1,4 +1,4 @@
-"""What the door prints after the consent: a row per step, the closing line, or the pair and exit 2."""
+"""What the door prints after its rows: a row per step, the closing line, or the pair and exit 2."""
 
 import os
 import shlex
@@ -6,12 +6,12 @@ import sys
 
 import pytest
 
+from tests.support.advisories import allowance_config
 from tests.support.merge import (
     B_REMOVED,
     MERGE_SHA,
     ONE_JOB,
     REPO,
-    REVIEW_ID,
     SHA,
     SONAR_GREEN,
     TWO_JOBS,
@@ -19,16 +19,18 @@ from tests.support.merge import (
     attempt_rows,
     closing_line,
     comment_line,
-    consenting,
+    declared_loosening,
     declaring,
     drive,
     log_body,
-    loosened,
     merge_request,
     restore_line,
     rows_before_the_attempt,
     run,
 )
+
+SONGMAKER_RULING = "1 declared loosening(s) on overnightworks/songmaker#1345 of 2026-10-20; "
+PRESENTATOR_RULING = "overnightworks/agent-presentator#371 of 2026-10-21"
 
 
 def off():
@@ -103,7 +105,7 @@ def all_four_but(*left_out):
 
 
 def rerun_pair(fact):
-    return f"error: quality_gate on again · #7 {fact}\nnext: quality merge acme/widgets#7\n"
+    return f"error: quality_gate on again · #7 {fact}\nnext: quality merge acme/widgets#7 --head {SHA}\n"
 
 
 def unknown_pair():
@@ -126,14 +128,14 @@ def merged_comment_pair():
     return "error: quality_gate on again · #7 is merged · no log comment on #7\nnext:\n" + comment_line()
 
 
-def after_the_consent_row(out):
-    return out.partition("  ✓ consent ")[2].partition("\n")[2]
+def after_the_rows_row(out):
+    return out.partition("  · landing ")[2].partition("\n")[2]
 
 
-def after_the_consent(gh, capsys, **arguments):
-    """The exit code, stdout and stderr once the consent row was shown."""
+def after_the_rows(gh, capsys, **arguments):
+    """The exit code, stdout and stderr once the landing row, the last of the rows, was shown."""
     code, out, err = run(gh, capsys, **arguments)
-    return code, after_the_consent_row(out), err
+    return code, after_the_rows_row(out), err
 
 
 def gate_body(value):
@@ -158,10 +160,10 @@ def requests_of_the_attempt(gh, repository=REPO):
 )
 def test_a_merge_that_goes_through_is_four_rows_and_the_closing_line(settings, merge_method, method, capsys):
     """MERGE-29, MERGE-30, MERGE-31, MERGE-33, MERGE-34, MERGE-35, MERGE-36, MERGE-46, MERGE-47, MERGE-48, MERGE-50,
-    MERGE-123: a merge that goes through switches the gate off, merges, switches it on and logs, as four rows and the closing
+    MERGE-132: a merge that goes through switches the gate off, merges, switches it on and logs, as four rows and the closing
     line."""
     gh = FakeGh(settings=settings or None)
-    streams = after_the_consent(gh, capsys)
+    streams = after_the_rows(gh, capsys)
     assert (*streams, requests_of_the_attempt(gh)) == (
         0,
         attempt_rows(method) + closing_line(),
@@ -182,7 +184,7 @@ def gadgets_requests(outcome, restored, *between_restore_and_comment):
         gate_request("acme/gadgets", "true"),
         *between_restore_and_comment,
         (
-            ("api", "-X", "POST", "repos/acme/gadgets/issues/12/comments", "-f", log_body(outcome=outcome, restored=restored, findings="")),
+            ("api", "-X", "POST", "repos/acme/gadgets/issues/12/comments", "-f", log_body(outcome=outcome, restored=restored, findings="", rulings=SONGMAKER_RULING)),
             None,
         ),
     ]
@@ -211,9 +213,9 @@ def gadgets_requests(outcome, restored, *between_restore_and_comment):
             (
                 "error: quality_gate MAY STILL BE OFF on acme/gadgets · #12 is not merged · no log comment on #12\nnext:\n"
                 f"    echo '{gate_body('true')}' | gh api -X PATCH repos/acme/gadgets/properties/values --input -\n"
-                "    quality merge acme/gadgets#12\n"
+                f"    quality merge acme/gadgets#12 --head {SHA}\n"
                 "    gh api -X POST repos/acme/gadgets/issues/12/comments -f 'body=quality merge run by @felix at 2026-11-06T12:00:00+00:00: "
-                f"consent review {REVIEW_ID} at {SHA}; "
+                f"head {SHA}; {SONGMAKER_RULING}"
                 "merges with a merge commit; quality_gate off → merge failed → NOT restored, it may still be off.'\n"
             ),
             gadgets_requests(merge_failed(), not_restored(), (("api", "repos/acme/gadgets/pulls/12"), None)),
@@ -222,13 +224,38 @@ def gadgets_requests(outcome, restored, *between_restore_and_comment):
     ids=["merged", "the restore, the merge and the comment fail"],
 )
 def test_the_attempt_names_the_pull_request_asked_for(gh_kwargs, code, out, err, requests, capsys):
-    """MERGE-29, MERGE-30, MERGE-35, MERGE-36, MERGE-38, MERGE-39, MERGE-42, MERGE-46, MERGE-123: the attempt names the
-    pull request asked for in its requests, rows, pair and log comment with the review and its commit."""
-    consent = consenting(declared=(loosened(B_REMOVED),), legacy_branch=None, repository="acme/gadgets", pull_request=12)
-    gh = FakeGh(checks=SONAR_GREEN, base_config=TWO_JOBS, head_config=ONE_JOB + declaring(B_REMOVED), reviews=consent, **gh_kwargs)
-    actual = after_the_consent(gh, capsys, repo="acme/gadgets", pull_request="12")
+    """MERGE-29, MERGE-30, MERGE-35, MERGE-36, MERGE-38, MERGE-39, MERGE-42, MERGE-46, MERGE-130, MERGE-132: the attempt
+    names the pull request asked for in its requests, rows, pair and log comment with the head and its ruling."""
+    gh = FakeGh(checks=SONAR_GREEN, base_config=TWO_JOBS, head_config=ONE_JOB + declaring(B_REMOVED), **gh_kwargs)
+    actual = after_the_rows(gh, capsys, repo="acme/gadgets", pull_request="12")
     assert actual == (code, out, err)
     assert requests_of_the_attempt(gh, "acme/gadgets") == requests
+
+
+def test_the_log_comment_names_each_ruling_once_with_the_count_of_its_declarations(capsys):
+    """MERGE-132: two declarations on one ruling and one on another are `2 declared loosening(s) on <a>, 1 on <b>` in one
+    line, after the head and before the method."""
+    allowance = allowance_config(reason="no image input")
+    base = '[gate]\nmandatory_jobs = ["checks", "B"]\nlegacy = "fail"\n'
+    head = '[gate]\nmandatory_jobs = ["checks"]\nlegacy = "report"\n'
+    gh = FakeGh(
+        checks=SONAR_GREEN, base_config=base, head_config=head + declaring(B_REMOVED) + declaring("legacy fail → report") + allowance
+    )
+    assert drive(gh) == 0
+    (comment,) = gh.comments
+    assert (
+        f"head {SHA}; 2 declared loosening(s) on overnightworks/songmaker#1345 of 2026-10-20, 1 on {PRESENTATOR_RULING}; merges with"
+        in comment
+    )
+    assert "\n" not in comment
+
+
+def test_a_reason_with_a_mention_a_fence_and_a_control_character_stays_out_of_the_log_comment(capsys):
+    """MERGE-132: the log comment names the ruling and carries no text a repository wrote, so a reason cannot mention
+    anyone, close a fence or break the one-line command."""
+    gh = FakeGh(**declared_loosening(reason="``` @someone\x1b[8m hidden ```"))
+    assert run(gh, capsys)[0] == 0
+    assert gh.comments == [log_body(findings="", rulings=SONGMAKER_RULING)]
 
 
 def test_the_closing_line_counts_the_seconds_from_the_answer(capsys):
@@ -244,7 +271,7 @@ def test_the_closing_line_counts_the_seconds_from_the_answer(capsys):
         return gh(arguments, stdin)
 
     drive(merging, clock=lambda: seconds[0])
-    actual = after_the_consent_row(capsys.readouterr().out)
+    actual = after_the_rows_row(capsys.readouterr().out)
     assert actual == (
         "  ✓ quality_gate  off            acme/widgets\n"
         "  ✓ #7            merged         merge commit\n"
@@ -338,7 +365,7 @@ def test_the_closing_line_counts_the_seconds_from_the_answer(capsys):
         (
             {"fail_on": ["restore", "merge"]}, 2,
             off() + restore_failed_row() + merge_failed_row() + posted(),
-            ("error: quality_gate MAY STILL BE OFF on acme/widgets · #7 is not merged\nnext:\n" + restore_line() + "    quality merge acme/widgets#7\n"),
+            ("error: quality_gate MAY STILL BE OFF on acme/widgets · #7 is not merged\nnext:\n" + restore_line() + f"    quality merge acme/widgets#7 --head {SHA}\n"),
             all_four_but("merge", "gate true"), unrestored_log_body(merge_failed()),
         ),
     ],
@@ -356,7 +383,7 @@ def test_each_way_the_attempt_ends_is_its_rows_and_the_pair(gh_kwargs, code, out
     step is a row, the log comment names the outcome, and a merge that landed with the gate on and the comment posted
     ends with the closing line."""
     gh = FakeGh(**gh_kwargs)
-    assert after_the_consent(gh, capsys) == (code, out, err)
+    assert after_the_rows(gh, capsys) == (code, out, err)
     assert (gh.sequence, gh.comments) == (sequence, [comment])
 
 
@@ -389,7 +416,7 @@ def test_a_log_comment_not_posted_is_its_cross_row_and_its_command(gh_kwargs, ou
     """MERGE-37, MERGE-38, MERGE-39, MERGE-41: a log comment not posted is its `✗` row and the pair, with the
     comment's own command alone below `next:`."""
     gh = FakeGh(**gh_kwargs)
-    assert after_the_consent(gh, capsys) == (2, out, err)
+    assert after_the_rows(gh, capsys) == (2, out, err)
     (comment_argv,) = [argv for argv, _ in gh.requests if argv[-2:-1] == ("-f",)]
     assert shlex.split(err.splitlines()[-1]) == ["gh", *comment_argv]
 
@@ -397,7 +424,7 @@ def test_a_log_comment_not_posted_is_its_cross_row_and_its_command(gh_kwargs, ou
 def test_the_restore_command_repeats_the_request_that_failed(capsys):
     """MERGE-39: the command that switches the gate on repeats the request that failed."""
     gh = FakeGh(fail_on=["restore"])
-    _, _, err = after_the_consent(gh, capsys)
+    _, _, err = after_the_rows(gh, capsys)
     argv, stdin = next(request for request in gh.requests if request[1] is not None and '"true"' in request[1])
     assert shlex.split(err.splitlines()[2]) == ["echo", stdin, "|", "gh", *argv]
 
@@ -510,7 +537,7 @@ class RefusingGh(FakeGh):
     ],
 )
 def test_a_stdout_that_refuses_a_row_after_the_answer_leaves_the_attempt_whole(moment, gh_kwargs, code, written, err, sequence, capsys, monkeypatch, tmp_path):
-    """MERGE-45: a stdout that refuses a row after the consent takes no further row or closing line, and the steps, the
+    """MERGE-45: a stdout that refuses a row after the answer takes no further row or closing line, and the steps, the
     pair and the exit stay the run's own."""
     shown = tmp_path / "stdout"
     with shown.open("w", buffering=1) as stream:

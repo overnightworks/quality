@@ -9,6 +9,7 @@ from tests.support.merge import (
     base_row,
     changed_nothing,
     drive,
+    head_row,
     landing_pair,
     not_judged_pair,
     pull_row,
@@ -157,12 +158,12 @@ def test_a_pull_answer_without_a_body_field_cannot_be_judged(capsys):
     ],
     ids=["a work item", "no item", "this repository named whole", "a kind in capitals"],
 )
-def test_the_last_row_before_the_consent_is_what_the_merge_commit_ends_with(body, row, capsys):
-    """MERGE-5: the last row before the consent check is what the merge commit ends with."""
+def test_the_last_row_is_what_the_merge_commit_ends_with(body, row, capsys):
+    """MERGE-5: the last row is what the merge commit ends with."""
     _, out, _ = run(FakeGh(body=body), capsys, words=["--dry-run"])
     assert out.startswith(
-        f"{RELEASE_ROW}{pull_row()}{base_row()}  ✓ checks        ok             only quality / sonar and quality / verdict are red\n"
-        f"  ✓ loosenings    none\n  ! sonar         4 legacy findings on main\n  · merge         merge commit   allowed on main\n  · landing       {row}\n  ✓ consent"
+        f"{RELEASE_ROW}{pull_row()}{head_row()}{base_row()}  ✓ checks        ok             only quality / sonar and quality / verdict are red\n"
+        f"  ✓ loosenings    none\n  ! sonar         4 legacy findings on main\n  · merge         merge commit   allowed on main\n  · landing       {row}\n~ dry run"
     )
 
 

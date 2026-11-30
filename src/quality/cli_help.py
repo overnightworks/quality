@@ -12,9 +12,9 @@ Commands:
   check [AREA ...] [--staged] [--fix] [--dry-run]
       Check this repository against the fleet's rules, with the quality
       release its gate pins.
-  merge OWNER/REPO#N [--dry-run]
+  merge OWNER/REPO#N --head SHA [--dry-run]
       Merge a pull request whose gate is red only for legacy findings or
-      loosenings, on the operator's consent review.
+      loosenings, at the head its reviewers judged.
   report
       Measure every fleet repository: size, debt, the gate release it pins.
 
@@ -70,15 +70,16 @@ Exit codes: 0 clean, 1 findings, 2 could not check, 130 interrupted.
 """
 
 MERGE_HELP = """\
-usage: quality merge OWNER/REPO#N [--dry-run] [-v]
+usage: quality merge OWNER/REPO#N --head SHA [--dry-run] [-v]
 
 Merge a pull request whose gate is red only for legacy findings or loosenings,
-once an organisation owner's review at its head holds the consent text the
-door prints; without it the door prints the text and refuses.
+at the head its reviewers judged; without that head, or at another one, the
+door refuses.
 
 Options:
-  --dry-run   show the rows and the consent, then stop: nothing changes,
-              exit 0 where the door would merge
+  --head SHA  the head's full commit sha, 40 hexadecimal digits in lower case
+  --dry-run   show the rows, then stop: nothing changes, exit 0 where the door
+              would merge
   -v          show the raw scanner output; the door runs no scanner
   -h, --help  show this help
 

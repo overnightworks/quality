@@ -2,6 +2,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 from datetime import UTC, date, datetime
 
 import pytest
@@ -31,10 +32,9 @@ from tests.support.merge import (
     base_row,
     changed_nothing,
     closing_line,
-    consent_row,
-    consenting,
     declaring,
     drive,
+    head_row,
     landing_row,
     loosened,
     merge_request,
@@ -182,19 +182,28 @@ def test_the_token_never_appears_when_sonar_refuses_it(monkeypatch, capsys):
     changed_nothing(gh)
 
 
-def test_logs_who_the_legacy_count_and_the_consent_on_the_pull_request():
-    """MERGE-46, MERGE-47, MERGE-48, MERGE-50: the comment names who, the legacy count and the sequence."""
+def test_logs_who_the_head_the_legacy_count_and_the_sequence_on_the_pull_request():
+    """MERGE-46, MERGE-47, MERGE-48, MERGE-50, MERGE-132: the comment names who, the head, the legacy count and the
+    sequence."""
     gh = FakeGh()
     drive(gh)
     assert "@felix" in gh.comments[0]
-    assert "4 legacy" in gh.comments[0]
+    assert f"head {SHA}; 4 legacy" in gh.comments[0]
     assert "off → merge → on" in gh.comments[0]
 
 
-def test_shows_repository_head_and_legacy_count_before_the_consent(capsys):
-    """MERGE-1, MERGE-3, MERGE-5: the rows come in order with the landing last, then the consent row."""
+def test_shows_repository_head_and_legacy_count_with_the_landing_last(capsys):
+    """MERGE-1, MERGE-3, MERGE-5, MERGE-135: the rows come in order with the landing last."""
     code, out, err = run(FakeGh(), capsys, words=["--dry-run"])
     assert (code, out.startswith(rows_before_the_attempt()), err) == (0, True, "")
+
+
+def test_the_door_reads_nothing_from_stdin_and_needs_no_terminal(monkeypatch):
+    """MERGE-124: the door reads no review, no membership and nothing from stdin, so it merges with no terminal."""
+    monkeypatch.setattr(sys, "stdin", None)
+    gh = FakeGh()
+    assert drive(gh) == 0
+    assert gh.sequence == ["gate false", "merge", "gate true", "comment"]
 
 
 @pytest.mark.parametrize(
@@ -341,7 +350,6 @@ def test_the_verdict_reads_the_base_side_at_the_compared_tip_not_at_the_pull_req
     older = "c" * 40
     gh = FakeGh(
         pull_base_sha=older, checks=SONAR_GREEN, base_config=TWO_JOBS, head_config=ONE_JOB + declaring(B_REMOVED),
-        reviews=consenting(declared=(loosened(B_REMOVED),), legacy_branch=None),
     )
     assert drive(gh) == 0
     reads = {call[-1].partition("/contents/")[2].partition("?ref=")[0] for call in gh.calls if call[-1].endswith(f"?ref={BASE_SHA}")}
@@ -387,49 +395,34 @@ def test_a_malformed_baseline_at_the_merge_commit_cannot_be_judged(capsys):
 def test_a_declared_loosening_merges_through_the_door_without_sonar(
     capsys, monkeypatch, base_config, merge_config, declared, rows
 ):
-    """MERGE-2, MERGE-33, MERGE-50, MERGE-88, MERGE-123: with Sonar green and only declared loosenings at the merge
-    commit, an allowance's own among them, the door shows each declaration whole with its reason below, merges on the
-    review that carries them with the head pinned, and logs it, with no SonarCloud request."""
+    """MERGE-2, MERGE-33, MERGE-50, MERGE-88, MERGE-124: with Sonar green and only declared loosenings at the merge
+    commit, an allowance's own among them, the door shows each declaration whole with its reason below, merges with the
+    head pinned, and logs it, with no SonarCloud request."""
     monkeypatch.delenv("SONAR_TOKEN", raising=False)
     gh = FakeGh(
         checks=SONAR_GREEN, base_config=base_config, merge_config=merge_config, body="Work-Item: #9",
-        reviews=consenting(declared=declared, legacy_branch=None),
     )
     transport = recording(sonar())
     code, out, err = run(gh, capsys, transport=transport)
     assert (code, err, transport.sent, gh.sequence) == (0, "", [], ["gate false", "merge", "gate true", "comment"])
-    assert out.startswith(RELEASE_ROW + pull_row() + base_row() + checks_row("quality / verdict is") + rows + merge_row() + landing_row("#9") + consent_row())
+    assert out.startswith(RELEASE_ROW + pull_row() + head_row() + base_row() + checks_row("quality / verdict is") + rows + merge_row() + landing_row("#9"))
     assert gh.merge_calls == [merge_request()[0]]
     assert "merges with a merge commit; quality_gate off → merge → on." in gh.comments[0]
 
 
-def test_the_door_names_each_of_79_allowances_within_one_consent_text(capsys):
-    """The 79 allowances of one pull request are 79 lines of the door, and the consent text stays within the 65,536
-    characters of a review."""
-    allowances = "".join(
-        allowance_config(f"GHSA-{number:04d}-pgg6-55fp", f"speech/providers/provider-{number}/uv.lock", reason="x" * 60)
-        for number in range(79)
-    )
-    gh = FakeGh(checks=SONAR_GREEN, base_config=ONE_JOB, merge_config=ONE_JOB + allowances, reviews=[])
-    out = run(gh, capsys)[1]
-    shown = [line for line in out.splitlines() if line.startswith("    ! advisory allowance adds ")]
-    assert (len(shown), len(out[out.index("```\n") :]) < 65_536) == (79, True)
-
-
 def test_legacy_findings_and_a_declared_loosening_merge_in_one_run(capsys):
-    """MERGE-3, MERGE-48, MERGE-71: a red Sonar on legacy findings next to a declared loosening merges under every
-    legacy condition, showing both, and the log comment names the legacy count."""
+    """MERGE-3, MERGE-48, MERGE-71, MERGE-132: a red Sonar on legacy findings next to a declared loosening merges under every
+    legacy condition, showing both, and the log comment names the legacy count and the ruling."""
     gh = FakeGh(
         base_config=GATE_CONFIG.replace('["checks"]', '["checks", "B"]'), head_config=GATE_CONFIG + declaring(B_REMOVED),
-        reviews=consenting(declared=(loosened(B_REMOVED),)),
     )
     code, out, _ = run(gh, capsys)
     assert code == 0
     assert out.startswith(
-        RELEASE_ROW + pull_row() + base_row() + checks_row() + declared_row(1) + removed_b_lines() + legacy_row() + merge_row()
-        + landing_row() + consent_row()
+        RELEASE_ROW + pull_row() + head_row() + base_row() + checks_row() + declared_row(1) + removed_b_lines() + legacy_row() + merge_row()
+        + landing_row()
     )
-    assert "4 legacy finding(s); consent review" in gh.comments[0]
+    assert f"head {SHA}; 4 legacy finding(s); 1 declared loosening(s) on {songmaker_ruling()}; merges" in gh.comments[0]
 
 
 def test_a_red_sonar_run_next_to_a_green_one_takes_the_legacy_path(capsys):
@@ -441,12 +434,12 @@ def test_a_red_sonar_run_next_to_a_green_one_takes_the_legacy_path(capsys):
 @pytest.mark.parametrize(
     ("base_config", "merge_config", "code", "expected"),
     [
-        (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\x1b[8m versteckt"), 1, "        reason: ok\\x1b[8m versteckt"),
-        (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\u202edetsurt"), 1, "        reason: ok\\u202edetsurt"),
+        (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\x1b[8m versteckt"), 0, "        reason: ok\\x1b[8m versteckt"),
+        (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\u202edetsurt"), 0, "        reason: ok\\u202edetsurt"),
         (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\rforged"), 2, "needs a non-empty one-line reason"),
         (TWO_JOBS, ONE_JOB + declaring(B_REMOVED, reason="ok\nforged"), 2, "needs a non-empty one-line reason"),
         (ONE_JOB, '[gate]\nmandatory_jobs = ["checks", "a\\n::error::b"]\n', 1, "    ! a\\x0a::error::b missing · not in the run"),
-        (ONE_JOB, ONE_JOB + allowance_config("GHSA-\x1b[8m", "a\tb/uv.lock", reason="ok\x1b[8m versteckt"), 1,
+        (ONE_JOB, ONE_JOB + allowance_config("GHSA-\x1b[8m", "a\tb/uv.lock", reason="ok\x1b[8m versteckt"), 0,
          f"    ! advisory allowance adds GHSA-\\x1b[8m in a\\x09b/uv.lock until 2027-01-31 · {presentator_ruling()}"),
     ],
     ids=[
@@ -455,9 +448,9 @@ def test_a_red_sonar_run_next_to_a_green_one_takes_the_legacy_path(capsys):
     ],
 )
 def test_every_line_the_door_prints_is_escaped(capsys, base_config, merge_config, code, expected):
-    """MERGE-22, MERGE-86: no repository text in a declaration, in the consent text below it or in a refusal can hide,
-    split or forge a line, and a refused job's name prints escaped."""
-    gh = FakeGh(checks=SONAR_GREEN, base_config=base_config, merge_config=merge_config, reviews=[])
+    """MERGE-22, MERGE-86: no repository text in a declaration or in a refusal can hide, split or forge a line, and a
+    refused job's name prints escaped."""
+    gh = FakeGh(checks=SONAR_GREEN, base_config=base_config, merge_config=merge_config)
     assert drive(gh) == code
     streams = capsys.readouterr()
     assert [line for line in streams.out.splitlines() if expected in line] != []
@@ -469,12 +462,12 @@ def test_every_line_the_door_prints_is_escaped(capsys, base_config, merge_config
     [({}, "merge commit", "merges with a merge commit"), ({"rules": [[pull_request_rule("squash")]]}, "squash      ", "merges with a squash")],
     ids=["a merge commit", "a squash"],
 )
-def test_the_operator_reads_the_method_before_the_consent_and_the_log_comment_names_it(gh_kwargs, event, sentence, capsys):
+def test_the_method_row_says_what_the_door_lands_with_and_the_log_comment_names_it(gh_kwargs, event, sentence, capsys):
     """MERGE-4, MERGE-33: the method row says what the door lands with on the base branch, and the log comment
     carries the method."""
     gh = FakeGh(**gh_kwargs)
     out = run(gh, capsys)[1]
-    assert out.startswith(RELEASE_ROW + pull_row() + base_row() + checks_row() + loosenings_none() + legacy_row() + merge_row(event) + landing_row() + consent_row())
+    assert out.startswith(RELEASE_ROW + pull_row() + head_row() + base_row() + checks_row() + loosenings_none() + legacy_row() + merge_row(event) + landing_row())
     assert f"; {sentence}; " in gh.comments[0]
 
 
@@ -580,7 +573,7 @@ def test_the_door_refuses_before_the_gate_when_no_method_is_usable(gh_kwargs, li
     gh = FakeGh(**gh_kwargs)
     assert run(gh, capsys) == (
         2,
-        RELEASE_ROW + pull_row() + base_row() + checks_row() + loosenings_none() + legacy_row() + f"  ✗ merge         not judged     {line}\n",
+        RELEASE_ROW + pull_row() + head_row() + base_row() + checks_row() + loosenings_none() + legacy_row() + f"  ✗ merge         not judged     {line}\n",
         not_judged_pair(),
     )
     changed_nothing(gh)
@@ -613,7 +606,7 @@ MOVED_TIP = "e" * 40
 @pytest.mark.parametrize(
     ("later_compare", "next_lines"),
     [
-        ((MOVED_TIP, 0), "next: quality merge acme/widgets#7\n"),
+        ((MOVED_TIP, 0), f"next: quality merge acme/widgets#7 --head {SHA}\n"),
         (
             (MOVED_TIP, 2),
             "next:\n    gh pr update-branch 7 --repo acme/widgets\n    wait for the checks, then run quality merge acme/widgets#7 again\n",
@@ -621,9 +614,10 @@ MOVED_TIP = "e" * 40
     ],
     ids=["the head still contains the new tip", "the head lacks the new tip"],
 )
-def test_a_base_that_moved_after_the_consent_is_refused_before_the_gate_is_touched(later_compare, next_lines, capsys):
-    """MERGE-107: the comparison read again after the consent refuses another tip than the one shown (exit 1, nothing
-    changed, no log comment) and names the update step where the head is now behind, else the door again."""
+def test_a_base_that_moved_after_the_rows_is_refused_before_the_gate_is_touched(later_compare, next_lines, capsys):
+    """MERGE-107, MERGE-130, MERGE-136: the comparison read again after the rows refuses another tip than the one shown (exit 1,
+    nothing changed, no log comment) and names the update step where the head is now behind, else the door again with the
+    head."""
     gh = FakeGh(later_compare=later_compare)
     code, out, err = run(gh, capsys)
     assert code == 1
@@ -633,8 +627,8 @@ def test_a_base_that_moved_after_the_consent_is_refused_before_the_gate_is_touch
     assert (gh.comments, [call for call in gh.calls if "-X" in call]) == ([], [])
 
 
-def test_a_comparison_that_cannot_be_read_after_the_consent_is_not_judged_and_changes_nothing(capsys):
-    """MERGE-105, MERGE-107: a comparison that fails after the consent is the `✗ base` row (exit 2), nothing changed."""
+def test_a_comparison_that_cannot_be_read_after_the_rows_is_not_judged_and_changes_nothing(capsys):
+    """MERGE-105, MERGE-107: a comparison that fails after the rows is the `✗ base` row (exit 2), nothing changed."""
     gh = FakeGh(fail_on=["recheck"])
     code, out, _ = run(gh, capsys)
     assert (code, out.endswith("  ✗ base          not judged     cannot compare aaaaaaa with main: recheck broke\n")) == (2, True)
@@ -642,8 +636,8 @@ def test_a_comparison_that_cannot_be_read_after_the_consent_is_not_judged_and_ch
     assert gh.comments == []
 
 
-def test_ctrl_c_during_the_comparison_after_the_consent_ends_the_run_interrupted_and_changes_nothing():
-    """MERGE-107: Ctrl-C while the comparison is read again ends the run interrupted (exit 130), nothing changed."""
+def test_ctrl_c_during_the_comparison_after_the_rows_ends_the_run_interrupted_and_changes_nothing():
+    """MERGE-137: Ctrl-C while the comparison is read again ends the run interrupted (exit 130), nothing changed."""
     gh, sent = FakeGh(interrupt_on=["recheck"]), []
     saved = signal.getsignal(signal.SIGINT)
     try:

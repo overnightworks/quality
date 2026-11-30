@@ -22,7 +22,7 @@ from tests.support.check import (
     leading_count,
 )
 from tests.support.check import check_output as run
-from tests.support.merge import BASE_SHA, ONE_JOB, SONAR_GREEN, FakeGh, changed_nothing, consenting_to, declaring, drive
+from tests.support.merge import BASE_SHA, ONE_JOB, SONAR_GREEN, FakeGh, changed_nothing, declaring, drive
 
 QUALITY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -216,7 +216,7 @@ def test_a_declared_import_contract_config_removal_merges_through_the_door(capsy
     """LOOSE-1, LOOSE-3: with Sonar green, only the declared loosening of an import contract is left, and the door
     shows the declaration and merges."""
     gh = GhWithImportConfigs(
-        checks=SONAR_GREEN, base_config=ONE_JOB, merge_config=ONE_JOB + declaring(FILE_REMOVED), reviews=consenting_to(FILE_REMOVED),
+        checks=SONAR_GREEN, base_config=ONE_JOB, merge_config=ONE_JOB + declaring(FILE_REMOVED),
         **CONFIG_AT_BASE,
     )
     assert drive(gh) == 0

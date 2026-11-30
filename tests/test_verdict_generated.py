@@ -83,7 +83,7 @@ CHANGES = {
 @EACH_KIND
 @pytest.mark.parametrize("change", CHANGES.values(), ids=CHANGES.keys())
 def test_adding_or_re_pathing_a_declaration_is_a_self_declared_loosening(kind, change):
-    """VERDICT-68, VERDICT-69, CITE-18: only a head path the base does not declare loosens, bound to the head
+    """VERDICT-68, VERDICT-69, CITE-18, CITE-20: only a head path the base does not declare loosens, bound to the head
     declaration's own item and date; inherited, removed and other-key changes are green."""
     base, head, expected = change(kind)
     assert judged(base, head) == expected
@@ -105,19 +105,19 @@ def test_a_changed_job_of_a_generated_file_loosens_nothing():
 
 @EACH_KIND
 def test_a_run_without_a_base_judges_no_declaration(kind):
-    """VERDICT-61, CITE-18: a push judges no loosening, so a declaration leaves it green."""
+    """VERDICT-61, CITE-21: a push judges no loosening, so a declaration leaves it green."""
     assert judged(CHECKS, CHECKS + kind.entry(kind.first), with_base=False) == green()
 
 
 @EACH_KIND
 def test_a_gate_loosened_entry_with_the_declared_text_matches_nothing(kind):
-    """VERDICT-70, CITE-18: the declaration declares itself, so a [[gate.loosened]] entry naming it binds nothing."""
+    """VERDICT-70, CITE-22: the declaration declares itself, so a [[gate.loosened]] entry naming it binds nothing."""
     what = kind.what(kind.first)
     head = gate_config("checks", declared=(declaration(what),)) + kind.entry(kind.first)
     assert judged(CHECKS, head) == (((what, "#174 of 2026-10-30"),), (what,), True, False)
 
 
 def test_a_foreign_prefix_is_no_loosening():
-    """CITE-18: an implementer's declaration loosens nothing, in an adoption or beside a base that holds none."""
+    """CITE-23: an implementer's declaration loosens nothing, in an adoption or beside a base that holds none."""
     assert judged(CHECKS, CHECKS + foreign_entry("LANG")) == green()
     assert judged(None, CHECKS + foreign_entry("LANG")) == green()

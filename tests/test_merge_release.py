@@ -14,6 +14,7 @@ from tests.support.merge import (
     BASE_SHA,
     MERGE_SHA,
     REPO,
+    SHA,
     FakeGh,
     Reexecuted,
     ReexecutionPort,
@@ -40,9 +41,8 @@ def at_merge(**files):
 
 
 def door(capsys, gh, **arguments):
-    """The door's exit, stdout and stderr, refused at its consent check for want of a review."""
-    gh.reviews = []
-    return run(gh, capsys, **arguments)
+    """The door's exit, stdout and stderr, with no head named: it stops at the `head` row where the release lets it."""
+    return run(gh, capsys, head=None, **arguments)
 
 
 def listing_refused(what):
@@ -195,17 +195,18 @@ def test_a_workflow_name_is_read_percent_encoded_at_the_merge_commit(capsys):
         ),
     ],
 )
-def test_a_pin_at_another_release_re_executes_into_it_before_any_row(gh_kwargs, repo, capsys):
-    """PIN-36, PIN-37, PIN-41, PIN-50: a gate pin at another release, read at the merge commit and not at the base, is
-    re-executed into before any row, also in quality's own repository where its gate pins a release."""
+@pytest.mark.parametrize("head", [SHA, None], ids=["with --head", "without --head"])
+def test_a_pin_at_another_release_re_executes_into_it_before_any_row(gh_kwargs, repo, head, capsys):
+    """PIN-36, PIN-37, PIN-41, PIN-50, MERGE-126: a gate pin at another release, read at the merge commit and not at the
+    base, is re-executed into before any row and before the head is judged, with the words as they were given, also in
+    quality's own repository where its gate pins a release."""
     port = ReexecutionPort()
     gh = FakeGh(**gh_kwargs)
     ports = door_ports(reexecute=port)
     with pytest.raises(Reexecuted):
-        drive(gh, repo=repo, ports=ports)
-    assert (port.asked, capsys.readouterr().out) == (
-        [(ReleaseAtPin(Release("v0.10.1"), OTHER_COMMIT), f"quality merge {repo}#7", ["merge", f"{repo}#7"])], "",
-    )
+        drive(gh, repo=repo, ports=ports, head=head)
+    words = ["merge", f"{repo}#7", *([] if head is None else ["--head", head])]
+    assert (port.asked, capsys.readouterr().out) == ([(ReleaseAtPin(Release("v0.10.1"), OTHER_COMMIT), f"quality merge {repo}#7", words)], "")
 
 
 def test_the_child_at_its_pin_names_the_release_first(capsys):

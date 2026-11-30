@@ -1,4 +1,4 @@
-"""The rows the door prints before its consent check and the pair it prints when a step stops it."""
+"""The rows the door prints before its attempt and the pair it prints when a step stops it."""
 
 import contextlib
 import io
@@ -27,17 +27,15 @@ from tests.support.merge import (
     changed_nothing,
     closing_line,
     comment_line,
-    consenting,
     declaring,
     door_ports,
     frozen_now,
-    loosened,
+    head_row,
     no_network,
     restore_line,
     run,
     sonar,
 )
-from tests.support.merge import consent_row as consent_row_with_line_end
 from tests.support.merge import pull_row as pull_row_with_line_end
 from tests.support.terminal import screen
 
@@ -97,12 +95,12 @@ def merge_and_landing_rows(work_item="#3"):
     return ["  · merge         merge commit   allowed on main", f"  · landing       work item      {work_item}"]
 
 
-def consent_row():
-    return consent_row_with_line_end().removesuffix("\n")
+def head_row_text():
+    return head_row().removesuffix("\n")
 
 
 def rows_before_the_attempt():
-    return [release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), legacy_row(), *merge_and_landing_rows(), consent_row()]
+    return [release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), legacy_row(), *merge_and_landing_rows()]
 
 
 DRY_RUN_AT_40 = ["~ dry run · would switch quality_gate off, merge #7, switch it on · nothing changed"]
@@ -114,7 +112,7 @@ def verdict_only_checks_row():
 
 def refused_pair():
     return frame(
-        "error: not merged · the operator's merge lands only declared loosenings and legacy findings · nothing changed",
+        "error: not merged · the door lands only declared loosenings and legacy findings · nothing changed",
         "next: gh pr checks 7 --repo acme/widgets",
     )
 
@@ -200,56 +198,56 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
 @pytest.mark.parametrize(
     ("gh_kwargs", "sonar_kwargs", "rows"),
     [
-        ({"checks": {**LEGACY_RED, "tests": "failure"}}, {}, [release_row(), pull_row(), base_row_text(), "  ! checks        red            tests (failure) beside quality / verdict"]),
-        ({"checks": {**LEGACY_RED, "tests": None}}, {}, [release_row(), pull_row(), base_row_text(), "  ! checks        running        tests"]),
-        ({"checks": {**LEGACY_RED, "tests": None, "lint": None}}, {}, [release_row(), pull_row(), base_row_text(), "  ! checks        running        tests, lint"]),
+        ({"checks": {**LEGACY_RED, "tests": "failure"}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            tests (failure) beside quality / verdict"]),
+        ({"checks": {**LEGACY_RED, "tests": None}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests"]),
+        ({"checks": {**LEGACY_RED, "tests": None, "lint": None}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests, lint"]),
         (
             {"checks": {**LEGACY_RED, "tests": None}, "statuses": {"external-ci": "pending"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        running        tests, external-ci"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests, external-ci"],
         ),
         (
             {"checks": {**LEGACY_RED, "tests": "failure", "lint": "failure"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        red            tests (failure), lint (failure) beside quality / verdict"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            tests (failure), lint (failure) beside quality / verdict"],
         ),
         (
             {"checks": {**LEGACY_RED, "tests": None, "lint": "failure"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        running        tests"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests"],
         ),
-        ({"statuses": {"external-ci": "pending"}}, {}, [release_row(), pull_row(), base_row_text(), "  ! checks        running        external-ci"]),
+        ({"statuses": {"external-ci": "pending"}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        external-ci"]),
         (
             {"checks": {"quality / verdict": "failure"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        refused        quality / sonar did not run: the door needs it green or failed"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / sonar did not run: the door needs it green or failed"],
         ),
         (
             {"checks": {"quality / sonar": "success", "quality / verdict": "success"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        refused        no check is red: the door is not the only way, land the pull request normally"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        no check is red: the door is not the only way, land the pull request normally"],
         ),
         (
             {"checks": {"quality / sonar": "failure"}}, {},
-            [release_row(), pull_row(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
         ),
         (
             {"checks": SONAR_GREEN}, {},
             [
-                release_row(), pull_row(), base_row_text(), verdict_only_checks_row(),
+                release_row(), pull_row(), head_row_text(), base_row_text(), verdict_only_checks_row(),
                 "  ! loosenings    refused        quality / verdict is red, but judged again at the merge commit it finds nothing: re-run the verdict",
             ],
         ),
         (
             {"checks": SONAR_GREEN, "base_config": TWO_JOBS, "head_config": ONE_JOB}, {},
-            [release_row(), pull_row(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    red", f"    ! {B_REMOVED}", '    ! B missing · not in the run'],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    red", f"    ! {B_REMOVED}", '    ! B missing · not in the run'],
         ),
         (
             {}, {"new": 1},
             [
-                release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pull request adds findings:",
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pull request adds findings:",
                 "    ! a.py:3 · s1: bad",
             ],
         ),
         (
             {"base_config": GATE_CONFIG, "head_config": '[gate]\nmandatory_jobs = ["checks"]\nlegacy = "report"\n' + declaring("legacy fail → report")}, {},
             [
-                release_row(), pull_row(), base_row_text(), checks_row(), "  ! loosenings    1 declared",
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), "  ! loosenings    1 declared",
                 "    ! legacy fail → report · overnightworks/songmaker#1345 of 2026-10-20", "        reason: ruled",
                 ("  ! sonar         refused        legacy = report at the pull request's current merge commit: "
                  "quality / sonar cannot be red on legacy findings"),
@@ -283,24 +281,24 @@ def test_each_refusal_is_its_row_and_the_pair(gh_kwargs, sonar_kwargs, rows, cap
         ({"fail_on": ["pull"]}, {}, ["  ✗ #7            not judged     pull broke"]),
         (
             {}, {"unreachable": True},
-            [release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), "  ✗ sonar         not judged     SonarCloud is down"],
+            [release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), "  ✗ sonar         not judged     SonarCloud is down"],
         ),
         (
             {"settings": {"allow_merge_commit": False, "allow_squash_merge": False, "allow_rebase_merge": True}}, {},
             [
-                release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), legacy_row(),
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), legacy_row(),
                 "  ✗ merge         not judged     the repository and its branch rules allow no merge method the door uses (a merge commit or a squash)",
             ],
         ),
         ({"body": ABSENT}, {}, [release_row(), pull_row(), "  ✗ landing       not judged     GitHub's answer holds no 'body'"]),
         (not_json_answer("repository"), {}, [not_json_row("#7")]),
         (not_json_answer("pull"), {}, [not_json_row("#7")]),
-        (not_json_answer("checks"), {}, [release_row(), pull_row(), base_row_text(), not_json_row("checks")]),
-        (not_json_answer("statuses"), {}, [release_row(), pull_row(), base_row_text(), not_json_row("checks")]),
-        ({"fail_on": ["compare"]}, {}, [release_row(), pull_row(), compare_failed_row("compare broke")]),
-        (not_json_answer("compare"), {}, [release_row(), pull_row(), compare_failed_row("GitHub's answer is no JSON")]),
+        (not_json_answer("checks"), {}, [release_row(), pull_row(), head_row_text(), base_row_text(), not_json_row("checks")]),
+        (not_json_answer("statuses"), {}, [release_row(), pull_row(), head_row_text(), base_row_text(), not_json_row("checks")]),
+        ({"fail_on": ["compare"]}, {}, [release_row(), pull_row(), head_row_text(), compare_failed_row("compare broke")]),
+        (not_json_answer("compare"), {}, [release_row(), pull_row(), head_row_text(), compare_failed_row("GitHub's answer is no JSON")]),
         *(
-            ({"raw_answers": {"compare": answer}}, {}, [release_row(), pull_row(), compare_failed_row(NO_COUNT_NO_TIP)])
+            ({"raw_answers": {"compare": answer}}, {}, [release_row(), pull_row(), head_row_text(), compare_failed_row(NO_COUNT_NO_TIP)])
             for answer in UNUSABLE_COMPARISONS
         ),
     ],
@@ -342,7 +340,7 @@ def test_every_config_refused_at_the_merge_commit_is_its_fact_on_the_row_and_its
     code, out, err = run(gh, capsys)
     lines = err.splitlines()
     row = f"  ✗ loosenings    not judged     {printable(refusal.fact)}"
-    assert (code, out, lines[0]) == (2, frame(release_row(), pull_row(), base_row_text(), checks_row(), row), "error: could not judge · nothing changed")
+    assert (code, out, lines[0]) == (2, frame(release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), row), "error: could not judge · nothing changed")
     if refusal.example is None:
         assert lines[1:] == [f"next: {push_step()}"]
     else:
@@ -361,13 +359,15 @@ def test_every_config_refused_at_the_merge_commit_is_its_fact_on_the_row_and_its
     ids=["three commits behind", "behind while a check still runs", "a base branch with a slash"],
 )
 def test_a_head_behind_the_base_tip_is_refused_as_base_before_the_checks_and_changes_nothing(gh_kwargs, behind_by, base, capsys):
-    """MERGE-103, MERGE-104: a head that lacks commits of the base's live tip stops the door at the `base` row, also
+    """MERGE-103, MERGE-104, MERGE-133, MERGE-134: a head that lacks commits of the base's live tip stops the door at the `base` row, also
     while its checks run, with the update step, exit 1, no write request and no log comment."""
     gh = FakeGh(**gh_kwargs)
     code, out, err = run(gh, capsys)
     assert (code, out, err) == (
         1,
-        frame(release_row(), f"  · #7            open           head aaaaaaa · into {base}", f"  ! base          behind         {behind_by} commit(s) behind {base}"),
+        frame(
+            release_row(), f"  · #7            open           head aaaaaaa · into {base}", head_row_text(),
+            f"  ! base          behind         {behind_by} commit(s) behind {base}"),
         frame(
             f"error: not merged · the head lacks {behind_by} commit(s) of {base}, so its checks did not run on what would merge · nothing changed",
             "next:",
@@ -416,7 +416,7 @@ def test_a_config_refusal_at_the_door_reads_as_drawn(gh_kwargs, into, fact, pair
     assert run(gh, capsys) == (
         2,
         frame(
-            release_row(), f"  · #7            open           head aaaaaaa · into {into}", base_row_text(into),
+            release_row(), f"  · #7            open           head aaaaaaa · into {into}", head_row_text(), base_row_text(into),
             checks_row(),
             f"  ✗ loosenings    not judged     {fact}",
         ),
@@ -439,19 +439,18 @@ def test_a_config_refused_at_both_commits_is_fixed_on_the_base_first(capsys):
 
 def test_the_rows_name_the_pull_requests_base_not_the_default_branch(capsys):
     """MERGE-1, MERGE-4, MERGE-35, MERGE-36: the rows name the pull request's base, not the default branch, before
-    and after the consent."""
+    and after the attempt."""
     gh = FakeGh(base_ref="release/1")
     shown = run(gh, capsys)
     assert shown == (
         0,
         frame(
-            release_row(), "  · #7            open           head aaaaaaa · into release/1", base_row_text("release/1"),
+            release_row(), "  · #7            open           head aaaaaaa · into release/1", head_row_text(), base_row_text("release/1"),
             checks_row(),
             loosenings_none(),
             legacy_row(),
             "  · merge         merge commit   allowed on release/1",
             "  · landing       work item      #3",
-            consent_row(),
             *attempt_rows().splitlines(),
             closing_line().rstrip("\n"),
         ),
@@ -465,7 +464,7 @@ def at_a_terminal(gh, window, columns, transport=None, words=("--dry-run",)):
     errors = io.StringIO()
     with contextlib.redirect_stdout(terminal.stream), contextlib.redirect_stderr(errors):
         code = cli.main(
-            ["merge", f"{REPO}#7", *words], gh=gh, transport=transport or sonar(),
+            ["merge", f"{REPO}#7", "--head", SHA, *words], gh=gh, transport=transport or sonar(),
             remote_for=no_network, environment={"TERM": "xterm"}, now=frozen_now, ports=door_ports(),
         )
     return code, screen(terminal.read()).splitlines(), errors.getvalue()
@@ -477,22 +476,21 @@ def at_a_terminal(gh, window, columns, transport=None, words=("--dry-run",)):
         (
             {
                 "checks": SONAR_GREEN, "base_config": TWO_JOBS, "head_config": ONE_JOB + declaring(B_REMOVED, reason="a reason that runs on past the window"),
-                "reviews": consenting(declared=(loosened(B_REMOVED, reason="a reason that runs on past the window"),), legacy_branch=None),
             },
             {}, 0,
             [
-                release_row(), pull_row(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    1 declared",
+                release_row(), pull_row(), head_row_text(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    1 declared",
                 f'    ! {B_REMOVED} · overnightworks/songmaker#1345 of 2026-10-20',
                 "        reason: a reason that runs on past the window",
-                *merge_and_landing_rows(), consent_row(), *DRY_RUN_AT_40,
+                *merge_and_landing_rows(), *DRY_RUN_AT_40,
             ],
             "",
         ),
         (
             {"body": "Work-Item: #123456789"}, {}, 0,
             [
-                release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), legacy_row(), *merge_and_landing_rows("#123456789"),
-                consent_row(), *DRY_RUN_AT_40,
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), legacy_row(), *merge_and_landing_rows("#123456789"),
+                *DRY_RUN_AT_40,
             ],
             "",
         ),
@@ -500,7 +498,7 @@ def at_a_terminal(gh, window, columns, transport=None, words=("--dry-run",)):
             {"checks": SONAR_GREEN, "base_config": TWO_JOBS, "head_config": ONE_JOB},
             {}, 1,
             [
-                release_row(), pull_row(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    red", f"    ! {B_REMOVED}",
+                release_row(), pull_row(), head_row_text(), base_row_text(), verdict_only_checks_row(), "  ! loosenings    red", f"    ! {B_REMOVED}",
                 '    ! B missing · not in the run',
             ],
             refused_pair(),
@@ -509,7 +507,7 @@ def at_a_terminal(gh, window, columns, transport=None, words=("--dry-run",)):
             {},
             {"added": [{"component": "k:a.py", "line": 3, "rule": "s1", "message": "a message that runs on past the window"}]}, 1,
             [
-                release_row(), pull_row(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pu…",
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pu…",
                 "    ! a.py:3 · s1: a message that runs on past the window",
             ],
             refused_pair(),
@@ -526,18 +524,18 @@ def test_what_the_operator_must_read_stands_whole_at_a_terminal(gh_kwargs, sonar
 @pytest.mark.parametrize(
     ("gh_kwargs", "code", "lines", "err"),
     [
-        ({"checks": {"quality / verdict": "failure"}}, 1, [release_row(), pull_row(), base_row_text(), "  ! checks        refused        qualit…"], refused_pair()),
+        ({"checks": {"quality / verdict": "failure"}}, 1, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        qualit…"], refused_pair()),
         ({"admin": False}, 2, ["  ✗ #7            not judged     the gh…"], not_judged_pair()),
         (
             {"checks": {**LEGACY_RED, "a_long_running_check": None}}, 1,
-            [release_row(), pull_row(), base_row_text(), "  ! checks        running        a_long…"], refused_pair(),
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        a_long…"], refused_pair(),
         ),
         (
             {"checks": {**LEGACY_RED, "a_long_red_check": "failure"}}, 1,
-            [release_row(), pull_row(), base_row_text(), "  ! checks        red            a_long…"], refused_pair(),
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            a_long…"], refused_pair(),
         ),
         (
-            {"merge_config": sonar_string_config()}, 2, [release_row(), pull_row(), base_row_text(), checks_row(), "  ✗ loosenings    not judged     qualit…"],
+            {"merge_config": sonar_string_config()}, 2, [release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), "  ✗ loosenings    not judged     qualit…"],
             frame(
                 "error: could not judge · nothing changed", "next:", "    write it in quality/config.toml like this:",
                 "        [gate]", "        sonar = false", f"    {push_step()}",
@@ -556,7 +554,7 @@ def test_a_refused_or_cross_fact_ends_at_the_window(gh_kwargs, code, lines, err,
         (
             {"fail_on": ["gate"]},
             ["  ✗ quality_gate  off failed     gate b…", "  ✓ quality_gate  on", "  ✓ log comment   posted         on #7"],
-            ["error: quality_gate on again · #7 is not merged", "next: quality merge acme/widgets#7"],
+            ["error: quality_gate on again · #7 is not merged", f"next: quality merge acme/widgets#7 --head {SHA}"],
         ),
         (
             {"fail_on": ["merge"]},
@@ -564,7 +562,7 @@ def test_a_refused_or_cross_fact_ends_at_the_window(gh_kwargs, code, lines, err,
                 "  ✓ quality_gate  off            acme/widgets", "  ✓ quality_gate  on",
                 "  ✗ #7            not merged     merge …", "  ✓ log comment   posted         on #7",
             ],
-            ["error: quality_gate on again · #7 is not merged", "next: quality merge acme/widgets#7"],
+            ["error: quality_gate on again · #7 is not merged", f"next: quality merge acme/widgets#7 --head {SHA}"],
         ),
         (
             {"fail_on": ["restore"]},
