@@ -1,0 +1,8 @@
+claim_id = "b6c5272952d44c768a01d78bda314f8b"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "769343d850ec597e4bda15323e6f230ad00c0aa0"
+branch = "claude/issue-1148-workflow-model-into-workflow-document"
+scope = ["src/quality/catalog_rules.py", "src/quality/checkout.py", "src/quality/gate_calls.py", "src/quality/pr_workflows.py", "src/quality/render_pass.py", "src/quality/run_script.py", "src/quality/workflow_document.py", "src/quality/workflow_rules.py", "tests/test_checkout.py", "tests/test_workflow_document.py"]
+opened_commit = "e84d6fdfae01de6b8196fdc13c54c640e1b09cae"
+whole_reason = "S2 gathers the workflow model into workflow_document.py, so the moved names, the five callers' rewritten imports, the split test module and the model's docstring land together."
