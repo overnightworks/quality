@@ -26,6 +26,9 @@ class SwitchChange:
     switch: Switch
 
 
+STANDS_AS_NOTE_WITHOUT_TABLE = frozenset({Switch.SPEC_TABLE})
+
+
 @dataclass(frozen=True)
 class RuleRelease:
     """A rule of the door, the first gate release that judges it (None: main only), what switches it on and how that
@@ -35,6 +38,15 @@ class RuleRelease:
     first_release: str | None
     switch: Switch
     switched: tuple[SwitchChange, ...] = ()
+
+    @property
+    def decides_measurement(self) -> bool:
+        """Whether a switch turns the rule on or off. One that only reports and never changes its switch leaves the
+        area's state as it is, and so does one whose table switch is in `STANDS_AS_NOTE_WITHOUT_TABLE`: its note stands
+        without the table and is never measured only."""
+        reports_only = self.switch is Switch.REPORT_ONLY and not self.switched
+        stands_as_note = any(change.switch in STANDS_AS_NOTE_WITHOUT_TABLE for change in self.switched)
+        return self.switch is not Switch.ALWAYS and not reports_only and not stands_as_note
 
 
 RELEASE_0_1 = "v0.1.0"
