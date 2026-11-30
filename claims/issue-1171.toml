@@ -1,8 +1,0 @@
-claim_id = "fde3e5e2ab9048bcb093647b53e0227e"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "10faaaf7aff9b808aba6bc28f873da5c4540a064"
-branch = "claude/issue-1171-job-timeout"
-scope = ["pyproject.toml", "src/quality/baseline_fix.py", "src/quality/check.py", "src/quality/job_timeout.py", "src/quality/workflow_rules.py", "tests/test_job_timeout.py", "tests/test_workflow_rules_timeout.py"]
-opened_commit = "0cbc4adf04676e9bf19a5fe6cddc9f94861482e4"
-whole_reason = "S6 moves the job-timeout rule and the fix's readers out of workflow_rules.py and makes baseline_fix own what the fix reads through; the module, its callers, the declaration, the layer and the renamed test land together."
