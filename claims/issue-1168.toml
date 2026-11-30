@@ -1,8 +1,0 @@
-claim_id = "7236b043a2b540a185c3b1ef49036ac2"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "2b12e2718d4c9b37fc98a40fdccec88615510277"
-branch = "claude/issue-1168-runtime-install"
-scope = ["pyproject.toml", "src/quality/check.py", "src/quality/runtime_install.py", "src/quality/workflow_rules.py", "tests/test_run_script_rule.py", "tests/test_runtime_install.py", "tests/test_workflow_rules_install.py"]
-opened_commit = "a454a10c91cd3cd35d26db0b196160216b533541"
-whole_reason = "S5 moves the runtime-install rule out of workflow_rules.py, so the new module, the two callers' import lines, the layer placement and the renamed test module land together."
