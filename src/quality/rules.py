@@ -53,6 +53,7 @@ RELEASE_0_25 = "v0.25.0"
 RELEASE_0_26 = "v0.26.0"
 RELEASE_0_27 = "v0.27.0"
 RELEASE_0_28 = "v0.28.0"
+RELEASE_0_29 = "v0.29.0"
 
 
 class Area(StrEnum):
@@ -89,7 +90,7 @@ class Rule(StrEnum):
     JOB_TIMEOUT = "job-timeout", Area.DEBT, RELEASE_0_12, Switch.ALWAYS
     TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY
     SPEC_CITATION = "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE)
-    SPEC_LENGTH = "spec-length", Area.DEBT, None, Switch.ALWAYS
+    SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
     ADAPTER_IMPORT = "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT
     INTEGRATION_MARKER = "integration-marker", Area.IMPORTS, RELEASE_0_28, Switch.ADAPTER_CONTRACT
@@ -128,7 +129,7 @@ class Rule(StrEnum):
     PYTEST_RANDOM = "pytest-random", Area.DEPENDENCIES, RELEASE_0_24, Switch.ALWAYS
     VITEST_RANDOM = "vitest-random", Area.DEPENDENCIES, RELEASE_0_25, Switch.ALWAYS
     NODE_TEST_RANDOM = "node-test-random", Area.DEPENDENCIES, RELEASE_0_26, Switch.ALWAYS
-    PYTEST_DURATIONS = "pytest-durations", Area.DEPENDENCIES, None, Switch.ALWAYS
+    PYTEST_DURATIONS = "pytest-durations", Area.DEPENDENCIES, RELEASE_0_29, Switch.ALWAYS
 
     def __new__(
         cls, rule_id: str, area: Area, first_release: str | None, switch: Switch, *switched: SwitchChange
