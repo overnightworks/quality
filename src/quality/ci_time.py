@@ -36,8 +36,8 @@ class CiTime:
     other (a job created within two seconds of another's completion waits on it; a skipped job never ran and waits on
     none) in the newest attempt, ending at its last finished job. The chain is None where the timestamps allow several
     chains, since a job created when two others finished may have waited on either. `chain_running` is the most running
-    time (start to completion, waiting out) along jobs waiting on each other and ending at the last finished job; it is
-    None only where no job ran, and takes the longer of several chains."""
+    time (start to completion, waiting out) along jobs waiting on each other, wherever that chain ends and a lone job
+    included; it is None only where no job ran, and takes the longer of several chains."""
 
     wall: timedelta
     slowest_job: str
@@ -105,15 +105,15 @@ def _chain(runs: list[_FinishedRun]) -> Chain | None:
 
 
 def _chain_running(runs: list[_FinishedRun]) -> timedelta | None:
-    """The most running time along the chains ending at the last finished job, None when no job ran."""
+    """The most running time along any chain of jobs waiting on each other, wherever it ends and a lone job included, None
+    when no job ran."""
     ordered = _jobs_that_ran(runs)
     if not ordered:
         return None
     running: list[timedelta] = []
     for run, waited_on in zip(ordered, _waited_on(ordered), strict=True):
         running.append(run.duration + max((running[other] for other in waited_on), default=timedelta()))
-    last = ordered[-1].completed
-    return max(time for run, time in zip(ordered, running, strict=True) if run.completed == last)
+    return max(running)
 
 
 def _jobs_that_ran(runs: list[_FinishedRun]) -> list[_FinishedRun]:

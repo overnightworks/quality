@@ -129,6 +129,26 @@ def running(time: CiTime) -> float | None:
             68,
             id="the longer running chain where a job was created as two jobs of different ancestry finished",
         ),
+        pytest.param(
+            [
+                timed("tests", created=0, started=1, completed=100),
+                timed("sonar", created=100, started=101, completed=200),
+                timed("lint", created=0, started=1, completed=20),
+                timed("late", created=0, started=250, completed=260),
+            ],
+            198,
+            id="a chain that ran longer but ended before the run's last job counts",
+        ),
+        pytest.param(
+            [
+                timed("tests", created=0, started=1, completed=50),
+                timed("sonar", created=50, started=51, completed=80),
+                timed("long", created=0, started=1, completed=200),
+                timed("last", created=0, started=250, completed=260),
+            ],
+            199,
+            id="a lone job that ran longer than every chain counts",
+        ),
         pytest.param([timed("only", created=0, started=1, completed=2, conclusion="skipped")], None, id="no job ran"),
     ],
 )
