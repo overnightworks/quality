@@ -262,19 +262,19 @@ class AllowLists[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntr
 
 @dataclass(frozen=True)
 class RenderPass:
-    """The job `[languages] render_pass` names (None where the key is absent) and the gate's mandatory jobs, read
-    leniently: a malformed `mandatory_jobs` lists none."""
+    """The job `[languages] render_pass` names, None where the key is absent."""
 
     job: str | None = None
-    mandatory_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class Declarations:
-    """What the check reads from one validated config of the head: the allow lists and the render-pass declaration."""
+    """What the check reads from one validated config of the head: the allow lists, the render-pass declaration and the gate's
+    mandatory jobs, read leniently: a malformed `mandatory_jobs` lists none."""
 
     allow_lists: AllowLists = field(default_factory=AllowLists)
     render_pass: RenderPass = field(default_factory=RenderPass)
+    mandatory_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -352,7 +352,7 @@ def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, L
             _foreign_prefixes(tables["spec_citations"]),
             _implemented_documents(tables["spec_citations"]),
         ),
-        RenderPass(_render_pass_job(tables["languages"]), _job_names(gate)),
+        RenderPass(_render_pass_job(tables["languages"])),
     )
 
 
@@ -559,7 +559,7 @@ def runs_sonar(repo: Path) -> bool:
 
 
 def load_declarations(text: str | None) -> Declarations:
-    """Every list the repository allows or declares and its render-pass declaration; a missing config declares nothing.
+    """Every list the repository allows or declares, its render-pass declaration and its mandatory jobs; a missing config declares nothing.
 
     The whole document is validated, as the gate does: the check and the verdict refuse an unknown key and a malformed
     entry alike.
@@ -567,7 +567,7 @@ def load_declarations(text: str | None) -> Declarations:
     if text is None:
         return Declarations()
     document = _validated_document(text, ConfigSide.HEAD)
-    return Declarations(document.allow_lists, document.render_pass)
+    return Declarations(document.allow_lists, document.render_pass, _job_names(document.gate))
 
 
 def read_declarations(repo: Path) -> Declarations:

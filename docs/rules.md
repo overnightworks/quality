@@ -1924,6 +1924,18 @@ listed as `caller / job`; pointing `render_pass` at any other mandatory job pass
 (CATALOG-6). No configuration switches the rule off. It first ships in v0.17.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column, and from
 v0.17.0 on, and on main, the cell reads `enforced` where the clone declares the catalogs and `no catalogs declaration` where it does not (FLEET-99).
 
+`coverage-join`, in the `workflows` area beside `render-pass`, holds the part of rule 3 of Joined coverage a machine can read (R10): the job that joins coverage data and reports it is a mandatory job, so its floor gates the merge ([proof](proof.md#joined-coverage)).
+
+- COVJOIN-1: **The joining job.** A job of a tracked workflow a pull request triggers whose `run:` steps hold a coverage call `combine` and, after it, a coverage call `report`, `xml`, `json`, `lcov` or `html`, read as COVFLOOR-11 and COVFLOOR-12 read them.
+- COVJOIN-2: A job that combines and reports nothing after it, as one that joins the fragments of its own run, is no joining job. The row's extent is the joining jobs.
+- COVJOIN-3: **Mandatory.** A joining job whose name as the run lists it, its plain `name:` else its id (as `render-pass` reads it), is not one of `[gate] mandatory_jobs` is one `missing` finding at the job's line.
+- COVJOIN-4: **Its words.** The fact is `job <id> joins coverage data and is not a mandatory job`, the fix `add "<name>" to [gate] mandatory_jobs`; for a `name:` that holds `${{ }}`, `give job <id> a plain name and add it to [gate] mandatory_jobs`.
+- COVJOIN-5: **Reading.** A coverage line the reader cannot finish or finds built at run time is `invalid` under `coverage-floor` (COVFLOOR-13), never under `coverage-join`; a workflow that cannot be read is exit `2` naming the file (PYTEST-9).
+- COVJOIN-6: `quality/config.toml` is read only where a joining job stands; one that cannot be read refuses the rule, and a `[gate]` without a list of job names lists none, as for `render-pass`.
+- COVJOIN-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.md#joined-coverage)): a join through pytest-cov's `--cov-append` or behind a script; whether the joining job needs every job that writes data; inputs named by directory; the shard count; an input that is missing or cannot be read; pytest-cov in a run that holds part of a configuration's data (rule 2); a join in a workflow a pull request reaches only through `workflow_call`; a combine and its report in different jobs; JavaScript joins.
+
 - LITERAL-15: The `literal-text` rule, in the `files` area, turns every literal text of a covered repository's pages into a finding: the
   texts a person reads that the markup holds itself instead of taking them from a catalog.
 - LITERAL-17: A repository is covered as for `catalog-check` (the same read of the root `pyproject.toml`, CATALOG-1), so a repository
