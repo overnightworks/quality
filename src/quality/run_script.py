@@ -62,7 +62,6 @@ PYTHON_INTERPRETER = re.compile(r"python(?:3(?:\.\d+t?)?)?")
 PYPY_INTERPRETER = re.compile(r"pypy(?:3(?:\.\d+)?)?")
 INTERPRETERS = (PYTHON_INTERPRETER, PYPY_INTERPRETER)
 INTERPRETER_VALUE_FLAGS = frozenset({"-W", "-X", "--check-hash-based-pycs"})
-RUNNER_VALUE_FLAGS = frozenset({"--with", "--from", "--package", "-p"})
 RUNNERS = {
     ("uv", "run"): False,
     ("poetry", "run"): False,
@@ -363,19 +362,18 @@ def _module_arguments(words: Sequence[str], tool: Tool) -> tuple[str, ...] | Non
 
 
 def _runner_arguments(words: Sequence[str], tool: Tool, strips_version: bool) -> tuple[str, ...] | None:
-    """The call of the tool a runner starts, past its flags and the values of its flags (a flag of `RUNNER_VALUE_FLAGS` takes the next word even when it names the tool); a runner that fetches its tool reads the tool word without a trailing `@version`."""
+    """The call of the tool a runner starts, past its flags and the values of its flags; a runner that fetches its tool reads the tool word without a trailing `@version`."""
     index = 0
     while index < len(words):
         if (arguments := tool_arguments(_words_from(words, index, strips_version), tool)) is not None:
             return arguments
         if not words[index].startswith("-"):
             return None
-        takes_value = words[index] in RUNNER_VALUE_FLAGS
         index += 1
         if (
             index < len(words)
             and not words[index].startswith("-")
-            and (takes_value or tool_arguments(_words_from(words, index, strips_version), tool) is None)
+            and tool_arguments(_words_from(words, index, strips_version), tool) is None
         ):
             index += 1
     return None
