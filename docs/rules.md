@@ -1365,6 +1365,8 @@ It applies these rules:
   (`src/quality/gitleaks.toml`): the repository's `.gitleaks.toml`, `.gitleaksignore` and `gitleaks:allow` comments have
   no effect.
 - SECRET-28: A repository with no commit has no history to scan, so it is exit `2`.
+- SECRET-29: A leak that gitleaks reports at line 0, as a rule that reads only a file's name does, is a finding without a line:
+  its row names the path alone. Any other line is printed as reported.
 - SECRET-16: A known false positive is allowed by the value, not the place: the repository's
   `quality/config.toml` names the gitleaks rule, the file and the SHA-256 of the finding's secret (UTF-8, lowercase hex)
   with a reason:
