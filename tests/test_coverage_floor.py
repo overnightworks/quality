@@ -131,6 +131,13 @@ def test_a_fail_under_that_is_no_number_above_zero_is_no_floor_at_the_key(build_
     assert seen(rule_findings(build_repo(files), RULE)) == unfloored(path, line, NOT_ABOVE_ZERO, table)
 
 
+@pytest.mark.parametrize("section", [" report ", "coverage: report"], ids=["spaces in the heading", "space in the prefixed name"])
+def test_a_named_ini_heading_that_coverage_does_not_read_as_report_holds_no_floor(build_repo, section):
+    """COVFLOOR-3, COVFLOOR-4: configparser keeps the spaces of a heading, so coverage.py finds no report section and the key under it sets no floor."""
+    files = ini_files("fail_under = 5", section)
+    assert seen(rule_findings(build_repo(files), RULE)) == unfloored(INI, 1, NO_FAIL_UNDER, "[report]")
+
+
 @pytest.mark.parametrize(
     "call",
     [

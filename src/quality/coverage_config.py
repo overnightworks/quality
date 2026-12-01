@@ -320,7 +320,7 @@ def _line_to_report(content: bytes, coverage_name: Callable[[str], str | None], 
 
     def heading_name(line: str) -> str | None:
         heading = HEADING.match(line)
-        return None if heading is None else coverage_name(heading["name"].strip())
+        return None if heading is None else coverage_name(heading["name"])
 
     lines: TableLines = table_lines(content.decode("utf-8"), heading_name, report, KEY)
     return lines.key or lines.table or lines.first
