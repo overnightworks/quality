@@ -107,7 +107,7 @@ def test_a_recorded_leak_is_one_secret_finding_naming_its_rule_and_commit_and_ne
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("start_line", "printed"), [(0, RECORDED_FILE), (3, RECORDED_LOCATION)], ids=["name-only-rule", "line-3"])
-def test_a_leak_at_line_0_prints_the_path_alone(build_repo, served_scanners, edited_report, start_line, printed):
+def test_a_leak_prints_its_line_unless_the_line_is_0(build_repo, served_scanners, edited_report, start_line, printed):
     """SECRET-29: a leak whose line is 0, as a rule that reads only a file's name reports, has no line; any other line stays."""
     leak = recorded_leak_with(edited_report, StartLine=start_line)
     fake_gitleaks(served_scanners, on_scan=f"cp '{leak}' \"$report\"; exit {scanners.GITLEAKS_LEAKS_FOUND}")

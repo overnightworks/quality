@@ -328,7 +328,8 @@ def _leak_finding(entry: object) -> Finding:
     where = (f"commit {commit[:8]}",) if commit else ()
     fact = SEPARATOR.join((f"{GITLEAKS} rule {rule}", *where, "value not shown"))
     fix = Example(SECRET_FIX_LABEL, secret_allowance_entry(allowance))
-    return Finding(Rule.LEAK, path, line or None, fact, fix, allowance, event=FindingEvent.SECRET)  # a rule that reads a file's name reports line 0
+    # A rule that reads a file's name reports line 0.
+    return Finding(Rule.LEAK, path, line or None, fact, fix, allowance, event=FindingEvent.SECRET)
 
 
 GITLEAKS_SCANNER = _Scanner(GITLEAKS, (GITLEAKS_LEAKS_FOUND,), _leak_finding)
