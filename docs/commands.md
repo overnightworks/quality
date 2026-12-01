@@ -245,7 +245,7 @@ repository inside a 0700 scratch directory.
   list is the staged tree's own `quality/config.toml` (none staged: no allowances).
 - STAGED-8: The staged run validates
   only the `[secrets]` table of that config and ignores other tables and keys ([gate](gate.md#declared-loosenings)),
-  while `check` (when a selected area needs the config, validating the whole of it) and `verdict` stay strict, so schema
+  while `check` (when a selected area needs the config) and `verdict` stay strict, so schema
   growth never blocks a commit.
 
 - STAGED-9: The output is [`check`'s frame](output.md#rows): the `secrets` row with `staged change · N files` (the paths the staged

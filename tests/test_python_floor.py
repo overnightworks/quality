@@ -216,12 +216,12 @@ PYTHON_PATH_NEED = f"{PYTHON} entry 1 needs path as the exact tracked path of on
     ids=["duplicate", "folder", "folder without slash", "pattern", "dotdot", "empty reason", "multi-line reason", "unknown key"],
 )
 def test_a_malformed_python_allowance_cannot_be_judged_by_any_rule_that_reads_the_config(build_repo, capsys, config, fact):
-    """FLOOR-15, FLOOR-16, FLOOR-17, REFUSAL-24: a malformed allowance refuses python-floor and root-layout alike, and its
-    example stands once under next:."""
+    """FLOOR-15, FLOOR-16, FLOOR-17, REFUSAL-24: a malformed allowance refuses python-floor alone, and its example stands
+    once under next:."""
     repo = build_repo({"src/a/pyproject.toml": project(), CONFIG_PATH: config})
     code, output = run(capsys, repo)
     refusing = refusals(repo)
-    assert (code, fact in refusing["python-floor"], fact in refusing["root-layout"]) == (2, True, True), output
+    assert (code, set(refusing), fact in refusing["python-floor"]) == (2, {"python-floor"}, True), output
     assert output.count(copy_block(PYTHON_ALLOWANCE_EXAMPLE)) == 1
 
 
