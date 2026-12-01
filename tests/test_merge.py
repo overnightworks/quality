@@ -314,12 +314,17 @@ def gate_reads(transport):
     return [(parse_qs(urlparse(url).query), sent) for url, sent in zip(transport.urls, transport.sent, strict=True) if url.startswith(GATE_URL)]
 
 
-def test_a_failed_quality_gate_is_refused_naming_each_failed_condition(capsys):
-    """MERGE-139: a gate that failed refuses at the `! sonar` row with each failed condition below it, though the pull
-    request adds no finding and the default branch has legacy ones."""
+@pytest.mark.parametrize(
+    "sonar_kwargs",
+    [{}, {"main_analysed": False}, {"legacy": 0}],
+    ids=["legacy findings on the default branch", "the default branch not analysed", "no legacy finding"],
+)
+def test_a_failed_quality_gate_is_refused_naming_each_failed_condition(sonar_kwargs, capsys):
+    """MERGE-139, MERGE-140: a gate that failed refuses at the `! sonar` row with each failed condition below it, though
+    the pull request adds no finding and whatever the legacy count or the default branch's analysis would have said."""
     gh = FakeGh()
     gate = gate_error(failed_condition(), failed_condition(metric="new_security_rating", comparator="GT", actual="2", threshold="1"))
-    code, out, _ = run(gh, capsys, transport=sonar(gate=gate))
+    code, out, _ = run(gh, capsys, transport=sonar(gate=gate, **sonar_kwargs))
     assert code == 1
     assert (
         "  ! sonar         refused        quality gate failed: 2 conditions\n"
@@ -361,21 +366,6 @@ def test_the_quality_gate_is_read_only_after_the_commit_matched_and_no_finding_w
     assert message in out
     assert "quality gate failed" not in out
     assert gate_reads(transport) == []
-
-
-@pytest.mark.parametrize(
-    "sonar_kwargs",
-    [{"main_analysed": False}, {"legacy": 0}],
-    ids=["the default branch not analysed", "no legacy finding"],
-)
-def test_a_failed_quality_gate_is_named_before_the_legacy_refusals(sonar_kwargs, capsys):
-    """MERGE-139, MERGE-140: the gate's conditions are named, not `legacy unknown` or `no legacy finding`."""
-    gate = gate_error(failed_condition())
-    code, out, _ = run(FakeGh(), capsys, transport=sonar(gate=gate, **sonar_kwargs))
-    assert code == 1
-    assert "quality gate failed: 1 condition" in out
-    assert "legacy unknown" not in out
-    assert "no legacy finding" not in out
 
 
 @pytest.mark.parametrize(
