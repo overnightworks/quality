@@ -263,7 +263,7 @@ its line, and then needs its allowance, as in CI.
 
 For a fleet tool that has files to scan outside any repository. `quality check secrets` judges a repository's committed history;
 this command judges the files it is handed, with the same pinned gitleaks and `gitleaks.toml`, and keeps the same value
-boundary: no value, no file name and no path reaches a stream, a file or an error.
+boundary: no value reaches a stream, a file left behind or an error, and without `-v` no file name or path reaches a stream (HANDED-19).
 
 - HANDED-1: `quality secrets --files0-from -` scans the files named on its standard input, each name ended by a NUL byte, with the pinned gitleaks under quality's own `gitleaks.toml`.
 - HANDED-2: The last name may end without a NUL. An empty name, or a `--files0-from` value other than `-`, is a wrong invocation and scans nothing.
@@ -319,7 +319,7 @@ A run with a file it could not check, `3` here, which was gone:
 - HANDED-19: `-v` adds each gitleaks run's exit and its stderr once gitleaks cleared it, as `check -v` does; that stderr may name a copy by its file's name.
 - HANDED-23: The scratch directory is made by `tempfile`, which takes `$TMPDIR` first where it is writable, so a caller can point `TMPDIR` at a folder it owns.
 
-The scratch directory lies in `$TMPDIR`, else `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
+The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
 as it is, at most one batch of copies and the redacted report, so a caller that wants none left points `TMPDIR` at a folder
 it owns and empties that folder at its start.
 
