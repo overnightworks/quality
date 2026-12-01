@@ -1,0 +1,7 @@
+claim_id = "bcf33afda466446d814e9f4cc3b8913f"
+agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
+role = "builder"
+base = "ea7bf8f631b08d89ecbf2ef291604f8bb691b2a6"
+branch = "claude/issue-1227-the-expired-subkey-test-of-the-scanner-s"
+scope = ["tests/test_sonar_scanner_gpg.py"]
+opened_commit = "85ff925fc8a98370b14ced5f3984ee536f4f7251"
