@@ -67,6 +67,7 @@ RELEASE_0_26 = "v0.26.0"
 RELEASE_0_27 = "v0.27.0"
 RELEASE_0_28 = "v0.28.0"
 RELEASE_0_29 = "v0.29.0"
+RELEASE_0_30 = "v0.30.0"
 
 
 class Area(StrEnum):
@@ -101,7 +102,7 @@ class Rule(StrEnum):
     SIZE = "size", Area.DEBT, RELEASE_0_3, Switch.SIZE_BASELINE
     CLONE = "clone", Area.DEBT, "v0.4.0", Switch.REPORT_ONLY, SwitchChange("v0.5.0", Switch.CLONE_TABLE)
     JOB_TIMEOUT = "job-timeout", Area.DEBT, RELEASE_0_12, Switch.ALWAYS
-    TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(None, Switch.TWIN_TABLE)
+    TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_30, Switch.TWIN_TABLE)
     SPEC_CITATION = "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE)
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
@@ -133,7 +134,7 @@ class Rule(StrEnum):
     PYTEST_WORKERS = "pytest-workers", Area.WORKFLOWS, RELEASE_0_11, Switch.ALWAYS
     RUNTIME_INSTALL = "runtime-install", Area.WORKFLOWS, RELEASE_0_12, Switch.ALWAYS
     LIVE_LAYER = "live-layer", Area.WORKFLOWS, RELEASE_0_25, Switch.ALWAYS
-    PIN_LAG = "pin-lag", Area.WORKFLOWS, None, Switch.ALWAYS
+    PIN_LAG = "pin-lag", Area.WORKFLOWS, RELEASE_0_30, Switch.ALWAYS
     CATALOG_CHECK = (
         "catalog-check", Area.WORKFLOWS, RELEASE_0_12, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_13, Switch.CATALOG_DECLARATION)
     )

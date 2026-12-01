@@ -1774,7 +1774,7 @@ is reported (its fix is a tracked Dockerfile), while a simple `RUN apt-get insta
 installs nothing) reads as the real call.
 
 `pin-lag` bounds how far a repository's gate pin lags behind quality's releases: N is 3 days, one number in quality. It reads
-the pin as the door does (`docs/gate.md`) and the releases from quality's remote.
+the pin as the door does (`docs/gate.md`) and the releases from quality's remote. It first ships in v0.30.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
 - PINLAG-1: `pin-lag`, in the `workflows` area, is red once the repository's gate pin lacks a quality release whose tagged commit is more than 3 × 24 hours old; its finding names the pin, that release and that commit's date.
 - PINLAG-2: The clock starts at the oldest release the pin lacks and no later release restarts it; a pin at the newest release older than 3 days, or at any later one, is clean.
@@ -2244,7 +2244,7 @@ table it holds each test file's counts so that they only fall.
 - TWIN-5: **Refusals.** Sources the `debt` area cannot read refuse the area, and no note stands. A baseline that cannot be read
   refuses `size` and `clone` (CLONE-9), and the note still stands. A file Python cannot parse is skipped; `size` refuses it.
 - TWIN-6: **Report only under a tag.** It first ships in v0.23.0, so a gate pinned below that release shows `not in <tag>` in
-  the fleet matrix's column, and from v0.23.0 on every tag reads `report-only` (FLEET-18).
+  the fleet matrix's column, and from v0.23.0 until v0.30.0 every tag reads `report-only` (FLEET-133, TWIN-25).
 - TWIN-10: **The held table.** `[test_twins]` in `quality/baseline.toml` holds one line per test file with its positive counts,
   `"tests/test_a.py" = { twins = 2, helpers = 1 }`, a zero count left out; a table without a file stands as its header alone.
 - TWIN-11: **A malformed table.** An entry that is no table, a key other than `twins` and `helpers`, an entry without either, or
@@ -2279,8 +2279,8 @@ table it holds each test file's counts so that they only fall.
 - TWIN-24: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured, with
   or without the table; `rules` holds that fact for its switch, as for `spec-citation`.
 - TWIN-25: **On main.** The fleet matrix's cell on main reads `enforced` with the table, `report-only` without it and `cannot read
-  quality/baseline.toml` for a baseline that cannot be read; the switch is main only until a release names it.
-- TWIN-26: **An older quality.** A quality before the release that names the switch meets `[test_twins]` as an unknown table, exit
+  quality/baseline.toml` for a baseline that cannot be read; a pin reads the same from v0.30.0, which names the switch.
+- TWIN-26: **An older quality.** A quality before v0.30.0, which names the switch, meets `[test_twins]` as an unknown table, exit
   `2` (BASELINE-25); the unknown-table message lists `test_twins` among the tables quality knows.
 
 Named limits: a twin or a copied helper moved into another file is new debt there, as a moved size entry is, since git's renames

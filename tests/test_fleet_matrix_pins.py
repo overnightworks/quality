@@ -289,7 +289,8 @@ RULES_FIRST_RELEASED_IN_V0_21_OR_LATER = [
     Rule.LOCATOR_TEXT.release, Rule.FLEET_SOURCE.release, Rule.NAMING.release, Rule.PR_WORKFLOWS.release,
     Rule.PYTEST_RANDOM.release, Rule.LIVE_LAYER.release, Rule.VITEST_RANDOM.release,
     Rule.NODE_TEST_RANDOM.release, Rule.ADAPTER_IMPORT.release,
-    Rule.INTEGRATION_MARKER.release, Rule.SPEC_LENGTH.release, Rule.PYTEST_DURATIONS.release
+    Rule.INTEGRATION_MARKER.release, Rule.SPEC_LENGTH.release, Rule.PYTEST_DURATIONS.release,
+    Rule.PIN_LAG.release,
 ]
 
 
@@ -335,7 +336,7 @@ LITERAL_SWITCH_PIN = "7" * 40
     ids=["first release with a table", "first release with none", "switch release with a table", "switch release with none"],
 )
 def test_literal_text_under_a_tag_reads_report_only_until_the_release_names_the_switch(pin, has_literal_table, words):
-    """FLEET-102: a tag before the table switch only measures; from it the cell reads the table."""
+    """FLEET-135, FLEET-102: a tag before the table switch only measures; from it the cell reads the table."""
     tags = {**FIRST_RELEASES, LITERAL_TEXT.first_release: FIRST_RELEASE_COMMIT, LITERAL_TEXT.switched[0].release: LITERAL_SWITCH_PIN}
     release = gate_release((gate_call(pin),), False, tags)
     assert rule_cell(LITERAL_TEXT, release, declared(has_literal_table=has_literal_table)) == words
@@ -366,14 +367,21 @@ def test_spec_citation_on_main_reads_whether_the_clone_holds_the_table(has_spec_
 FUTURE_SPEC_RULE = RuleRelease("future", "v0.1.0", Switch.REPORT_ONLY, (SwitchChange("v0.5.0", Switch.SPEC_TABLE),))
 
 
+TEST_TWIN = Rule.TEST_TWIN.release
+
+
 @pytest.mark.parametrize(
-    ("rule", "tag", "has_spec_table", "words"),
+    ("rule", "tag", "held", "words"),
     [
-        (FUTURE_SPEC_RULE, "v0.4.0", True, "report-only"),
-        (FUTURE_SPEC_RULE, "v0.5.0", True, "enforced"),
-        (FUTURE_SPEC_RULE, "v0.5.0", False, "report-only"),
-        (SPEC_CITATION, SPEC_CITATION.switched[0].release, True, "enforced"),
-        (SPEC_CITATION, SPEC_CITATION.switched[0].release, False, "report-only"),
+        (FUTURE_SPEC_RULE, "v0.4.0", {"has_spec_table": True}, "report-only"),
+        (FUTURE_SPEC_RULE, "v0.5.0", {"has_spec_table": True}, "enforced"),
+        (FUTURE_SPEC_RULE, "v0.5.0", {"has_spec_table": False}, "report-only"),
+        (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": True}, "enforced"),
+        (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": False}, "report-only"),
+        (TEST_TWIN, TEST_TWIN.first_release, {"has_twin_table": True}, "report-only"),
+        (TEST_TWIN, TEST_TWIN.first_release, {"has_twin_table": False}, "report-only"),
+        (TEST_TWIN, TEST_TWIN.switched[0].release, {"has_twin_table": True}, "enforced"),
+        (TEST_TWIN, TEST_TWIN.switched[0].release, {"has_twin_table": False}, "report-only"),
     ],
     ids=[
         "before the switch's release",
@@ -381,26 +389,20 @@ FUTURE_SPEC_RULE = RuleRelease("future", "v0.1.0", Switch.REPORT_ONLY, (SwitchCh
         "the switch's release with none",
         "spec-citation at its switch's release with a table",
         "spec-citation at its switch's release with none",
+        "test-twin at its first release with a table",
+        "test-twin at its first release with none",
+        "test-twin at its switch's release with a table",
+        "test-twin at its switch's release with none",
     ],
 )
-def test_a_pinned_gate_reads_the_spec_table_from_the_release_that_names_it(rule, tag, has_spec_table, words):
-    """FLEET-118, FLEET-17: a tag before the switch's release only reports; from it the cell reads the table."""
+def test_a_pinned_gate_reads_the_table_from_the_release_that_names_the_switch(rule, tag, held, words):
+    """FLEET-133, FLEET-134, FLEET-118, FLEET-17, TWIN-6, TWIN-25: a tag before the switch's release only reports; from it the cell reads the table."""
     pin = "e" * 40
     release = gate_release((gate_call(pin),), False, {**FIRST_RELEASES, tag: pin})
-    assert rule_cell(rule, release, declared(has_spec_table=has_spec_table)) == words
-
-
-TEST_TWIN = Rule.TEST_TWIN.release
+    assert rule_cell(rule, release, declared(**held)) == words
 
 
 @pytest.mark.parametrize(("has_twin_table", "words"), [(True, "enforced"), (False, "report-only")], ids=["a table", "no table"])
 def test_test_twin_on_main_reads_whether_the_clone_holds_the_table(has_twin_table, words):
     """TWIN-25: on main the `[test_twins]` table switches the rule on."""
     assert rule_cell(TEST_TWIN, Gate.MAIN, declared(has_twin_table=has_twin_table)) == words
-
-
-@pytest.mark.parametrize("has_twin_table", [True, False], ids=["a table", "no table"])
-def test_test_twin_under_a_tag_reads_report_only_until_a_release_names_the_switch(has_twin_table):
-    """TWIN-6, TWIN-25: the rule's first release only reports it, whatever the clone holds."""
-    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, TEST_TWIN.first_release: FIRST_RELEASE_COMMIT})
-    assert rule_cell(TEST_TWIN, release, declared(has_twin_table=has_twin_table)) == "report-only"

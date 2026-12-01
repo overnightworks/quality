@@ -397,7 +397,7 @@ def test_the_gates_own_clone_reads_a_table_rules_cell_from_its_baseline_on_main(
     ids=["an older tag", "the rule's first release"],
 )
 def test_literal_text_reads_the_pin_against_the_rules_first_release(fleet_report, public, pin, words):
-    """FLEET-101, FLEET-18: a pin before the rule's first release says so, and that release only reports it."""
+    """FLEET-101, FLEET-135, FLEET-18: a pin before the rule's first release says so, and that release only reports it."""
     tags = {**FIRST_RELEASES, LITERAL_TEXT.first_release: FIRST_RELEASE_COMMIT}
     _, output = fleet_report(public("pinned", pinned_gate(pin)), tags=first_releases(tags))
     assert cell(output, "o/pinned", "literal-text") == words
@@ -479,7 +479,7 @@ ADAPTER_CONTRACT_COLUMNS = pytest.mark.parametrize("column", ["adapter-import", 
     ids=["the contract with the id", "a contract without it", "no config", "two configs", "two contracts with the id"],
 )
 def test_the_adapter_contract_cells_follow_the_contract_the_config_holds(fleet_report, gate_clone, files, code, cell_words, column):
-    """FLEET-13, ADAPTERIMPORT-21, INTEGRATION-11: on main the cell reads enforced when the config holds the contract with the id."""
+    """FLEET-13, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: on main the cell reads enforced when the config holds the contract with the id."""
     result, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
     assert result == code, output
     assert cell(output, GATE_REPOSITORY, column) == cell_words
