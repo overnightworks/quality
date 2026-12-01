@@ -1,8 +1,0 @@
-claim_id = "c9214ef528a641bd96912e3f4d5f6d25"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "3fc9e02964b45e1a93c3b36abe59383507097e47"
-branch = "claude/issue-1169-test-twin-table"
-scope = ["docs/commands.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "src/quality/baseline_file.py", "src/quality/baseline_fix.py", "src/quality/check.py", "src/quality/cli.py", "src/quality/clones.py", "src/quality/fleet.py", "src/quality/loosenings.py", "src/quality/ratchet_follow.py", "src/quality/report.py", "src/quality/rules.py", "src/quality/twins.py", "tests/support/baselines.py", "tests/support/twins.py", "tests/test_adapter_imports.py", "tests/test_baseline_file.py", "tests/test_check.py", "tests/test_cli_fix.py", "tests/test_cli_fix_adapter_imports.py", "tests/test_cli_fix_dry_run.py", "tests/test_cli_fix_job_recording.py", "tests/test_cli_fix_renames.py", "tests/test_cli_fix_spec_citations.py", "tests/test_cli_fix_test_twins.py", "tests/test_cli_help.py", "tests/test_clones_baseline.py", "tests/test_config.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py", "tests/test_ratchet.py", "tests/test_ratchet_follow.py", "tests/test_rules.py", "tests/test_spec_citations.py", "tests/test_twins.py", "tests/test_twins_baseline.py", "tests/test_verdict_loosenings.py"]
-opened_commit = "5800d99256140b09515d925a3a470e28c04655e0"
-whole_reason = "One held table needs its reader, writer, fix, rename carry, verdict line, switch and matrix cell in one landing, since a table main can write but not judge, lower or carry is the state the invariants forbid."
