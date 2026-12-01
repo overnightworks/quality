@@ -47,7 +47,7 @@ the blocks, and `quality check` enforces it: a module imports only from the laye
 ```mermaid
 flowchart TB
     cli["cli.py: the one door; arguments, exit code"]
-    door["merge.py, base_branch.py: the door past a red gate and what GitHub says about its base branch"]
+    door["merge.py, base_branch.py, gate_switch.py: the door past a red gate, what GitHub says about its base branch and the switch of the gate property"]
     verdict["verdict.py, loosenings.py, sides.py: the pull request's verdict, what counts as a loosening, and the two sides it compares"]
     reports["sonar_properties.py, sonar.py, fleet.py: SonarCloud scan wiring and findings, fleet report"]
     check["check.py, staged.py, handed_files.py: areas in order, the commit hook, the files a fleet tool hands over"]
@@ -69,7 +69,7 @@ flowchart TB
 ```
 
 Rules return findings and never print; `output.py` owns every printed line. `checkout.py` and `repository.py` are the
-only readers of the checked-out files (`architecture.py` opens the sources itself, for grimp), `gate_calls.py` the one reader of the gate and CodeQL calls a checkout's workflows make and the pin they name, `workflow_document.py` and `compose.py` the only parsers of YAML, `web.py` the one HTTP transport, which follows no redirect and never waits without bound, and whose `fetch_within` bounds a request by a deadline, `deadline.py` the one retry loop under a deadline, `gh.py` runs every `gh` command the door sends and names gh's login for the door's git, and `process.py` builds the environment of every git that reaches the network, in one of three accesses: anonymous, through one credential helper, or as the operator. `python_imports.py` is the one reader of a module's import statements: from them `external_imports.py` keeps the submodules of an external package that a forbidden contract names (`agents.calling`), which grimp would squash, so nothing of the package is read or installed.
+only readers of the checked-out files (`architecture.py` opens the sources itself, for grimp), `gate_calls.py` the one reader of the gate and CodeQL calls a checkout's workflows make and the pin they name, `workflow_document.py` and `compose.py` the only parsers of YAML, `web.py` the one HTTP transport, which follows no redirect and never waits without bound, and whose `fetch_within` bounds a request by a deadline, `deadline.py` the one retry loop under a deadline, `gate_switch.py` the one owner of the `quality_gate` property switch (the door's off and on, and `quality restore-gate`), `gh.py` runs every `gh` command the door sends within its deadline, in a process group of its own, and names gh's login for the door's git, and `process.py` builds the environment of every git that reaches the network, in one of three accesses: anonymous, through one credential helper, or as the operator. `python_imports.py` is the one reader of a module's import statements: from them `external_imports.py` keeps the submodules of an external package that a forbidden contract names (`agents.calling`), which grimp would squash, so nothing of the package is read or installed.
 
 `config.py` reads `quality/config.toml` into the settings record and the allow lists; `config_allowances.py` owns the readers of the root, layout, python, compose and workflow allow tables, those of root and layout in two readings chosen by the side of the pull request (the head strictly, the base by each entry's identity), and `config_entries.py` the entry reading they share. `loosenings.py` judges an added root or layout entry through the one path every self-declaring entry takes, so the verdict and the door share it.
 
@@ -208,6 +208,7 @@ cannot judge.
 ## 8. Risks and Technical Debt
 
 - Agents share the operator's `gh` login, so the door is the agreed path, not a lock.
+- A SIGKILL, the out-of-memory kill among them, between the door's switch-off request and the switch-on's answer leaves the gate off without a row, a pair or a log comment, and a `gh` call in flight outlives the killed door until GitHub answers; `quality restore-gate` switches the gate on again. The window closes only with a door under an identity agents trigger but do not hold.
 - No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds no ruling for it is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell.
 - Each repository is judged by the release it pins, so a fix reaches it only with its next pin move, and a defect stays until then.
 - SonarCloud's engine is downloaded unpinned, an accepted trust boundary ([sonar](sonar.md#quality-sonar-findings)).

@@ -84,7 +84,7 @@ layers = [
     "cli",
     "cli_help",
     "merge",
-    "landing | base_branch",
+    "landing | base_branch | gate_switch",
     "verdict",
     "loosenings",
     "sides | gh",
