@@ -4,7 +4,7 @@
 import pytest
 
 from quality.baseline_file import BASELINE_PATH, load_baseline, render_baseline
-from tests.support.baselines import rendered, spec_table
+from tests.support.baselines import SIZE_AND_CLONES, rendered, spec_table
 from tests.support.door import CHECK_WORD, FIX_WORDS, both, digest, door_in, fixed
 from tests.support.git_repositories import put
 from tests.support.source_code import long_function
@@ -59,7 +59,7 @@ def test_the_fix_rewrites_the_ceiling_file_without_the_table_and_a_second_fix_ch
     assert not any(name in first for name in ("literal_text", "spec_citations"))
 
 
-HELD = "[file_lines]\n\n[clones]\n\n[test_twins]\n"
+HELD = SIZE_AND_CLONES + "\n[test_twins]\n"
 UNCITED_IDS = spec_with("- X-1: a.", "- X-2: b.")
 
 

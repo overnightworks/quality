@@ -120,7 +120,7 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: AllowLists) -> Tree:
+def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: AllowLists) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
@@ -134,7 +134,7 @@ def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes],
     )
 
 
-def require_read(tree: Tree) -> None:
+def _require_read(tree: Tree) -> None:
     """Every file can hide a definition or a citation, so an unread one is not judged around."""
     if tree.unread:
         raise CannotJudge(f"spec IDs cannot be judged, {counted(len(tree.unread), 'file')} not read: {', '.join(sorted(tree.unread))}")
@@ -201,6 +201,6 @@ def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[s
     """The findings of the tree, whatever the baseline holds, no extent and never measured only. A tracked Markdown file that
     cannot be read or is not UTF-8 and a script test file the lexer refuses make the rule cannot judge; `sources` that cannot
     be read refuse the area before this rule runs."""
-    tree = read_tree(markdown, tracked, sources, declared)
-    require_read(tree)
+    tree = _read_tree(markdown, tracked, sources, declared)
+    _require_read(tree)
     return RuleResult(_findings(tree), 0, False)

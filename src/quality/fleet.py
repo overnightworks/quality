@@ -678,8 +678,8 @@ def switch_at(rule: RuleRelease, release: Gate | str) -> Switch:
     return reached[-1].switch if reached else rule.switch
 
 
-def _reaches(change: SwitchChange, release: Gate | str) -> bool:
-    return isinstance(release, str) and change.release is not None and checkout.release_order(release) >= checkout.release_order(change.release)
+def _reaches(change: SwitchChange, release: str) -> bool:
+    return change.release is not None and checkout.release_order(release) >= checkout.release_order(change.release)
 
 
 def switch_words(switch: Switch, declared: Declared) -> Cell:

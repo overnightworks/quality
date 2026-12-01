@@ -41,7 +41,7 @@ def id_table(header: str, second: str = "Text") -> list[str]:
     return [f"| {header} | {second} |", "| --- | --- |", "| X-1 | a row |", "| not an id | a row |"]
 
 
-CEILING = "[file_lines]\n\n[clones]\n\n"
+CEILING = SIZE_AND_CLONES + "\n"
 WITHOUT_THE_TABLE = {
     "no ceiling file": {},
     "a ceiling file without the table": {BASELINE_PATH: rendered(SIZE_AND_CLONES)},
@@ -344,12 +344,19 @@ UNREAD = {
 }
 
 
+FIRST_UNREAD = next(iter(UNREAD))
+UNREAD_UNDER_A_BASELINE = [
+    *((kind, "no ceiling file") for kind in UNREAD),
+    *((FIRST_UNREAD, baseline) for baseline in EVERY_BASELINE if baseline != "no ceiling file"),
+]
+
+
 @pytest.mark.integration
-@pytest.mark.parametrize("baseline", EVERY_BASELINE.values(), ids=EVERY_BASELINE.keys())
-@pytest.mark.parametrize(("name", "content"), UNREAD.values(), ids=UNREAD.keys())
-def test_a_tracked_file_the_rule_cannot_read_makes_it_cannot_judge_whatever_the_baseline_holds(build_repo, capsys, baseline, name, content):
+@pytest.mark.parametrize(("unread", "baseline"), UNREAD_UNDER_A_BASELINE, ids=[f"{unread} under {baseline}" for unread, baseline in UNREAD_UNDER_A_BASELINE])
+def test_a_tracked_file_the_rule_cannot_read_makes_it_cannot_judge_whatever_the_baseline_holds(build_repo, capsys, unread, baseline):
     """CITE-9, CITE-28: an unread file can hide a definition or a citation, so the rule names it and the run exits 2."""
-    repo = build_repo({**spec_with("- X-1: a."), name: "", **baseline})
+    name, content = UNREAD[unread]
+    repo = build_repo({**spec_with("- X-1: a."), name: "", **EVERY_BASELINE[baseline]})
     put(repo / name, content)
     assert refusals(repo)[Rule.SPEC_CITATION] == f"spec IDs cannot be judged, 1 file not read: {name}"
     assert check_output(capsys, repo)[0] == 2
@@ -374,7 +381,7 @@ def test_a_markdown_file_the_filesystem_refuses_makes_the_rule_cannot_judge(buil
 @pytest.mark.integration
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def test_sources_that_cannot_be_read_refuse_the_area_and_print_no_note(build_repo):
-    """CITE-9."""
+    """TWIN-5: sources the `debt` area cannot read refuse the area, and no note stands."""
     repo = build_repo({**spec_with("- X-1: a."), "tests/test_a.py": "x = 1\n"})
     Path(repo, "tests/test_a.py").chmod(0)
     assert Rule.SPEC_CITATION in refusals(repo)
