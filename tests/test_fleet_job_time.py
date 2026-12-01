@@ -69,7 +69,7 @@ def test_a_job_is_above_the_limit_at_its_p90_only_from_five_samples_and_the_slow
     assert reading.over_limit == (("e2e", timedelta(seconds=900)), ("tests", timedelta(seconds=800)))
 
 
-@pytest.mark.parametrize("page", [OSError("down"), b"not json", json.dumps({"jobs": [{"name": "x"}]}).encode(), json.dumps({"jobs": [{**job(), "started_at": None}]}).encode()])
+@pytest.mark.parametrize("page", [OSError("down"), b"not json", json.dumps({"jobs": [{"name": "x"}]}).encode(), json.dumps({"jobs": [{**job(), "name": 7}]}).encode(), json.dumps({"jobs": [{**job(), "started_at": None}]}).encode()])
 def test_a_jobs_read_that_fails_leaves_the_repository_without_a_sample(page):
     reading, calls = read([job()], page, [job()])
     assert (reading, calls) == (JobsUnread("cannot read jobs"), 2)
