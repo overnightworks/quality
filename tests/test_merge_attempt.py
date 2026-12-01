@@ -214,7 +214,7 @@ def gadgets_requests(outcome, restored, *between_restore_and_comment):
             ),
             (
                 "error: quality_gate MAY STILL BE OFF on acme/gadgets · #12 is not merged · no log comment on #12\nnext:\n"
-                f"    echo '{gate_body('true')}' | gh api -X PATCH repos/acme/gadgets/properties/values --input -\n"
+                "    quality restore-gate acme/gadgets\n"
                 f"    quality merge acme/gadgets#12 --head {SHA}\n"
                 "    gh api -X POST repos/acme/gadgets/issues/12/comments -f 'body=quality merge run by @felix at 2026-11-06T12:00:00+00:00: "
                 f"head {SHA}; {SONGMAKER_RULING}"

@@ -18,6 +18,9 @@ Commands:
   merge OWNER/REPO#N --head SHA [--dry-run]
       Merge a pull request whose gate is red only for legacy findings or
       loosenings, at the head its reviewers judged.
+  restore-gate OWNER/REPO
+      Switch a repository's quality_gate on again after a merge that was killed
+      or could not switch it back.
   report
       Measure every fleet repository: size, debt, the gate release it pins.
 
@@ -104,6 +107,20 @@ Options:
   -h, --help  show this help
 
 Exit codes: 0 merged, 1 refused, 2 could not check or do, 130 interrupted.
+"""
+
+RESTORE_HELP = """\
+usage: quality restore-gate OWNER/REPO [-v]
+
+Switch a repository's quality_gate on again after a merge that was killed or
+could not switch it back. It sends the door's switch-on request under the gh
+login, whatever the property holds, and prints the gate's row.
+
+Options:
+  -v          show the raw scanner output; the command runs no scanner
+  -h, --help  show this help
+
+Exit codes: 0 switched on, 2 could not switch it on, 130 interrupted.
 """
 
 REPORT_HELP = f"""\

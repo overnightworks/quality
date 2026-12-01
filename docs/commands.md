@@ -1,7 +1,7 @@
 # Commands
 
 Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
-`quality report`, installs the scanners, runs `quality merge`, or reads `quality --help` or a wrong invocation's pair.
+`quality report`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
 
 ## Help and wrong invocations
 
@@ -941,8 +941,7 @@ removed, and the few seconds between the gate request and the merge request stay
   `commit_title`, so a squash takes its headline from the repository's squash title setting).
 - MERGE-30: The request merges or
   fails and has no merge queue or auto-merge path; `#<pr> merged` is shown only on an answer with `merged: true`, and
-  anything else (a refused or failed request, no answer, Ctrl-C, an answer without `merged: true`) is read back as
-  below
+  anything else is read back as below
 - MERGE-31: (`merge_method` is `squash` where the repository settings or a rule on the pull request's base
   branch exclude a merge commit but allow a squash, else `merge`;
 - MERGE-32: when neither is allowed, or the settings or rules cannot be read
@@ -964,7 +963,8 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-40: A gate not switched on is its row before any further request.
 - MERGE-41: After Ctrl-C the next line starts on a line of its own.
 - MERGE-42: A merge whose outcome GitHub does not
-  confirm (Ctrl-C, a lost answer) is read back after the gate is on, its row below the gate's;
+  confirm (a refused, failed or cut request, no answer, an answer without `merged: true`) is read back after the gate is
+  on, its row below the gate's;
 - MERGE-43: if that does
   not settle it, the row is `state unknown` and the pair says `#<pr> may be merged` with `gh pr view`.
 - MERGE-44: Before
@@ -979,14 +979,41 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-49 (retired).
 - MERGE-123 (retired).
 - MERGE-50: `quality_gate off → <outcome> → on`
-  (`<outcome>` is `merge`, `merge failed` or `merge state unknown`),
+  (`<outcome>` is `merge`, `merge failed`, `merge state unknown`, or `no merge` where a held signal skipped the merge),
 - MERGE-51: or
   `quality_gate not switched off → no merge → on` when switching off failed),
 - MERGE-52: also when the restore failed,
   the comment then ending `NOT restored, it may still be off` in place of `on`. A comment not posted is its
   `✗` row, its command under `next:`.
 
-A terminal that hangs up between the switch-off and the restore leaves the property off without a word.
+A SIGKILL, the out-of-memory kill among them, between the switch-off request and the switch-on's answer leaves the
+property off without a word; `quality restore-gate <owner/repo>` switches it on, as the runbook's Rollback says.
+
+**Restore.**
+
+- MERGE-142: **Every `gh` call ends within 20 seconds:** one still running then is stopped and fails as `gh did not finish
+  within 20 seconds`, so a hung call is a step not done, before the switch-off and after it alike.
+- MERGE-143: Each `gh` call runs in a process group of its own and reads nothing but a request's body from stdin, so
+  Ctrl-C at the terminal or a signal to the door's process group reaches the door, never `gh`.
+- MERGE-144: **Once the door has sent the switch-off, it switches the gate on:** a SIGINT, SIGTERM, SIGHUP or SIGQUIT from
+  the switch-off request until the switch-on's answer is held, and the running request ends with GitHub's answer or its
+  deadline.
+- MERGE-145: A signal held once the switch-off has answered skips the merge request: `✗ #<pr>  not merged  interrupted`
+  stands below the gate's `on` row, the log comment reads `quality_gate off → no merge → on`, and `next:` names the door
+  again.
+- MERGE-146: A held signal stops nothing after the switch-on: the read back where it is needed and the log comment follow,
+  a Ctrl-C during either stops only that step, and the exit is the outcome's.
+- MERGE-147: A signal ignored when the door starts stays ignored, and once the switch-on has answered, the handlers the hold
+  replaced are back.
+- MERGE-148: **`quality restore-gate <owner/repo>`** sends the door's switch-on request for that repository under the `gh`
+  login, whatever the property holds, within the same deadline and with the same signals held; it reads no pull request.
+- MERGE-149: It prints `✓ quality_gate  on  <owner/repo>` (exit `0`); a request that fails is `✗ quality_gate  not restored
+  <reason>` and `error: quality_gate MAY STILL BE OFF on <owner/repo>`, its `next:` the same command alone on its line
+  (exit `2`).
+- MERGE-150: A word that is no `<owner>/<repo>`, or none, is a usage refusal before any request, `no repository <word> · a
+  repository reads OWNER/REPO` (`no repository · …` for none), `next:` naming `quality restore-gate --help`, exit `2`.
+- MERGE-151: Where the door could not switch the gate on, the gate's step under `next:` is `quality restore-gate
+  <owner/repo>`, alone on its line.
 
 - MERGE-108 (retired).
 - MERGE-109 (retired).

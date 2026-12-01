@@ -64,18 +64,21 @@ def test_a_word_that_is_no_repository_is_a_usage_refusal_before_any_request(word
 
 def test_the_restore_gate_help_stands_in_its_frame(capsys):
     """HELP-4: the restore-gate help stands in a frame of its own."""
-    code = cli.main(["restore-gate", "--help"], environment={})
-    assert (code, capsys.readouterr().out) == (
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["restore-gate", "--help"])
+    assert (stopped.value.code, capsys.readouterr().out) == (
         0,
-        "usage: quality restore-gate OWNER/REPO [-v]\n"
-        "\n"
-        "Switch a repository's quality_gate on again after a merge that was killed or\n"
-        "could not switch it back. It sends the door's switch-on request under the gh\n"
-        "login, whatever the property holds, and prints the gate's row.\n"
-        "\n"
-        "Options:\n"
-        "  -v          show the raw scanner output; the command runs no scanner\n"
-        "  -h, --help  show this help\n"
-        "\n"
-        "Exit codes: 0 switched on, 2 could not switch it on, 130 interrupted.\n",
+        (
+            "usage: quality restore-gate OWNER/REPO [-v]\n"
+            "\n"
+            "Switch a repository's quality_gate on again after a merge that was killed or\n"
+            "could not switch it back. It sends the door's switch-on request under the gh\n"
+            "login, whatever the property holds, and prints the gate's row.\n"
+            "\n"
+            "Options:\n"
+            "  -v          show the raw scanner output; the command runs no scanner\n"
+            "  -h, --help  show this help\n"
+            "\n"
+            "Exit codes: 0 switched on, 2 could not switch it on, 130 interrupted.\n"
+        ),
     )

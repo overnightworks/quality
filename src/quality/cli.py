@@ -50,6 +50,7 @@ from quality.cli_help import (
     MERGE_HELP,
     QUALITY_HELP,
     REPORT_HELP,
+    RESTORE_HELP,
     SECRETS_HELP,
     SONAR_FINDINGS_HELP,
     SONAR_HELP,
@@ -60,6 +61,7 @@ from quality.cli_help import (
 from quality.config_entries import REPOSITORY_NAME
 from quality.deadline import RunDeadline
 from quality.gate_calls import gate_pin
+from quality.gate_switch import RESTORE_COMMAND, run_restore
 from quality.gh import GhRunner, run_gh
 from quality.merge import HEAD_OPTION, RemoteFor, github_remote, run_merge
 from quality.output import (
@@ -178,6 +180,8 @@ def main(
             judging=partial(pin.judging_of, door=MERGE_COMMAND, environment=environment, running=ports.running(), reexecute=reexecute),
             remote_for=remote_for,
         )
+    if arguments.command == "restore-gate":
+        return run_restore(arguments.repository, gh, channels)
     if arguments.command == "secrets":
         return run_secrets(arguments.verbose, stdin, clock, channels)
     if arguments.command == "verdict":
@@ -306,6 +310,16 @@ def named_pull_request(word: str) -> PullRequestName:
     return PullRequestName(named["repository"], int(named["number"]))
 
 
+REPOSITORY_SHAPE = "a repository reads OWNER/REPO"
+
+
+def named_repository(word: str) -> str:
+    """The repository `word` names as OWNER/REPO; any other word is the refusal `main` writes."""
+    if REPOSITORY_NAME.fullmatch(word) is None:
+        raise CannotJudge(f"no repository {word}{SEPARATOR}{REPOSITORY_SHAPE}", help_step(RESTORE_COMMAND))
+    return word
+
+
 HEAD_SHAPE = f"{HEAD_OPTION} reads a full commit sha, 40 hexadecimal digits in lower case"
 
 
@@ -334,6 +348,8 @@ def read_invocation(argv: list[str] | None) -> argparse.Namespace:
         _refuse_what_check_does_not_take(arguments)
     if arguments.command == "merge" and arguments.pull_request is None:
         raise CannotJudge(f"no pull request{SEPARATOR}{PULL_REQUEST_SHAPE}", help_step(MERGE_COMMAND))
+    if arguments.command == "restore-gate" and arguments.repository is None:
+        raise CannotJudge(f"no repository{SEPARATOR}{REPOSITORY_SHAPE}", help_step(RESTORE_COMMAND))
     return arguments
 
 
@@ -374,6 +390,11 @@ def build_parser() -> DoorParser:
     merge_parser.add_argument(HEAD_OPTION, type=named_head, metavar="SHA")
     merge_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     merge_parser.add_argument("-v", dest="verbose", action="store_true")
+    restore_parser = commands.add_parser("restore-gate", allow_abbrev=False)
+    restore_parser.ruled_help = RESTORE_HELP
+    restore_parser.intermixed = True
+    restore_parser.add_argument("repository", nargs="?", type=named_repository, metavar="OWNER/REPO")
+    restore_parser.add_argument("-v", dest="verbose", action="store_true")
     report_parser = commands.add_parser("report", allow_abbrev=False)
     report_parser.ruled_help = REPORT_HELP
     report_parser.add_argument("--ci-time-json", dest="ci_time_json", action="store_true")
