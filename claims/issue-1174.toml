@@ -1,8 +1,0 @@
-claim_id = "0ac31d293c804d3aaf27e1472f1fcd95"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "e3a669944803d380d9e11eeba44af18d8a61377e"
-branch = "claude/issue-1174-quality-secrets-handed-files"
-scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/VISION.md", "docs/commands.md", "docs/output.md", "pyproject.toml", "src/quality/check.py", "src/quality/cli.py", "src/quality/cli_help.py", "src/quality/handed_files.py", "src/quality/scanners.py", "tests/support/scanners.py", "tests/support/secrets.py", "tests/test_cli_help.py", "tests/test_handed_files.py", "tests/test_scanners_secrets.py"]
-opened_commit = "8f0f512ad2051de4692e94e4f0277def1b283e3c"
-whole_reason = "One command and the documents that state it: the scanner adapter, the door and their tests change together, since any part alone either exposes no command or prints unproven rows."
