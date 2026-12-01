@@ -37,6 +37,7 @@ CLEAN_EXIT = 0
 SECRET_FIX_LABEL = f"rotate it; if it is no secret, allow it in {CONFIG_PATH} with a reason"
 COMMIT_COUNT_FAILURE = "cannot count the commits gitleaks scans"
 GITLEAKS_LEAKS_FOUND = 7  # gitleaks exits 1 on its own errors too, so leaks get a code of their own
+GITLEAKS_REPORT_NAME = "report.json"
 LEAK_FIELDS = ("File", "StartLine", "RuleID", "Commit", "Secret")
 DIRECTORY_LEAK_FIELDS = LEAK_FIELDS[:3]
 RULE_ID = re.compile(r"[a-z0-9-]+")  # gitleaks' own rule ids; the one field of a redacted report a value could still reach stdout through
@@ -197,7 +198,7 @@ def run_gitleaks(
     allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog = no_log,
 ) -> SecretScan:
     # No --redact: the report must carry Secret to be hashed. It lives only in the 0700 scratch directory.
-    report = scratch / "report.json"
+    report = scratch / GITLEAKS_REPORT_NAME
     command = [str(binary), "git", "--no-banner", "--no-color", *scope, *_judging_arguments(scratch, report), "--", str(source)]
     scan = deadline.run_in_own_group(command, git_environment)
     log(GITLEAKS, scan.returncode, scan.stderr)
@@ -224,7 +225,7 @@ def scan_directory(binary: Path, scratch: Path, source: str, deadline: RunDeadli
     """The leaks gitleaks reports for the folder `source` below `scratch`, where it stands: `dir` with several paths scans
     its working directory, and gitleaks reads `.gitleaksignore` from there, so `scratch` holds only what quality put in
     it. `--redact` keeps every value out of the report, and a handed file has no allowance to hash one by."""
-    report = scratch / "report.json"
+    report = scratch / GITLEAKS_REPORT_NAME
     command = [str(binary), "dir", "--no-banner", "--no-color", "--redact", *_judging_arguments(scratch, report), "--", source]
     scan = deadline.run(command, cwd=scratch)
     log(GITLEAKS, scan.returncode, scan.stderr)
@@ -250,7 +251,7 @@ def _cleared_by_gitleaks(text: str) -> bool:
     try:
         binary = located(GITLEAKS, process.run)
         with process.scratch_directory() as scratch:
-            report = scratch / "report.json"
+            report = scratch / GITLEAKS_REPORT_NAME
             # cwd: gitleaks reads .gitleaksignore from the folder it stands in, whatever --gitleaks-ignore-path names.
             vet = process.run(
                 [str(binary), "stdin", "--no-banner", "--no-color", "--log-level", "error", "--redact", *_judging_arguments(scratch, report)],
