@@ -63,7 +63,7 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
   ! dependencies  1 finding
     ! uv.lock  affected  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6
       fix: uv lock --upgrade-package jinja2
-  ✓ code          clean          2 rules · 41 Python files
+  ✓ code          clean          3 rules · 41 Python files
 ! 5 findings in 3 areas · 4 areas clean · 14s
 ```
 
@@ -173,8 +173,9 @@ rows, by area:
   `pytest-random` row, so it is red once. A `vitest-random` finding is `unshuffled` at the config of a vitest project that does
   not shuffle both orders under its root `test.sequence` or fixes its seed, and at its `package.json` where it has no config; its fix
   names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)). A `coverage-floor` finding is `no floor` at a coverage configuration (`coverage sets no fail_under`, `fail_under is not a number above zero`) or at a workflow's first measuring call (`no pyproject.toml or named file configures coverage`), `floor flag` at a call or at `addopts` (`coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line`, `addopts passes --cov-fail-under`), or `invalid` (`command cannot be read to its end`, `command is built at run time, coverage cannot be read`, `coverage configuration <name> is not tracked`); its fix names `fail_under` and no marker ([rules](rules.md)).
-- `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, and an owner that names no code
-  found in its file is `unused` ([rules](rules.md)). A `logging` finding is no finding row but an `open` note at the
+- `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, a private name of another module is a
+  `private name` (`_send from shop.clients`), and an owner that names no code found in its file is `unused`
+  ([rules](rules.md)). A `logging` finding is no finding row but an `open` note at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
 - `debt`: without a `[test_twins]` table the `test-twin` rule is no finding row but one `open` note at `.`, its fact the test twins and
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
@@ -230,7 +231,7 @@ The extent of a clean row is:
 - ROW-38: `workflows`: `N workflows · offline audits only`, the workflow files the tree holds, said in the row and in no note
   of its own.
 - ROW-39: `dependencies`: `N lockfiles · M packages`, `0 lockfiles · 0 packages` with none.
-- ROW-12: `code`: `2 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `3 rules`
+- ROW-12: `code`: `3 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `4 rules`
   where the repository declares logline (LOGGING-1).
 
 With ` · K allowed` appended where files were allowed, leaks were allowed (secrets), advisories were allowed
@@ -269,7 +270,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
 ```text
   ✓ dependencies  clean          1 lockfile · 63 packages · 1 allowed
     · uv.lock  allowed  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6 · until 2027-01-31 (#412) · no template input
-  ✓ code          clean          2 rules · 41 Python files · 1 allowed
+  ✓ code          clean          3 rules · 41 Python files · 1 allowed
     · src/shop/cli.py:3  allowed  output owner · the command line owns its output
 ```
 

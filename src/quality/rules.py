@@ -127,6 +127,7 @@ class Rule(StrEnum):
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY
+    PRIVATE_NAME = "private-name", Area.CODE, None, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_LINT = "workflow-lint", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_SECURITY = "workflow-security", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS

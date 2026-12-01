@@ -33,6 +33,7 @@ from quality import (
     pin_lag,
     pr_concurrency,
     pr_workflows,
+    private_names,
     process,
     pytest_durations,
     pytest_random,
@@ -426,6 +427,11 @@ def _judge_baseline_rules(
     return size, _attempt(lambda: clones.check_clones(tree, sources, baseline))
 
 
+def _read_candidates(root: Path, indexed: dict[str, str], candidates: Callable[[dict[str, str]], list[str]]) -> dict[str, bytes]:
+    """The content of each file `candidates` names among the index modes that the tree holds."""
+    return checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, candidates(indexed)))
+
+
 def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
     root: Path,
     modes: dict[str, str] | CannotJudge,
@@ -437,7 +443,7 @@ def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
 
     def judge() -> T:
         indexed = _required(modes)
-        contents = checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, candidates(indexed)))
+        contents = _read_candidates(root, indexed, candidates)
         try:
             return check(indexed, contents, _required(allow_lists).layout)
         except layout.UnparsableTestModule as error:
@@ -534,6 +540,12 @@ def _check_logging(linted: python_lint.Lint) -> RuleResult:
     return logging_rule.check_logging(
         {name: text.removeprefix(python_lint.BYTE_ORDER_MARK) for name, text in linted.texts.items()}
     )
+
+
+def _check_private_names(inputs: RunInputs) -> RuleResult:
+    """The private-name rule over every tracked `.py` file, read without the allow lists and apart from ruff's run."""
+    indexed = _required(inputs.modes)
+    return private_names.check_private_names(indexed, _read_candidates(inputs.root, indexed, python_lint.candidates))
 
 
 def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> Judged | None:
@@ -709,6 +721,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         Rule.PYTHON_SECURITY: _judge_lint(lint, python_lint.judge_security),
         Rule.PYTHON_PRINT: _judge_lint(lint, python_lint.judge_print),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
+        Rule.PRIVATE_NAME: _attempt(lambda: _check_private_names(inputs)),
     }
     return _area_verdict(Area.CODE, judged, runs)
 

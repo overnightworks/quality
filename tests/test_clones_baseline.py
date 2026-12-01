@@ -579,15 +579,16 @@ def test_no_line_before_the_first_area_row_opens_with_a_rule_of_the_debt_area(bu
 def test_a_file_python_cannot_parse_leaves_the_enforced_clone_rule_unable_to_judge(build_repo, capsys):
     """CLONE-8, SIZE-10, SECURITY-18, SECURITY-28: with a `[clones]` table a file Python cannot parse refuses the size
     and clone rules for one reason in the `debt` row, and python-security and python-print with `ruff cannot parse` in
-    the `code` row."""
+    the `code` row, where private-name adds its own reason."""
     repo = build_repo({**TWO_FILES, "src/broken.py": "def broken(:\n", BASELINE_PATH: EMPTY_CLONES})
     code, output = check_output(capsys, repo)
     refusing = refusals(repo)
     assert code == 2, output
-    assert set(refusing) == {Rule.SIZE, Rule.CLONE, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT}
+    assert set(refusing) == {Rule.SIZE, Rule.CLONE, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME}
     assert refusing[Rule.SIZE] == refusing[Rule.CLONE]
     assert f"{refusal_row('debt')}src/broken.py is not valid Python" in output
-    assert f"{refusal_row('code')}ruff cannot parse src/broken.py" in output
+    assert f"{refusal_row('code')}2 reasons" in output
+    assert "✗ ruff cannot parse src/broken.py" in output
 
 
 @pytest.mark.integration

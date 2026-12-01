@@ -191,6 +191,26 @@ def python_projects(paths: Iterable[str]) -> list[PythonProject]:
     return [PythonProject(str(directory), _packages(directory, tracked)) for directory in _project_directories(tracked, PROJECT_FILE)]
 
 
+def dotted_module(package: Sequence[str], name: str) -> str:
+    """The dotted name of the module `name` in the folders `package` below a project's `src/`; the package itself for
+    `__init__` or the own name."""
+    return ".".join(package if name in (OWN_NAME, INIT_MODULE) else (*package, name))
+
+
+def module_names(paths: Iterable[str]) -> dict[str, str]:
+    """The dotted name of each tracked `.py` file that lies in a package of a Python project, by its path."""
+    tracked = [PurePosixPath(path) for path in paths]
+    names = {}
+    for project in python_projects(str(path) for path in tracked):
+        source = PurePosixPath(project.directory) / SOURCE_DIRECTORY
+        for path in tracked:
+            if path.suffix == ".py" and source in path.parents:
+                *package, file = path.relative_to(source).parts
+                if package:
+                    names[str(path)] = dotted_module(package, PurePosixPath(file).stem)
+    return names
+
+
 def frontend_projects(paths: Iterable[str]) -> list[str]:
     """The directory of each tracked `package.json` that lies in no project's `tests/`, of either kind. The file's
     content is never read. Sorted."""
@@ -316,9 +336,8 @@ class _ProjectMirror:
         key = None if destination is None else _longest_key(test_name, destination.keys)
         if destination is None or key is None:
             return None
-        name = destination.keys[key]
         package = PurePosixPath(destination.folder).relative_to(self.directory / SOURCE_DIRECTORY).parts
-        return ".".join(package if name in (OWN_NAME, INIT_MODULE) else (*package, name))
+        return dotted_module(package, destination.keys[key])
 
     def destination(self, folders: tuple[str, ...]) -> tuple[list[_Problem], _Destination | None]:
         if folders[:1] == (SCRIPTS_DIRECTORY,):

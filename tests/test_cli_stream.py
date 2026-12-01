@@ -37,7 +37,7 @@ def kill_recorded(pid_file: Path) -> None:
 @pytest.mark.integration
 def test_each_area_starts_after_the_rows_of_every_area_above_it(build_repo, served_scanners, tmp_path, monkeypatch):
     """STREAM-1, STREAM-6: a judged run prints each area's lines to stdout as its last rule ends, none to stderr."""
-    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/.env": "A=1\n", "src/bad.py": "def broken(:\n"})
+    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/.env": "A=1\n", "src/ok.py": "x = 1\n"})
     rows, seen = tmp_path / "rows", tmp_path / "seen"
     seen.mkdir()
     monkeypatch.setenv("ROWS", str(rows))

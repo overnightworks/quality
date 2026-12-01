@@ -149,8 +149,9 @@ def files(tracked: dict[str, str]):
     [
         (files({**BASELINE, ".env": "A=1\n", "src/bad.py": "def broken(:\n"}), 2,
          [f"{refusal_row('debt')}src/bad.py is not valid Python",
-          f"{refusal_row('code')}ruff cannot parse src/bad.py",
-          f"{refusal_row('code')}ruff cannot parse src/bad.py",
+          f"{refusal_row('code')}2 reasons",
+          "✗ ruff cannot parse src/bad.py",
+          "✗ src/bad.py is not valid Python",
           "error: 2 of 7 areas could not check · 2 findings in the others"], [".env"]),
         (config_linked_out_of_the_repository, 2,
          [f"{refusal_row('files')}quality/config.toml resolves outside the repository",
@@ -166,8 +167,9 @@ def files(tracked: dict[str, str]):
         (files({"compose-\udcff.yaml": compose('- "8080:80"')["compose.yaml"]}), 1, [], [printable("compose-\udcff.yaml")]),
         (files({**BASELINE, "src/\udcff.py": NEW_DEBT}), 1, [], ["src/\\udcff.py:1"]),
         (files({"src/\udcff.py": "def broken(:\n"}), 2,
-         [f"{refusal_row('code')}ruff cannot parse src/\\udcff.py",
-          f"{refusal_row('code')}ruff cannot parse src/\\udcff.py"], []),
+         [f"{refusal_row('code')}2 reasons",
+          "✗ ruff cannot parse src/\\udcff.py",
+          "✗ src/\\udcff.py is not valid Python"], []),
     ],
     ids=[
         "an unparsable size rule hides no env-file finding",
@@ -325,7 +327,7 @@ def test_an_index_record_quality_cannot_read_refuses_exactly_the_rules_that_read
     verdicts = check_result(repo, installed_ruff, never_located).verdicts
     refused = [(verdict.rule, str(verdict.refusal)) for verdict in verdicts if verdict.refusal is not None]
     assert [rule for rule, _ in refused] == [
-        "file-suffix", "script-name", "script-header", "test-layout", "test-import", "python-floor", "naming", "pytest-random", "vitest-random", "pytest-durations", "coverage-floor", "python-security", "python-print",
+        "file-suffix", "script-name", "script-header", "test-layout", "test-import", "python-floor", "naming", "pytest-random", "vitest-random", "pytest-durations", "coverage-floor", "python-security", "python-print", "private-name",
     ]
     assert all("git ls-files -s printed an index record quality cannot read" in reason for _, reason in refused)
 
