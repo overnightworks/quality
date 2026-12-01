@@ -22,14 +22,18 @@ from pathlib import Path, PurePosixPath
 
 from yaml.nodes import Node, ScalarNode
 
-from quality import repository
 from quality.pytest_options import (
     COVERAGE_CONFIG_NAMES,
     MEASURE_NAMES,
     Option,
-    next_word,
+    OptionGrammar,
+    TableLines,
+    options,
     pytest_arguments,
     running_options,
+    table_at,
+    table_lines,
+    toml_document,
 )
 from quality.report import CannotJudge
 from quality.run_script import LineReading, Segment, Tool, command_words, line_problems, logical_lines, tool_arguments
@@ -70,11 +74,13 @@ LONG_VALUE_OPTIONS = frozenset(
     }
 )
 VALUE_LETTERS = frozenset("do")
+GRAMMAR = OptionGrammar(LONG_VALUE_OPTIONS, VALUE_LETTERS, strips_equals=False, ends_at_operand=True)
 FAIL_UNDER_KEY = "fail_under"
 COVERAGE_WORD = re.compile(r"(?<![\w.-])coverage(?![\w.-])")
 WORKING_DIRECTORY = "working-directory"
 ROOT = PurePosixPath(".")
 TOML_SUFFIX = ".toml"
+COVERAGE_TABLE = ("tool", "coverage")
 TOML_REPORT = "tool.coverage.report"
 INI_REPORT = "report"
 INI_PREFIXED_REPORT = "coverage:report"
@@ -160,35 +166,7 @@ def option_value(options: Sequence[Option] | None, names: frozenset[str]) -> str
 def coverage_options(command: Sequence[str]) -> tuple[Option, ...] | None:
     """The options of a coverage call, None when `command` is no coverage call."""
     arguments = tool_arguments(command, COVERAGE)
-    return None if arguments is None else tuple(_options(arguments[1:]))
-
-
-def _options(arguments: Sequence[str]) -> Iterator[Option]:
-    """The options before the first word that is neither an option nor an option's value; a lone `-` or `--` ends them."""
-    index = 0
-    while index < len(arguments) and arguments[index].startswith("-") and arguments[index] not in ("-", "--"):
-        word = arguments[index]
-        index += 1
-        if word.startswith("--"):
-            name, equals, glued = word.partition("=")
-            value, index = (glued, index) if equals or name not in LONG_VALUE_OPTIONS else next_word(arguments, index)
-            yield Option(name, value, True)
-        else:
-            found, index = _short_cluster(word, arguments, index)
-            yield from found
-
-
-def _short_cluster(word: str, arguments: Sequence[str], index: int) -> tuple[list[Option], int]:
-    """The options of a `-abc` cluster, ended by the first letter that takes a value, and the index past that value."""
-    found = []
-    for position, letter in enumerate(word[1:], 1):
-        if letter in VALUE_LETTERS:
-            glued = word[position + 1 :]
-            value, index = (glued, index) if glued else next_word(arguments, index)
-            found.append(Option(f"-{letter}", value, position == 1))
-            break
-        found.append(Option(f"-{letter}", "", position == 1))
-    return found, index
+    return None if arguments is None else tuple(options(arguments[1:], GRAMMAR))
 
 
 def _calls_of(parts: Sequence[Segment], index: int) -> Calls | None:
@@ -248,34 +226,20 @@ def resolved_name(directory: PurePosixPath, written: str) -> str:
 
 def pyproject_configuration(name: str, content: bytes) -> Configuration | None:
     """The configuration a `pyproject.toml` holds; None where it holds no `[tool.coverage.*]` table."""
-    document = _toml(name, content)
-    return _toml_configuration(name, document, content) if isinstance(_table(document, "tool", "coverage"), dict) else None
+    document = toml_document(name, content)
+    return _toml_configuration(name, document, content) if table_at(document, COVERAGE_TABLE) is not None else None
 
 
 def named_configuration(name: str, content: bytes) -> Configuration:
     """The configuration of a file a call names: TOML where its name ends in `.toml`, INI otherwise."""
     if name.endswith(TOML_SUFFIX):
-        return _toml_configuration(name, _toml(name, content), content)
+        return _toml_configuration(name, toml_document(name, content), content)
     return _ini_configuration(name, content)
 
 
-def _toml(name: str, content: bytes) -> dict:
-    try:
-        return repository.parse_toml_file(name, content)
-    except repository.TomlError as error:
-        raise CannotJudge(str(error)) from error
-
-
-def _table(document: dict, *path: str) -> object:
-    table: object = document
-    for key in path:
-        table = table.get(key) if isinstance(table, dict) else None
-    return table
-
-
 def _toml_configuration(name: str, document: dict, content: bytes) -> Configuration:
-    report = _table(document, "tool", "coverage", "report")
-    floor = _toml_floor(report[FAIL_UNDER_KEY]) if isinstance(report, dict) and FAIL_UNDER_KEY in report else FloorReading.MISSING
+    report = table_at(document, (*COVERAGE_TABLE, "report"))
+    floor = _toml_floor(report[FAIL_UNDER_KEY]) if report is not None and FAIL_UNDER_KEY in report else FloorReading.MISSING
     return Configuration(name, f"[{TOML_REPORT}]", floor, _line_to_report(content, _toml_name, TOML_REPORT))
 
 
@@ -310,14 +274,10 @@ def _ini_floor(value: str) -> FloorReading:
 
 def _line_to_report(content: bytes, coverage_name: Callable[[str], str | None], report: str) -> int | None:
     """The line of the `fail_under` key in the report table, else of that table's heading, else of the first coverage heading; `coverage_name` gives the name of a heading that belongs to coverage, None for any other."""
-    first = report_line = key_line = None
-    in_report = False
-    for number, line in enumerate(content.decode("utf-8").splitlines(), 1):
-        if (heading := HEADING.match(line)) is not None:
-            name = coverage_name(heading["name"])
-            first = first or (number if name is not None else None)
-            in_report = name == report
-            report_line = report_line or (number if in_report else None)
-        elif in_report and key_line is None and KEY.match(line):
-            key_line = number
-    return key_line or report_line or first
+
+    def heading_name(line: str) -> str | None:
+        heading = HEADING.match(line)
+        return None if heading is None else coverage_name(heading["name"])
+
+    lines: TableLines = table_lines(content.decode("utf-8"), heading_name, report, KEY)
+    return lines.key or lines.table or lines.first
