@@ -204,17 +204,20 @@ def test_the_coverage_the_tests_upload_is_the_report_the_scan_reads():
     assert f"sonar.python.coverage.reportPaths={uploads[0]['with']['path']}" in (ROOT / "sonar-project.properties").read_text().splitlines()
 
 
-def test_only_the_preflight_and_the_findings_step_bind_the_default_branch_from_the_event(gate):
-    """SONAR-30, SONAR-31, SONAR-129: the properties step and the findings step read the default branch name from the event, never assume main, and no other step sees it"""
+def test_only_the_verdict_step_and_the_sonar_steps_bind_the_default_branch_from_the_event(gate):
+    """SONAR-30, SONAR-31, SONAR-129, VERDICT-95: the properties step, the findings step and the verdict step read the default branch name from the event, never assume main, and no other step sees it"""
     binders = [
         (job_name, step["name"])
         for job_name, job in gate["jobs"].items()
         for step in job["steps"]
         if "DEFAULT_BRANCH" in step.get("env", {})
     ]
-    deciders = [step_named(gate["jobs"]["sonar"]["steps"], name) for name in ("Refuse a token", "Findings")]
-    assert binders == [("sonar", step["name"]) for step in deciders]
-    for step in deciders:
+    deciders = [
+        (job_name, step_named(gate["jobs"][job_name]["steps"], name))
+        for job_name, name in (("sonar", "Refuse a token"), ("sonar", "Findings"), ("verdict", "Verdict"))
+    ]
+    assert binders == [(job_name, step["name"]) for job_name, step in deciders]
+    for _, step in deciders:
         assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
         assert "main" not in str(step)
 

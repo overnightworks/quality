@@ -139,12 +139,12 @@ def test_the_base_row_names_the_base_and_the_pull_requests_head(frame, pull_requ
     assert (out.splitlines()[0], head_commit(repo)[:7] in out) == (f"  · base          compared       main {base[:7]} · head {head[:7]}", False)
 
 
-def test_a_push_has_no_base_and_no_loosenings_row(frame, monkeypatch):
+def test_a_run_without_a_pull_request_has_no_base_and_no_loosenings_row(frame, monkeypatch):
     """VERDICT-26, VERDICT-27, VERDICT-30, VERDICT-32."""
     monkeypatch.setenv("GATE_PULL_REQUEST", "")
     monkeypatch.setenv("GATE_HEAD_SHA", "")
     out = lines(
-        "  · base          none           a push or merge group: no loosening judged",
+        "  · base          none           no pull request: no loosening judged",
         GREEN_JOBS,
         "✓ green · 1 mandatory job · <1s",
     )
@@ -262,7 +262,7 @@ def test_a_job_name_with_a_line_feed_prints_as_one_escaped_row_in_log_and_summar
     repo, _ = run_env
     put(repo / CONFIG_PATH, gate_config("checks", "a\n::error::b"))
     out = lines(
-        "  · base             none           a push or merge group: no loosening judged",
+        "  · base             none           no pull request: no loosening judged",
         "  ✓ checks           success",
         "  ! a\\x0a::error::b  missing        not in the run",
         "  ✓ quality / check  success",

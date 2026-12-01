@@ -9,6 +9,7 @@ from tests.support.door import door_in
 from tests.support.git_repositories import git, head_commit, merge_onto, put
 
 GREEN_GATE = {"check": "success"}
+DEFAULT_BRANCH = "trunk"
 
 
 def job(name="checks", attempt=1, status="completed", conclusion="success", leg=1):
@@ -31,10 +32,12 @@ def jobs_page(*jobs: tuple[str, str, str | None]) -> str:
 
 
 def set_gate_variables(monkeypatch) -> None:
-    """The variables gate.yml's verdict step hands the verdict on a push: the pull request's own are set but unread
-    until `join_pull_request` makes the run a pull request's."""
+    """The variables gate.yml's verdict step hands the verdict on a push to the default branch, `trunk`: the pull
+    request's own are set but unread until `join_pull_request` makes the run a pull request's."""
     for name, value in {
         "GITHUB_EVENT_NAME": "push",
+        "GITHUB_REF_NAME": DEFAULT_BRANCH,
+        "DEFAULT_BRANCH": DEFAULT_BRANCH,
         "GITHUB_REPOSITORY": "o/r",
         "GITHUB_RUN_ID": "1",
         "GITHUB_RUN_ATTEMPT": "1",
