@@ -116,12 +116,16 @@ def recorded(tmp_path: Path, record: str | None) -> importlib.metadata.Distribut
         ),
         pytest.param('{"url": "file:///srv/my%20tool", "dir_info": {}}', installation.DirectoryOrigin(Path("/srv/my tool")), id="a directory"),
         pytest.param(None, None, id="no record"),
-        pytest.param('{"url": "https://example.invalid/tool.tar.gz", "archive_info": {}}', None, id="an archive URL"),
+        pytest.param(
+            '{"url": "https://example.invalid/tool.whl", "archive_info": {}}', installation.ArchiveOrigin("https://example.invalid/tool.whl"),
+            id="an archive address",
+        ),
+        pytest.param('{"archive_info": {}}', None, id="an archive without an address"),
         pytest.param('{"url": "https://hg.example.invalid/tool", "vcs_info": {"vcs": "hg", "commit_id": "abc"}}', None, id="another vcs"),
         pytest.param("{not json", None, id="not JSON"),
         pytest.param('["a", "list"]', None, id="JSON that is no record"),
     ],
 )
 def test_the_origin_is_what_the_installer_recorded(tmp_path, record, expected):
-    """PIN-3: a git installation's commit is the one its installer recorded."""
+    """PIN-3, PIN-51: a git installation's commit and an archive's address are the ones its installer recorded."""
     assert installation.origin(recorded(tmp_path, record)) == expected

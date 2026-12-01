@@ -68,7 +68,14 @@ class DirectoryOrigin:
     directory: Path
 
 
-def origin(installed: Distribution) -> VcsOrigin | DirectoryOrigin | None:
+@dataclass(frozen=True)
+class ArchiveOrigin:
+    """The installer fetched this installation from the archive at `url`, the address it was asked for."""
+
+    url: str
+
+
+def origin(installed: Distribution) -> VcsOrigin | DirectoryOrigin | ArchiveOrigin | None:
     """Where the installer got `installed`, as its `direct_url.json` records it (PEP 610); None for no record, a record
     of another kind, or one that does not parse: such an installation never judges at a pin."""
     try:
@@ -82,6 +89,8 @@ def origin(installed: Distribution) -> VcsOrigin | DirectoryOrigin | None:
         return VcsOrigin(vcs_info["commit_id"])
     if isinstance(record.get("dir_info"), dict) and isinstance(url, str) and urlsplit(url).scheme == "file":
         return DirectoryOrigin(Path(unquote(urlsplit(url).path)))
+    if isinstance(record.get("archive_info"), dict) and isinstance(url, str):
+        return ArchiveOrigin(url)
     return None
 
 
