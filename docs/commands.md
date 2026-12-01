@@ -393,8 +393,9 @@ percentile, the slowest first, or `none`.
 - FLEET-140: `Breach` reads `chain` when `Median` and `Chain` both exceed 10 minutes, `waiting` when only `Median` does, `none` when `Median` does not, and a dash when `Median` does but no chain was sampled.
 - FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
 - FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
+- FLEET-143: A sampled commit whose jobs listing cannot be read is left out of the jobs sample, and `Jobs sampled` counts the commits whose listing was read.
 
-A repository whose jobs cannot be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
+A repository none of whose jobs listings can be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
 runs without a page cap per repository, within its 600 calls; a repository the cap stops shows `partly read` and the pages
 read, or `cannot read CI time` where its runs cannot be read, in place of its numbers, and the table raises no finding and
 changes no exit (FLEET-105, FLEET-130). One large repository can use up the cap and leave those read after it `partly read`, in the
