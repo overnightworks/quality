@@ -81,7 +81,7 @@ class Area(StrEnum):
     DEBT = "debt", "size, near copies, test twins, copied test helpers and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
-    WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass"
+    WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass, and the mandatory coverage join"
     DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), pytest's per-test durations (addopts) and coverage floors (configurations, workflow calls)"
     CODE = "code", "Python source: security findings and print calls"
 
@@ -140,6 +140,7 @@ class Rule(StrEnum):
         "catalog-check", Area.WORKFLOWS, RELEASE_0_12, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_13, Switch.CATALOG_DECLARATION)
     )
     RENDER_PASS = "render-pass", Area.WORKFLOWS, RELEASE_0_17, Switch.CATALOG_DECLARATION
+    COVERAGE_JOIN = "coverage-join", Area.WORKFLOWS, RELEASE_0_31, Switch.ALWAYS
     ADVISORY = "advisory", Area.DEPENDENCIES, RELEASE_0_3, Switch.ALWAYS
     FLEET_SOURCE = "fleet-source", Area.DEPENDENCIES, RELEASE_0_21, Switch.ALWAYS
     PYTEST_RANDOM = "pytest-random", Area.DEPENDENCIES, RELEASE_0_24, Switch.ALWAYS
