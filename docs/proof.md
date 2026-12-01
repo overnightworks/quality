@@ -16,7 +16,7 @@ Flow and probe tests that share one running app turn flaky when more workers hit
 
 ## The limits
 
-No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, quality's head until the fleet's capacity question is ruled or dropped, then the repository's head, by a chain under 10 minutes less its waiting or by fewer jobs per run; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
+No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, nobody, as Where the standard bends says; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
 
 ## The rules a machine checks
 
@@ -80,7 +80,7 @@ A breach reaches the operator only as a mail through the platform's alert route,
 
 ## Where the standard bends
 
-Only the operator rules a deviation. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4).
+Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4).
 
 ## Covered repositories
 
