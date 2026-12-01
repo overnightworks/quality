@@ -70,6 +70,18 @@ def the_step_using(workflow_name: str, job: str, action: str) -> dict:
     return steps[0]
 
 
+def the_workflow_the_call_fits(call: dict) -> dict:
+    """The workflow a `$/` call runs; fails unless the call passes every input it requires and only inputs it declares.
+    GitHub reads an input without `required` as optional."""
+    path = call["uses"].removeprefix("$/")
+    assert path != call["uses"], f"{call['uses']} is not a call of this repository's own workflow"
+    called = yaml.safe_load((WORKFLOWS.parents[1] / path).read_text(encoding="utf-8"))
+    declared = called[True]["workflow_call"]["inputs"]
+    required = {name for name, spec in declared.items() if spec.get("required", False)}
+    assert required <= set(call["with"]) <= set(declared)
+    return called
+
+
 def step_script(loaded: dict, job: str, name: str) -> str:
     candidate = step(loaded, job, name)
     shell = (

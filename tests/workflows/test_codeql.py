@@ -1,34 +1,39 @@
-from pathlib import Path
+import json
 
-import yaml
+import pytest
 
-CODEQL = Path(__file__).parents[2] / ".github" / "workflows" / "codeql.yml"
-
-
-def load_workflow() -> dict:
-    return yaml.safe_load(CODEQL.read_text(encoding="utf-8"))
+from tests.support.workflow_steps import the_workflow_the_call_fits, workflow
 
 
-def test_callers_pass_one_required_languages_input_and_an_optional_config_file():
-    """CODEQL-1: languages is the one required string input. CODEQL-3: config-file is optional, a string, empty by default."""
-    inputs = load_workflow()[True]["workflow_call"]["inputs"]
-    assert list(inputs) == ["languages", "config-file"]
-    assert inputs["languages"]["required"] is True
-    assert inputs["languages"]["type"] == "string"
-    assert inputs["config-file"]["required"] is False
-    assert inputs["config-file"]["type"] == "string"
-    assert inputs["config-file"]["default"] == ""
+@pytest.fixture(scope="module")
+def codeql() -> dict:
+    return workflow("codeql.yml")
 
 
-def test_init_hands_the_config_file_input_to_codeql():
-    """CODEQL-3: init receives the caller's config-file."""
-    steps = load_workflow()["jobs"]["analyze"]["steps"]
-    init = next(step for step in steps if step["uses"].startswith("github/codeql-action/init@"))
-    assert init["with"]["config-file"] == "${{ inputs.config-file }}"
+def init_step(codeql: dict) -> dict:
+    steps = codeql["jobs"]["analyze"]["steps"]
+    return next(step for step in steps if step["uses"].startswith("github/codeql-action/init@"))
 
 
-def test_alerts_upload_under_the_category_the_default_setup_used():
-    """CODEQL-2: the upload category stays /language:<x>, the Default Setup's, so alerts carry over."""
-    steps = load_workflow()["jobs"]["analyze"]["steps"]
+def test_quality_s_own_call_fits_the_interface_and_names_a_json_list_of_languages():
+    """CODEQL-1: the call in code-scanning.yml passes every required input and only declared ones, and its languages are a non-empty JSON list."""
+    jobs = workflow("code-scanning.yml")["jobs"].values()
+    call = next(job for job in jobs if job.get("uses", "").endswith("/codeql.yml"))
+    the_workflow_the_call_fits(call)
+    languages = json.loads(call["with"]["languages"])
+    assert isinstance(languages, list)
+    assert languages
+
+
+def test_init_hands_the_optional_input_to_codeql_as_its_config_file(codeql):
+    """CODEQL-3: init receives the caller's optional input as the config file."""
+    inputs = codeql[True]["workflow_call"]["inputs"]
+    [optional] = [name for name, spec in inputs.items() if not spec.get("required", False)]
+    assert init_step(codeql)["with"]["config-file"] == f"${{{{ inputs.{optional} }}}}"
+
+
+def test_alerts_upload_under_the_category_the_default_setup_used(codeql):
+    """CODEQL-2: the upload category is /language: and the language init analyses, the Default Setup's form, so alerts carry over."""
+    steps = codeql["jobs"]["analyze"]["steps"]
     categories = [step["with"]["category"] for step in steps if "category" in step.get("with", {})]
-    assert categories == ["/language:${{ matrix.language }}"]
+    assert categories == [f"/language:{init_step(codeql)['with']['languages']}"]
