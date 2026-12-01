@@ -322,7 +322,7 @@ A run with a file it could not check, `3` here, which was gone:
 - HANDED-19: `-v` adds each gitleaks run's exit and its stderr once gitleaks cleared it, as `check -v` does; that stderr may name a copy by its file's name.
 - HANDED-23: The scratch directory is made by `tempfile`, which takes `$TMPDIR` first where it is writable, so a caller can point `TMPDIR` at a folder it owns.
 
-The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
+The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL or the out-of-memory killer leaves it
 as it is, at most one batch of copies and the redacted report, so a caller that wants none left points `TMPDIR` at a folder
 it owns and empties that folder at its start.
 
