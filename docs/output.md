@@ -428,9 +428,8 @@ next: fix what the ✗ rows name, then run quality check again
   stands bare when it is a non-empty name of ASCII letters, digits, `_` and `-`, else as a TOML string.
 
 ```text
-  ✗ files         not checked    quality/config.toml [[size.generated]] entry 1 needs exactly a path, a job, an item, a date and a reason
   ✗ debt          not checked    quality/config.toml [[size.generated]] entry 1 needs exactly a path, a job, an item, a date and a reason
-error: 2 of 2 areas could not check
+error: 1 of 1 area could not check
 next: write it in quality/config.toml like this:
     [[size.generated]]
     path = "frontend/src/lib/api/types.ts"

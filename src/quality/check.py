@@ -51,7 +51,7 @@ from quality import (
     twins,
     vitest_random,
 )
-from quality.config import AllowLists, Declarations, read_declarations
+from quality.config import ConfigDocument, read_document
 from quality.config_entries import ConfigError
 from quality.deadline import RunDeadline
 from quality.report import (
@@ -68,8 +68,8 @@ from quality.report import (
 from quality.rules import Area, Rule
 
 
-def _python_floor_result(root: Path, modes: dict[str, str] | CannotJudge, allow_lists: AllowLists | CannotJudge) -> python_floor.FloorResult:
-    return python_floor.check_python_floor(_pyproject_contents(root, _required(modes)), _required(allow_lists).python)
+def _python_floor_result(root: Path, modes: dict[str, str] | CannotJudge, document: ConfigDocument | CannotJudge) -> python_floor.FloorResult:
+    return python_floor.check_python_floor(_pyproject_contents(root, _required(modes)), _from_config(document, ConfigDocument.python))
 
 
 def _pyproject_contents(root: Path, modes: dict[str, str], wanted: Callable[[str], bool] = lambda _: True) -> dict[str, bytes]:
@@ -104,10 +104,19 @@ def _tracked_contents(root: Path, modes: dict[str, str], names: list[str]) -> di
     return checkout.read_existing(repository.read_bytes, root, present)
 
 
-def _read_declarations(root: Path) -> Declarations:
-    """The repository's declarations; a config that cannot be read cannot be judged."""
+def _read_document(root: Path) -> ConfigDocument:
+    """The repository's config, parsed; a config that cannot be read cannot be judged by any rule that reads it."""
     try:
-        return read_declarations(root)
+        return read_document(root)
+    except ConfigError as error:
+        raise config_refusal(error) from error
+
+
+def _from_config[T](document: ConfigDocument | CannotJudge, read_table: Callable[[ConfigDocument], T]) -> T:
+    """One table of the config, read inside the attempt of the rule that needs it: that rule is refused for its table's
+    error, and no other rule is."""
+    try:
+        return read_table(_required(document))
     except ConfigError as error:
         raise config_refusal(error) from error
 
@@ -164,7 +173,7 @@ def _measure_adapter_imports(inputs: RunInputs) -> adapter_imports.Measure | Non
     if read is None or split is None:
         return None
     check = partial(adapter_imports.measure_adapter_imports, split, read.graph)
-    return _required(_content_findings(inputs.root, inputs.modes, inputs.allow_lists, adapter_imports.candidates, check))
+    return _required(_content_findings(inputs.root, inputs.modes, inputs.document, adapter_imports.candidates, check))
 
 
 def _measured_rule(inputs: RunInputs, read: architecture.ContractsRead | None, rule: Rule) -> adapter_imports.Measure | Judged:
@@ -222,11 +231,11 @@ def _judge_lint(lint: python_lint.Lint | CannotJudge, judge: Callable[[python_li
 
 
 def check_advisories(
-    root: Path, tracked: list[str], allow_lists: AllowLists | CannotJudge, deadline: RunDeadline,
+    root: Path, tracked: list[str], document: ConfigDocument | CannotJudge, deadline: RunDeadline,
     log: scanners.ScannerLog, cache: Path | None,
 ) -> RuleResult:
     """The allowances' `until` is judged against today's date in UTC, read here, once."""
-    allowances = _required(allow_lists).advisories
+    allowances = _from_config(document, ConfigDocument.advisories)
     locks = {name: checkout.judged(repository.resolve_file, root, name) for name in checkout.on_disk(root, [n for n in tracked if advisories.is_lock(n)])}
     try:
         return advisories.scan(locks, root, allowances, datetime.now(UTC).date(), deadline, log, cache=cache)
@@ -413,7 +422,7 @@ def _area_verdict(
 def _judge_baseline_rules(
     sources: dict[str, bytes] | CannotJudge,
     baseline: baseline_file.Baseline | None | CannotJudge,
-    allow_lists: AllowLists | CannotJudge,
+    document: ConfigDocument | CannotJudge,
     tracked: frozenset[str],
 ) -> tuple[RuleResult | CannotJudge, RuleResult | CannotJudge]:
     """The size and clone verdicts, both from one measurement of the tree and one read of the baseline."""
@@ -422,14 +431,14 @@ def _judge_baseline_rules(
     if isinstance(baseline, CannotJudge):
         return baseline, baseline
     tree = ratchet.measure(sources)
-    size = _attempt(lambda: ratchet.check_size(tree, baseline, _required(allow_lists).generated, tracked))
+    size = _attempt(lambda: ratchet.check_size(tree, baseline, _from_config(document, ConfigDocument.generated), tracked))
     return size, _attempt(lambda: clones.check_clones(tree, sources, baseline))
 
 
 def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
     root: Path,
     modes: dict[str, str] | CannotJudge,
-    allow_lists: AllowLists | CannotJudge,
+    document: ConfigDocument | CannotJudge,
     candidates: Callable[[dict[str, str]], list[str]],
     check: Callable[..., T],
 ) -> T | CannotJudge:
@@ -439,7 +448,7 @@ def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
         indexed = _required(modes)
         contents = checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, candidates(indexed)))
         try:
-            return check(indexed, contents, _required(allow_lists).layout)
+            return check(indexed, contents, _from_config(document, ConfigDocument.layout))
         except layout.UnparsableTestModule as error:
             raise Unparsable(str(error)) from error
 
@@ -462,12 +471,9 @@ class RunInputs:
     cache: Path | None  # quality's user cache directory, where the advisory databases are kept
 
     @cached_property
-    def declarations(self) -> Declarations | CannotJudge:
-        return _attempt(lambda: _read_declarations(self.root))
-
-    @property
-    def allow_lists(self) -> AllowLists | CannotJudge:
-        return self.declarations if isinstance(self.declarations, CannotJudge) else self.declarations.allow_lists
+    def document(self) -> ConfigDocument | CannotJudge:
+        """The config, parsed once; each rule reads its own table of it."""
+        return _attempt(lambda: _read_document(self.root))
 
     @cached_property
     def modes(self) -> dict[str, str] | CannotJudge:
@@ -506,7 +512,9 @@ class RunInputs:
         if self.fix is None or isinstance(sources, CannotJudge) or isinstance(baseline, CannotJudge):
             return None
         return _attempt(lambda: baseline_fix.fix_ceiling(
-            self.root, self.tracked, sources, baseline, lambda: _required(self.allow_lists), _adapter_counts(self),
+            self.root, self.tracked, sources, baseline,
+            lambda: _from_config(self.document, ConfigDocument.generated), lambda: _from_config(self.document, ConfigDocument.spec_citations),
+            _adapter_counts(self),
             dry_run=self.fix is Fix.DRY_RUN, rerun_command=FIX_RUN_COMMAND[self.fix],
         ))
 
@@ -547,7 +555,7 @@ def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> J
 
 
 def _judge_files(inputs: RunInputs) -> AreaVerdict:
-    root, tracked, allow_lists, modes = inputs.root, inputs.tracked, inputs.allow_lists, inputs.modes
+    root, tracked, document, modes = inputs.root, inputs.tracked, inputs.document, inputs.modes
     literal = _covered_result(inputs, lambda _: literal_text.check_literal_text(root, tracked))
     locator = _covered_result(inputs, lambda catalogs: locator_text.check_locator_text(root, tracked, catalogs))
     return _area_verdict(
@@ -556,20 +564,20 @@ def _judge_files(inputs: RunInputs) -> AreaVerdict:
             **({} if literal is None else {Rule.LITERAL_TEXT: literal}),
             **({} if locator is None else {Rule.LOCATOR_TEXT: locator}),
             Rule.ENV_FILE: env_file.check_env_files(tracked),
-            Rule.COMPOSE_PORT: _attempt(lambda: compose.check_compose_ports(root, tracked, _required(allow_lists).compose)),
+            Rule.COMPOSE_PORT: _attempt(lambda: compose.check_compose_ports(root, tracked, _from_config(document, ConfigDocument.compose))),
             Rule.CLAUDE_MD: _attempt(lambda: agent_guidance.check_claude_md(root, tracked)),
             Rule.AGENTS_MD: _attempt(
                 lambda: agent_guidance.check_agents_md(
-                    root, tracked, checkout.github_repositories(root), _required(allow_lists).layout
+                    root, tracked, checkout.github_repositories(root), _from_config(document, ConfigDocument.layout)
                 )
             ),
-            Rule.ROOT_LAYOUT: _attempt(lambda: root_layout.check_root_layout(tracked, _required(allow_lists).root)),
-            Rule.FILE_SUFFIX: _attempt(lambda: layout.check_file_suffix(_required(modes), _required(allow_lists).layout)),
-            Rule.SCRIPT_NAME: _content_findings(root, modes, allow_lists, layout.script_candidates, layout.check_script_name),
-            Rule.SCRIPT_HEADER: _content_findings(root, modes, allow_lists, layout.script_candidates, layout.check_script_header),
-            Rule.TEST_LAYOUT: _attempt(lambda: layout.check_test_layout(_required(modes), _required(allow_lists).layout)),
-            Rule.TEST_IMPORT: _content_findings(root, modes, allow_lists, layout.test_import_candidates, layout.check_test_import),
-            Rule.PYTHON_FLOOR: _attempt(lambda: _python_floor_result(root, modes, allow_lists)),
+            Rule.ROOT_LAYOUT: _attempt(lambda: root_layout.check_root_layout(tracked, _from_config(document, ConfigDocument.root))),
+            Rule.FILE_SUFFIX: _attempt(lambda: layout.check_file_suffix(_required(modes), _from_config(document, ConfigDocument.layout))),
+            Rule.SCRIPT_NAME: _content_findings(root, modes, document, layout.script_candidates, layout.check_script_name),
+            Rule.SCRIPT_HEADER: _content_findings(root, modes, document, layout.script_candidates, layout.check_script_header),
+            Rule.TEST_LAYOUT: _attempt(lambda: layout.check_test_layout(_required(modes), _from_config(document, ConfigDocument.layout))),
+            Rule.TEST_IMPORT: _content_findings(root, modes, document, layout.test_import_candidates, layout.check_test_import),
+            Rule.PYTHON_FLOOR: _attempt(lambda: _python_floor_result(root, modes, document)),
             Rule.NAMING: _attempt(lambda: _naming_findings(root, modes)),
         },
     )
@@ -601,7 +609,7 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
     made = ceiling.fix if isinstance(ceiling, DryRun) else ceiling
     fixed = isinstance(made, ratchet.CeilingFix)
     size, clone = _judge_baseline_rules(
-        sources, made.ceiling if fixed else baseline, inputs.allow_lists, frozenset(inputs.tracked)
+        sources, made.ceiling if fixed else baseline, inputs.document, frozenset(inputs.tracked)
     )
     if fixed:
         size = ratchet.after_fix(_required(size), baseline_fix.reported(made, planned=isinstance(ceiling, DryRun)))  # the config was read and the tree is complete
@@ -613,7 +621,7 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
         held = made.ceiling
     twin = sources if isinstance(sources, CannotJudge) else _attempt(lambda: twins.check_test_twins(sources, inputs.tracked, held))
     citations = sources if isinstance(sources, CannotJudge) else _attempt(
-        lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, held, _required(inputs.allow_lists))
+        lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, held, _from_config(inputs.document, ConfigDocument.spec_citations))
     )
     judged: dict[Rule, Judged] = {
         Rule.SIZE: size, Rule.CLONE: clone, Rule.JOB_TIMEOUT: timeouts, Rule.TEST_TWIN: twin, Rule.SPEC_CITATION: citations,
@@ -638,7 +646,7 @@ def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
         inputs.running,
         Area.SECRETS,
         scanners.GITLEAKS,
-        lambda: scanners.check_secrets(inputs.root, _required(inputs.allow_lists).secrets, inputs.deadline, log),
+        lambda: scanners.check_secrets(inputs.root, _from_config(inputs.document, ConfigDocument.secrets), inputs.deadline, log),
     )
     return _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)
 
@@ -655,14 +663,16 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
         for rule, scanner in scanners.WORKFLOW_SCANNERS.items()
     }
     judged[Rule.PR_CONCURRENCY] = _attempt(lambda: pr_concurrency.check_pr_concurrency(inputs.root, inputs.tracked))
-    judged[Rule.PR_WORKFLOWS] = _attempt(lambda: pr_workflows.check_pr_workflows(inputs.root, inputs.tracked, _required(inputs.allow_lists).workflow))
+    judged[Rule.PR_WORKFLOWS] = _attempt(lambda: pr_workflows.check_pr_workflows(inputs.root, inputs.tracked, _from_config(inputs.document, ConfigDocument.workflow)))
     judged[Rule.PYTEST_WORKERS] = _attempt(lambda: pytest_workers.check_pytest_workers(inputs.root, inputs.tracked))
     judged[Rule.LIVE_LAYER] = _attempt(lambda: live_layer.check_live_layer(inputs.root, inputs.tracked))
     judged[Rule.RUNTIME_INSTALL] = _attempt(lambda: runtime_install.check_runtime_install(inputs.root, inputs.tracked))
     judged[Rule.PIN_LAG] = _attempt(lambda: pin_lag.check_pin_lag(inputs.root, inputs.deadline, datetime.now(UTC)))
     judged[Rule.CATALOG_CHECK] = _attempt(lambda: catalog_rules.check_catalog_call(inputs.root, inputs.tracked))
-    judged[Rule.RENDER_PASS] = _attempt(lambda: render_pass.check_render_pass(inputs.root, inputs.tracked, lambda: _required(inputs.declarations)))
-    judged[Rule.COVERAGE_JOIN] = _attempt(lambda: coverage_join.check_coverage_join(inputs.root, inputs.tracked, lambda: _required(inputs.declarations)))
+    judged[Rule.RENDER_PASS] = _attempt(lambda: render_pass.check_render_pass(
+        inputs.root, inputs.tracked, lambda: _from_config(inputs.document, ConfigDocument.render_pass_job), lambda: _from_config(inputs.document, ConfigDocument.mandatory_jobs),
+    ))
+    judged[Rule.COVERAGE_JOIN] = _attempt(lambda: coverage_join.check_coverage_join(inputs.root, inputs.tracked, lambda: _from_config(inputs.document, ConfigDocument.mandatory_jobs)))
     return _area_verdict(Area.WORKFLOWS, judged, runs)
 
 
@@ -684,7 +694,7 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     advisory = _scanned(
         inputs.running, Area.DEPENDENCIES, scanners.OSV_SCANNER,
-        partial(check_advisories, inputs.root, inputs.tracked, inputs.allow_lists, inputs.deadline, log, inputs.cache),
+        partial(check_advisories, inputs.root, inputs.tracked, inputs.document, inputs.deadline, log, inputs.cache),
     )
     fleet_source = _attempt(lambda: fleet_sources.check_fleet_sources(inputs.root, inputs.tracked))
     vitest_random_result = _attempt(

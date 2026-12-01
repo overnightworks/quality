@@ -613,7 +613,7 @@ def test_a_refused_fix_keeps_what_each_rule_judged(build_repo, elsewhere, capsys
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("refusal", check_refusals(), ids=lambda refusal: refusal.id)
+@pytest.mark.parametrize("refusal", [refusal for refusal in check_refusals() if "debt" in refusal.areas], ids=lambda refusal: refusal.id)
 def test_a_config_refusal_keeps_its_fact_and_its_example_apart(build_repo, capsys, refusal):
     repo = build_repo({"src/a.py": long_function(62), BASELINE_PATH: held_ceiling(value=80)})
     if refusal.directory:

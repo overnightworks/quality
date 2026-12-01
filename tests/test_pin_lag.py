@@ -184,9 +184,9 @@ def test_a_run_that_does_not_judge_the_workflows_area_reads_no_remote(caller, pu
     assert (code, is_clean(out)) == (0, True), out
 
 
-def test_a_configuration_key_for_the_bound_is_unknown_and_the_bound_stays(caller, released, capsys):
+def test_a_configuration_key_for_the_bound_moves_nothing(caller, released, capsys):
     """PINLAG-6."""
     released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
     config = {"quality/config.toml": '[gate]\nmandatory_jobs = ["checks"]\npin_lag_days = 30\n'}
     code, out, _ = fixed(capsys, caller({**gate_call("v0.9.0"), **config}), *CHECK_WORKFLOWS)
-    assert (code, "unknown key pin_lag_days" in out, "behind" in out) == (2, True, True), out
+    assert (code, "behind" in out) == (1, True), out

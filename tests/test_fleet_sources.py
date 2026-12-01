@@ -125,7 +125,7 @@ def test_the_extent_is_the_count_of_locks_read(build_repo, files, locks):
 def test_the_rule_judges_when_the_advisory_rule_cannot(build_repo):
     """SOURCE-8: a refused config refuses the advisory rule, and the fleet sources are still judged."""
     repo = build_repo(
-        {"uv.lock": lock("overnightworks-logline", INDEX), "quality/config.toml": "[secrets]\nignore = []\n"}
+        {"uv.lock": lock("overnightworks-logline", INDEX), "quality/config.toml": "[advisories]\nignore = []\n"}
     )
     result = check_result(repo)
     assert Rule.ADVISORY in refusals(repo)

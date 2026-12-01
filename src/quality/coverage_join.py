@@ -10,7 +10,7 @@ from pathlib import Path
 
 from yaml.nodes import ScalarNode
 
-from quality.config import Declarations, add_to_mandatory_jobs
+from quality.config import add_to_mandatory_jobs
 from quality.coverage_config import COVERAGE
 from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
@@ -53,12 +53,12 @@ class JoiningJob:
     listed: str | None
 
 
-def check_coverage_join(root: Path, tracked: list[str], declarations: Callable[[], Declarations]) -> RuleResult:
+def check_coverage_join(root: Path, tracked: list[str], mandatory_jobs: Callable[[], tuple[str, ...]]) -> RuleResult:
     """One `missing` finding for each joining job that is not a mandatory job; the extent is the joining jobs."""
     joining = list(_joining_jobs(root, tracked))
     if not joining:
         return RuleResult([], 0, False)
-    mandatory = declarations().mandatory_jobs
+    mandatory = mandatory_jobs()
     return RuleResult([_finding(join) for join in joining if join.listed not in mandatory], len(joining), False)
 
 

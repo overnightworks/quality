@@ -18,11 +18,12 @@ Reference for the engineer or operator who needs the exact behaviour of `quality
 
 The gate runs all seven ([gate](gate.md#gateyml)).
 
+- CHECK-9: An error in one table of `quality/config.toml` refuses only the rules that read that table; a file that cannot be read, is not TOML or holds an unknown table refuses every rule that reads it.
+- CHECK-10: `quality check` reads `[gate]` only for `mandatory_jobs`, leniently; every other `[gate]` value is the verdict's to judge.
+
 Two statements hold for each of six declaration tables of `quality/config.toml` and the rule that reads it:
 `[[compose.allow]]`, `[[root.allow]]`, `[[layout.allow]]`, `[[python.allow]]`, `[[workflow.allow]]` and
-`[[spec_citations.foreign]]`. A malformed
-table other than the rule's own is forwarded with its validation error; the values of `[gate]` stay the verdict's to
-judge. A config reader older than the rule refuses its table as an unknown key. In the four tables other than
+`[[spec_citations.foreign]]`. A config reader older than the rule refuses its table as an unknown key. In the four tables other than
 `[[root.allow]]` and `[[layout.allow]]` a declaration is no loosening, so `quality verdict` asks for no `[[gate.loosened]]`
 entry; an added `[[root.allow]]` or `[[layout.allow]]` entry is one, which [the verdict](gate.md#declared-loosenings)
 judges (VERDICT-76).
@@ -2541,7 +2542,7 @@ reason = "gradio caps pillow<13; no image input"
 - ALLOW-15: an `until` or `date` that is text or carries a time,
 - ALLOW-16: two entries for one `id` and `lock`,
 - ALLOW-17: or an unknown key in `[advisories]`)
-- ALLOW-18: is exit `2` in every rule that reads the config and in `verdict`, [naming the entry by its
+- ALLOW-18: is exit `2` in the `advisory` rule and in `verdict`, [naming the entry by its
   position](output.md#refusals) (`[[advisories.allow]] entry 2`), except the last two, which name the `id` and `lock` and the
   key; [`check secrets --staged` reads only `[secrets]`](gate.md#declared-loosenings).
 - A new allowance, and one whose `until` moves later, is a [declared loosening](gate.md#declared-loosenings) the allowance
