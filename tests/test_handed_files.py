@@ -388,8 +388,8 @@ def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(
 
 @pytest.mark.integration
 def test_a_machine_without_mise_is_the_pair_with_the_install_command(home, handing, path_without_mise):
-    """HANDED-16: a machine without mise is exit 2 with the pair alone, naming the command that installs it."""
-    assert_install_command_pair(home, handing)
+    """HANDED-16: a machine without mise is exit 2 with the pair alone, naming mise's page and the command that installs it."""
+    assert scanners.MISE_INSTALLATION_PAGE in assert_install_command_pair(home, handing)
 
 
 def assert_install_command_pair(home, handing):
@@ -399,6 +399,7 @@ def assert_install_command_pair(home, handing):
     assert err.startswith("error: ")
     assert scanners.install_command() in err
     assert_no_secret(out, err)
+    return err
 
 
 @pytest.mark.integration
