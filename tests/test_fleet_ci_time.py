@@ -354,6 +354,13 @@ def test_the_jobs_of_the_run_of_a_commit_that_ended_last_are_read():
     assert jobs_read(fetch) == [2]
 
 
+def test_the_waiting_of_a_commit_of_several_runs_is_the_wall_from_its_earliest_creation_to_its_latest_update_less_the_chain():
+    """FLEET-139: the commit's wall is 500 seconds, not the 400 of the run that ended last."""
+    runs = [run("x", created=0, updated=300, run_id=1), run("x", created=100, updated=500, run_id=2, event="push")]
+    reading, _ = read({"o/a": runs}, jobs={2: [job("tests", ran=200)]})
+    assert (reading.jobs["o/a"].chain, reading.jobs["o/a"].waiting) == (timedelta(seconds=200), timedelta(seconds=300))
+
+
 def test_a_commit_with_a_re_run_is_not_sampled():
     """FLEET-137: a re-run's gap is a person's, so the commit counts in the median and is read for no chain."""
     runs = [run("rerun", attempt=2, run_id=1), run("first", run_id=2)]
@@ -382,6 +389,8 @@ def with_a_cancelled(**cancelled):
         pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, workflow_id=2)], 2, id="the newer run of another workflow"),
         pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, branch="other")], 2, id="the newer run on another branch"),
         pytest.param([*with_a_cancelled(created=50)[:2], run("new", created=50, updated=140)], 2, id="the other run created at the same moment"),
+        pytest.param([*with_a_cancelled()[:2], run("new", created=100, updated=140)], 1, id="the newer run created at the very second the cancelled run ended"),
+        pytest.param([run("old", created=0, updated=100), run("old", created=0, updated=100, workflow_id=9), run("new", created=50, updated=140)], 2, id="a succeeded run overlapped by a newer run of its workflow and branch"),
     ],
 )
 def test_a_commit_is_left_out_when_a_newer_run_of_the_same_workflow_and_branch_superseded_its_cancelled_run(runs, commits):
