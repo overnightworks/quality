@@ -21,6 +21,7 @@ from tests.support.check import (
     CLEAN_VERDICT,
     area_finding_rows,
     check_result,
+    check_streams,
     clock_past_the_deadline,
     compose,
     env_row_stands,
@@ -37,7 +38,7 @@ from tests.support.check import (
     rule_notes,
 )
 from tests.support.check import check_output as run
-from tests.support.config_refusals import GATE, Refusal, check_refusals
+from tests.support.config_refusals import ENDS_NEED, GATE, Refusal, check_refusals
 from tests.support.door import check_door
 from tests.support.generated_files import generated_config
 from tests.support.processes import process_is_gone
@@ -476,7 +477,7 @@ def test_a_config_refusal_without_an_example_carries_no_step(build_repo):
     assert reasons == {Reason(f"{config_entries.CONFIG_PATH} has unknown key ignore in [secrets] - only allow exists")}
 
 
-CONFIG_AREAS = ("files", "debt", "secrets", "dependencies")
+AREAS_OF_CHECK = ("files", "debt", "secrets", "workflows", "dependencies")
 
 
 def check_over(build_repo, capsys, refusal: Refusal) -> tuple[int, list[str], list[str]]:
@@ -491,12 +492,12 @@ def check_over(build_repo, capsys, refusal: Refusal) -> tuple[int, list[str], li
 @pytest.mark.integration
 @pytest.mark.parametrize("refusal", check_refusals(), ids=lambda refusal: refusal.id)
 def test_check_names_a_config_refusal_on_its_rows_and_shows_the_example_once_under_next(build_repo, capsys, refusal):
-    """REFUSAL-24, REFUSAL-8, REFUSAL-15, REFUSAL-16, REFUSAL-17, REFUSAL-19, REFUSAL-20: each refused area's row ends in the
-    fact; the example's label and lines stand once on stderr, four spaces deep, each line whole; a refusal without one
-    gets the general instruction and no label."""
+    """REFUSAL-24, REFUSAL-8, REFUSAL-15, REFUSAL-16, REFUSAL-17, REFUSAL-19, REFUSAL-20, CHECK-9: each area that reads the
+    refused table ends its row in the fact and no other area is refused; the example's label and lines stand once on
+    stderr, four spaces deep, each line whole; a refusal without one gets the general instruction and no label."""
     code, out, err = check_over(build_repo, capsys, refusal)
     assert code == 2
-    assert [f"{refusal_row(area)}{refusal.fact}" in out for area in CONFIG_AREAS] == [True] * 4, out
+    assert {area: f"{refusal_row(area)}{refusal.fact}" in out for area in AREAS_OF_CHECK} == {area: area in refusal.areas for area in AREAS_OF_CHECK}, out
     assert env_row_stands("\n".join(out))
     label = f"next: {report.CONFIG_EXAMPLE_LABEL}:"
     if refusal.example is None:
@@ -509,6 +510,18 @@ def test_check_names_a_config_refusal_on_its_rows_and_shows_the_example_once_und
     assert err[start:start + len(indented)] == indented
     assert not set(indented) & set(out)
     assert Counter(line for line in err if line in indented) == Counter(indented)
+
+
+@pytest.mark.integration
+def test_a_root_entry_without_ends_refuses_the_files_row_alone(build_repo, capsys):
+    """CHECK-9, ROOT-15, REFUSAL-24: a `[[root.allow]]` entry without `ends` refuses the `files` row with its fact and
+    shows the example once; the other areas run, and the env-file rule still judges."""
+    entry = '[[root.allow]]\nentry = "specs/"\nreason = "r"\n'
+    code, out, err = check_streams(capsys, build_repo({".env": "A=1\n", "quality/config.toml": GATE + entry}))
+    fact = f"{config_entries.CONFIG_PATH} [[root.allow]] entry 1 needs {ENDS_NEED}"
+    refused = [area for area in AREAS_OF_CHECK if f"{refusal_row(area)}" in out]
+    shown = err.count(f"next: {report.CONFIG_EXAMPLE_LABEL}:")
+    assert (code, refused, f"{refusal_row('files')}{fact}" in out, env_row_stands(out), shown) == (2, ["files"], True, True, 1)
 
 
 @pytest.mark.integration

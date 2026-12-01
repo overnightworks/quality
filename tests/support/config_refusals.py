@@ -10,9 +10,16 @@ CONFIG = "quality/config.toml"
 GATE = '[gate]\nmandatory_jobs = ["checks"]\n'
 HASH = "a" * 64
 
-type Loader = Literal["allow_lists", "gate", "staged"]
-WHOLE: tuple[Loader, ...] = ("allow_lists", "gate")
-WHOLE_AND_STAGED: tuple[Loader, ...] = ("allow_lists", "gate", "staged")
+type Loader = Literal["tables", "gate", "staged"]
+WHOLE: tuple[Loader, ...] = ("tables", "gate")
+WHOLE_AND_STAGED: tuple[Loader, ...] = ("tables", "gate", "staged")
+GATE_ONLY: tuple[Loader, ...] = ("gate",)
+DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies")
+# The areas whose rules read each table the check reads; `[gate]` is the verdict's alone, so the check reads none of it.
+TABLE_AREAS = {
+    "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
+    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "gate": (),
+}
 
 ITEM_NEED = "item as #<number> or <owner>/<repo>#<number>"
 DATE_NEED = "date as a TOML date without a time"
@@ -31,7 +38,8 @@ DOCUMENT_PATH_NEED = "path as the exact tracked path of one .md file: no folder,
 
 @dataclass(frozen=True)
 class Refusal:
-    """One way the config is refused: the text, who reads it, the whole fact and the example it carries."""
+    """One way the config is refused: the text, who reads it, the whole fact and the example it carries; `table` is the table
+    whose reader refuses it, None where the document is."""
 
     id: str
     text: str | None
@@ -39,10 +47,16 @@ class Refusal:
     example: config_entries.ExampleLines | None
     loaders: tuple[Loader, ...] = WHOLE
     directory: bool = False
+    table: str | None = None
 
     @property
     def reaches_check(self) -> bool:
-        return "allow_lists" in self.loaders
+        return "tables" in self.loaders
+
+    @property
+    def areas(self) -> tuple[str, ...]:
+        """The areas of `check` that print this refusal on their row."""
+        return DOCUMENT_AREAS if self.table is None else TABLE_AREAS[self.table]
 
 
 def toml_value(value: object) -> str:
@@ -209,64 +223,69 @@ def parser_message(text: str) -> str:
 
 def _array_table_refusals(table: ArrayTable) -> list[Refusal]:
     where = f"{CONFIG} {table.header}"
+    owner = table.name.split(".")[0]
+    loaders = GATE_ONLY if owner == "gate" else WHOLE
     refusals = [
-        Refusal(f"{table.name} not a list", NOT_A_LIST_TEXT[table.name], f"{CONFIG} needs {table.header} as an array of tables", table.example),
-        Refusal(f"{table.name} keys", GATE + table.entry(extra=1), f"{where} entry 1 needs {table.keys_need}", table.example),
+        Refusal(f"{table.name} not a list", NOT_A_LIST_TEXT[table.name], f"{CONFIG} needs {table.header} as an array of tables", table.example, loaders, table=owner),
+        Refusal(f"{table.name} keys", GATE + table.entry(extra=1), f"{where} entry 1 needs {table.keys_need}", table.example, loaders, table=owner),
         Refusal(
             f"{table.name} entry not a table", NOT_A_LIST_TEXT[table.name].replace('= "x"', "= [1]"),
-            f"{where} entry 1 needs {table.keys_need}", table.example,
+            f"{where} entry 1 needs {table.keys_need}", table.example, loaders, table=owner,
         ),
         Refusal(
             f"{table.name} duplicate", GATE + table.entry() * 2, f"{where} {table.duplicate}",
-            table.example if table.duplicate_example else None,
+            table.example if table.duplicate_example else None, loaders, table=owner,
         ),
     ]
     for changes, need in table.needs:
-        refusals.append(Refusal(f"{table.name} {need}", GATE + table.entry(**changes), f"{where} entry 1 needs {need}", table.example))
+        refusals.append(Refusal(f"{table.name} {need}", GATE + table.entry(**changes), f"{where} entry 1 needs {need}", table.example, loaders, table=owner))
     return refusals
 
 
 def _secret_refusals() -> list[Refusal]:
     where = f"{CONFIG} [secrets] allow"
     refusals = [
-        Refusal("secrets not a list", '[secrets]\nallow = "x"\n', f"{CONFIG} needs [secrets] allow as a list", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED),
+        Refusal("secrets not a list", '[secrets]\nallow = "x"\n', f"{CONFIG} needs [secrets] allow as a list", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED, table="secrets"),
         Refusal(
             "secrets duplicate", secrets_text(secret_entry(), secret_entry(reason="again")),
-            f'{where} lists rule = "aws-access-token" in file = "tests/fixture.py" twice for one value', None, WHOLE_AND_STAGED,
+            f'{where} lists rule = "aws-access-token" in file = "tests/fixture.py" twice for one value', None, WHOLE_AND_STAGED, table="secrets",
         ),
-        Refusal("secrets bare string", f'[secrets]\nallow = ["{HASH}"]\n', f"{where} entry 1 needs {SECRET_NEEDS[0][1]}", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED),
+        Refusal("secrets bare string", f'[secrets]\nallow = ["{HASH}"]\n', f"{where} entry 1 needs {SECRET_NEEDS[0][1]}", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED, table="secrets"),
         Refusal(
             "secrets second entry", secrets_text(secret_entry(), secret_entry(rule="")),
-            f"{where} entry 2 needs {SECRET_NEEDS[1][1]}", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED,
+            f"{where} entry 2 needs {SECRET_NEEDS[1][1]}", config.ALLOWANCE_EXAMPLE, WHOLE_AND_STAGED, table="secrets",
         ),
     ]
     for changes, need, example in SECRET_NEEDS:
-        refusals.append(Refusal(f"secrets {next(iter(changes))}", secrets_text(secret_entry(**changes)), f"{where} entry 1 needs {need}", example, WHOLE_AND_STAGED))
+        refusals.append(Refusal(f"secrets {next(iter(changes))}", secrets_text(secret_entry(**changes)), f"{where} entry 1 needs {need}", example, WHOLE_AND_STAGED, table="secrets"))
     return refusals
 
 
 def _unknown_key_refusals() -> list[Refusal]:
     where = f"{CONFIG} has unknown key"
     refusals = [
-        Refusal("secrets unknown key", "[secrets]\nignore = []\n", f"{where} ignore in [secrets] - only allow exists", None, WHOLE_AND_STAGED),
+        Refusal("secrets unknown key", "[secrets]\nignore = []\n", f"{where} ignore in [secrets] - only allow exists", None, WHOLE_AND_STAGED, table="secrets"),
         Refusal("top-level unknown key", "nope = 1\n", f"{where} nope - {KNOWN_KEYS}", None),
-        Refusal("gate unknown key", "[gate]\nwhatever = 1\n", f"{where} whatever - {KNOWN_KEYS}", None),
-        Refusal("advisories unknown key", "[advisories]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", None),
-        Refusal("two unknown keys", '[root]\nextra = 1\n[size]\nignore = []\n', f"{where}s extra, ignore - {KNOWN_KEYS}", config.GENERATED_FILE_EXAMPLE),
-        Refusal("odd unknown key", '[root]\n"a b" = 1\nc = 2\n', f'{where}s "a b", c - {KNOWN_KEYS}', config_allowances.ROOT_ALLOWANCE_EXAMPLE),
+        Refusal("gate unknown key", "[gate]\nwhatever = 1\n", f"{where} whatever - {KNOWN_KEYS}", None, GATE_ONLY, table="gate"),
+        Refusal("advisories unknown key", "[advisories]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", None, table="advisories"),
+        Refusal(
+            "two unknown keys", '[root]\nextra = 1\n[size]\nignore = []\n', f"{where} extra - {KNOWN_KEYS}",
+            config_allowances.ROOT_ALLOWANCE_EXAMPLE, GATE_ONLY,
+        ),
+        Refusal("odd unknown key", '[root]\n"a b" = 1\nc = 2\n', f'{where}s "a b", c - {KNOWN_KEYS}', config_allowances.ROOT_ALLOWANCE_EXAMPLE, table="root"),
     ]
     for table, example in (("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                            ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                            ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                            ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
-        refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example))
+        refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, table=table))
     return refusals
 
 
 def _document_refusals() -> list[Refusal]:
     broken = "x = [\n"
     return [
-        Refusal("not valid TOML", broken, f"{CONFIG} is not valid TOML ({parser_message(broken)})", config.EXAMPLE, ("allow_lists", "gate")),
+        Refusal("not valid TOML", broken, f"{CONFIG} is not valid TOML ({parser_message(broken)})", config.EXAMPLE, WHOLE),
         Refusal("not valid TOML, staged", broken, f"{CONFIG} is not valid TOML ({parser_message(broken)})", config.ALLOWANCE_EXAMPLE, ("staged",)),
         Refusal("config missing", None, f"{CONFIG} is missing", config.EXAMPLE, ("gate",)),
         Refusal("mandatory_jobs", "[gate]\nmandatory_jobs = 3\n", f"{CONFIG} needs [gate] mandatory_jobs as a non-empty list of job names", config.EXAMPLE, ("gate",)),
@@ -284,15 +303,16 @@ def _document_refusals() -> list[Refusal]:
         ),
         Refusal("config is a directory", None, f"{CONFIG} is not a file", None, directory=True),
         *(Refusal(f"{table} as a value", f"{table} = 1\n", f"{CONFIG} has [{table}] as a value, not a table", example,
-                  WHOLE_AND_STAGED if table == "secrets" else WHOLE) for table, example in TABLE_VALUES),
+                  {"secrets": WHOLE_AND_STAGED, "gate": GATE_ONLY}.get(table, WHOLE), table=table) for table, example in TABLE_VALUES),
     ]
 
 
 def second_entry_refusal(table: ArrayTable) -> Refusal:
     changes, need = table.needs[0]
+    owner = table.name.split(".")[0]
     return Refusal(
         f"{table.name} second entry", GATE + table.entry() + table.entry(**changes),
-        f"{CONFIG} {table.header} entry 2 needs {need}", table.example,
+        f"{CONFIG} {table.header} entry 2 needs {need}", table.example, GATE_ONLY if owner == "gate" else WHOLE, table=owner,
     )
 
 

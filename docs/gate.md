@@ -244,10 +244,10 @@ reason = "the operator ruled the requirement shelf machinery out"
   example, fits only a `what` the verdict printed without an escape.
 - VERDICT-56: Any other text, another number included, declares
   nothing.
-- VERDICT-57: `item` is `#<n>` or `<owner>/<repo>#<n>` (ASCII letters, digits, `_`, `.` and `-`), `date` a TOML date without a
-  time, `reason` one non-empty line. A missing or extra key, a text date, two entries with one `what` or any other
-  malformed entry is exit `2` in `verdict` and in `check` (the `secret` and `advisory` rules), naming the entry and
-  showing this example;
+- VERDICT-90: `item` is `#<n>` or `<owner>/<repo>#<n>` (ASCII letters, digits, `_`, `.` and `-`), `date` a TOML date without a
+  time, `reason` one non-empty line.
+- VERDICT-57: A missing or extra key, a text date, two entries with one `what` or any other
+  malformed entry is exit `2` in `verdict`, naming the entry and showing this example;
 - VERDICT-58: `check secrets --staged` reads only `[secrets]`.
 - VERDICT-59: Only new entries declare: those the head holds and the base does not, compared as a whole entry. An inherited entry
   is never red and declares nothing, so a later pull request that loosens the same way again needs its own entry with

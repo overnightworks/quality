@@ -17,7 +17,7 @@ from quality import (
     spec_definitions,
     twins,
 )
-from quality.config import AllowLists
+from quality.config import GeneratedFile, SpecCitationDeclarations
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Instruction, Note, NoteEvent
 from quality.rules import Rule
@@ -139,12 +139,12 @@ def _with_recorded_jobs(root: Path, tracked: list[str], made: ratchet.CeilingFix
 
 
 def _with_spec_citations(
-    root: Path, tracked: list[str], sources: dict[str, bytes], allow_lists: AllowLists, made: ratchet.CeilingFix
+    root: Path, tracked: list[str], sources: dict[str, bytes], citations: SpecCitationDeclarations, made: ratchet.CeilingFix
 ) -> ratchet.CeilingFix:
     """The fix with the spec table made: a held table keeps only the IDs that are still defined and uncited, and never
     gains one; a ceiling without it records the table where the tree is clean and git never held one, which a first
     recording carries in the ceiling alone, as its row counts."""
-    tree = spec_citations.read_tree(spec_definitions.read_markdown(root, tracked), tracked, sources, allow_lists)
+    tree = spec_citations.read_tree(spec_definitions.read_markdown(root, tracked), tracked, sources, citations)
     held = made.ceiling.spec_citations
     if held is not None:
         spec_citations.require_read(tree)
@@ -209,7 +209,8 @@ def fix_ceiling(
     tracked: list[str],
     sources: dict[str, bytes],
     held: baseline_file.Baseline | None,
-    allow_lists: Callable[[], AllowLists],
+    generated_files: Callable[[], tuple[GeneratedFile, ...]],
+    citations: Callable[[], SpecCitationDeclarations],
     adapter_counts: AdapterCounts,
     dry_run: bool,
     rerun_command: str,
@@ -217,8 +218,8 @@ def fix_ceiling(
     """The ceiling lowered, or recorded where git never held one; the caller writes it."""
     tree = ratchet.measure(sources)
     ratchet.complete(tree)
-    declared = allow_lists()  # read after the tree is judged complete, so that refusal comes first
-    generated = declared.generated
+    # read after the tree is judged complete, so that refusal comes first
+    generated, declared = generated_files(), citations()
     measurements = ratchet.without_generated(tree, generated).measurements
     pairs = clones.find_pairs(sources).pairs
     if held is None:
