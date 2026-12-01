@@ -1,0 +1,246 @@
+import hashlib
+import json
+import subprocess
+import sys
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from build_wheel_set import Refused, checked_quality_wheel, locked_packages, main, requirements_text
+
+from quality import checkout
+
+pytestmark = pytest.mark.integration
+
+SCRIPT = Path(__file__).parents[2] / "scripts" / "build_wheel_set.py"
+
+DESIGN_COMMIT = "d1" * 20
+LOGLINE_COMMIT = "e2" * 20
+DIGESTS = ["a" * 64, "b" * 64]
+HASHED = f"click==8.5.0 \\\n    --hash=sha256:{DIGESTS[0]} \\\n    --hash=sha256:{DIGESTS[1]}\n"
+GIT_LINES = (
+    f"overnightworks-design @ git+https://github.com/overnightworks/design@{DESIGN_COMMIT}\n"
+    f"overnightworks-logline @ git+https://github.com/overnightworks/logline@{LOGLINE_COMMIT}\n"
+)
+RUNTIME = HASHED + GIT_LINES + f"pyyaml==6.0.4 \\\n    --hash=sha256:{DIGESTS[0]}\n"
+BACKENDS = f"hatchling==1.33.0 \\\n    --hash=sha256:{DIGESTS[0]}\nuv-build==0.13.10 \\\n    --hash=sha256:{DIGESTS[1]}\n"
+VERSION = "0.31.0"
+
+FAKE_UV = """#!{python}
+import json, sys, zipfile
+from pathlib import Path
+scenario = json.loads(Path({scenario!r}).read_text())
+argv = sys.argv[1:]
+with open(scenario["log"], "a") as log:
+    log.write(json.dumps(argv) + "\\n")
+def option(name):
+    return argv[argv.index(name) + 1]
+if argv[0] == "export":
+    sys.stdout.write(scenario["backends" if "--only-group" in argv else "runtime"])
+elif argv[0] == "build":
+    constraints = Path(option("--build-constraint")) if "--build-constraint" in argv else None
+    if constraints is None or "--require-hashes" not in argv:
+        sys.exit("error: the build requirements are not held to hashes")
+    held = constraints.read_text()
+    for requirement in scenario["requires"]:
+        if requirement not in held:
+            sys.exit(f"error: {{requirement}} is not what the build requirements pin")
+    source = Path(argv[-1])
+    name = source.name if (source / ".fetched").exists() else "overnightworks-quality"
+    version = {{"overnightworks-design": "0.36.0", "overnightworks-logline": "1.13.0"}}.get(name, scenario["version"])
+    built = Path(option("--out-dir"))
+    if scenario.get("builds_nothing"):
+        sys.exit(0)
+    wheel = scenario.get("wheel_name") if name == "overnightworks-quality" and scenario.get("wheel_name") else f"{{name.replace('-', '_')}}-{{version}}-py3-none-any.whl"
+    with zipfile.ZipFile(built / wheel, "w") as archive:
+        archive.writestr(f"{{name.replace('-', '_')}}-{{version}}.dist-info/METADATA", f"Metadata-Version: 2.1\\nName: {{name}}\\nVersion: {{version}}\\n")
+        archive.writestr("built-from", (source / ".fetched").read_text() if (source / ".fetched").exists() else "checkout")
+elif argv[:2] == ["pip", "install"]:
+    scenario_path = Path(scenario["log"]).with_name("installed.txt")
+    scenario_path.write_text(Path(option("-r")).read_text())
+elif argv[0] == "venv":
+    Path(argv[-1], "bin").mkdir(parents=True)
+    Path(argv[-1], "bin", "python").write_text("")
+"""
+
+FAKE_GIT = """#!{python}
+import sys
+from pathlib import Path
+argv = sys.argv[1:]
+directory = Path(argv[argv.index("-C") + 1]) if "-C" in argv else Path(argv[-1])
+if "init" in argv:
+    directory.mkdir(parents=True)
+elif "fetch" in argv:
+    (directory / ".fetched").write_text(argv[-1])
+"""
+
+
+@dataclass
+class Tools:
+    """A fake `uv` and `git` first on PATH, and what they were asked."""
+
+    root: Path
+
+    def scenario(self, **changes: object) -> None:
+        scenario = {
+            "log": str(self.root / "uv.log"), "runtime": RUNTIME, "backends": BACKENDS, "requires": [], "version": VERSION,
+        } | changes
+        (self.root / "scenario.json").write_text(json.dumps(scenario))
+
+    def calls(self) -> list[list[str]]:
+        log = self.root / "uv.log"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def installed(self) -> str:
+        return (self.root / "installed.txt").read_text()
+
+
+@pytest.fixture
+def tools(tmp_path, monkeypatch) -> Tools:
+    bin_directory = tmp_path / "bin"
+    bin_directory.mkdir()
+    for name, text in (("uv", FAKE_UV), ("git", FAKE_GIT)):
+        executable = bin_directory / name
+        executable.write_text(text.format(python=sys.executable, scenario=str(tmp_path / "scenario.json")))
+        executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_directory))
+    made = Tools(tmp_path)
+    made.scenario()
+    return made
+
+
+def wheel_in(directory: Path, name: str, version: str, file_name: str | None = None) -> Path:
+    wheel = directory / (file_name or f"{name.replace('-', '_')}-{version}-py3-none-any.whl")
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(f"{name.replace('-', '_')}-{version}.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+    return wheel
+
+
+def wheels_of(directory: Path) -> dict[str, Path]:
+    return {
+        "overnightworks-design": wheel_in(directory, "overnightworks-design", "0.36.0"),
+        "overnightworks-logline": wheel_in(directory, "overnightworks-logline", "1.13.0"),
+        "overnightworks-quality": wheel_in(directory, "overnightworks-quality", VERSION),
+    }
+
+
+def sha256_of(wheel: Path) -> str:
+    return hashlib.sha256(wheel.read_bytes()).hexdigest()
+
+
+def run_build(tmp_path: Path, capsys) -> tuple[int, Path, str]:
+    dist = tmp_path / "dist"
+    code = main([str(dist), "--venv", str(tmp_path / "venv")])
+    return code, dist, capsys.readouterr().err
+
+
+def test_the_requirements_name_every_runtime_package_by_its_hashes_and_the_fleet_by_its_release_address(tmp_path):
+    """RELEASE-26: each runtime package is on one line with its hashes, and the three fleet packages are named by their
+    release download address and the hash of their built file."""
+    wheels = wheels_of(tmp_path)
+    lines = requirements_text(locked_packages(RUNTIME), wheels, f"v{VERSION}").splitlines()
+    fleet = {
+        name: f"{name} @ {checkout.release_download_address(f'v{VERSION}', wheel.name)} --hash=sha256:{sha256_of(wheel)}"
+        for name, wheel in wheels.items()
+    }
+    assert lines == [
+        f"click==8.5.0 --hash=sha256:{DIGESTS[0]} --hash=sha256:{DIGESTS[1]}",
+        fleet["overnightworks-design"], fleet["overnightworks-logline"], fleet["overnightworks-quality"],
+        f"pyyaml==6.0.4 --hash=sha256:{DIGESTS[0]}",
+    ]
+
+
+def test_a_locked_package_without_a_hash_is_refused_by_name(tmp_path):
+    """RELEASE-26: a package the lock gives no hash is never written unhashed."""
+    with pytest.raises(Refused, match="click==8.5.0"):
+        requirements_text(locked_packages("click==8.5.0\n"), wheels_of(tmp_path), f"v{VERSION}")
+
+
+def test_a_package_from_git_without_a_built_wheel_is_refused_by_name(tmp_path):
+    """RELEASE-26: every fleet package the lock takes from git has its wheel in the set."""
+    wheels = wheels_of(tmp_path)
+    del wheels["overnightworks-logline"]
+    with pytest.raises(Refused, match="overnightworks-logline"):
+        requirements_text(locked_packages(RUNTIME), wheels, f"v{VERSION}")
+
+
+def test_a_quality_wheel_not_named_as_its_version_names_it_is_refused_naming_both(tmp_path):
+    """RELEASE-26, PIN-51: quality's wheel carries the name its version gives, the one a release address is compared by."""
+    wheel = wheel_in(tmp_path, "overnightworks-quality", VERSION, "overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl")
+    with pytest.raises(Refused, match=f"{wheel.name}.*{checkout.quality_wheel_name(VERSION)}"):
+        checked_quality_wheel(wheel)
+
+
+def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_locked_commits(tools, tmp_path, capsys):
+    """RELEASE-26, RELEASE-27: the build holds uv to the backends the lock pins by hash, builds each fleet package from the
+    commit the lock pins, and leaves the three wheels and `requirements.txt` in `dist`."""
+    code, dist, error = run_build(tmp_path, capsys)
+    built_from = {
+        wheel.name: zipfile.ZipFile(wheel).read("built-from").decode() for wheel in dist.glob("*.whl") if "quality" not in wheel.name
+    }
+    assert (code, error, sorted(file.name for file in dist.iterdir())) == (
+        0, "",
+        sorted([
+            checkout.quality_wheel_name(VERSION), "overnightworks_design-0.36.0-py3-none-any.whl",
+            "overnightworks_logline-1.13.0-py3-none-any.whl", "requirements.txt",
+        ]),
+    )
+    assert built_from == {
+        "overnightworks_design-0.36.0-py3-none-any.whl": DESIGN_COMMIT, "overnightworks_logline-1.13.0-py3-none-any.whl": LOGLINE_COMMIT,
+    }
+
+
+def test_a_backend_the_environment_does_not_satisfy_refuses_the_build_naming_package_and_requirement(tools, tmp_path, capsys):
+    """RELEASE-27: a package whose `build-system` requirement the pinned backends do not satisfy stops the build, and
+    nothing of the set is installed."""
+    tools.scenario(requires=["hatchling==1.34.0"])
+    code, _, error = run_build(tmp_path, capsys)
+    assert code == 1
+    assert error.startswith("Refused:")
+    assert "hatchling==1.34.0" in error
+    assert not (tmp_path / "venv").exists()
+
+
+def test_a_build_that_leaves_no_wheel_is_refused(tools, tmp_path, capsys):
+    """RELEASE-26: a package whose build leaves no wheel stops the build."""
+    tools.scenario(builds_nothing=True)
+    code, _, error = run_build(tmp_path, capsys)
+    assert (code, "0 wheels" in error) == (1, True)
+
+
+def test_a_dist_that_holds_files_is_refused(tools, tmp_path, capsys):
+    """RELEASE-26: the set is built into an empty directory, so no file of an earlier build is in it."""
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "left-over.whl").write_text("")
+    code, _, error = run_build(tmp_path, capsys)
+    assert (code, "not empty" in error) == (1, True)
+
+
+def test_a_quality_wheel_of_another_name_than_its_version_names_refuses_the_build(tools, tmp_path, capsys):
+    """RELEASE-26: the wheel the build made of quality carries the name its version gives."""
+    tools.scenario(wheel_name="overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl")
+    code, _, error = run_build(tmp_path, capsys)
+    assert (code, checkout.quality_wheel_name(VERSION) in error) == (1, True)
+
+
+def test_the_set_installs_from_the_built_files_without_dependencies_builds_or_unhashed_requirements(tools, tmp_path, capsys):
+    """RELEASE-28: the set is installed from its built files with `--no-deps --no-build --require-hashes --no-config`, no
+    release address left and the hashes unchanged, and the installation is checked afterwards."""
+    code, dist, _ = run_build(tmp_path, capsys)
+    pip_calls = [call for call in tools.calls() if call[0] == "pip"]
+    written, installed = (dist / "requirements.txt").read_text(), tools.installed()
+    files = [Path(line.split(" @ ")[1].split()[0]) for line in installed.splitlines() if " @ " in line]
+    assert (code, [call[1] for call in pip_calls], {"--no-deps", "--no-build", "--require-hashes", "--no-config"} <= set(pip_calls[0])) == (
+        0, ["install", "check"], True,
+    )
+    assert checkout.GATE_URL not in installed
+    assert sorted(path.name for path in files) == sorted(wheel.name for wheel in dist.glob("*.whl"))
+    assert all(path.parent == dist for path in files)
+    assert [line.split(" --hash=", 1)[1:] for line in installed.splitlines()] == [line.split(" --hash=", 1)[1:] for line in written.splitlines()]
+
+
+def test_the_script_run_as_a_program_names_its_arguments_and_builds_nothing_for_help():
+    """RELEASE-26: `-h` prints the usage and exits 0 before any build."""
+    done = subprocess.run([sys.executable, "-I", str(SCRIPT), "-h"], capture_output=True, text=True, check=False)
+    assert (done.returncode, "--venv" in done.stdout) == (0, True)

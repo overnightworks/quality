@@ -1,3 +1,4 @@
+import shlex
 import subprocess
 import tomllib
 from pathlib import Path
@@ -24,7 +25,10 @@ from tests.support.workflow_steps import (
 
 pytestmark = pytest.mark.integration
 
+TAG_STEP = "Tag the gated commit in this checkout"
+BUILD_STEP = "Build the wheel set and install it from its files"
 VERIFY_STEP = "Refuse unless the commit, tagged here, is the release its version names"
+KEEP_STEP = "Keep the wheel set for the tag job"
 CHECKOUT_STEP = "Check out the dispatched commit with its history and tags"
 REFUSE_STEP = "Refuse unless the checkout is the commit the gate judged"
 
@@ -34,25 +38,49 @@ def release() -> dict:
     return workflow("release.yml")
 
 
-SEEN_BY_UV = """\
+SEEN_BY_PYTHON = """\
 #!/bin/sh
-echo "$* | $(git tag --list)" >> "$(dirname "$0")/uv.seen"
+echo "$* | $(git tag --list)" >> "$(dirname "$0")/python.seen"
 [ "$1" = "{failing}" ] && exit 1
 exit 0
 """
 
 
-def run_verify_step(release: dict, directory: Path, version: str, failing: str = "") -> tuple[object, list[str], str]:
+def build_arguments(loaded: dict, job: str) -> list[str]:
+    """The words of the job's build step after the script."""
+    words = shlex.split(step_script(loaded, job, BUILD_STEP))
+    return words[words.index("scripts/build_wheel_set.py") + 1 :]
+
+
+def wheel_set_environment(loaded: dict, runner_temp: Path) -> Path:
+    """The directory the build installs the wheel set into, as the build step names it."""
+    arguments = build_arguments(loaded, "build")
+    return Path(arguments[arguments.index("--venv") + 1].replace("$RUNNER_TEMP", str(runner_temp)))
+
+
+def checkout_of_gated_commit(directory: Path) -> tuple[Path, str]:
     (directory / "checkout").mkdir()
     checkout = make_repo(directory / "checkout", {"README": "the gated commit\n"})
-    commit = head_commit(checkout)
-    tools = directory / "tools"
-    tools.mkdir()
-    write_executable(tools / "uv", SEEN_BY_UV.format(failing=failing))
-    environment = step_environment(release, "build", VERIFY_STEP, VERSION=version, COMMIT=commit)
-    result = run_step(step_script(release, "build", VERIFY_STEP), checkout, environment, tools)
-    seen = tools / "uv.seen"
-    return result, seen.read_text().splitlines() if seen.exists() else [], commit
+    return checkout, head_commit(checkout)
+
+
+def run_tag_step(release: dict, directory: Path, version: str) -> tuple[object, Path, str]:
+    checkout, commit = checkout_of_gated_commit(directory)
+    environment = step_environment(release, "build", TAG_STEP, VERSION=version, COMMIT=commit)
+    return run_step(step_script(release, "build", TAG_STEP), checkout, environment, directory), checkout, commit
+
+
+def run_verify_step(release: dict, directory: Path, version: str, failing: str = "") -> tuple[object, list[str]]:
+    checkout, commit = checkout_of_gated_commit(directory)
+    git(checkout, "tag", f"v{version}", commit)
+    runner_temp = directory / "runner"
+    python = wheel_set_environment(release, runner_temp) / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    write_executable(python, SEEN_BY_PYTHON.format(failing=failing))
+    environment = step_environment(release, "build", VERIFY_STEP, VERSION=version, COMMIT=commit, RUNNER_TEMP=str(runner_temp))
+    result = run_step(step_script(release, "build", VERIFY_STEP), checkout, environment, directory)
+    seen = python.parent / "python.seen"
+    return result, seen.read_text().splitlines() if seen.exists() else []
 
 
 def test_the_dispatch_takes_only_the_version(release):
@@ -131,7 +159,9 @@ def test_the_tag_call_is_this_repository_s_own_and_gets_the_gated_commit(release
     tag = yaml.safe_load((WORKFLOWS.parents[1] / called).read_text(encoding="utf-8"))
     inputs = tag[True]["workflow_call"]["inputs"]
     assert {name for name, spec in inputs.items() if spec["required"]} <= set(call["with"]) <= set(inputs)
-    assert call["with"] == {"version": "${{ inputs.version }}", "commit": "${{ needs.gate.outputs.commit }}"}
+    assert call["with"] == {
+        "version": "${{ inputs.version }}", "commit": "${{ needs.gate.outputs.commit }}", "artifact": step(release, "build", KEEP_STEP)["with"]["name"],
+    }
     assert "commit" in workflow("release-gate.yml")[True]["workflow_call"]["outputs"]
 
 
@@ -190,24 +220,49 @@ def test_without_a_checkout_the_refusal_step_fails(release, tmp_path):
     assert result.returncode != 0
 
 
-def test_the_build_tags_the_gated_commit_in_its_own_checkout_then_verifies_it(release, tmp_path):
+def test_the_build_tags_the_gated_commit_in_its_own_checkout(release, tmp_path):
     """RELEASE-12."""
-    result, seen, commit = run_verify_step(release, tmp_path, "0.21.0")
-    distribution = tomllib.loads((WORKFLOWS.parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"][
-        "name"
-    ]
-    assert result.returncode == 0
-    assert git(tmp_path / "checkout", "tag", "--points-at", commit).stdout == "v0.21.0\n"
-    assert seen == [
-        f"sync --locked --reinstall-package {distribution} | v0.21.0",
-        "run --locked python scripts/verify_release.py | v0.21.0",
-    ]
+    result, checkout, commit = run_tag_step(release, tmp_path, "0.21.0")
+    assert (result.returncode, git(checkout, "tag", "--points-at", commit).stdout) == (0, "v0.21.0\n")
+
+
+def test_the_build_verifies_the_release_in_the_environment_the_wheel_set_was_installed_into(release, tmp_path):
+    """RELEASE-12, RELEASE-28: `scripts/verify_release.py` runs under the python of the environment the build installed
+    the wheel set into, in the checkout where the tag stands."""
+    result, seen = run_verify_step(release, tmp_path, "0.21.0")
+    assert (result.returncode, seen) == (0, ["scripts/verify_release.py | v0.21.0"])
 
 
 def test_a_failed_verification_fails_the_build(release, tmp_path):
     """RELEASE-12."""
-    result, _, _ = run_verify_step(release, tmp_path, "0.21.0", failing="run")
+    result, _ = run_verify_step(release, tmp_path, "0.21.0", failing="scripts/verify_release.py")
     assert result.returncode == 1
+
+
+def test_the_build_tags_then_builds_then_verifies_then_keeps_the_set(release):
+    """RELEASE-12, RELEASE-26, RELEASE-28: the set is built at the tag, verified from the installed files and kept for the
+    tag job, in that order, after the refusal of another commit."""
+    assert step_names(release, "build")[2:] == ["Set up uv", TAG_STEP, BUILD_STEP, VERIFY_STEP, KEEP_STEP]
+
+
+def test_the_tag_job_publishes_the_files_the_build_uploaded_from_no_cache(release):
+    """RELEASE-26, TAG-3, TAG-4: the artifact the tag job takes is the one the build uploads, from the directory the
+    build wrote the set to, and the build reads no cache."""
+    upload = step(release, "build", KEEP_STEP)
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert (
+        release["jobs"]["tag"]["with"]["artifact"], upload["with"]["path"], upload["with"]["if-no-files-found"],
+        step(release, "build", "Set up uv")["with"]["enable-cache"],
+    ) == (upload["with"]["name"], build_arguments(release, "build")[0], "error", False)
+
+
+def test_ci_builds_the_wheel_set_and_installs_it_as_the_release_does(release):
+    """RELEASE-29: CI's `tests` job runs the release build's own build command, then asks the installed quality its version."""
+    tests = workflow("ci.yml")["jobs"]["tests"]["steps"]
+    environment = wheel_set_environment(release, Path("$RUNNER_TEMP"))
+    builds = [candidate["run"] for candidate in tests if "build_wheel_set.py" in candidate.get("run", "")]
+    asks = [candidate["run"] for candidate in tests if candidate.get("run", "").endswith("--version")]
+    assert (builds, asks) == ([step_script(release, "build", BUILD_STEP)], [f'"{environment}/bin/quality" --version'])
 
 
 @pytest.mark.parametrize("version", ["0.0.0", "0.21.0", "10.200.3000"])

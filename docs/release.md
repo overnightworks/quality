@@ -319,12 +319,26 @@ dependency, and an existing pin converts at its repository's next release. A dev
 
 ## quality's own release
 
-- RELEASE-21: A dispatch of quality's `release.yml` gates, builds, tags and publishes a release without files, with GitHub's generated
-  notes. An agent dispatches it once the release pull request's review and CI are green on `main`:
+- RELEASE-21: A dispatch of quality's `release.yml` gates, builds, tags and publishes a release with its wheel set (RELEASE-26)
+  and GitHub's generated notes. An agent dispatches it once the release pull request's review and CI are green on `main`:
 
 ```sh
 gh workflow run release.yml -R overnightworks/quality -f version=X.Y.Z
 ```
+
+- RELEASE-26: quality's release carries its wheel set: a wheel of quality, one of each fleet package its `uv.lock` takes from
+  git, and a `requirements.txt` that pins every runtime dependency by its hashes.
+- RELEASE-27: The build fetches no build requirement but the backends `uv.lock` pins by hash, as wheels, and refuses a package
+  whose `build-system` requirement they do not satisfy.
+- RELEASE-28: The build refuses unless its wheel set, read from the built files, installs with
+  `uv pip install --no-deps --no-build --require-hashes --no-config` and the installed quality's version is the tag's.
+- RELEASE-29: quality's CI builds the wheel set from each pull request's commit and installs it as RELEASE-28 does, so a build
+  that would fail fails before a release.
+
+`scripts/build_wheel_set.py` builds the set and installs it from the built files; the release's build job and CI's `tests` job
+run it alike. `requirements.txt` names the three fleet wheels by their release download address and sha256, and the build
+installs the same lines with each address replaced by its file. The build backends come from the `build` dependency group,
+which `uv.lock` pins by hash.
 
 ## The standard
 
