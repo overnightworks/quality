@@ -46,6 +46,14 @@ def refused(pair: str) -> tuple[int, str, str, str]:
     return 2, "", pair, f"```\n{pair}```\n"
 
 
+@pytest.fixture
+def git_calls(fake_git, elsewhere):
+    """The file that records each git command the verdict runs."""
+    calls = elsewhere / "git-calls"
+    fake_git(f'echo "$@" >> "{calls}"')
+    return calls
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -57,27 +65,18 @@ def refused(pair: str) -> tuple[int, str, str, str]:
     ],
 )
 def test_a_variable_the_gate_sets_that_is_missing_is_its_pair_before_git_is_asked(
-    monkeypatch, run_env, door, fake_git, elsewhere, name, value
+    request, monkeypatch, run_env, door, name, value
 ):
     """CALLER-10, VERDICT-43: on a pull request's run, no git runs before every variable is valid."""
     repo, _ = run_env
     join_pull_request(monkeypatch, repo, head_commit(repo))
-    calls = elsewhere / "git-calls"
-    fake_git(f'echo "$@" >> "{calls}"')
+    git_calls = request.getfixturevalue("git_calls")  # recorded only from here, after the setup's own git calls
     if value is None:
         monkeypatch.delenv(name)
     else:
         monkeypatch.setenv(name, value)
     assert door() == refused(f"error: {name} is not set\n{SET_BY_THE_GATE}\n")
-    assert not calls.exists()
-
-
-@pytest.fixture
-def git_calls(fake_git, elsewhere):
-    """The file that records each git command the verdict runs."""
-    calls = elsewhere / "git-calls"
-    fake_git(f'echo "$@" >> "{calls}"')
-    return calls
+    assert not git_calls.exists()
 
 
 @pytest.mark.parametrize(
