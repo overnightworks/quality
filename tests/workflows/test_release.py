@@ -256,6 +256,16 @@ def test_the_tag_job_publishes_the_files_the_build_uploaded_from_no_cache(releas
     ) == (upload["with"]["name"], build_arguments(release, "build")[0], "error", False)
 
 
+def test_the_build_job_never_syncs_the_project_that_it_builds_the_wheel_set_from(release):
+    """RELEASE-27: a project sync builds quality, design and logline with backends fetched without a hash, so no step of the
+    job that writes the set runs `uv sync`, and each `uv run` of it runs without the project."""
+    commands = [candidate["run"] for candidate in release["jobs"]["build"]["steps"] if "run" in candidate]
+    uv_runs = [command for command in commands if "uv run" in command]
+    assert uv_runs
+    assert not [command for command in commands if "uv sync" in command]
+    assert all("--no-project" in command and "--isolated" in command for command in uv_runs)
+
+
 def test_ci_builds_the_wheel_set_and_installs_it_as_the_release_does(release):
     """RELEASE-29: CI's `tests` job runs the release build's own build command, then asks the installed quality its version."""
     tests = workflow("ci.yml")["jobs"]["tests"]["steps"]

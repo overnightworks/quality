@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import zipfile
@@ -73,7 +74,9 @@ elif argv[:2] == ["pip", "install"]:
     scenario_path.write_text(Path(option("-r")).read_text())
 elif argv[0] == "venv":
     Path(argv[-1], "bin").mkdir(parents=True)
-    Path(argv[-1], "bin", "python").write_text("")
+    python = Path(argv[-1], "bin", "python")
+    python.write_text("#!/bin/sh\\nexec {python} \\"$@\\"\\n")
+    python.chmod(0o755)
 """
 
 FAKE_GIT = """#!{python}
@@ -150,7 +153,9 @@ def test_the_requirements_name_every_runtime_package_by_its_hashes_and_the_fleet
     """RELEASE-26: each runtime package is on one line with its hashes, and the three fleet packages are named by their
     release download address and the hash of their built file."""
     wheels = wheels_of(tmp_path)
-    lines = requirements_text(locked_packages(RUNTIME), wheels, f"v{VERSION}").splitlines()
+    lines = requirements_text(
+        locked_packages(RUNTIME), wheels, lambda wheel: checkout.release_download_address(f"v{VERSION}", wheel.name)
+    ).splitlines()
     fleet = {
         name: f"{name} @ {checkout.release_download_address(f'v{VERSION}', wheel.name)} --hash=sha256:{sha256_of(wheel)}"
         for name, wheel in wheels.items()
@@ -166,7 +171,7 @@ def test_the_requirements_name_every_runtime_package_by_its_hashes_and_the_fleet
 def test_a_locked_package_without_a_hash_is_refused_by_name(tmp_path):
     """RELEASE-26: a package the lock gives no hash is never written unhashed."""
     with pytest.raises(Refused, match="click==8.5.0"):
-        requirements_text(locked_packages("click==8.5.0\n"), wheels_of(tmp_path), f"v{VERSION}")
+        requirements_text(locked_packages("click==8.5.0\n"), wheels_of(tmp_path), str)
 
 
 def test_a_package_from_git_without_a_built_wheel_is_refused_by_name(tmp_path):
@@ -174,7 +179,7 @@ def test_a_package_from_git_without_a_built_wheel_is_refused_by_name(tmp_path):
     wheels = wheels_of(tmp_path)
     del wheels["overnightworks-logline"]
     with pytest.raises(Refused, match="overnightworks-logline"):
-        requirements_text(locked_packages(RUNTIME), wheels, f"v{VERSION}")
+        requirements_text(locked_packages(RUNTIME), wheels, str)
 
 
 def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_locked_commits(tools, tmp_path, capsys):
@@ -252,6 +257,20 @@ def test_the_set_installs_from_the_built_files_without_dependencies_builds_or_un
     assert sorted(path.name for path in files) == sorted(wheel.name for wheel in dist.glob("*.whl"))
     assert all(path.parent == dist for path in files)
     assert [line.split(" --hash=", 1)[1:] for line in installed.splitlines()] == [line.split(" --hash=", 1)[1:] for line in written.splitlines()]
+
+
+def test_the_set_is_built_by_a_python_that_cannot_import_quality(tools, tmp_path):
+    """RELEASE-27: the build runs in an environment with nothing installed, so the project is never synced to run it; what
+    needs quality's code is asked of the quality installed in the set's own environment."""
+    interpreter = [sys.executable, "-I", "-S"]
+    cannot = subprocess.run([*interpreter, "-c", "import quality.checkout"], capture_output=True, text=True, check=False)
+    dist = tmp_path / "dist"
+    done = subprocess.run(
+        [*interpreter, str(SCRIPT), str(dist), "--venv", str(tmp_path / "venv")],
+        capture_output=True, text=True, check=False, env={"PATH": os.environ["PATH"]},
+    )
+    assert (cannot.returncode != 0, done.returncode, done.stderr) == (True, 0, "")
+    assert checkout.GATE_URL in (dist / "requirements.txt").read_text()
 
 
 def test_the_script_run_as_a_program_names_its_arguments_and_builds_nothing_for_help():

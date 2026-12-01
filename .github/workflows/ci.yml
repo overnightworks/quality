@@ -55,7 +55,7 @@ jobs:
         run: uv run --locked pytest -n auto --cov --cov-report=xml
 
       - name: Build the wheel set and install it from its files
-        run: uv run --locked python scripts/build_wheel_set.py dist --venv "$RUNNER_TEMP/wheel-set"
+        run: uv run --isolated --no-project python scripts/build_wheel_set.py dist --venv "$RUNNER_TEMP/wheel-set"
 
       - name: Ask the installed quality its version
         run: '"$RUNNER_TEMP/wheel-set/bin/quality" --version'

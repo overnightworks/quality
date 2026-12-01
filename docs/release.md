@@ -336,9 +336,13 @@ gh workflow run release.yml -R overnightworks/quality -f version=X.Y.Z
   that would fail fails before a release.
 
 `scripts/build_wheel_set.py` builds the set and installs it from the built files; the release's build job and CI's `tests` job
-run it alike. `requirements.txt` names the three fleet wheels by their release download address and sha256, and the build
-installs the same lines with each address replaced by its file. The build backends come from the `build` dependency group,
-which `uv.lock` pins by hash.
+run it alike, as `uv run --isolated --no-project python scripts/build_wheel_set.py`. That command builds nothing before the
+set: it never syncs the project, whose editable install, with design and logline from git, would build with backends fetched
+without a hash, and it runs the script, which uses only the standard library, in an empty environment. `requirements.txt`
+names the three fleet wheels by their release download address and sha256, and the build installs the same lines with each
+address replaced by its file. Once the set is installed, the quality in that environment answers what only its code knows,
+its wheel's file name and the release address, and `requirements.txt` is written with the answers. The build backends come
+from the `build` dependency group, which `uv.lock` pins by hash.
 
 ## The standard
 
