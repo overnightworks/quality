@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import checkout, spec_length
+from quality import checkout, spec_definitions, spec_length
 from quality.baseline_file import BASELINE_PATH
 from quality.report import FindingEvent
 from quality.rules import Area, Rule
@@ -29,17 +29,15 @@ def rule(identifier: str, count: int) -> str:
     return f"- {identifier}: {words(count)}"
 
 
-DEFINED_ID = re.compile(r"(?m)^\s*(?:[-*+]\s+|\|\s*)([A-Z]+-[0-9]+)(?::|\s*\|)")
-
-
 def citing(files: dict[str, str | bytes | None]) -> dict[str, str | None]:
     """The test file of each Markdown file in `files` that cites every ID the file defines (None: it needs none), so no
     tree here has an uncited ID that would turn the run red beside the length rule."""
     cites: dict[str, str | None] = {}
     for path, content in files.items():
-        if path.endswith(".md"):
+        if spec_definitions.is_spec_file(path):
             text = content.decode("utf-8", "ignore") if isinstance(content, bytes) else content or ""
-            tests = "".join(f'def test_{number}():\n    """{identifier}: it."""\n\n\n' for number, identifier in enumerate(DEFINED_ID.findall(text)))
+            live = [identifier for identifier, found in spec_definitions.define({path: text}).items() if found[0].live]
+            tests = "".join(f'def test_{number}():\n    """{identifier}: it."""\n\n\n' for number, identifier in enumerate(live))
             cites[f"tests/test_cites_{re.sub(r'\W', '_', path)}.py"] = tests or None
     return cites
 
