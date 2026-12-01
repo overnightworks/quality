@@ -83,7 +83,7 @@ def seconds(count):
     ("reading", "cells"),
     [
         (None, ("—",) * 5),
-        (JobTime(3, None, None, None, ()), ("—",) * 5),
+        (JobTime(3, None, None, None, ()), ("3", "—", "—", "—", "none")),
         (JobsUnread("cannot read jobs"), ("cannot read jobs", "—", "—", "—", "—")),
         (JobTime(5, seconds(300), seconds(75), seconds(75), ()), ("5", "5m00s", "1m15s", "1m15s", "none")),
         (JobTime(5, None, None, seconds(7), ()), ("5", "—", "—", "7s", "none")),

@@ -127,7 +127,7 @@ def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, st
         return (reading.reason,) * 5
     if isinstance(reading, JobsUnread):
         return (reading.reason, *[DASH] * 4)
-    if reading is None or (reading.queue_p90 is None and reading.chain is None):
+    if reading is None:
         return (DASH,) * 5
     over = ", ".join(f"{name} {output.format_duration(wall.total_seconds())}" for name, wall in reading.over_limit)
     return (str(reading.commits), _duration(reading.chain), _duration(reading.waiting), _duration(reading.queue_p90), over or "none")
