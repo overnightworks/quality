@@ -572,7 +572,7 @@ def _debt_extent(verdict: AreaVerdict, extents: Mapping[Rule, Extent | None]) ->
     limits = [counted(extents[Rule.JOB_TIMEOUT], baseline_file.JOB_LIMIT)] if extents[Rule.JOB_TIMEOUT] else []
     held_parts = [counted(extents[Rule.SPEC_CITATION], baseline_file.UNCITED_SPEC_ID)] if extents[Rule.SPEC_CITATION] else []
     if isinstance(held_twins := extents[Rule.TEST_TWIN], TwinExtent):
-        held_parts += [counted(total, noun) for noun, total in held_twins.totals.items() if total]
+        held_parts += [counted(total, kind.noun) for kind, total in held_twins.totals.items() if total]
     return _DEBT_EXTENT[verdict.measurement](_DebtCounts(entries, pairs, limits, held_parts))
 
 

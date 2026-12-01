@@ -15,7 +15,7 @@ from typing import NamedTuple, Self
 
 from quality import __version__, checkout, repository
 from quality.output import counted
-from quality.report import Note, NoteEvent
+from quality.report import Note, NoteEvent, TwinKind
 
 BASELINE_PATH = "quality/baseline.toml"
 FIX_COMMAND = "quality check --fix"
@@ -91,21 +91,6 @@ class DirectoryKey(NamedTuple):
 AdapterCounts = dict[str, int]
 
 
-class TwinKind(Enum):
-    """What a `[test_twins]` count counts, by its key in the file and the noun a finding and a note use for it."""
-
-    noun: str
-
-    TWINS = "twins", "test twin"
-    HELPERS = "helpers", "copied test helper"
-
-    def __new__(cls, key: str, noun: str) -> Self:
-        member = object.__new__(cls)
-        member._value_ = key
-        member.noun = noun
-        return member
-
-
 class TwinKey(NamedTuple):
     """One test twin entry: a test file and the kind of count held for it."""
 
@@ -120,14 +105,14 @@ class TwinKey(NamedTuple):
 TwinEntries = dict[TwinKey, int]
 
 
-def twin_totals(entries: TwinEntries) -> dict[str, int]:
-    """The held count of each kind summed over the test files, by the kind's noun, a kind at zero included."""
-    return {kind.noun: sum(count for key, count in entries.items() if key.kind is kind) for kind in TwinKind}
+def twin_totals(entries: TwinEntries) -> dict[TwinKind, int]:
+    """The held count of each kind summed over the test files, a kind at zero included."""
+    return {kind: sum(count for key, count in entries.items() if key.kind is kind) for kind in TwinKind}
 
 
 def counted_twins(entries: TwinEntries) -> list[str]:
     """The totals of each kind as a person reads them, a kind at zero included: `1 test twin`, `2 copied test helpers`."""
-    return [counted(total, noun) for noun, total in twin_totals(entries).items()]
+    return [counted(total, kind.noun) for kind, total in twin_totals(entries).items()]
 
 
 def adapter_directory(test: str) -> str:

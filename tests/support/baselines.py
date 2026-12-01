@@ -57,6 +57,11 @@ def twin_table(counts: dict[str, dict[str, int]]) -> str:
     return f"[test_twins]\n{lines}"
 
 
+def held_twin_baseline(counts: dict[str, dict[str, int]]) -> str:
+    """The rendered baseline file that holds the size and clone tables and `counts` as its `[test_twins]` table."""
+    return rendered(SIZE_AND_CLONES + twin_table(counts))
+
+
 def holding_spec_ids(*identifiers: str) -> str:
     """The rendered baseline of a repository whose `[spec_citations]` table holds `identifiers` as uncited."""
     return rendered(f"[file_lines]\n\n[clones]\n\n{spec_table(*identifiers)}")

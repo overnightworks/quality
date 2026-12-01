@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from quality.baseline_file import BASELINE_PATH, TwinKey, TwinKind, load_baseline
-from tests.support.baselines import SIZE_AND_CLONES, rendered, twin_table
+from quality.baseline_file import BASELINE_PATH, TwinKey, load_baseline
+from quality.report import TwinKind
+from tests.support.baselines import SIZE_AND_CLONES, held_twin_baseline, rendered
 from tests.support.door import (
     DRY_RUN_WORDS,
     FIX_WORDS,
@@ -80,7 +81,7 @@ def test_the_fix_records_the_table_where_the_baseline_lacks_it_and_git_never_hel
 
 def test_a_tree_without_a_python_test_file_gets_no_table_and_git_is_not_asked(build_repo, capsys):
     """TWIN-18: with nothing to count nothing is recorded, so a table git held and the file lost does not refuse."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table({}))})
+    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: held_twin_baseline({})})
     put(repo / BASELINE_PATH, rendered(SIZE_AND_CLONES))
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, "test_twins" in (repo / BASELINE_PATH).read_text()) == (0, False), out
@@ -89,7 +90,7 @@ def test_a_tree_without_a_python_test_file_gets_no_table_and_git_is_not_asked(bu
 @pytest.mark.parametrize("words", [FIX_WORDS, DRY_RUN_WORDS], ids=["the fix", "the dry run"])
 def test_a_table_git_holds_is_not_recorded_again_where_the_fix_would_record_it(build_repo, capsys, words):
     """TWIN-19: a baseline that lost the table although git holds it refuses with the restore step, exit 2, and nothing is written."""
-    repo = build_repo({A: TWO_TWINS, BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table({A: {"twins": 1}}))})
+    repo = build_repo({A: TWO_TWINS, BASELINE_PATH: held_twin_baseline({A: {"twins": 1}})})
     put(repo / BASELINE_PATH, rendered(SIZE_AND_CLONES))
     assert_refused_with_restore_step(capsys, repo, words, "quality/baseline.toml lost its [test_twins] table, which git holds")
 
@@ -99,7 +100,7 @@ def test_the_fix_lowers_a_fallen_count_drops_a_kind_at_zero_and_a_gone_file_and_
     stays as it is and a file without an entry gets none."""
     files = {A: THREE_TWINS, B: twin_test("test_b"), C: THREE_TWINS, "tests/test_d.py": TWO_TWINS}
     table = {A: {"twins": 3}, B: {"helpers": 1}, C: {"twins": 1}, "tests/test_gone.py": {"twins": 2}}
-    repo = build_repo({**files, BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table(table))})
+    repo = build_repo({**files, BASELINE_PATH: held_twin_baseline(table)})
     planned, done = both(capsys, repo)
     assert (planned[0], done[0]) == (1, 1)
     assert counts_in(repo) == {(A, "twins"): 2, (C, "twins"): 1}
@@ -115,9 +116,9 @@ def moved(pull_request, committed: dict[str, dict[str, int]], held: dict[str, di
     repo, commit_base = pull_request
     for name, text in files.items():
         put(repo / name, text)
-    commit_base(rendered(SIZE_AND_CLONES + twin_table(committed)))
+    commit_base(held_twin_baseline(committed))
     git(repo, "mv", A, B)
-    put(repo / BASELINE_PATH, rendered(SIZE_AND_CLONES + twin_table(held)))
+    put(repo / BASELINE_PATH, held_twin_baseline(held))
     return repo
 
 
@@ -144,7 +145,7 @@ def test_an_entry_git_cannot_place_refuses_and_writes_nothing(pull_request, caps
 @pytest.mark.parametrize("words", [FIX_WORDS, DRY_RUN_WORDS], ids=["the fix", "the dry run"])
 def test_a_tracked_test_file_the_tree_lacks_refuses_the_fix_with_the_table_and_writes_nothing(build_repo, capsys, words):
     """TWIN-17, TWIN-21: the rule cannot judge, naming the file, with its step, exit 2, in the dry run too."""
-    repo = build_repo({A: TWO_TWINS, B: helper("make_b"), BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table({A: {"twins": 2}}))})
+    repo = build_repo({A: TWO_TWINS, B: helper("make_b"), BASELINE_PATH: held_twin_baseline({A: {"twins": 2}})})
     deleted_from_disk(repo, B)
     tree = tree_of(repo)
     code, out, err = fixed(capsys, repo, *words)
@@ -162,7 +163,7 @@ def test_a_tracked_test_file_the_tree_lacks_keeps_the_fix_from_recording_without
 
 def test_a_test_file_python_cannot_parse_refuses_the_area_and_leaves_the_table_untouched(build_repo, capsys):
     """SIZE-10: the unparsable file refuses the area through `size`, so the fix writes nothing."""
-    repo = build_repo({A: TWO_TWINS, B: "def broken(:\n", BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table({A: {"twins": 1}}))})
+    repo = build_repo({A: TWO_TWINS, B: "def broken(:\n", BASELINE_PATH: held_twin_baseline({A: {"twins": 1}})})
     before = digest(repo)
     code, _, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, digest(repo)) == (2, before)

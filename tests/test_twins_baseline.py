@@ -6,7 +6,7 @@ import pytest
 from quality.baseline_file import BASELINE_PATH
 from quality.report import FindingEvent
 from quality.rules import Rule
-from tests.support.baselines import SIZE_AND_CLONES, rendered, twin_table
+from tests.support.baselines import SIZE_AND_CLONES, held_twin_baseline
 from tests.support.check import area_fact, event_line_fact, rule_findings
 from tests.support.door import fixed, squashed
 from tests.support.git_repositories import git
@@ -20,7 +20,7 @@ FIX_COMMAND = "quality check --fix"
 
 
 def held(counts: dict[str, dict[str, int]]) -> dict[str, str]:
-    return {BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table(counts))}
+    return {BASELINE_PATH: held_twin_baseline(counts)}
 
 
 def line_of(text: str, declaration: str) -> int:

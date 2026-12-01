@@ -22,12 +22,21 @@ from quality.baseline_file import (
     Baseline,
     TwinEntries,
     TwinKey,
-    TwinKind,
     lowered_count_note,
     twin_totals,
 )
 from quality.output import SEPARATOR, counted
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult, TwinExtent
+from quality.report import (
+    CannotJudge,
+    Finding,
+    FindingEvent,
+    Instruction,
+    Note,
+    NoteEvent,
+    RuleResult,
+    TwinExtent,
+    TwinKind,
+)
 from quality.rules import Rule
 
 MIN_TEST_TOKENS = 12
