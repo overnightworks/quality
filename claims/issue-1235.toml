@@ -1,8 +1,0 @@
-claim_id = "0032f8e0a13b4ddd9c7f57eea7a4e52e"
-agent = "Claude d49a0647-099a-4082-9f52-bcf159ee886d"
-role = "builder"
-base = "16b67fe0ff1c1cbc5b7327c146178904a9b1cc63"
-branch = "claude/issue-1235-verdict-refuses-runs-off-default"
-scope = [".github/workflows/gate.yml", "docs/gate.md", "docs/rules.md", "src/quality/sonar.py", "src/quality/verdict.py", "tests/support/verdict.py", "tests/test_verdict.py", "tests/test_verdict_door.py", "tests/test_verdict_frame.py", "tests/workflows/test_gate_sonar.py"]
-opened_commit = "665cd89b924d4fddaa191991dcadf964c3f3c3bd"
-whole_reason = "One refusal, its variable and its row travel together: the verdict, the workflow that feeds it, the docs that own its sentences and the tests that pin them."
