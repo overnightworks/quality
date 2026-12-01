@@ -68,6 +68,7 @@ RELEASE_0_27 = "v0.27.0"
 RELEASE_0_28 = "v0.28.0"
 RELEASE_0_29 = "v0.29.0"
 RELEASE_0_30 = "v0.30.0"
+RELEASE_0_31 = "v0.31.0"
 
 
 class Area(StrEnum):
@@ -81,7 +82,7 @@ class Area(StrEnum):
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass"
-    DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), and pytest's per-test durations (addopts)"
+    DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), pytest's per-test durations (addopts) and coverage floors (configurations, workflow calls)"
     CODE = "code", "Python source: security findings and print calls"
 
     def __new__(cls, word: str, help_line: str) -> Self:
@@ -145,6 +146,7 @@ class Rule(StrEnum):
     VITEST_RANDOM = "vitest-random", Area.DEPENDENCIES, RELEASE_0_25, Switch.ALWAYS
     NODE_TEST_RANDOM = "node-test-random", Area.DEPENDENCIES, RELEASE_0_26, Switch.ALWAYS
     PYTEST_DURATIONS = "pytest-durations", Area.DEPENDENCIES, RELEASE_0_29, Switch.ALWAYS
+    COVERAGE_FLOOR = "coverage-floor", Area.DEPENDENCIES, RELEASE_0_31, Switch.ALWAYS
 
     def __new__(
         cls, rule_id: str, area: Area, first_release: str | None, switch: Switch, *switched: SwitchChange

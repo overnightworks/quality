@@ -366,9 +366,15 @@ def rows_of(printed: str, finding: Finding) -> list[FindingRow]:
     return [row for row in finding_rows(printed, finding.location) if row.event is finding.event]
 
 
+def rule_verdict(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> check.RuleVerdict:
+    """The verdict `rule` returns over `repo` before the door prints it, over its own area and the areas `named`."""
+    (verdict,) = (verdict for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule)
+    return verdict
+
+
 def rule_findings(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> list[Finding]:
     """The findings `rule` returns over `repo` before the door prints them, over its own area and the areas `named`."""
-    return [finding for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule for finding in verdict.findings]
+    return list(rule_verdict(repo, rule, named).findings)
 
 
 def judge_workflow(rule: Rule) -> Callable[..., list[Finding]]:

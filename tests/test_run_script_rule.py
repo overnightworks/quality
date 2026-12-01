@@ -67,7 +67,7 @@ SCRIPT_RULES = [
             ("pytest -n 0", SERIAL, "pytest runs with -n 0"),
             ("pytest -n x", INVALID, "-n count is not a number above zero or auto"),
             ("pytest -q \\", "  tests"),
-            "uv run --locked pytest -n auto --cov",
+            "uv run --locked pytest -n auto",
             "# pytest-workers: browser tests share one stack",
             "pass -n auto, or explain on the line above: # pytest-workers: <reason>",
         ),

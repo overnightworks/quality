@@ -4,7 +4,7 @@ from pathlib import Path
 from quality import architecture
 from quality.report import CannotJudge, Finding, RuleResult
 from quality.rules import Area, Rule
-from tests.support.check import check_result
+from tests.support.check import rule_verdict
 
 SHOP = {"src/shop/__init__.py": "", "src/shop/web.py": "", "src/shop/api.py": "", "src/shop/db.py": "x = 1\n"}
 
@@ -136,8 +136,7 @@ def shop_with_adapters(
 
 def imports_verdict(repo: Path, rule: Rule):
     """The verdict of `rule` over the imports area of `repo`."""
-    (verdict,) = (verdict for verdict in check_result(repo, named=[Area.IMPORTS]).verdicts if verdict.rule is rule)
-    return verdict
+    return rule_verdict(repo, rule, named=[Area.IMPORTS])
 
 
 def adapter_verdict(repo: Path):
