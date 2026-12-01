@@ -136,3 +136,10 @@ def test_a_test_file_whose_deletion_is_staged_is_no_missing_file(build_repo):
     repo = build_repo({A: TWO_TWINS, B: helper("make_b"), **held({A: {"twins": 1}})})
     git(repo, "rm", "-q", B)
     assert findings_of(repo) == []
+
+
+def test_a_malformed_twin_table_is_the_malformed_baseline_refusal_with_exit_2(build_repo, capsys):
+    """TWIN-11: a count that is no positive whole number refuses the baseline, naming the entry, and `check` exits 2."""
+    repo = build_repo({A: TWO_TWINS, BASELINE_PATH: SIZE_AND_CLONES + f'[test_twins]\n"{A}" = {{ twins = 0 }}\n'})
+    code, out, err = fixed(capsys, repo, "check", "debt")
+    assert (code, f"test_twins.{A}.twins as a positive count" in out + err) == (2, True), out + err
