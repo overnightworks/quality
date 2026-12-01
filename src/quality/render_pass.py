@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from quality import catalog_rules, workflow_document
-from quality.config import Declarations
+from quality.config import Declarations, add_to_mandatory_jobs
 from quality.config_entries import CONFIG_PATH
 from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
@@ -28,7 +28,7 @@ def _unmet(root: Path, tracked: list[str], declarations: Declarations, catalog_c
     if job not in workflow_document.job_names(root, tracked):
         return _finding(f'render pass "{job}" is no job of a tracked workflow', NOT_A_JOB_FIX)
     if job not in declarations.mandatory_jobs:
-        return _finding(f'render pass "{job}" is not a mandatory job', f'add "{job}" to [gate] mandatory_jobs')
+        return _finding(f'render pass "{job}" is not a mandatory job', add_to_mandatory_jobs(f'"{job}"'))
     return None
 
 

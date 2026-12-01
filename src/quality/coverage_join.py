@@ -10,7 +10,7 @@ from pathlib import Path
 
 from yaml.nodes import ScalarNode
 
-from quality.config import Declarations
+from quality.config import Declarations, add_to_mandatory_jobs
 from quality.coverage_config import COVERAGE
 from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
@@ -30,7 +30,6 @@ from quality.workflow_document import (
 
 COMBINE = "combine"
 REPORT_COMMANDS = frozenset({"report", "xml", "json", "lcov", "html"})
-MANDATORY_JOBS_KEY = "[gate] mandatory_jobs"
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,7 @@ def check_coverage_join(root: Path, tracked: list[str], declarations: Callable[[
 
 
 def _finding(join: JoiningJob) -> Finding:
-    fix = f"give job {join.job.id} a plain name and add it to {MANDATORY_JOBS_KEY}" if join.listed is None else f'add "{join.listed}" to {MANDATORY_JOBS_KEY}'
+    fix = f"give job {join.job.id} a plain name and {add_to_mandatory_jobs('it')}" if join.listed is None else add_to_mandatory_jobs(f'"{join.listed}"')
     fact = f"job {join.job.id} joins coverage data and is not a mandatory job"
     return Finding(Rule.COVERAGE_JOIN, join.workflow, line_of(join.job.key), fact, fix, event=FindingEvent.MISSING)
 

@@ -52,6 +52,7 @@ GENERATED_FILE_HEADING = "[[size.generated]]"
 FOREIGN_PREFIX_HEADING = "[[spec_citations.foreign]]"
 IMPLEMENTED_DOCUMENT_HEADING = "[[spec_citations.implemented]]"
 LANGUAGES_HEADING = "[languages]"
+MANDATORY_JOBS_KEY = f"{GATE_HEADING} mandatory_jobs"
 EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'mandatory_jobs = ["checks"]')
 LEGACY_EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'legacy = "fail"')
 LANGUAGES_EXAMPLE: config_entries.ExampleLines = (LANGUAGES_HEADING, 'render_pass = "render"')
@@ -285,6 +286,11 @@ class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry
     declarations: tuple[Declaration, ...]
     allow_lists: AllowLists[RootRecord, LayoutRecord]
     render_pass: RenderPass
+
+
+def add_to_mandatory_jobs(job: str) -> str:
+    """The fix that lists a job in the gate's mandatory jobs: `job` is the quoted name, or a word for a job the fix already named."""
+    return f"add {job} to {MANDATORY_JOBS_KEY}"
 
 
 def secret_allowance_entry(allowance: Allowance) -> config_entries.ExampleLines:
