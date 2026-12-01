@@ -167,14 +167,11 @@ one that renders byte for byte stays untouched. It never raises an entry and nev
 what grew or is new stays a finding, and a raise is a hand edit with a declared loosening ([rules](rules.md)). A file git renamed into the index
 since the ceiling's last commit takes its entries with it ([rules](rules.md)). An entry whose path the index no longer
 tracks, whose Python or script function is gone or whose file is declared generated goes; one only missing from disk stands; a
-held pair the tree lost goes, and so does a held spec ID that is now cited, retired or undefined, which `--fix` never adds
-([rules](rules.md)). A held `[job_minutes]` entry falls to its job's rounded-up limit or goes where it is no
+held pair the tree lost goes ([rules](rules.md)). A held `[job_minutes]` entry falls to its job's rounded-up limit or goes where it is no
 debt or its job is gone, and a workflow that cannot be read refuses the whole fix while such an entry is held
 ([rules](rules.md)). Where the file has no `[job_minutes]` table and git never held one, it records the jobs above 15 at
 their rounded-up limits, none where no job is above 15 and none where a workflow cannot be read ([rules](rules.md)), and
-without a `[spec_citations]` table, where git never held one and the tree defines a live ID with no undefined or
-retired citation, no duplicate and no unread file, it records the uncited IDs ([rules](rules.md)), and without an
-`[adapter_imports]` table, where git never held one and a registered `imports_adapter` mark exempts an import, it
+without an `[adapter_imports]` table, where git never held one and a registered `imports_adapter` mark exempts an import, it
 records the marked modules per test directory. A held `[adapter_imports]` count falls to the measured one and goes at
 0, never rises, and a count follows a renamed marked module to its new directory; without the contract that carries the
 id the table is left as it is. Without a `[test_twins]` table, where git never held one and the tree holds a Python test
@@ -182,9 +179,10 @@ file, every one on disk, it records each test file's twins and copied helpers, i
 to the measured counts, drops a kind at zero and a file git no longer tracks, follows a renamed file and never rises, and a
 tracked test file missing from disk refuses the fix while the table is held (TWIN-18 to TWIN-21). For the counts `quality check debt --fix` reads the import contracts and builds the
 import graph, and a read that cannot be judged refuses the fix while the table is held ([rules](rules.md)). A
-`[literal_text]` table is read and ignored, and the rewrite leaves it out ([rules](rules.md)). A
+`[literal_text]` or `[spec_citations]` table, which an earlier release wrote, is read and ignored, and the rewrite leaves it
+out ([rules](rules.md)). A
 ceiling or `[clones]` table git holds and the tree lacks, or a `[job_minutes]` table where a job above 15 would be
-recorded, a `[spec_citations]` table or a `[test_twins]` table where it would be recorded, refuses with the restore step, and a
+recorded or a `[test_twins]` table where it would be recorded, refuses with the restore step, and a
 shallow clone that cannot prove a first recording names `git fetch --unshallow` ([rules](rules.md)).
 
 - HELP-25: It takes no
@@ -632,7 +630,7 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-17: `clone` on v0.4.0 and, from v0.5.0 on, without a `[clones]` table in
   `quality/baseline.toml`,
 - FLEET-133: `test-twin` from v0.23.0 until v0.30.0 and, from v0.30.0 on, without a `[test_twins]` table in `quality/baseline.toml` (TWIN-6, TWIN-25),
-- FLEET-134: `spec-citation` without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118),
+- FLEET-134: `spec-citation` under a tag from v0.25.0 until the release that names the always-on switch, without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118; never on main, FLEET-137),
 - FLEET-135: `literal-text` under a tag below v0.16.0, which only measures, and from v0.16.0 until the release that names the catalogs declaration without a `[literal_text]` table (FLEET-101, FLEET-102; `SwitchChange` in `src/quality/rules.py`),
 - FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` on every release that has it, which reports notes only (LOGGING-6)), `not in <tag>` when the pinned release predates the rule,
 - FLEET-136: `no adapter contract` (`adapter-import` and `integration-marker`, when the clone's import-linter config holds no `forbidden` contract with the id `core-imports-no-adapter`) (ADAPTERIMPORT-21, INTEGRATION-11),
