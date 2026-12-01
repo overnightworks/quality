@@ -52,6 +52,7 @@ GENERATED_FILE_HEADING = "[[size.generated]]"
 FOREIGN_PREFIX_HEADING = "[[spec_citations.foreign]]"
 IMPLEMENTED_DOCUMENT_HEADING = "[[spec_citations.implemented]]"
 LANGUAGES_HEADING = "[languages]"
+MANDATORY_JOBS_KEY = f"{GATE_HEADING} mandatory_jobs"
 EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'mandatory_jobs = ["checks"]')
 LEGACY_EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'legacy = "fail"')
 LANGUAGES_EXAMPLE: config_entries.ExampleLines = (LANGUAGES_HEADING, 'render_pass = "render"')
@@ -262,19 +263,19 @@ class AllowLists[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntr
 
 @dataclass(frozen=True)
 class RenderPass:
-    """The job `[languages] render_pass` names (None where the key is absent) and the gate's mandatory jobs, read
-    leniently: a malformed `mandatory_jobs` lists none."""
+    """The job `[languages] render_pass` names, None where the key is absent."""
 
     job: str | None = None
-    mandatory_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class Declarations:
-    """What the check reads from one validated config of the head: the allow lists and the render-pass declaration."""
+    """What the check reads from one validated config of the head: the allow lists, the render-pass declaration and the gate's
+    mandatory jobs, read leniently: a malformed `mandatory_jobs` lists none."""
 
     allow_lists: AllowLists = field(default_factory=AllowLists)
     render_pass: RenderPass = field(default_factory=RenderPass)
+    mandatory_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -285,6 +286,11 @@ class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry
     declarations: tuple[Declaration, ...]
     allow_lists: AllowLists[RootRecord, LayoutRecord]
     render_pass: RenderPass
+
+
+def add_to_mandatory_jobs(job: str) -> str:
+    """The fix that lists a job in the gate's mandatory jobs: `job` is the quoted name, or a word for a job the fix already named."""
+    return f"add {job} to {MANDATORY_JOBS_KEY}"
 
 
 def secret_allowance_entry(allowance: Allowance) -> config_entries.ExampleLines:
@@ -352,7 +358,7 @@ def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, L
             _foreign_prefixes(tables["spec_citations"]),
             _implemented_documents(tables["spec_citations"]),
         ),
-        RenderPass(_render_pass_job(tables["languages"]), _job_names(gate)),
+        RenderPass(_render_pass_job(tables["languages"])),
     )
 
 
@@ -559,7 +565,7 @@ def runs_sonar(repo: Path) -> bool:
 
 
 def load_declarations(text: str | None) -> Declarations:
-    """Every list the repository allows or declares and its render-pass declaration; a missing config declares nothing.
+    """Every list the repository allows or declares, its render-pass declaration and its mandatory jobs; a missing config declares nothing.
 
     The whole document is validated, as the gate does: the check and the verdict refuse an unknown key and a malformed
     entry alike.
@@ -567,7 +573,7 @@ def load_declarations(text: str | None) -> Declarations:
     if text is None:
         return Declarations()
     document = _validated_document(text, ConfigSide.HEAD)
-    return Declarations(document.allow_lists, document.render_pass)
+    return Declarations(document.allow_lists, document.render_pass, _job_names(document.gate))
 
 
 def read_declarations(repo: Path) -> Declarations:

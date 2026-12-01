@@ -66,7 +66,7 @@ class _ListedJob:
 
 @dataclass(frozen=True)
 class JobsUnread:
-    """A repository whose jobs a failed read kept from a number."""
+    """A repository none of whose jobs listings could be read."""
 
     reason: str
 
@@ -92,32 +92,35 @@ def evenly(commits: Sequence[CommitToSample], size: int) -> list[CommitToSample]
 def read_job_time(
     name: str, commits: Sequence[CommitToSample], headers: Mapping[str, str], fetch: JobsFetch, deadline: RunDeadline
 ) -> tuple[JobTime | JobsUnread | JobsCut, int]:
-    """The sample's job numbers over the commits read before the deadline and the calls it made; a failed read is
-    JobsUnread, and a deadline spent before the first call is JobsCut."""
+    """The sample's job numbers over the commits whose listing was read before the deadline and the calls it made; a commit whose listing
+    cannot be read is left out, no listing read is JobsUnread, and a deadline spent before the first call is JobsCut."""
     queues: list[timedelta] = []
     durations: dict[str, list[timedelta]] = defaultdict(list)
     chains: list[timedelta] = []
     waits: list[timedelta] = []
-    calls = 0
-    try:
-        for commit in commits:
-            if deadline.left() <= 0:
-                break
-            calls += 1
+    calls = read = 0
+    for commit in commits:
+        if deadline.left() <= 0:
+            break
+        calls += 1
+        try:
             body, _ = fetch(JOBS_URL.format(name=name, run_id=commit.run_id), headers, _unreadable)
             listed, timed = _listed_jobs(body)
-            for job_name, queued, ran in timed:
-                queues.append(queued)
-                durations[job_name].append(ran)
-            measured = ci_time.measure(listed)
-            if measured is not None and measured.chain_running is not None:
-                chains.append(measured.chain_running)
-                waits.append(commit.wall - measured.chain_running)
-    except CannotJudge:
-        return JobsUnread(UNREADABLE), calls
+        except CannotJudge:
+            continue
+        read += 1
+        for job_name, queued, ran in timed:
+            queues.append(queued)
+            durations[job_name].append(ran)
+        measured = ci_time.measure(listed)
+        if measured is not None and measured.chain_running is not None:
+            chains.append(measured.chain_running)
+            waits.append(commit.wall - measured.chain_running)
     if not calls:
         return JobsCut(CUT_BY_TIME), calls
-    return JobTime(calls, _at_percent(chains, MEDIAN), _at_percent(waits, MEDIAN), _at_percent(queues, QUEUE), _over_limit(durations)), calls
+    if not read:
+        return JobsUnread(UNREADABLE), calls
+    return JobTime(read, _at_percent(chains, MEDIAN), _at_percent(waits, MEDIAN), _at_percent(queues, QUEUE), _over_limit(durations)), calls
 
 
 def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, str, str, str, str]:
