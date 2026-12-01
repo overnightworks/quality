@@ -3,6 +3,7 @@ import pytest
 from quality.report import FindingEvent
 from quality.rules import Rule
 from tests.support.check import check_output, refusal_row, rule_findings
+from tests.support.config_refusals import DOCUMENT_AREAS
 
 pytestmark = pytest.mark.integration
 
@@ -200,6 +201,5 @@ MALFORMED_LANGUAGES = '[languages]\nrender_pass = ""\n'
 def test_a_malformed_languages_table_refuses_the_workflows_row_of_a_repository_that_needs_it_and_no_other(build_repo, capsys, files, refused_rows):
     """RENDER-1, RENDER-3: a [languages] error reaches only render-pass, so an uncovered repository stops nothing and a covered one refuses the workflows row alone."""
     code, out = check_output(capsys, build_repo(files))
-    areas = ("files", "debt", "secrets", "workflows", "dependencies")
-    assert [area for area in areas if refusal_row(area) in out] == refused_rows
+    assert [area for area in DOCUMENT_AREAS if refusal_row(area) in out] == refused_rows
     assert (code == 2) == bool(refused_rows)

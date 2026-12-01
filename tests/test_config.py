@@ -34,6 +34,7 @@ from tests.support.config_refusals import (
     ARRAY_TABLES,
     DATE_NEED,
     FILE_PATH_NEED,
+    GATE_ONLY,
     HASH,
     ITEM_NEED,
     KNOWN_KEYS,
@@ -347,12 +348,15 @@ def test_the_check_and_the_commit_hook_leave_a_malformed_loosening_to_the_verdic
     assert line in output, output
 
 
+GATE_REFUSALS = [
+    pytest.param(refusal.text, id=refusal.id)
+    for refusal in all_refusals()
+    if refusal.loaders == GATE_ONLY and refusal.text is not None and refusal.text.startswith(("[gate", "gate"))
+]
+
+
 @pytest.mark.integration
-@pytest.mark.parametrize(
-    "gate",
-    ["[gate]\nwhatever = 1\n", "gate = 1\n", '[gate]\nlegacy = "x"\n', '[gate]\nsonar = "false"\n', "[gate]\nmandatory_jobs = 3\n"],
-    ids=["unknown key", "not a table", "bad legacy", "bad sonar", "bad mandatory_jobs"],
-)
+@pytest.mark.parametrize("gate", GATE_REFUSALS)
 def test_check_leaves_a_gate_value_other_than_mandatory_jobs_to_the_verdict(build_repo, capsys, gate):
     """CHECK-10: a [gate] error neither refuses a row nor stops the run; the check reads only mandatory_jobs, leniently."""
     assert door_in(build_repo({CONFIG_PATH: gate}), *CHECK) == 0
