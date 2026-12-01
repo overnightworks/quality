@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from quality import clones, repository
-from quality.python_scopes import bound_names, scope_nodes
+from quality.python_scopes import bound_names, dotted_name, scope_nodes
 
 IMPORTS_ADAPTER = "imports_adapter"
 INTEGRATION = "integration"
@@ -23,17 +23,8 @@ def _marks_named(node: ast.expr, aliases: dict[str, frozenset[str]]) -> frozense
         return NO_MARKS.union(*(_marks_named(element, aliases) for element in node.elts))
     if isinstance(node, ast.Name):
         return aliases.get(node.id, NO_MARKS)
-    written = _dotted_name(node)
+    written = dotted_name(node)
     return frozenset({written.removeprefix(MARK_PREFIX)}) if written.startswith(MARK_PREFIX) else NO_MARKS
-
-
-def _dotted_name(node: ast.expr) -> str:
-    """`a.b.c` for a chain of attributes on a name, else an empty string; walks the chain, so its depth costs no recursion."""
-    names: list[str] = []
-    while isinstance(node, ast.Attribute):
-        names.append(node.attr)
-        node = node.value
-    return ".".join([node.id, *reversed(names)]) if isinstance(node, ast.Name) else ""
 
 
 def _single_assignments(body: list[ast.stmt]) -> dict[str, tuple[ast.expr, int]]:

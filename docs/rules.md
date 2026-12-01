@@ -1190,7 +1190,7 @@ It applies these rules:
   - PRIVATE-9: An import of a private module (`from shop import _runtime`), a private name of an outside package and a file's reach into its own module do not count.
   - PRIVATE-10: A class member does not count: `obj._x` on anything but a bound module, or a private component after a non-module (`clients.Client._send`). Ruff's `SLF001` decides that.
   - PRIVATE-11: These count like any name: a re-export in an `__init__.py`, a name taken from a private module, a name listed in `__all__`, an import under `TYPE_CHECKING`, a `testing.py` module and `scripts/vulture_whitelist.py`.
-  - PRIVATE-12: Every occurrence counts, one finding per name per module and line: two statements are two findings, `m._x + m._x` on one line is one.
+  - PRIVATE-12: Every occurrence counts, one finding per name per line: two statements are two findings, `m._x + m._x` on one line is one.
   - PRIVATE-13: A finding stands at `path:line` as `private name`, its fact `_send from shop.clients`; its fix: make it public at its owner, move the code that needs it into its owner, or test through the owner's public names.
   - PRIVATE-14: Findings print sorted by path and line.
   - PRIVATE-15: A file Python cannot decode or parse makes the `code` row `not checked` with its reason (exit 2).

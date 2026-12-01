@@ -2,7 +2,7 @@
 
 import pytest
 
-from quality import private_names, ratchet
+from quality import private_names, process, ratchet
 from quality.report import FindingEvent, RuleResult, Unparsable
 from quality.rules import Area, Rule
 from tests.support.check import area_finding_rows, check_streams, rule_verdict
@@ -14,9 +14,9 @@ SHOP = {
     "src/shop/clients.py": "_send = 1\n",
     "src/shop/_runtime.py": "",
     "src/shop/pay/__init__.py": "",
-    "src/shop/pay/gateway.py": "_token = 1\n",
+    "src/shop/pay/gateway.py": "_token = 1\n_send = 1\n",
 }
-REGULAR_FILE = "100644"
+REGULAR_FILE = min(process.REGULAR_FILE_MODES)
 
 
 def judge(files: dict[str, str]) -> RuleResult:
@@ -69,6 +69,10 @@ def test_a_private_name_taken_by_a_from_import_counts(path, text, expected):
         reaches("import shop.pay.gateway\nshop.pay.gateway._token", [(2, "_token from shop.pay.gateway")]),
         reaches("import shop.clients as c\nc._send", [(2, SEND)]),
         reaches("from shop import clients\nclients._send", [(2, SEND)]),
+        reaches("from shop import clients as c\nc._send", [(2, SEND)]),
+        reaches("from shop.clients import _Client\n_Client.send()", [(1, CLIENT)]),
+        reaches("from shop.clients import _send as send\nsend.cache_clear()", [(1, SEND)]),
+        reaches("from shop import clients\ndef f():\n    return clients._send", [(3, SEND)]),
         reaches("from shop import clients\nclients._Client.send", [(2, CLIENT)]),
         reaches("from . import clients\nclients._send", [(2, SEND)]),
         reaches("import shop\nshop._flag", [(2, "_flag from shop")]),
@@ -90,6 +94,7 @@ def test_a_private_name_read_as_an_attribute_of_a_bound_module_counts(path, text
         reaches('patch("shop._runtime")', []),
         reaches('patch("shop._runtime._helper")', [(1, HELPER)]),
         reaches('patch("shop.clients._send")', [(1, SEND)]),
+        reaches('def f():\n    patch("shop.clients._send")', [(2, SEND)]),
         reaches('target = "shop.clients._Client.send"', [(1, CLIENT)]),
         reaches('target = "shop.clients.Client._send"', []),
         reaches('patch("other._x")', []),
@@ -107,6 +112,7 @@ def test_a_private_name_inside_a_dotted_string_counts(path, text, expected):
         reaches('import shop.clients as m\npatch.object(m, "_send")', [(2, SEND)]),
         reaches('from shop import clients\nmonkeypatch.setattr(clients, "_send", f)', [(2, SEND)]),
         reaches('from shop import clients\ngetattr(clients, "_send")', [(2, SEND)]),
+        reaches('from shop import clients\ndef f():\n    getattr(clients, "_send")', [(3, SEND)]),
         reaches('import shop\ngetattr(shop, "_runtime")', []),
         reaches('def f(obj):\n    return getattr(obj, "_x")', []),
         reaches('from shop import clients\nsetattr(clients, name, 1)', []),
@@ -135,6 +141,7 @@ def test_a_private_name_starts_with_an_underscore_is_longer_than_one_and_is_no_d
         reaches("if TYPE_CHECKING:\n    from shop.clients import _Client", [(2, CLIENT)]),
         reaches("from shop.clients import _send\nfrom shop.clients import _send", [(1, SEND), (2, SEND)]),
         reaches("from shop import clients\nx = clients._send + clients._send", [(2, SEND)]),
+        reaches("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND)]),
         reaches("from .clients import _send", [(1, SEND)], "src/shop/__init__.py"),
         reaches("from shop.clients import _send\n__all__ = ['_send']", [(1, SEND)]),
         reaches("from shop.clients import _send  # noqa: SLF001", [(1, SEND)]),

@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from quality import layout, python_imports, ratchet
+from quality import layout, python_imports, python_scopes, ratchet
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
 
@@ -79,7 +79,10 @@ def _file_reaches(path: str, content: bytes, modules: frozenset[str], own: str |
     package = _package(path, own)
     bindings = _bindings(statements, package)
     reaches = {*_import_reaches(statements, package, modules), *_node_reaches(tree, modules, bindings)}
-    return sorted(reach for reach in reaches if reach.module != own)
+    first: dict[tuple[int, str], _Reach] = {}
+    for reach in sorted(reach for reach in reaches if reach.module != own):
+        first.setdefault((reach.line, reach.name), reach)
+    return list(first.values())
 
 
 def _package(path: str, own: str | None) -> list[str] | None:
@@ -133,19 +136,12 @@ def _import_reaches(
                     yield _Reach(statement.line, reach[1], reach[0])
 
 
-def _chain(node: ast.expr) -> list[str] | None:
-    """The names of `a.b.c` read from `a`, None where the chain starts in anything but a name."""
-    attributes = []
-    while isinstance(node, ast.Attribute):
-        attributes.append(node.attr)
-        node = node.value
-    return [node.id, *reversed(attributes)] if isinstance(node, ast.Name) else None
-
-
-def _resolved(node: ast.expr, bindings: Mapping[str, str]) -> str | None:
-    """The dotted name an expression stands for when it is a chain from an imported name."""
-    chain = _chain(node)
-    return None if chain is None or chain[0] not in bindings else ".".join([bindings[chain[0]], *chain[1:]])
+def _resolved(node: ast.expr, modules: frozenset[str], bindings: Mapping[str, str]) -> str | None:
+    """The dotted name an expression stands for when it is a chain from a name that an import binds to a module."""
+    head, _, attributes = python_scopes.dotted_name(node).partition(".")
+    if bindings.get(head) not in modules:
+        return None
+    return ".".join(filter(None, [bindings[head], attributes]))
 
 
 def _is_dotted_name(text: str) -> bool:
@@ -166,12 +162,12 @@ def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str
     """The line and dotted name `node` reaches for: a whole attribute chain, a string that is a dotted name or the pair
     a call names, its module with the string beside it."""
     if isinstance(node, ast.Attribute) and not inside_chain:
-        dotted = _resolved(node, bindings)
+        dotted = _resolved(node, modules, bindings)
         return None if dotted is None else (node.lineno, dotted)
     if isinstance(node, ast.Constant) and isinstance(node.value, str) and _is_dotted_name(node.value):
         return node.lineno, node.value
     if isinstance(node, ast.Call) and len(node.args) >= 2:
-        module, name = _resolved(node.args[0], bindings), node.args[1]
+        module, name = _resolved(node.args[0], modules, bindings), node.args[1]
         if module in modules and isinstance(name, ast.Constant) and isinstance(name.value, str) and name.value.isidentifier():
             return name.lineno, f"{module}.{name.value}"
     return None
