@@ -512,4 +512,4 @@ def test_a_copy_that_cannot_be_written_is_a_row_and_leaves_no_partial_file(tmp_p
     )
     assert (done.returncode, done.stdout.decode()) == (2, not_checked("1", "cannot be copied · EFBIG"))
     assert done.stderr.decode() == f"error: 1 of 2 files could not be checked\n{REFUSED_NEXT}"
-    assert [run.files for run in directory_runs(served_scanners)] == [{"tree/2/small": 10}]
+    assert [run.files for run in directory_runs(served_scanners)] == [{f"{handed_files.TREE}/2/small": 10}]
