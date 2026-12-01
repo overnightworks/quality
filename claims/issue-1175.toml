@@ -1,8 +1,0 @@
-claim_id = "6deaf9f92f784705a8737120478cfb8c"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "14c6058ceb1feca15d1b7cdcccc70faf85403f91"
-branch = "claude/issue-1175-the-door-refuses-a-pull-request-whose-so"
-scope = ["docs/commands.md", "src/quality/merge.py", "src/quality/sonar.py", "tests/support/merge.py", "tests/test_merge.py"]
-opened_commit = "5690d295857c0aabeb416532ad5d277253980721"
-whole_reason = "The gate read, its three spec lines, the fake's gate answer and the matrix tests are one behaviour: a spec line without its citing test is red, and the door's new refusal without its spec line is unspecified."
