@@ -10,6 +10,7 @@ import pytest
 from build_wheel_set import Refused, checked_quality_wheel, locked_packages, main, requirements_text
 
 from quality import checkout
+from tests.support.workflow_steps import recorded_calls
 
 pytestmark = pytest.mark.integration
 
@@ -89,8 +90,7 @@ class Tools:
         (self.root / "scenario.json").write_text(json.dumps(scenario))
 
     def calls(self) -> list[list[str]]:
-        log = self.root / "uv.log"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        return recorded_calls(self.root / "uv.log")
 
     def installed(self) -> str:
         return (self.root / "installed.txt").read_text()
