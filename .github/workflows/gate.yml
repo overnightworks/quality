@@ -80,6 +80,7 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Install the pinned scanners
         timeout-minutes: 2
@@ -135,6 +136,7 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Refuse a token or properties file that could steer the scan
         id: preflight
@@ -198,6 +200,7 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Verdict
         env:
