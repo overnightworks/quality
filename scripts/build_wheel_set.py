@@ -58,7 +58,7 @@ class LockedPackage:
 
 def run(command: Sequence[str | Path], cwd: Path | None = None) -> str:
     """The standard output of `command`; a command that does not exit 0 is a refusal with its own words."""
-    done = subprocess.run([str(word) for word in command], cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603 - argv is built here, never a shell
+    done = subprocess.run([str(word) for word in command], cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603 - argv is built here and never a shell
     if done.returncode != 0:
         raise Refused(f"`{' '.join(str(word) for word in command[:3])}` exited {done.returncode}: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout
