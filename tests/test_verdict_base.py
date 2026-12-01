@@ -25,7 +25,7 @@ def commit_files(repo, files: dict[str, str], message: str) -> str:
 
 
 @pytest.fixture
-def moved_base(monkeypatch, run_env):
+def moved_base(run_env):
     """History in which the base moved after the pull request branched: B0 holds two mandatory jobs, the landing B1 on
     the base branch removes one and declares it, the head H branches from B0. `checkout(head_files)` commits H and
     returns the repository with `(B1, H)`, HEAD still H."""
