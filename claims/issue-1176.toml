@@ -1,8 +1,0 @@
-claim_id = "c7e034f6b78848dca535fce936722890"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "3fc9e02964b45e1a93c3b36abe59383507097e47"
-branch = "claude/issue-1176-pr-concurrency-yaml"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/quality/catalog_rules.py", "src/quality/check.py", "src/quality/gate_calls.py", "src/quality/job_timeout.py", "src/quality/pr_concurrency.py", "src/quality/workflow_rules.py", "tests/test_pr_concurrency.py", "tests/test_workflow_rules.py"]
-opened_commit = "5776447ec4edd16a809af4c03c76f7c91601892d"
-whole_reason = "S7 gives the last workflow rule its own module name and holds the YAML parse at its two owners, so the rename, its caller and layer entry, the test module's rename, the four node-type imports the contract needs, the contract and its architecture line land together."
