@@ -5,10 +5,10 @@ import signal
 import pytest
 
 from quality import cli
-from tests.support.merge import REPO, FakeGh, guarded, restore_line
+from tests.support.merge import REPO, FakeGh, gate_request, guarded, restore_line
 
 ON_ROW = "  ✓ quality_gate  on             acme/widgets\n"
-SWITCH_ON = (("api", "-X", "PATCH", "repos/acme/widgets/properties/values", "--input", "-"), '{"properties":[{"property_name":"quality_gate","value":"true"}]}')
+SWITCH_ON = gate_request(REPO, "true")
 
 
 def restore(gh, capsys, *words):
@@ -48,6 +48,18 @@ def test_a_signal_during_the_switch_on_ends_neither_the_request_nor_the_row(caps
     with guarded(signal.SIGTERM):
         assert restore(gh, capsys, REPO) == (0, ON_ROW, "")
     assert gh.requests == [SWITCH_ON]
+
+
+def test_a_ctrl_c_during_a_failed_switch_on_ends_the_line_before_the_not_restored_row(capsys):
+    """MERGE-41, MERGE-148: a Ctrl-C held while the switch-on fails leaves the terminal's `^C` line, and the `not restored`
+    row stands on a line of its own below it."""
+    gh = FakeGh(fail_on=["restore"], signal_on={"restore": signal.SIGINT})
+    with guarded(signal.SIGINT):
+        assert restore(gh, capsys, REPO) == (
+            2,
+            "\n  ✗ quality_gate  not restored   restore broke\n",
+            "error: quality_gate MAY STILL BE OFF on acme/widgets\nnext:\n" + restore_line(),
+        )
 
 
 @pytest.mark.parametrize(

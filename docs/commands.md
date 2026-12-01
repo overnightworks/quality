@@ -1007,11 +1007,12 @@ property off without a word; `quality restore-gate <owner/repo>` switches it on,
   replaced are back.
 - MERGE-148: **`quality restore-gate <owner/repo>`** sends the door's switch-on request for that repository under the `gh`
   login, whatever the property holds, within the same deadline and with the same signals held; it reads no pull request.
-- MERGE-149: It prints `✓ quality_gate  on  <owner/repo>` (exit `0`); a request that fails is `✗ quality_gate  not restored
-  <reason>` and `error: quality_gate MAY STILL BE OFF on <owner/repo>`, its `next:` the same command alone on its line
-  (exit `2`).
-- MERGE-150: A word that is no `<owner>/<repo>`, or none, is a usage refusal before any request, `no repository <word> · a
-  repository reads OWNER/REPO` (`no repository · …` for none), `next:` naming `quality restore-gate --help`, exit `2`.
+- MERGE-149: It prints `✓ quality_gate  on  <owner/repo>` (exit `0`); a request that fails is
+  `✗ quality_gate  not restored  <reason>` and `error: quality_gate MAY STILL BE OFF on <owner/repo>`, its `next:` the
+  same command alone on its line (exit `2`).
+- MERGE-150: A word that is no `<owner>/<repo>`, or none, is a usage refusal before any request,
+  `no repository <word> · a repository reads OWNER/REPO` (`no repository · …` for none), `next:` naming
+  `quality restore-gate --help`, exit `2`.
 - MERGE-151: Where the door could not switch the gate on, the gate's step under `next:` is `quality restore-gate
   <owner/repo>`, alone on its line.
 
