@@ -69,6 +69,7 @@ BODY_MARKS = [
     pytest.param("pytestmark = (pytest.mark.slow, pytest.mark.skip)", {"slow", "skip"}, id="one binding of a tuple of marks reads"),
     pytest.param("pytestmark = other = pytest.mark.slow", {"slow"}, id="one chained binding reads"),
     pytest.param(f"def helper():\n    pytestmark = pytest.mark.skip\n{MARK_SLOW}", {"slow"}, id="a binding inside a function is another scope"),
+    pytest.param(f"{MARK_SLOW}\nrebind = lambda: (pytestmark := pytest.mark.skip)", {"slow"}, id="a walrus in a lambda body is another scope"),
     pytest.param(f"{MARK_SLOW}\n{MARK_SLOW}", set(), id="a second plain binding gives no marks"),
     pytest.param(f"{MARK_SLOW}\npytestmark: list = [pytest.mark.skip]", set(), id="a second annotated binding gives no marks"),
     pytest.param(f"{MARK_SLOW}\npytestmark += [pytest.mark.skip]", set(), id="an augmented binding gives no marks"),
