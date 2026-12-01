@@ -36,8 +36,8 @@ DOCUMENT_PATH = Path("site") / "fleet-ci-time.json"
 
 
 class Breach(StrEnum):
-    """Who acts on a median above LIMIT: the chain of jobs is the repository's head's, the waiting for runners is quality's
-    head's until the fleet's capacity question is ruled; a dash is a breach without a chain to attribute it by."""
+    """What keeps a median above LIMIT: the chain of jobs, or the waiting for runners; a dash is a breach without a chain
+    to attribute it by."""
 
     NONE = "none"
     CHAIN = "chain"
