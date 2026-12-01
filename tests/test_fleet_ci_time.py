@@ -21,7 +21,7 @@ from quality.fleet_ci_time import (
     read_fleet_ci_time,
     table_cells,
 )
-from quality.fleet_job_time import JobsCut, JobsUnread, JobTime
+from quality.fleet_job_time import COMMITS_PER_REPOSITORY, JobsCut, JobsUnread, JobTime
 from quality.report import CannotJudge
 from tests.support.clock import Clock
 
@@ -368,19 +368,19 @@ def test_a_commit_with_a_re_run_is_not_sampled():
     assert (reading.rows["o/a"].commits, jobs_read(fetch)) == (2, [2])
 
 
-def test_at_most_twenty_commits_are_sampled_for_their_jobs():
+def test_at_most_the_commits_per_repository_are_sampled_for_their_jobs():
     """FLEET-137."""
     runs = [run(f"c{number}", created=number, run_id=number) for number in range(30)]
     reading, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in range(30)})
-    assert (reading.rows["o/a"].commits, reading.jobs["o/a"].commits, len(jobs_read(fetch))) == (30, 20, 20)
+    assert (reading.rows["o/a"].commits, reading.jobs["o/a"].commits, len(jobs_read(fetch))) == (30, COMMITS_PER_REPOSITORY, COMMITS_PER_REPOSITORY)
 
 
-def test_the_twenty_sampled_commits_are_spread_over_the_creation_of_each_commit_s_earliest_run():
+def test_the_sampled_commits_are_spread_over_the_creation_of_each_commit_s_earliest_run():
     """FLEET-137: a commit whose last-ended run was created late still sits where its first run was created."""
-    runs = [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number) for number in range(20)]
-    runs += [run("late", created=95, updated=200, run_id=100), run("late", created=1000, updated=2000, run_id=101, event="push")]
-    _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(20), 100, 101)})
-    assert (len(jobs_read(fetch)), 101 in jobs_read(fetch)) == (20, False)
+    runs = [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number) for number in range(COMMITS_PER_REPOSITORY)]
+    runs += [run("late", created=55, updated=200, run_id=100), run("late", created=1000, updated=2000, run_id=101, event="push")]
+    _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(COMMITS_PER_REPOSITORY), 100, 101)})
+    assert (len(jobs_read(fetch)), 101 in jobs_read(fetch)) == (COMMITS_PER_REPOSITORY, False)
 
 
 def with_a_cancelled(**cancelled):

@@ -374,7 +374,7 @@ are over every counted commit, median and p90 nearest-rank over the walls. `Red`
 with a `pull_request` run that have one concluded `failure` or `timed_out`, `Red on main` the same over the commits with a
 `push` run on the default branch; each cell reads `N % (K of M)` over its own population, a push run on another branch, or on none (a null `head_branch`), is in
 neither, and a commit red only through a verdict of declared loosenings counts as red. After every repository's runs are
-read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 20, an even share of the calls the
+read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 12, an even share of the calls the
 report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the number of sampled commits, `Queue p90` the nearest-rank 90th percentile of the time
 the sampled jobs waited between creation and start (a skipped or cancelled job is left out), counted apart from their
 running time, and `Over 12 min` each job name with at least 5 samples whose running time is above 12 minutes at its 90th
