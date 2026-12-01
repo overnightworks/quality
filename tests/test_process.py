@@ -250,7 +250,7 @@ except SystemExit:
 
 
 @pytest.mark.integration
-def test_a_second_unwound_signal_during_the_removal_of_an_enclosing_scratch_directory_leaves_it_removed(tmp_path):
+def test_nested_scratch_directories_survive_a_second_unwound_signal_and_give_the_handlers_back(tmp_path):
     """SECRET-30: a nested scratch directory that unwound leaves the enclosing one's removal safe from a second unwound
     signal, and every outermost one gives the original handlers back, one that unwound included."""
     parent = tmp_path / "scratch-parent"
