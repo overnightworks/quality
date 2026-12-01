@@ -15,10 +15,10 @@ WHOLE: tuple[Loader, ...] = ("tables", "gate")
 WHOLE_AND_STAGED: tuple[Loader, ...] = ("tables", "gate", "staged")
 GATE_ONLY: tuple[Loader, ...] = ("gate",)
 DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies")
-# The areas whose rules read each table the check reads; `[gate]` is the verdict's alone, so the check reads none of it.
+# The areas whose rules read each table the check reads; `[gate]` is the verdict's alone.
 TABLE_AREAS = {
     "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
-    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "gate": (),
+    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",)
 }
 
 ITEM_NEED = "item as #<number> or <owner>/<repo>#<number>"

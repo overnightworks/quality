@@ -335,7 +335,7 @@ TEXT_DATE_DECLARATION = SONGMAKER_DECLARATION.replace("2026-10-20", '"20.10.2026
         "staged, an allowance", "staged, a malformed allowance",
     ],
 )
-def test_check_judges_a_declaration_as_the_verdict_does_and_the_commit_hook_reads_only_secrets(
+def test_the_check_and_the_commit_hook_leave_a_malformed_loosening_to_the_verdict(
     build_repo, capsys, command, config, code, line
 ):
     """VERDICT-57, VERDICT-58, CHECK-10: a malformed [[gate.loosened]] entry is the verdict's to refuse; neither the check nor the commit hook reads it."""
@@ -345,6 +345,20 @@ def test_check_judges_a_declaration_as_the_verdict_does_and_the_commit_hook_read
     output = captured.out + captured.err
     assert "unknown key" not in output
     assert line in output, output
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "gate",
+    ["[gate]\nwhatever = 1\n", "gate = 1\n", '[gate]\nlegacy = "x"\n', '[gate]\nsonar = "false"\n', "[gate]\nmandatory_jobs = 3\n"],
+    ids=["unknown key", "not a table", "bad legacy", "bad sonar", "bad mandatory_jobs"],
+)
+def test_check_leaves_a_gate_value_other_than_mandatory_jobs_to_the_verdict(build_repo, capsys, gate):
+    """CHECK-10: a [gate] error neither refuses a row nor stops the run; the check reads only mandatory_jobs, leniently."""
+    assert door_in(build_repo({CONFIG_PATH: gate}), *CHECK) == 0
+    output = capsys.readouterr()
+    assert CLEAN_VERDICT in output.out
+    assert "✗" not in output.out + output.err
 
 
 MALFORMED_SECRET = f"[secrets]\nallow = [{secret_entry(reason='')}]\n"
