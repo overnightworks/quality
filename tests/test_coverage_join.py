@@ -120,10 +120,17 @@ def test_a_config_without_a_gate_lists_no_job(build_repo):
 
 
 def test_a_line_the_reader_cannot_finish_is_invalid_under_coverage_floor_alone(build_repo):
-    """COVJOIN-5: `coverage report "` cannot be read to its end, which `coverage-floor` reports and `coverage-join` leaves to it."""
-    repo = build_repo({**joining(f'{COMBINE}\ncoverage xml\ncoverage report "'), PYPROJECT: "[tool.coverage.report]\nfail_under = 100\n"})
+    """COVJOIN-5: `coverage report "` cannot be read to its end, which `coverage-floor` reports and `coverage-join` leaves to it while it reads on past the line."""
+    repo = build_repo({**joining(f'{COMBINE}\ncoverage report "\ncoverage xml'), PYPROJECT: "[tool.coverage.report]\nfail_under = 100\n"})
     judged = {rule: [finding.event for finding in rule_findings(repo, rule)] for rule in (RULE, Rule.COVERAGE_FLOOR)}
-    assert judged == {RULE: [], Rule.COVERAGE_FLOOR: [FindingEvent.INVALID]}
+    assert (judged, rule_verdict(repo, RULE).extent) == ({RULE: [], Rule.COVERAGE_FLOOR: [FindingEvent.INVALID]}, 1)
+
+
+def test_a_workflow_that_cannot_be_read_refuses_the_rule_naming_the_file(build_repo, capsys):
+    """COVJOIN-5: a workflow that is no YAML refuses the rule naming the file, and the run is exit 2."""
+    repo = build_repo({**joining(), WORKFLOW: "on: pull_request\njobs: [\n"})
+    assert WORKFLOW in refusals(repo)[RULE]
+    assert check_output(capsys, repo)[0] == 2
 
 
 def test_the_checkout_of_quality_holds_no_finding_of_the_rule_and_no_switch_turns_it_off():
