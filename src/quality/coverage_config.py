@@ -86,7 +86,7 @@ COVERAGE_TABLE = ("tool", "coverage")
 TOML_REPORT = "tool.coverage.report"
 INI_REPORT = "report"
 INI_PREFIXED_REPORT = "coverage:report"
-HEADING = re.compile(r"\s*\[+\s*(?P<name>[^\[\]]+?)\s*\]+")
+HEADING = re.compile(r"\s*\[+(?P<name>[^\[\]]+)\]+")
 KEY = re.compile(rf"\s*{FAIL_UNDER_KEY}\s*[=:]")
 
 
@@ -320,7 +320,7 @@ def _line_to_report(content: bytes, coverage_name: Callable[[str], str | None], 
 
     def heading_name(line: str) -> str | None:
         heading = HEADING.match(line)
-        return None if heading is None else coverage_name(heading["name"])
+        return None if heading is None else coverage_name(heading["name"].strip())
 
     lines: TableLines = table_lines(content.decode("utf-8"), heading_name, report, KEY)
     return lines.key or lines.table or lines.first
