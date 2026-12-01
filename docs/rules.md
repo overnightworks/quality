@@ -1783,7 +1783,7 @@ the pin as the door does (`docs/gate.md`) and the releases from quality's remote
 - PINLAG-2: The clock starts at the oldest release the pin lacks and no later release restarts it; a pin at the newest release older than 3 days, or at any later one, is clean.
 - PINLAG-3: A run that judges the `workflows` area reads the releases and their tagged commits' dates from quality's remote, never from the running code.
 - PINLAG-4: A failed read is tried again after 3, 9 and 27 seconds while the run's time allows; a read that still fails is exit `2`.
-- PINLAG-5: Of several gate pins the oldest counts; quality's own checkout, which pins no release, is not judged.
+- PINLAG-5: Workflows pinning one release are judged once; where they pin different releases, the gate pin is unknown (`pin one release in every workflow`) and pin-lag judges nothing; quality's own checkout, which pins no release, is not judged.
 - PINLAG-6: N is one number in quality, the same for every repository, and no configuration changes it; a longer time for one repository is a deviation of the standard, which only the operator rules.
 - PINLAG-7: A day is a 24-hour period from the commit's timestamp; exactly 3 × 24 hours behind is clean, one second more red.
 
