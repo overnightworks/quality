@@ -82,6 +82,7 @@ def test_a_missing_join_is_printed_by_the_door_and_the_run_is_red(build_repo, ca
         pytest.param(("uv run --locked coverage combine .a .b", "python -m coverage xml"), id="a runner's combine and a module's report in two steps"),
         *(pytest.param((f"{COMBINE}\ncoverage {word}",), id=f"a combine and its {word}") for word in ("report", "xml", "json", "lcov", "html")),
         pytest.param((f"{COMBINE}\n{REPORT}", "echo done"), id="a report that another step follows"),
+        pytest.param(("env -S 'coverage combine .a .b'\nenv -S 'coverage report'",), id="calls whose command is the value of an env -S"),
     ],
 )
 def test_a_combine_followed_by_a_report_in_any_step_is_a_join(build_repo, steps):

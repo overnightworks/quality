@@ -4,8 +4,8 @@ combine is one of the gate's mandatory jobs, so its floor gates the merge (VERDI
 A coverage call is read as `coverage_config` reads it, by its command word; a line it cannot read is `coverage-floor`'s finding,
 never this rule's. The gate's mandatory jobs are read only where a joining job stands."""
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from yaml.nodes import ScalarNode
@@ -14,7 +14,7 @@ from quality.config import Declarations, add_to_mandatory_jobs
 from quality.coverage_config import COVERAGE
 from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
-from quality.run_script import command_words, logical_lines, segments, tool_arguments, with_env_strings_split
+from quality.run_script import LineReading, Segment, command_words, line_problems, logical_lines, tool_arguments
 from quality.workflow_document import (
     Document,
     Job,
@@ -30,6 +30,18 @@ from quality.workflow_document import (
 
 COMBINE = "combine"
 REPORT_COMMANDS = frozenset({"report", "xml", "json", "lcov", "html"})
+
+
+def _coverage_command(parts: Sequence[Segment], index: int) -> str | None:
+    """The command word of the segment when it is a coverage call, else None."""
+    arguments = tool_arguments(command_words(parts[index]), COVERAGE)
+    return arguments[0] if arguments else None
+
+
+# The hidden-word problems stay unreachable: a line the lexer refuses and a command built at run time are `coverage-floor`'s findings.
+READING: LineReading[str] = LineReading(
+    judge=_coverage_command, starts_call=lambda _: False, holds_hidden_word=lambda _: False, unreadable="", built_at_run_time=""
+)
 
 
 @dataclass(frozen=True)
@@ -70,13 +82,6 @@ def _joins(name: str, document: Document, job: Job) -> bool:
 
 
 def _coverage_commands(run: ScalarNode) -> Iterator[str]:
-    """The command word of each coverage call of a script, in order; a line the lexer refuses holds none."""
+    """The command word of each coverage call of a script, in order, each logical line read by `run_script.line_problems`."""
     for line in logical_lines(physical_lines(run)):
-        try:
-            parts = segments(line.text)
-        except ValueError:
-            continue
-        for part in parts:
-            arguments = tool_arguments(command_words(replace(part, words=tuple(with_env_strings_split(part.words)))), COVERAGE)
-            if arguments:
-                yield arguments[0]
+        yield from line_problems(line.text, READING, False)
