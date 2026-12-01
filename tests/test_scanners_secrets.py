@@ -350,6 +350,8 @@ def test_a_hangup_ignored_at_start_does_not_end_the_scan(keyed_repo, served_scan
     """SECRET-31: a scan started with SIGHUP ignored, as under `nohup`, outlives a hangup; its SIGTERM still unwinds."""
     with scan_holding_report(keyed_repo, served_scanners, scratch_parent, (CHECK_WORD,), launcher=["nohup"]) as scanner:
         scanner.send_signal(signal.SIGHUP)
+        with pytest.raises(subprocess.TimeoutExpired):
+            scanner.wait(timeout=1)
         scanner.send_signal(signal.SIGTERM)
         assert scanner.wait(timeout=30) == 128 + signal.SIGTERM
     assert list(scratch_parent.iterdir()) == []
