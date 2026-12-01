@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from quality.report import FindingEvent
+from quality.report import FindingEvent, printable
 from tests.support.check import area_finding_rows
 from tests.support.door import check_door
 
@@ -46,3 +46,8 @@ def multi_line_key() -> str:
     """A PEM private key over eight lines, assembled so quality's own scan stays green."""
     body = ("MIIEowIBAAKCAQEA7bq3" + "x" * 44 + "\n") * 6
     return "-----BEGIN " + "RSA PRIVATE KEY-----\n" + body + "-----END " + "RSA PRIVATE KEY-----\n"
+
+
+def assert_no_value(value: str, printed: str) -> None:
+    """Neither `value` nor its escaped form stands in `printed`."""
+    assert [form for form in (value, printable(value)) if form in printed] == []

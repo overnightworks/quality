@@ -1,7 +1,7 @@
 # Commands
 
-Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality report`, installs the scanners,
-runs `quality merge`, or reads `quality --help` or a wrong invocation's pair.
+Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
+`quality report`, installs the scanners, runs `quality merge`, or reads `quality --help` or a wrong invocation's pair.
 
 ## Help and wrong invocations
 
@@ -261,6 +261,79 @@ its line, and then needs its allowance, as in CI.
   unmerged entries,
 - STAGED-15: a [folder that is not a repository](output.md#the-closing-line), or a gitleaks run without
   a report.
+
+## `quality secrets`
+
+For a fleet tool that has files to scan outside any repository. `quality check secrets` judges a repository's committed history;
+this command judges the files it is handed, with the same pinned gitleaks and `gitleaks.toml`, and keeps the same value
+boundary: no value reaches a stream, a file left behind or an error, and without `-v` no file name or path reaches a stream (HANDED-19).
+
+- HANDED-1: `quality secrets --files0-from -` scans the files named on its standard input, each name ended by a NUL byte, with the pinned gitleaks under quality's own `gitleaks.toml`.
+- HANDED-2: The last name may end without a NUL. An empty name, or a `--files0-from` value other than `-`, is a wrong invocation and scans nothing.
+- HANDED-3: A relative name is read from the working directory. Any folder serves, inside a repository or not, and no git is needed: the installed release judges, and no release row stands.
+
+A row names a file by its position in the list, counted from 1, never by its name: a printed name cannot be mapped back
+exactly, and a position can, so the caller that keeps state per file maps each row to the file it handed.
+
+- HANDED-4: A row names a file by its position in the list, counted from 1, never by its name.
+- HANDED-5: A finding is `! <position>:<line>  secret  gitleaks rule <rule> · value not shown`, without `:<line>` for a rule that reads only the name; one `fix: rotate it, then remove it from the file` follows the findings.
+- HANDED-6: The findings stand first, in the order of positions, a file's by line and then rule; the `✗` rows follow, in the order of positions.
+
+quality reads each file itself and gitleaks reads only quality's copies, so a link, an unreadable file or a file that
+changes after the check cannot make a file pass as clean.
+
+- HANDED-7: quality opens each file without following a link at the last step of its name, reads it to its end whatever size it states, and copies it into the 0700 scratch directory; gitleaks reads only the copies.
+- HANDED-8: A file not copied is `✗ <position>  not checked  <reason>`: `a link, never followed`, `not a regular file`, `gone`, `larger than 64 MiB`, `cannot be read · <errno name>` or `cannot be copied · <errno name>`.
+- HANDED-9: Each copy keeps its file's own name in a folder named by its position, so a gitleaks rule or allowance that reads the name applies; one that reads a folder, such as `node_modules`, does not.
+- HANDED-10: gitleaks scans the copies batch by batch, standing in the scratch directory, with the folder of the batch's copies as its one source, which holds nothing else.
+- HANDED-11: gitleaks runs with `--redact`. quality reads only each leak's `File`, `StartLine` and `RuleID`; a rule id with a character other than a lower-case ASCII letter, a digit or `-` is exit `2`.
+- HANDED-12: A leak in a file quality did not copy, or a report that disagrees with gitleaks' exit, is exit `2` with the pair alone and no row.
+- HANDED-20: A file that gitleaks' rules leave out by its name, such as an image or a lock file, or by content it reads as an `application/*` type, counts as checked.
+- HANDED-21: A batch holds at most 64 MiB of copies, each counted as its size rounded up to whole 4 KiB and as at least 4 KiB; its copies are deleted before the next batch is copied.
+
+The output is [`check`'s row form](output.md#rows) with files in place of areas: rows and the closing line go to stdout, `error:` and
+`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`) and SIGTERM with `143`.
+
+- HANDED-13: Exit `0` ends with `✓ clean · N files · <duration>`, exit `1` with `! F findings in K files · M files clean · <duration>`, the clean part left out when M is 0, both on stdout.
+- HANDED-14: A `✗` row makes the run exit `2` with `error: K of N files could not be checked`, followed by `· F findings in the others` where any stand.
+- HANDED-15: After that error line stands `next: fix what the ✗ rows name, then run quality secrets again`.
+- HANDED-16: A run that cannot scan prints only the `error:`/`next:` pair and exits `2`: gitleaks missing or at another version, named with the install command as in `check`, or the run's 540 seconds spent.
+- HANDED-17: With no name on its input it prints `✓ clean · 0 files · <duration>` and asks for no scanner.
+- HANDED-22: Rows print only once the last batch is judged: a batch that fails prints no finding or `✗` row, only the `error:`/`next:` pair, whatever earlier batches found; without `-v`, stdout stays empty.
+
+A run that finds secrets and checks every file:
+
+    $ printf 'clean.txt\0aws.txt\0store.p12\0' | quality secrets --files0-from -
+      ! 2:1           secret         gitleaks rule aws-access-token · value not shown
+      ! 3             secret         gitleaks rule pkcs12-file · value not shown
+          fix: rotate it, then remove it from the file
+    ! 2 findings in 2 files · 1 file clean · <1s
+
+A run with a file it could not check, `3` here, which was gone:
+
+    $ printf 'aws.txt\0clean.txt\0nothing.txt\0' | quality secrets --files0-from -
+      ! 1:1           secret         gitleaks rule aws-access-token · value not shown
+          fix: rotate it, then remove it from the file
+      ✗ 3             not checked    gone
+    error: 1 of 3 files could not be checked · 1 finding in the others
+    next: fix what the ✗ rows name, then run quality secrets again
+
+- HANDED-18: The copies and the report go with the scratch directory on every exit path SECRET-9 names. No value reaches stdout, stderr, an exception text or a file left behind.
+- HANDED-19: `-v` adds each gitleaks run's exit and its stderr once gitleaks cleared it, as `check -v` does; that stderr may name a copy by its file's name.
+- HANDED-23: The scratch directory is made by `tempfile`, which takes `$TMPDIR` first where it is writable, so a caller can point `TMPDIR` at a folder it owns.
+
+The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
+as it is, at most one batch of copies and the redacted report, so a caller that wants none left points `TMPDIR` at a folder
+it owns and empties that folder at its start.
+
+What the command does not do:
+
+- A key that stands only in a file's name is not found.
+- The rules that read a folder do not apply (HANDED-9), so such files are scanned, which can only add findings.
+- There is no allowance: every run reports every leak again, and the caller keeps its own state.
+- quality's reads of the handed files have no time bound of their own, so a hung network or FUSE mount holds the run past its
+  540 seconds.
+- One run has 540 seconds (SCANNER-19), so a caller with very many files batches its calls.
 
 ## `quality report`
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from quality import config_entries, deadline, scanners
-from quality.report import Example, FindingEvent, NoteEvent, printable
+from quality.report import Example, FindingEvent, NoteEvent
 from quality.rules import Area, Rule
 from tests.support.check import (
     CopyLine,
@@ -44,7 +44,15 @@ from tests.support.scanners import (
     serving,
     vetting,
 )
-from tests.support.secrets import FAKE_KEY, HOSTILE_FILE, OTHER_KEY, allow_config, assert_key_found, sha256_of
+from tests.support.secrets import (
+    FAKE_KEY,
+    HOSTILE_FILE,
+    OTHER_KEY,
+    allow_config,
+    assert_key_found,
+    assert_no_value,
+    sha256_of,
+)
 
 RECORDED_SECRET = "PLACEHOLDER-SECRET-VALUE"  # the Secret in the recorded gitleaks-finding.json
 RECORDED_RULE = "aws-access-token"
@@ -423,9 +431,9 @@ def test_a_commit_count_git_cannot_give_refuses_the_secret_rule_alone(build_repo
     assert env_row_stands(out)
 
 
-def assert_no_value(value: str, printed: str, summary: Path) -> None:
+def assert_no_value_or_summary(value: str, printed: str, summary: Path) -> None:
     """Neither `value` nor its escaped form stands in `printed`, and no step summary was written."""
-    assert [form for form in (value, printable(value)) if form in printed] == []
+    assert_no_value(value, printed)
     assert not summary.exists()
 
 
@@ -481,7 +489,7 @@ def test_a_planted_value_reaches_no_stream_of_a_verbose_run(
     code = door_in(repo, CHECK_WORD, "-v", clock=lambda: 0.0)
     printed = capsys.readouterr()
     assert (code, gitleaks_exit_rows(printed.out)) == (expected[0], [(scanners.GITLEAKS, expected[1])])
-    assert_no_value(FAKE_KEY, printed.out + printed.err, summary)
+    assert_no_value_or_summary(FAKE_KEY, printed.out + printed.err, summary)
     assert (served_scanners / "gitleaks.vetted").exists() == vetted
 
 
@@ -524,7 +532,7 @@ def test_a_planted_value_reaches_no_stream_of_the_staged_door(
     printed = capsys.readouterr()
     (row,) = [line for line in printed.out.splitlines() if line.split()[1:2] == [Area.SECRETS]]
     assert (exit_code, fragment in row, "1 allowed" in row or not allowed) == (code, True, True)
-    assert_no_value(FAKE_KEY, printed.out + printed.err, summary)
+    assert_no_value_or_summary(FAKE_KEY, printed.out + printed.err, summary)
     if flags and id_ in {"a finding", "an allowed finding"}:
         assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, "7 · 2 stderr lines withheld · not cleared by gitleaks")]
 

@@ -408,12 +408,6 @@ def _area_verdict(
     return AreaVerdict(area, tuple(_rule_verdict(rule, judged[rule]) for rule in Rule if rule.area is area and rule in judged), tuple(runs), ceiling)
 
 
-def _run_log(verbose: bool) -> tuple[list[ScannerRun], scanners.ScannerLog]:
-    """Where an area's scanner runs go: a list under `-v`; without it no run is read, so nothing is kept and no vet starts."""
-    runs: list[ScannerRun] = []
-    return runs, (partial(scanners.keep_run, runs) if verbose else scanners.no_log)
-
-
 def _judge_baseline_rules(
     sources: dict[str, bytes] | CannotJudge,
     baseline: baseline_file.Baseline | None | CannotJudge,
@@ -637,7 +631,7 @@ def _judge_imports(inputs: RunInputs) -> AreaVerdict:
 
 
 def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
-    runs, log = _run_log(inputs.verbose)
+    runs, log = scanners.run_log(inputs.verbose)
     leak = _scanned(
         inputs.running,
         Area.SECRETS,
@@ -648,7 +642,7 @@ def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
 
 
 def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
-    runs, log = _run_log(inputs.verbose)
+    runs, log = scanners.run_log(inputs.verbose)
     judged = {
         rule: _scanned(
             inputs.running,
@@ -680,7 +674,7 @@ def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | C
 
 
 def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
-    runs, log = _run_log(inputs.verbose)
+    runs, log = scanners.run_log(inputs.verbose)
     advisory = _scanned(
         inputs.running, Area.DEPENDENCIES, scanners.OSV_SCANNER,
         partial(check_advisories, inputs.root, inputs.tracked, inputs.allow_lists, inputs.deadline, log, inputs.cache),
@@ -698,7 +692,7 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
 
 
 def _judge_code(inputs: RunInputs) -> AreaVerdict:
-    runs, log = _run_log(inputs.verbose)
+    runs, log = scanners.run_log(inputs.verbose)
     lint = _scanned(
         inputs.running, Area.CODE, scanners.RUFF,
         lambda: lint_python(inputs.root, inputs.modes, inputs.locate_ruff, inputs.deadline, log),
@@ -770,7 +764,7 @@ def judge_staged_change(
     """Judges the secrets of what the next commit records and nothing else: `scan` comes from the door, because `staged`
     lies beside this module. Its one area counts no tracked path, which only `files` prints."""
     checkout.work_tree_top(root)  # the start check alone: a relative GIT_DIR names itself from the folder the hook stands in, so `scan` gets that folder
-    runs, log = _run_log(verbose)
+    runs, log = scanners.run_log(verbose)
     deadline = RunDeadline.starting(monotonic)
     leak = _scanned(running, Area.SECRETS, scanners.GITLEAKS, lambda: _check_staged_change(scan, root, deadline, log))
     area = _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)

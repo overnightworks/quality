@@ -6,7 +6,8 @@ constraints stand. The references ([gate](gate.md), [codeql](codeql.md), [sonar]
 
 ## 1. Context and Scope
 
-The engineer and the agent run `quality check` locally and in the commit hook. The operator rules the loosenings a pull
+The engineer and the agent run `quality check` locally and in the commit hook. A fleet tool that has files to scan outside any
+repository (marketplace's `/pc-security`) hands them to `quality secrets` on standard input. The operator rules the loosenings a pull
 request may declare; an agent runs the door (`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which
 runs the check, the SonarCloud job and the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the
 OSV advisory archives, mise with the three scanners it installs, PyPI, which uv installs quality's own dependencies
@@ -16,6 +17,7 @@ catalogs declaration and the catalog files for the languages rules, and `logline
 ```mermaid
 flowchart LR
     engineer["Engineer / agent<br/>quality check, commit hook, quality merge"]
+    tool["Fleet tool<br/>quality secrets"]
     operator["Operator<br/>rules loosenings"]
     ci["Gated repository's CI<br/>gate.yml"]
     quality(["quality"])
@@ -26,6 +28,7 @@ flowchart LR
     pypi["PyPI via uv"]
     design["design's and logline's git sources<br/>pinned by commit"]
     engineer --> quality
+    tool --> quality
     operator --> github
     ci --> quality
     quality --> github
@@ -47,7 +50,7 @@ flowchart TB
     door["merge.py, base_branch.py: the door past a red gate and what GitHub says about its base branch"]
     verdict["verdict.py, loosenings.py, sides.py: the pull request's verdict, what counts as a loosening, and the two sides it compares"]
     reports["sonar_properties.py, sonar.py, fleet.py: SonarCloud scan wiring and findings, fleet report"]
-    check["check.py, staged.py: areas in order, the commit hook"]
+    check["check.py, staged.py, handed_files.py: areas in order, the commit hook, the files a fleet tool hands over"]
     fix["baseline_fix.py: the --fix recording of the baseline"]
     pin["pin.py: the release the gate pins"]
     rules["rule modules: one decision each"]
@@ -127,8 +130,10 @@ directory.
 
 **Trust.** The operator and his settings are trusted. A pull request's content and every repository text are untrusted
 input: output masks them and stops workflow commands ([output](output.md#masking)). Reads stay inside the
-repository (`repository.py`): design's catalog functions get only text that `repository.py` has read, never a path, so no
-symlink is followed out of the repository and no untracked file is read. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
+repository (`repository.py`): design's catalog functions get only text
+that `repository.py` has read, never a path, so no symlink is followed out of the repository and no untracked file is read.
+The one exception is the files `quality secrets` is handed: `handed_files.py` opens each itself without following a link at the
+last step of its name and copies it into the scratch directory before gitleaks reads it. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
 redirect. The fleet report's listing is public repositories only (a private one an operator's token can list is dropped
 before any line, so no file names one either), and its token goes to `api.github.com` only: `process.network_git` withholds it from anonymous git, which the report's clones and tag read use, and no git ever prompts on the terminal. The door's fetch asks gh's helper alone, with an empty home; the pin's tag read runs in the operator's own git configuration, as uv's fetch right after it does. `check`'s `workflows` area reads quality's release tags and their commits' dates anonymously from github.com (`pin-lag`), and a run fails closed, exit `2`, when it cannot. The weekly CI-time file is
 public by design: repository names and numbers, no commit author and no run text; the deploy job runs no repository code and holds

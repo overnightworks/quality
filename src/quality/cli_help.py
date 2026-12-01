@@ -12,6 +12,9 @@ Commands:
   check [AREA ...] [--staged] [--fix] [--dry-run]
       Check this repository against the fleet's rules, with the quality
       release its gate pins.
+  secrets --files0-from -
+      Scan the files named on standard input for secrets; rows name a file by
+      its position.
   merge OWNER/REPO#N --head SHA [--dry-run]
       Merge a pull request whose gate is red only for legacy findings or
       loosenings, at the head its reviewers judged.
@@ -67,6 +70,23 @@ Options:
   -h, --help    show this help
 
 Exit codes: 0 clean, 1 findings, 2 could not check, 130 interrupted.
+"""
+
+SECRETS_HELP = """\
+usage: quality secrets --files0-from - [-v]
+
+Scan the files named on standard input, each name ended by a NUL byte as
+`find -print0` writes them, for secrets with the pinned gitleaks. A row names
+a file by its position in that list, counted from 1, and never shows its name
+or a value. It is not `quality check secrets`, which judges a repository's
+committed history.
+
+Options:
+  --files0-from -  read the names from standard input, the only source
+  -v               show the raw scanner output, never a secret
+  -h, --help       show this help
+
+Exit codes: 0 clean, 1 secrets found, 2 could not check, 130 interrupted.
 """
 
 MERGE_HELP = """\

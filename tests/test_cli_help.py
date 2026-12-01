@@ -52,7 +52,7 @@ def entries_under(lines: list[str], heading: str) -> list[str]:
 def path_of(entry: str) -> tuple[str, ...]:
     words: list[str] = []
     for word in entry.split():
-        if not word.islower():
+        if not (word.isalpha() and word.islower()):
             break
         words.append(word)
     return tuple(words)
@@ -74,6 +74,9 @@ def test_the_help_stands_in_its_frame(capsys):
         "  check [AREA ...] [--staged] [--fix] [--dry-run]\n"
         "      Check this repository against the fleet's rules, with the quality\n"
         "      release its gate pins.\n"
+        "  secrets --files0-from -\n"
+        "      Scan the files named on standard input for secrets; rows name a file by\n"
+        "      its position.\n"
         "  merge OWNER/REPO#N --head SHA [--dry-run]\n"
         "      Merge a pull request whose gate is red only for legacy findings or\n"
         "      loosenings, at the head its reviewers judged.\n"
@@ -98,6 +101,26 @@ def test_the_help_stands_in_its_frame(capsys):
         "\n"
         "Every command takes -v: the raw scanner output, never a secret.\n"
         "Exit codes: 0 yes, 1 no, 2 could not answer, 130 interrupted.\n"
+    )
+
+
+def test_the_secrets_help_stands_in_its_frame(capsys):
+    """HELP-4: the secrets help stands in a frame of its own, apart from `check secrets`."""
+    assert help_of(capsys, ["secrets"]) == (
+        "usage: quality secrets --files0-from - [-v]\n"
+        "\n"
+        "Scan the files named on standard input, each name ended by a NUL byte as\n"
+        "`find -print0` writes them, for secrets with the pinned gitleaks. A row names\n"
+        "a file by its position in that list, counted from 1, and never shows its name\n"
+        "or a value. It is not `quality check secrets`, which judges a repository's\n"
+        "committed history.\n"
+        "\n"
+        "Options:\n"
+        "  --files0-from -  read the names from standard input, the only source\n"
+        "  -v               show the raw scanner output, never a secret\n"
+        "  -h, --help       show this help\n"
+        "\n"
+        "Exit codes: 0 clean, 1 secrets found, 2 could not check, 130 interrupted.\n"
     )
 
 
@@ -354,6 +377,7 @@ def test_verdict_and_sonar_stand_apart_under_run_by_the_gate(capsys):
         pytest.param(["sonar", "findings"], id="sonar findings"),
         pytest.param(["merge"], id="merge"),
         pytest.param(["report"], id="report"),
+        pytest.param(["secrets"], id="secrets"),
     ],
 )
 def test_each_doors_help_goes_to_stdout_alone_and_exits_0(capsys, words):
@@ -482,6 +506,8 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
             id="the word scoreboard with a path",
         ),
         pytest.param(["report", "--verbose"], (), "unknown argument{sep}--verbose", "quality report", id="a stray option of the report"),
+        pytest.param(["secrets", "--files0-from", "-", "a.txt"], (), "unknown argument{sep}a.txt", "quality secrets", id="a name where the names come from stdin"),
+        pytest.param(["secrets", "--files0-from", "names"], (), "--files0-from reads only -{sep}nothing checked", "quality secrets", id="a names source that is no stdin"),
         pytest.param(["report", "--he"], (), "unknown argument{sep}--he", "quality report", id="an abbreviated help of the report"),
         pytest.param(["merge"], (), "no pull request{sep}a pull request reads OWNER/REPO#N", "quality merge", id="no pull request"),
         pytest.param(
@@ -518,7 +544,7 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
     ],
 )
 def test_a_wrong_invocation_is_the_pair_on_stderr_and_exit_2(capsys, argv, group, fact, help_owner):
-    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24, HELP-29, MERGE-125: each wrong invocation is the
+    """HELP-12, HELP-13, HELP-14, HELP-15, HELP-16, HELP-18, HELP-19, HELP-20, HELP-24, HELP-29, MERGE-125, HANDED-2: each wrong invocation is the
     pair in its own words on stderr with exit 2, and nothing is printed on stdout."""
     wording = fact.format(sep=SEPARATOR, commands=commands_of(*group), areas=", ".join(Area))
     code = cli.main(argv, environment={})
@@ -533,10 +559,12 @@ def test_a_wrong_invocation_is_the_pair_on_stderr_and_exit_2(capsys, argv, group
         pytest.param(["--nonsense", "nonsense"], "quality", id="unknown command behind an option"),
         pytest.param(["sonar", "--nonsense"], "quality sonar", id="missing sonar command"),
         pytest.param(["merge", "acme/widgets#7", "--head"], "quality merge", id="a head with no value"),
+        pytest.param(["secrets"], "quality secrets", id="no names source"),
+        pytest.param(["secrets", "--files0-from"], "quality secrets", id="a names source with no value"),
     ],
 )
 def test_what_only_the_parser_can_word_stands_in_the_pair(capsys, argv, help_owner):
-    """HELP-12, HELP-21, HELP-24: the sentence after `error:` is the standard library's and changes with Python, so only
+    """HELP-12, HELP-21, HELP-24, HANDED-2: the sentence after `error:` is the standard library's and changes with Python, so only
     its place is pinned."""
     code = cli.main(argv, environment={})
     printed = capsys.readouterr()

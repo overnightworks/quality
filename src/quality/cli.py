@@ -1,4 +1,5 @@
 import argparse
+import dataclasses
 import os
 import re
 import sys
@@ -16,6 +17,7 @@ from quality import (
     __version__,
     baseline_file,
     fleet,
+    handed_files,
     installation,
     pin,
     process,
@@ -48,6 +50,7 @@ from quality.cli_help import (
     MERGE_HELP,
     QUALITY_HELP,
     REPORT_HELP,
+    SECRETS_HELP,
     SONAR_FINDINGS_HELP,
     SONAR_HELP,
     SONAR_PROPERTIES_HELP,
@@ -55,6 +58,7 @@ from quality.cli_help import (
     VERDICT_HELP,
 )
 from quality.config_entries import REPOSITORY_NAME
+from quality.deadline import RunDeadline
 from quality.gate_calls import gate_pin
 from quality.gh import GhRunner, run_gh
 from quality.merge import HEAD_OPTION, RemoteFor, github_remote, run_merge
@@ -68,9 +72,12 @@ from quality.output import (
     SubLine,
     Verdict,
     counted,
+    format_duration,
     live_line,
     open_channels,
     set_up_streams,
+    subject_width,
+    write_closing_line,
     write_findings_and_notes,
     write_help,
     write_pair,
@@ -82,6 +89,7 @@ from quality.report import (
     CannotJudge,
     Command,
     Extent,
+    FindingEvent,
     Instruction,
     NoteEvent,
     StagedExtent,
@@ -123,6 +131,10 @@ class DoorPorts:
     reexecute: Callable[[pin.Reexecution, str, Sequence[str], Mapping[str, str], LiveLine], NoReturn] = pin.reexecute
 
 
+def read_standard_input() -> bytes:
+    return sys.stdin.buffer.read()
+
+
 def main(
     argv: list[str] | None = None,
     fetcher_for: Callable[[str], PageFetcher] = github_fetcher,
@@ -136,6 +148,7 @@ def main(
     clock: Callable[[], float] = time.monotonic,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     environment: Mapping[str, str] = os.environ,
+    stdin: Callable[[], bytes] = read_standard_input,
 ) -> int:
     channels = open_channels(environment)
     try:
@@ -165,6 +178,8 @@ def main(
             judging=partial(pin.judging_of, door=MERGE_COMMAND, environment=environment, running=ports.running(), reexecute=reexecute),
             remote_for=remote_for,
         )
+    if arguments.command == "secrets":
+        return run_secrets(arguments.verbose, stdin, clock, channels)
     if arguments.command == "verdict":
         return run_verdict(fetcher_for, sleep, clock, channels, environment)
     if arguments.command == "report":
@@ -301,6 +316,13 @@ def named_head(word: str) -> str:
     return word
 
 
+def named_names_source(word: str) -> str:
+    """`-`, the only source of names there is; any other word is the refusal `main` writes."""
+    if word != "-":
+        raise CannotJudge(f"--files0-from reads only -{SEPARATOR}nothing checked", help_step(handed_files.COMMAND))
+    return word
+
+
 def read_invocation(argv: list[str] | None) -> argparse.Namespace:
     """The parsed invocation; whatever the command does not take is a refusal, which names that command's help."""
     parser = build_parser()
@@ -341,6 +363,10 @@ def build_parser() -> DoorParser:
     check_parser.add_argument("--fix", action="store_true")
     check_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     check_parser.add_argument("-v", dest="verbose", action="store_true")
+    secrets_parser = commands.add_parser("secrets", allow_abbrev=False)
+    secrets_parser.ruled_help = SECRETS_HELP
+    secrets_parser.add_argument("--files0-from", dest="names_source", required=True, type=named_names_source, metavar="-")
+    secrets_parser.add_argument("-v", dest="verbose", action="store_true")
     merge_parser = commands.add_parser("merge", allow_abbrev=False)
     merge_parser.ruled_help = MERGE_HELP
     merge_parser.intermixed = True
@@ -644,6 +670,56 @@ def _spoken_folder(folder: Path) -> str:
     return str(Path("~", folder.relative_to(home))) if folder.is_relative_to(home) else str(folder)
 
 
+def refusal_steps(refusal: CannotJudge, command: str) -> tuple[Step, ...]:
+    """The steps the refusal carries, or the general one: fix what the error names, then run `command` again."""
+    return refusal.reason.next_steps or (Instruction(f"fix what the error names, then run {command} again"),)
+
+
+def _handed_rows(scan: handed_files.HandedScan) -> tuple[Row, ...]:
+    """The finding rows, the last with the fix, then the `✗` rows, each at its file's position."""
+    findings = tuple(
+        Row(Glyph.NEEDS_YOU, str(leak.position) if leak.line is None else f"{leak.position}:{leak.line}", FindingEvent.SECRET, scanners.leak_fact(leak.rule))
+        for leak in scan.leaks
+    )
+    unchecked = tuple(Row(Glyph.COULD_NOT_CHECK, str(file.position), AreaEvent.NOT_CHECKED, file.fact, descriptive=True) for file in scan.not_checked)
+    return (*findings[:-1], dataclasses.replace(findings[-1], fix=handed_files.FIX), *unchecked) if findings else unchecked
+
+
+def _handed_error(scan: handed_files.HandedScan) -> str:
+    error = f"{len(scan.not_checked)} of {counted(scan.files, 'file')} could not be checked"
+    return f"{error}{SEPARATOR}{counted(len(scan.leaks), 'finding')} in the others" if scan.leaks else error
+
+
+def _handed_closing_parts(scan: handed_files.HandedScan, seconds: float) -> tuple[Glyph, list[str]]:
+    flagged = len({leak.position for leak in scan.leaks})
+    clean = scan.files - flagged
+    if not scan.leaks:
+        return Glyph.CLEAN, ["clean", counted(scan.files, "file"), format_duration(seconds)]
+    parts = [f"{counted(len(scan.leaks), 'finding')} in {counted(flagged, 'file')}", f"{counted(clean, 'file')} clean" if clean else "", format_duration(seconds)]
+    return Glyph.NEEDS_YOU, list(filter(None, parts))
+
+
+def run_secrets(verbose: bool, stdin: Callable[[], bytes], clock: Callable[[], float], channels: Channels) -> int:
+    """`quality secrets --files0-from -`: the rows of the handed files' leaks and of the files not checked, then the
+    closing line; a run that cannot scan prints the pair alone."""
+    started = clock()
+    runs, log = scanners.run_log(verbose)
+    try:
+        scan = handed_files.scan(handed_files.read_names(stdin()), RunDeadline.starting(clock), log)
+    except CannotJudge as error:
+        write_scanner_runs(runs, channels.out)
+        write_pair(error.reason.fact, refusal_steps(error, handed_files.COMMAND), channels.err)
+        return EXIT_CANNOT_JUDGE
+    rows = _handed_rows(scan)
+    write_rows(rows, channels.out, subject_width(rows))
+    write_scanner_runs(runs, channels.out)
+    if scan.not_checked:
+        write_pair(_handed_error(scan), (refused_next(handed_files.COMMAND),), channels.err)
+        return EXIT_CANNOT_JUDGE
+    write_closing_line(*_handed_closing_parts(scan, clock() - started), channels.out)
+    return EXIT_FINDINGS if scan.leaks else EXIT_CLEAN
+
+
 def run_check(
     judging: Callable[[], pin.JudgingRelease | pin.Reexecution], judged: Callable[[AreaReport, Running], CheckResult],
     reexecute: Callable[[pin.Reexecution], NoReturn], command: str, clock: Callable[[], float], channels: Channels,
@@ -662,7 +738,7 @@ def run_check(
         write_pair(f"not inside a git work tree · {_spoken_folder(error.path.absolute())}", (Instruction(f"run {command} inside a repository"),), channels.err)
         return EXIT_CANNOT_JUDGE
     except CannotJudge as error:
-        write_pair(error.reason.fact, error.reason.next_steps or (Instruction(f"fix what the error names, then run {command} again"),), channels.err)
+        write_pair(error.reason.fact, refusal_steps(error, command), channels.err)
         return EXIT_CANNOT_JUDGE
     exit_code = CHECK_EXIT[result.worst]
     if exit_code == EXIT_CANNOT_JUDGE:

@@ -1,10 +1,12 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from quality import DISTRIBUTION, checkout, installation, process
@@ -35,7 +37,10 @@ CLEAN_EXIT = 0
 SECRET_FIX_LABEL = f"rotate it; if it is no secret, allow it in {CONFIG_PATH} with a reason"
 COMMIT_COUNT_FAILURE = "cannot count the commits gitleaks scans"
 GITLEAKS_LEAKS_FOUND = 7  # gitleaks exits 1 on its own errors too, so leaks get a code of their own
+GITLEAKS_REPORT_NAME = "report.json"
 LEAK_FIELDS = ("File", "StartLine", "RuleID", "Commit", "Secret")
+DIRECTORY_LEAK_FIELDS = LEAK_FIELDS[:3]
+RULE_ID = re.compile(r"[a-z0-9-]+")  # gitleaks' own rule ids; the one field of a redacted report a value could still reach stdout through
 ACTIONLINT = "actionlint"
 ZIZMOR = "zizmor"
 OSV_SCANNER = "osv-scanner"
@@ -132,10 +137,10 @@ def located(name: str, run: process.Run) -> Path:
 
 
 @dataclass(frozen=True)
-class _Scanner:
+class _Scanner[T]:
     name: str
     finding_exits: range | tuple[int, ...]
-    read_finding: Callable[[object], Finding]
+    read_finding: Callable[[object], T]
     arguments: tuple[str, ...] = ()
 
 
@@ -193,15 +198,40 @@ def run_gitleaks(
     allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog = no_log,
 ) -> SecretScan:
     # No --redact: the report must carry Secret to be hashed. It lives only in the 0700 scratch directory.
-    report = scratch / "report.json"
+    report = scratch / GITLEAKS_REPORT_NAME
     command = [str(binary), "git", "--no-banner", "--no-color", *scope, *_judging_arguments(scratch, report), "--", str(source)]
     scan = deadline.run_in_own_group(command, git_environment)
     log(GITLEAKS, scan.returncode, scan.stderr)
+    return _split_by_allowance(_reported_leaks(GITLEAKS_SCANNER, report, scan.returncode), allowances)
+
+
+def _reported_leaks[T](scanner: _Scanner[T], report: Path, exit_code: int) -> list[T]:
     # gitleaks' stderr may echo what it scanned, so no refusal quotes it.
     if not report.is_file():
-        raise ScannerError(f"{GITLEAKS} exited {scan.returncode} without writing its report")
-    leaks = scanner_findings(GITLEAKS_SCANNER, _read_report(report), scan.returncode)
-    return _split_by_allowance(leaks, allowances)
+        raise ScannerError(f"{GITLEAKS} exited {exit_code} without writing its report")
+    return scanner_findings(scanner, _read_report(report), exit_code)
+
+
+@dataclass(frozen=True)
+class DirectoryLeak:
+    """A leak of a redacted `dir` report: the three fields quality reads, and no value."""
+
+    file: str
+    line: int | None
+    rule: str
+
+
+def scan_directory(binary: Path, scratch: Path, source: str, deadline: RunDeadline, log: ScannerLog) -> list[DirectoryLeak]:
+    """The leaks gitleaks reports for the folder `source` below `scratch`, where it stands: `dir` with several paths scans
+    its working directory, and gitleaks reads `.gitleaksignore` from there, so `scratch` holds only what quality put in
+    it. `--redact` keeps every value out of the report, and a handed file has no allowance to hash one by."""
+    report = scratch / GITLEAKS_REPORT_NAME
+    command = [str(binary), "dir", "--no-banner", "--no-color", "--redact", *_judging_arguments(scratch, report), "--", source]
+    scan = deadline.run(command, cwd=scratch)
+    log(GITLEAKS, scan.returncode, scan.stderr)
+    leaks = _reported_leaks(GITLEAKS_DIRECTORY_SCANNER, report, scan.returncode)
+    report.unlink()
+    return leaks
 
 
 # A terminal code can stand against a value without the word boundary gitleaks' rules need, and `printable` leaves the rest of it, so no scan can clear such a text.
@@ -221,7 +251,7 @@ def _cleared_by_gitleaks(text: str) -> bool:
     try:
         binary = located(GITLEAKS, process.run)
         with process.scratch_directory() as scratch:
-            report = scratch / "report.json"
+            report = scratch / GITLEAKS_REPORT_NAME
             # cwd: gitleaks reads .gitleaksignore from the folder it stands in, whatever --gitleaks-ignore-path names.
             vet = process.run(
                 [str(binary), "stdin", "--no-banner", "--no-color", "--log-level", "error", "--redact", *_judging_arguments(scratch, report)],
@@ -257,6 +287,12 @@ def scanner_run(scanner: str, exit_code: int, stderr: str) -> ScannerRun:
 
 def keep_run(runs: list[ScannerRun], scanner: str, exit_code: int, stderr: str) -> None:
     runs.append(scanner_run(scanner, exit_code, stderr))
+
+
+def run_log(verbose: bool) -> tuple[list[ScannerRun], ScannerLog]:
+    """Where a command's scanner runs go: a list under `-v`; without it no run is read, so nothing is kept and no vet starts."""
+    runs: list[ScannerRun] = []
+    return runs, (partial(keep_run, runs) if verbose else no_log)
 
 
 def vetted_tail(stderr: str) -> str:
@@ -311,11 +347,15 @@ def verify_version(binary: Path, scanner_name: str, pinned: str, run: process.Ru
         raise ScannerError(f"{scanner_name} {reported} found, the release pins {pinned}")
 
 
-def _read_leak(entry: object) -> tuple[str, int, str, str, str]:
+def _leak_fields(entry: object, names: tuple[str, ...]) -> tuple[object, ...]:
     try:
-        path, line, rule, commit, secret = (entry[key] for key in LEAK_FIELDS)
+        return tuple(entry[name] for name in names)
     except (KeyError, TypeError) as error:
         raise ScannerError(f"cannot read the {GITLEAKS} report: {error!r}") from error
+
+
+def _read_leak(entry: object) -> tuple[str, int, str, str, str]:
+    path, line, rule, commit, secret = _leak_fields(entry, LEAK_FIELDS)
     if not (isinstance(path, str) and isinstance(line, int) and isinstance(rule, str) and isinstance(commit, str)
             and isinstance(secret, str)):
         raise ScannerError(f"a {GITLEAKS} leak has fields of the wrong type")
@@ -326,13 +366,31 @@ def _leak_finding(entry: object) -> Finding:
     path, line, rule, commit, secret = _read_leak(entry)
     allowance = Allowance(rule, path, hashlib.sha256(secret.encode("utf-8")).hexdigest())
     where = (f"commit {commit[:8]}",) if commit else ()
-    fact = SEPARATOR.join((f"{GITLEAKS} rule {rule}", *where, "value not shown"))
     fix = Example(SECRET_FIX_LABEL, secret_allowance_entry(allowance))
-    # A rule that reads a file's name reports line 0.
-    return Finding(Rule.LEAK, path, line or None, fact, fix, allowance, event=FindingEvent.SECRET)
+    return Finding(Rule.LEAK, path, _leak_line(line), leak_fact(rule, *where), fix, allowance, event=FindingEvent.SECRET)
+
+
+def _leak_line(line: int) -> int | None:
+    """A rule that reads only a file's name reports line 0, which is no line."""
+    return line or None
+
+
+def leak_fact(rule: str, *where: str) -> str:
+    """What a secret's row says of it: the rule that found it, where, and that its value is never shown."""
+    return SEPARATOR.join((f"{GITLEAKS} rule {rule}", *where, "value not shown"))
+
+
+def _directory_leak(entry: object) -> DirectoryLeak:
+    path, line, rule = _leak_fields(entry, DIRECTORY_LEAK_FIELDS)
+    if not (isinstance(path, str) and isinstance(line, int) and isinstance(rule, str)):
+        raise ScannerError(f"a {GITLEAKS} leak has fields of the wrong type")
+    if RULE_ID.fullmatch(rule) is None:
+        raise ScannerError(f"a {GITLEAKS} leak has a rule id of the wrong form")
+    return DirectoryLeak(path, _leak_line(line), rule)
 
 
 GITLEAKS_SCANNER = _Scanner(GITLEAKS, (GITLEAKS_LEAKS_FOUND,), _leak_finding)
+GITLEAKS_DIRECTORY_SCANNER = _Scanner(GITLEAKS, (GITLEAKS_LEAKS_FOUND,), _directory_leak)
 
 
 def pinned_installed(name: str, locate: Callable[[], str], run: process.Run) -> Path:
@@ -391,7 +449,7 @@ def check_workflows(
         raise CannotJudge(str(error)) from error
 
 
-def scanner_findings(scanner: _Scanner, report_text: str, exit_code: int, stderr: str = "") -> list[Finding]:
+def scanner_findings[T](scanner: _Scanner[T], report_text: str, exit_code: int, stderr: str = "") -> list[T]:
     if exit_code != CLEAN_EXIT and exit_code not in scanner.finding_exits:
         raise ScannerError(f"{scanner.name} exited {exit_code}, neither 'clean' nor 'findings'{vetted_tail(stderr)}")
     try:

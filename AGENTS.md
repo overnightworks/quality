@@ -26,7 +26,7 @@
 - `docs/ARCHITECTURE.md`: read when you change a module's job, a boundary or a trust decision.
 - `docs/VISION.md`: read when you judge whether a feature belongs in quality.
 - `docs/rules.md`: read when you change a `check` rule, the secret scan or the advisory scan.
-- `docs/commands.md`: read when you change `check secrets --staged`, the scanner handling, `report` or `merge`.
+- `docs/commands.md`: read when you change `check secrets --staged`, `secrets` (marketplace reads its rows), the scanner handling, `report` or `merge`.
 - `docs/output.md`: read when you change a printed line, an event word or an exit code.
 - `docs/gate.md`: read when you change `gate.yml`, the verdict or a declared loosening.
 - `docs/codeql.md`: read when you change `codeql.yml` or its caller contract.
