@@ -302,7 +302,9 @@ def test_what_gitleaks_writes_to_its_streams_is_never_echoed_without_v(home, ser
     """HANDED-18, HANDED-19: without `-v` neither stream of gitleaks reaches the output, and no vet starts."""
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY), on_git=scanning_directory(f'echo {FAKE_KEY}; echo {FAKE_KEY} >&2; {CLEAN_REPORT}')))
     (planted,) = plant(home, {"a.txt": "one\n"})
-    assert handing(listed(planted)) == (0, "✓ clean · 1 file · <1s\n", "")
+    code, out, err = handing(listed(planted))
+    assert (code, out, err) == (0, "✓ clean · 1 file · <1s\n", "")
+    assert_no_secret(out, err)
     assert not (served_scanners / "gitleaks.vetted").exists()
 
 
