@@ -10,7 +10,7 @@ from quality import cli
 from quality.baseline_file import BASELINE_PATH
 from quality.config_entries import CONFIG_PATH
 from tests.support.git_repositories import head_commit
-from tests.support.verdict import CHECKS_GREEN, without_standing_rows
+from tests.support.verdict import CHECKS_GREEN, join_pull_request, without_standing_rows
 
 pytestmark = pytest.mark.integration
 
@@ -45,21 +45,26 @@ def refused(pair: str) -> tuple[int, str, str, str]:
     ("name", "value"),
     [
         *(pytest.param(name, None, id=name) for name in (
-            "GATE_NEEDS", "GITHUB_RUN_ATTEMPT", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_TOKEN", "GITHUB_BASE_REF",
-            "GATE_PULL_REQUEST", "GATE_HEAD_SHA",
+            "GATE_NEEDS", "GITHUB_RUN_ATTEMPT", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_TOKEN", "GITHUB_EVENT_NAME",
+            "GITHUB_BASE_REF", "GATE_PULL_REQUEST", "GATE_HEAD_SHA",
         )),
         pytest.param("GITHUB_TOKEN", "", id="an empty token"),
     ],
 )
-def test_a_variable_the_gate_sets_that_is_missing_is_its_pair(monkeypatch, run_env, door, name, value):
-    """CALLER-10, VERDICT-43."""
+def test_a_variable_the_gate_sets_that_is_missing_is_its_pair_before_git_is_asked(
+    monkeypatch, run_env, door, fake_git, elsewhere, name, value
+):
+    """CALLER-10, VERDICT-43: on a pull request's run, no git runs before every variable is valid."""
     repo, _ = run_env
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    join_pull_request(monkeypatch, repo, head_commit(repo))
+    calls = elsewhere / "git-calls"
+    fake_git(f'echo "$@" >> "{calls}"')
     if value is None:
         monkeypatch.delenv(name)
     else:
         monkeypatch.setenv(name, value)
     assert door() == refused(f"error: {name} is not set\n{SET_BY_THE_GATE}\n")
+    assert not calls.exists()
 
 
 @pytest.mark.parametrize(
@@ -78,8 +83,6 @@ def test_a_variable_the_gate_sets_that_is_missing_is_its_pair(monkeypatch, run_e
         pytest.param("GATE_NEEDS", '{"check": "success"}', "GATE_NEEDS is not the needs of gate.yml's verdict job", id="a need as text"),
         pytest.param("GATE_NEEDS", '{"check": {}}', "GATE_NEEDS is not the needs of gate.yml's verdict job", id="a need without result"),
         pytest.param("GATE_NEEDS", "{", "GATE_NEEDS is not the needs of gate.yml's verdict job", id="needs not JSON"),
-        pytest.param("GATE_BASE_SHA", "4e1a9c2", "GATE_BASE_SHA is not a commit sha", id="base sha too short"),
-        pytest.param("GATE_BASE_SHA", "4E1A9C2" * 5 + "4E1A9", "GATE_BASE_SHA is not a commit sha", id="base sha in capitals"),
         pytest.param("GITHUB_BASE_REF", "a b", "GITHUB_BASE_REF is not a branch name", id="base ref with a space"),
     ],
 )
@@ -88,7 +91,7 @@ def test_a_malformed_variable_is_its_pair_and_never_its_value(monkeypatch, run_e
     repo, _ = run_env
     token = "hunter2-token"
     monkeypatch.setenv("GITHUB_TOKEN", token)
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    join_pull_request(monkeypatch, repo, head_commit(repo))
     monkeypatch.setenv(name, value)
     result = door()
     assert result == refused(f"error: {fact}\n{SET_BY_THE_GATE}\n")
@@ -100,6 +103,7 @@ def test_a_base_branch_in_a_step_prints_escaped(monkeypatch, pull_request, door)
     repo, commit_base = pull_request
     commit_base(None, '[gate]\nmandatory_jobs = ["checks"]\nsonar = "false"\n')
     (repo / CONFIG_PATH).write_text('[gate]\nmandatory_jobs = ["checks"]\n')
+    commit_base.merge()
     monkeypatch.setenv("GITHUB_BASE_REF", "ma\u202ein")
     _, out, err, _ = door()
     step = "    fix it on ma\\u202ein first, then update the pull request's branch with ma\\u202ein"

@@ -2,9 +2,11 @@ import json
 from pathlib import Path
 
 from quality import verdict
+from quality.baseline_file import BASELINE_PATH
+from quality.config_entries import CONFIG_PATH
 from quality.verdict import Job
 from tests.support.door import door_in
-from tests.support.git_repositories import merge_onto
+from tests.support.git_repositories import git, head_commit, merge_onto, put
 
 GREEN_GATE = {"check": "success"}
 
@@ -52,6 +54,29 @@ def join_pull_request(monkeypatch, repo: Path, base: str) -> str:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GATE_HEAD_SHA", head)
     return head
+
+
+class BaseCommitter:
+    """Commits the base side of a pull request a test builds in `repo`; the head is what the test leaves in the work
+    tree or commits after it."""
+
+    def __init__(self, monkeypatch, repo: Path) -> None:
+        self._monkeypatch = monkeypatch
+        self._repo = repo
+        self._bases: list[str] = []
+
+    def __call__(self, base: str | bytes | None, config: str | None = None) -> str:
+        put(self._repo / BASELINE_PATH, base)
+        if config is not None:
+            put(self._repo / CONFIG_PATH, config)
+        git(self._repo, "add", "-A")
+        git(self._repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self._bases.append(head_commit(self._repo))
+        return self._bases[-1]
+
+    def merge(self, base: str | None = None) -> str:
+        """The checkout of the pull request's verdict job: HEAD merged onto the last committed base, or onto `base`."""
+        return join_pull_request(self._monkeypatch, self._repo, base or self._bases[-1])
 
 
 def without_standing_rows(text: str) -> str:
