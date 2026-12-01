@@ -69,13 +69,32 @@ def test_a_job_is_above_the_limit_at_its_p90_only_from_five_samples_and_the_slow
     assert reading.over_limit == (("e2e", timedelta(seconds=900)), ("tests", timedelta(seconds=800)))
 
 
-@pytest.mark.parametrize(
-    "page",
-    [OSError("down"), b"not json", json.dumps({"jobs": [{"name": "x"}]}).encode(), json.dumps({"jobs": [{**job(), "name": 7}]}).encode(), json.dumps({"jobs": [{**job(), "started_at": None}]}).encode()],
-    ids=["read fails", "page is no json", "job lacks its moments", "job name is no string", "job has not started"],
-)
-def test_a_jobs_read_that_fails_leaves_the_repository_without_a_sample(page):
-    reading, calls = read([job()], page, [job()])
+UNREADABLE_PAGES = [
+    pytest.param(OSError("down"), id="read fails"),
+    pytest.param(b"not json", id="page is no json"),
+    pytest.param(json.dumps({"jobs": [{"name": "x"}]}).encode(), id="job lacks its moments"),
+    pytest.param(json.dumps({"jobs": [{**job(), "name": 7}]}).encode(), id="job name is no string"),
+    pytest.param(json.dumps({"jobs": [{**job(), "started_at": None}]}).encode(), id="job has not started"),
+]
+
+
+@pytest.mark.parametrize("page", UNREADABLE_PAGES)
+def test_a_listing_that_cannot_be_read_leaves_its_commit_out_of_the_sample_and_still_counts_as_a_call(page):
+    """FLEET-143."""
+    reading, calls = read([job(ran=60)], page, [job(ran=60)])
+    assert (reading.commits, reading.queue_p90, calls) == (2, timedelta(0), 3)
+
+
+def test_the_numbers_of_a_repository_with_an_unreadable_listing_come_from_the_commits_read():
+    """FLEET-143."""
+    reading, _ = read([job(ran=100)], OSError("down"), [job(ran=300)], walls=(1000, 0, 2000))
+    assert (reading.commits, reading.chain, reading.waiting) == (2, timedelta(seconds=100), timedelta(seconds=900))
+
+
+@pytest.mark.parametrize("page", UNREADABLE_PAGES)
+def test_a_repository_none_of_whose_listings_can_be_read_shows_cannot_read_jobs(page):
+    """FLEET-143: the paragraph after it."""
+    reading, calls = read(page, page)
     assert (reading, calls) == (JobsUnread("cannot read jobs"), 2)
 
 
