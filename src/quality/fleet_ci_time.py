@@ -298,7 +298,7 @@ def _superseded(runs: list[_Run]) -> set[int]:
     for run in runs:
         moments = creations[run.workflow_id, run.branch]
         newer = bisect_right(moments, run.created)
-        if run.conclusion == CANCELLED and newer < len(moments) and moments[newer] <= run.updated:
+        if run.conclusion == CANCELLED and newer < len(moments) and moments[newer] < run.updated:
             superseded.add(run.run_id)
     return superseded
 
