@@ -289,7 +289,8 @@ RULES_FIRST_RELEASED_IN_V0_21_OR_LATER = [
     Rule.LOCATOR_TEXT.release, Rule.FLEET_SOURCE.release, Rule.NAMING.release, Rule.PR_WORKFLOWS.release,
     Rule.PYTEST_RANDOM.release, Rule.LIVE_LAYER.release, Rule.VITEST_RANDOM.release,
     Rule.NODE_TEST_RANDOM.release, Rule.ADAPTER_IMPORT.release,
-    Rule.INTEGRATION_MARKER.release, Rule.SPEC_LENGTH.release, Rule.PYTEST_DURATIONS.release
+    Rule.INTEGRATION_MARKER.release, Rule.SPEC_LENGTH.release, Rule.PYTEST_DURATIONS.release,
+    Rule.PIN_LAG.release,
 ]
 
 
@@ -399,8 +400,22 @@ def test_test_twin_on_main_reads_whether_the_clone_holds_the_table(has_twin_tabl
     assert rule_cell(TEST_TWIN, Gate.MAIN, declared(has_twin_table=has_twin_table)) == words
 
 
-@pytest.mark.parametrize("has_twin_table", [True, False], ids=["a table", "no table"])
-def test_test_twin_under_a_tag_reads_report_only_until_a_release_names_the_switch(has_twin_table):
-    """TWIN-6, TWIN-25: the rule's first release only reports it, whatever the clone holds."""
-    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, TEST_TWIN.first_release: FIRST_RELEASE_COMMIT})
-    assert rule_cell(TEST_TWIN, release, declared(has_twin_table=has_twin_table)) == "report-only"
+@pytest.mark.parametrize(
+    ("tag", "has_twin_table", "words"),
+    [
+        (TEST_TWIN.first_release, True, "report-only"),
+        (TEST_TWIN.first_release, False, "report-only"),
+        (TEST_TWIN.switched[0].release, True, "enforced"),
+        (TEST_TWIN.switched[0].release, False, "report-only"),
+    ],
+    ids=[
+        "the rule's first release with a table",
+        "the rule's first release with none",
+        "the switch's release with a table",
+        "the switch's release with none",
+    ],
+)
+def test_test_twin_under_a_tag_reads_the_table_from_the_release_that_names_the_switch(tag, has_twin_table, words):
+    """TWIN-6, TWIN-25: the rule's first release only reports it; from the switch's release the cell reads the table."""
+    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, tag: FIRST_RELEASE_COMMIT})
+    assert rule_cell(TEST_TWIN, release, declared(has_twin_table=has_twin_table)) == words
