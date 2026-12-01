@@ -5,21 +5,19 @@ The configurations are the `pyproject.toml` files that hold a `[tool.coverage.*]
 read in the directory the call runs in. A repository that measures coverage with no configuration is one finding at its
 first measuring call. `coverage_config` reads the configurations and the calls; this module judges them."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 
-from quality import checkout, repository
 from quality.coverage_config import (
     FAIL_UNDER_NAMES,
     Configuration,
     FloorReading,
     Unreadable,
     UnreadableLine,
+    UntrackedName,
     WorkflowCall,
+    configurations,
     has_option,
-    named_configuration,
-    pyproject_configuration,
-    resolved_name,
     workflow_calls,
 )
 from quality.pytest_options import COVERAGE_FLOOR_NAMES, pytest_table
@@ -43,41 +41,21 @@ def check_coverage_floor(root: Path, tracked: list[str], pyprojects: Mapping[str
     """The configurations, the workflows' coverage and pytest calls and the `addopts` of the pyprojects, judged; the extent is the configurations judged."""
     items = list(workflow_calls(root, tracked))
     calls = [item for item in items if isinstance(item, WorkflowCall)]
-    configurations = {name: found for name, content in pyprojects.items() if (found := pyproject_configuration(name, content)) is not None}
-    untracked = _add_named_configurations(root, set(tracked), pyprojects, calls, configurations)
+    held = configurations(root, set(tracked), pyprojects, calls)
     names_a_file = any(call.calls.configuration_names for call in calls)
     findings = [
-        *(finding for configuration in configurations.values() if (finding := _floor_finding(configuration)) is not None),
-        *([] if configurations or names_a_file else _no_configuration_findings(calls)),
-        *untracked,
+        *(finding for configuration in held.found.values() if (finding := _floor_finding(configuration)) is not None),
+        *([] if held.found or names_a_file else _no_configuration_findings(calls)),
+        *(_untracked_finding(untracked) for untracked in held.untracked),
         *(finding for item in items for finding in _call_findings(item)),
         *(finding for name, content in pyprojects.items() for finding in _addopts_findings(name, content)),
     ]
-    return RuleResult(findings, len(configurations), False)
+    return RuleResult(findings, len(held.found), False)
 
 
-def _add_named_configurations(
-    root: Path, tracked: set[str], pyprojects: Mapping[str, bytes], calls: Iterable[WorkflowCall], configurations: dict[str, Configuration]
-) -> list[Finding]:
-    """Adds each file a call names to `configurations`, each once; returns the findings of the names no tracked file answers."""
-    untracked = []
-    for call in calls:
-        for written in call.calls.configuration_names:
-            name = resolved_name(call.directory, written)
-            if name in configurations:
-                continue
-            content = pyprojects.get(name) or _tracked_content(root, tracked, name)
-            if content is None:
-                fact = f"coverage configuration {written} is not tracked"
-                untracked.append(Finding(Rule.COVERAGE_FLOOR, call.workflow, call.line, fact, INVALID_FIX, event=FindingEvent.INVALID))
-            else:
-                configurations[name] = named_configuration(name, content)
-    return untracked
-
-
-def _tracked_content(root: Path, tracked: set[str], name: str) -> bytes | None:
-    present = checkout.on_disk(root, [name]) if name in tracked else []
-    return checkout.read_existing(repository.read_bytes, root, present).get(name)
+def _untracked_finding(untracked: UntrackedName) -> Finding:
+    fact = f"coverage configuration {untracked.written} is not tracked"
+    return Finding(Rule.COVERAGE_FLOOR, untracked.workflow, untracked.line, fact, INVALID_FIX, event=FindingEvent.INVALID)
 
 
 def _floor_finding(configuration: Configuration) -> Finding | None:

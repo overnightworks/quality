@@ -1,7 +1,8 @@
 """The one reader of coverage.py's configurations and of the coverage calls a workflow makes.
 
 A configuration is a `pyproject.toml` that holds a `[tool.coverage.*]` table, or a file a call names with `--rcfile` or
-`--cov-config`: a name ending in `.toml` is read as TOML, any other as INI, as coverage.py reads a file named to it. A
+`--cov-config`, read in the directory the call runs in and tracked there: a name ending in `.toml` is read as TOML, any
+other as INI, as coverage.py reads a file named to it. A
 configuration holds its floor as `fail_under` in its report table (`[tool.coverage.report]`, `[report]` or
 `[coverage:report]`); the reader says where the floor stands and whether it is a number above zero, never what it is worth.
 
@@ -15,13 +16,14 @@ are not read. A pytest call is read by the reader of `pytest-workers`, behind `c
 import configparser
 import posixpath
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path, PurePosixPath
 
 from yaml.nodes import Node, ScalarNode
 
+from quality import checkout, repository
 from quality.pytest_options import (
     COVERAGE_CONFIG_NAMES,
     MEASURE_NAMES,
@@ -222,6 +224,45 @@ def _scalar(name: str, document: Document, node: Node | None, *keys: str) -> str
 def resolved_name(directory: PurePosixPath, written: str) -> str:
     """The name a file `written` in a call that runs in `directory` has in the repository."""
     return posixpath.normpath(directory / written)
+
+
+@dataclass(frozen=True)
+class UntrackedName:
+    """A configuration a call names, as written, that no tracked file answers, and the line of the call."""
+
+    workflow: str
+    line: int
+    written: str
+
+
+@dataclass(frozen=True)
+class Configurations:
+    """The configurations of a repository by file name, and the names its calls give that no tracked file answers."""
+
+    found: dict[str, Configuration]
+    untracked: list[UntrackedName]
+
+
+def configurations(root: Path, tracked: Collection[str], pyprojects: Mapping[str, bytes], calls: Iterable[WorkflowCall]) -> Configurations:
+    """Each pyproject that holds a coverage table and each file a call names, each once, a name read in the call's working directory."""
+    found = {name: read for name, content in pyprojects.items() if (read := pyproject_configuration(name, content)) is not None}
+    untracked = []
+    for call in calls:
+        for written in call.calls.configuration_names:
+            name = resolved_name(call.directory, written)
+            if name in found:
+                continue
+            content = pyprojects.get(name) or _tracked_content(root, tracked, name)
+            if content is None:
+                untracked.append(UntrackedName(call.workflow, call.line, written))
+            else:
+                found[name] = named_configuration(name, content)
+    return Configurations(found, untracked)
+
+
+def _tracked_content(root: Path, tracked: Collection[str], name: str) -> bytes | None:
+    present = checkout.on_disk(root, [name]) if name in tracked else []
+    return checkout.read_existing(repository.read_bytes, root, present).get(name)
 
 
 def pyproject_configuration(name: str, content: bytes) -> Configuration | None:
