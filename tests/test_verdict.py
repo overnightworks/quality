@@ -20,6 +20,7 @@ from quality.verdict import judge
 from tests.support.advisories import allowance_config
 from tests.support.check import assert_every_line_starts_with_the_door
 from tests.support.git_repositories import GIT_IDENTITY, head_commit, put
+from tests.support.merge import B_REMOVED
 from tests.support.secrets import UNKNOWN_KEY_CONFIGS
 from tests.support.sonar import reply
 from tests.support.verdict import (
@@ -426,9 +427,6 @@ def test_git_output_is_decoded_as_utf_8_whatever_the_locale(build_repo):
         [sys.executable, "-c", program, str(repo)], capture_output=True, text=True, env=ascii_locale, check=False
     )
     assert (read.returncode, read.stdout.strip()) == (0, ascii("Grüße")), read.stderr
-
-
-B_REMOVED = 'mandatory job "B" removed'
 
 
 @pytest.fixture
