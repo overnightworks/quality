@@ -257,15 +257,20 @@ def test_the_tag_job_publishes_the_files_the_build_uploaded_from_no_cache(releas
 
 
 def test_the_build_job_never_syncs_the_project_that_it_builds_the_wheel_set_from(release):
-    """RELEASE-27: a project sync builds quality, design and logline with backends fetched without a hash, so no step of the
-    job that writes the set runs `uv sync`, and each `uv run` of it carries no option but the two that keep the project and
-    the cache out, so none adds a package to the environment."""
-    commands = [candidate["run"] for candidate in release["jobs"]["build"]["steps"] if "run" in candidate]
-    uv_runs = [command for command in commands if "uv run" in command]
-    assert uv_runs
-    assert not [command for command in commands if "uv sync" in command]
-    options = [sorted(words[words.index("run") + 1 : words.index("python")]) for words in map(shlex.split, uv_runs)]
-    assert options == [["--isolated", "--no-project"]] * len(uv_runs)
+    """RELEASE-27: a project sync builds quality, design and logline with backends fetched without a hash, so every command
+    of the job that writes the set that holds a `uv` or `uvx` word is one `uv run` alone, with no option but the two that
+    keep the project and the cache out, and so none syncs the project or adds a package to the environment."""
+    lexers = [
+        shlex.shlex(candidate["run"].replace("\n", " ; "), posix=True, punctuation_chars=True)
+        for candidate in release["jobs"]["build"]["steps"] if "run" in candidate
+    ]
+    for lexer in lexers:
+        lexer.whitespace_split = True
+    uv_commands = [words for words in map(list, lexers) if {"uv", "uvx"} & set(words)]
+    assert uv_commands
+    assert [
+        (words[:2], {"&&", "||", ";", "|", "&"} & set(words), sorted(words[2 : words.index("python")])) for words in uv_commands
+    ] == [(["uv", "run"], set(), ["--isolated", "--no-project"])] * len(uv_commands)
 
 
 def test_ci_builds_the_wheel_set_and_installs_it_as_the_release_does(release):
