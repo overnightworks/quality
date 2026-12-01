@@ -1,8 +1,0 @@
-claim_id = "9958a5519988477fa7319acc09ace036"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "3fc9e02964b45e1a93c3b36abe59383507097e47"
-branch = "claude/issue-1106-held-spec-ids"
-scope = ["docs/release.md", "docs/rules.md", "quality/baseline.toml", "tests"]
-opened_commit = "f1d6470bf9ba44544522f54d62e750a77ca2689d"
-whole_reason = "One triage of one list: the two documents that define the 15 IDs, the baseline that holds them and the tests that cite them move together."
