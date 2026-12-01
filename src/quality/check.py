@@ -29,6 +29,7 @@ from quality import (
     naming,
     node_test_random,
     pin_lag,
+    pr_concurrency,
     pr_workflows,
     process,
     pytest_durations,
@@ -47,7 +48,6 @@ from quality import (
     spec_length,
     twins,
     vitest_random,
-    workflow_rules,
 )
 from quality.config import AllowLists, Declarations, read_declarations
 from quality.config_entries import ConfigError
@@ -658,7 +658,7 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
         )
         for rule, scanner in scanners.WORKFLOW_SCANNERS.items()
     }
-    judged[Rule.PR_CONCURRENCY] = _attempt(lambda: workflow_rules.check_pr_concurrency(inputs.root, inputs.tracked))
+    judged[Rule.PR_CONCURRENCY] = _attempt(lambda: pr_concurrency.check_pr_concurrency(inputs.root, inputs.tracked))
     judged[Rule.PR_WORKFLOWS] = _attempt(lambda: pr_workflows.check_pr_workflows(inputs.root, inputs.tracked, _required(inputs.allow_lists).workflow))
     judged[Rule.PYTEST_WORKERS] = _attempt(lambda: pytest_workers.check_pytest_workers(inputs.root, inputs.tracked))
     judged[Rule.LIVE_LAYER] = _attempt(lambda: live_layer.check_live_layer(inputs.root, inputs.tracked))
