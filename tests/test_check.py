@@ -38,7 +38,7 @@ from tests.support.check import (
     rule_notes,
 )
 from tests.support.check import check_output as run
-from tests.support.config_refusals import ENDS_NEED, GATE, Refusal, check_refusals
+from tests.support.config_refusals import DOCUMENT_AREAS, ENDS_NEED, GATE, Refusal, check_refusals
 from tests.support.door import check_door
 from tests.support.generated_files import generated_config
 from tests.support.processes import process_is_gone
@@ -477,9 +477,6 @@ def test_a_config_refusal_without_an_example_carries_no_step(build_repo):
     assert reasons == {Reason(f"{config_entries.CONFIG_PATH} has unknown key ignore in [secrets] - only allow exists")}
 
 
-AREAS_OF_CHECK = ("files", "debt", "secrets", "workflows", "dependencies")
-
-
 def check_over(build_repo, capsys, refusal: Refusal) -> tuple[int, list[str], list[str]]:
     repo = build_repo({".env": "A=1\n", **({} if refusal.directory else {"quality/config.toml": refusal.text})})
     if refusal.directory:
@@ -497,7 +494,7 @@ def test_check_names_a_config_refusal_on_its_rows_and_shows_the_example_once_und
     stderr, four spaces deep, each line whole; a refusal without one gets the general instruction and no label."""
     code, out, err = check_over(build_repo, capsys, refusal)
     assert code == 2
-    assert {area: f"{refusal_row(area)}{refusal.fact}" in out for area in AREAS_OF_CHECK} == {area: area in refusal.areas for area in AREAS_OF_CHECK}, out
+    assert {area: f"{refusal_row(area)}{refusal.fact}" in out for area in DOCUMENT_AREAS} == {area: area in refusal.areas for area in DOCUMENT_AREAS}, out
     assert env_row_stands("\n".join(out))
     label = f"next: {report.CONFIG_EXAMPLE_LABEL}:"
     if refusal.example is None:
@@ -519,7 +516,7 @@ def test_a_root_entry_without_ends_refuses_the_files_row_alone(build_repo, capsy
     entry = '[[root.allow]]\nentry = "specs/"\nreason = "r"\n'
     code, out, err = check_streams(capsys, build_repo({".env": "A=1\n", "quality/config.toml": GATE + entry}))
     fact = f"{config_entries.CONFIG_PATH} [[root.allow]] entry 1 needs {ENDS_NEED}"
-    refused = [area for area in AREAS_OF_CHECK if f"{refusal_row(area)}" in out]
+    refused = [area for area in DOCUMENT_AREAS if f"{refusal_row(area)}" in out]
     shown = err.count(f"next: {report.CONFIG_EXAMPLE_LABEL}:")
     assert (code, refused, f"{refusal_row('files')}{fact}" in out, env_row_stands(out), shown) == (2, ["files"], True, True, 1)
 
