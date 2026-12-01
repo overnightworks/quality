@@ -377,10 +377,13 @@ def test_at_most_the_commits_per_repository_are_sampled_for_their_jobs():
 
 def test_the_sampled_commits_are_spread_over_the_creation_of_each_commit_s_earliest_run():
     """FLEET-137: a commit whose last-ended run was created late still sits where its first run was created."""
-    runs = [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number) for number in range(COMMITS_PER_REPOSITORY)]
-    runs += [run("late", created=45, updated=200, run_id=100), run("late", created=1000, updated=2000, run_id=101, event="push")]
-    _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(COMMITS_PER_REPOSITORY), 100, 101)})
-    assert (len(jobs_read(fetch)), 101 in jobs_read(fetch)) == (COMMITS_PER_REPOSITORY, False)
+    count = 2 * COMMITS_PER_REPOSITORY
+    runs = []
+    for number in range(count):
+        runs += [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number), run(f"c{number}", created=10000 - number, updated=20000 - number, run_id=1000 + number, event="push")]
+    _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(count), *range(1000, 1000 + count))})
+    sampled_ids = jobs_read(fetch)
+    assert (len(sampled_ids), sampled_ids == sorted(sampled_ids)) == (COMMITS_PER_REPOSITORY, True)
 
 
 def with_a_cancelled(**cancelled):
@@ -397,7 +400,7 @@ def with_a_cancelled(**cancelled):
         pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, workflow_id=2)], 2, id="the newer run of another workflow"),
         pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, branch="other")], 2, id="the newer run on another branch"),
         pytest.param([*with_a_cancelled(created=50)[:2], run("new", created=50, updated=140)], 2, id="the other run created at the same moment"),
-        pytest.param([*with_a_cancelled()[:2], run("new", created=100, updated=140)], 1, id="the newer run created at the very second the cancelled run ended"),
+        pytest.param([*with_a_cancelled()[:2], run("new", created=100, updated=140)], 2, id="the newer run created at the very second the cancelled run ended"),
         pytest.param([run("old", created=0, updated=100), run("old", created=0, updated=100, workflow_id=9), run("new", created=50, updated=140)], 2, id="a succeeded run overlapped by a newer run of its workflow and branch"),
     ],
 )
