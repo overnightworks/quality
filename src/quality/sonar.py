@@ -26,6 +26,7 @@ from quality.report import (
     config_refusal,
 )
 from quality.web import REQUEST_TIMEOUT_SECONDS, Sleep, fetch, timed_out
+from quality.workflow_document import PullRequestEvent
 
 SONAR_ORIGIN = "https://sonarcloud.io"
 SONAR_API_ROOT = f"{SONAR_ORIGIN}/api"
@@ -54,13 +55,12 @@ MAXIMUM_FINDINGS_PAGES = FINDINGS_SEARCH_LIMIT // FINDINGS_PAGE_SIZE
 # or marked false positive in the SonarCloud interface.
 OPEN_ISSUE_STATUSES = "OPEN,CONFIRMED,ACCEPTED,FALSE_POSITIVE"
 
-PULL_REQUEST_EVENT = "pull_request"
 EVENT_VARIABLE = "GITHUB_EVENT_NAME"
 REF_VARIABLE = "GITHUB_REF_NAME"
 TOKEN_VARIABLE = "SONAR_TOKEN"  # noqa: S105 - the name of an environment variable and not a secret
 TOKEN_STEP = Instruction(f"set the {TOKEN_VARIABLE} secret and pass it to gate.yml, then run the gate again")
-# gate.yml passes github.event.repository.default_branch to the properties step and the findings step; an absent
-# expression renders as an empty string.
+# gate.yml passes github.event.repository.default_branch to the properties step, the findings step and the verdict
+# step; an absent expression renders as an empty string.
 DEFAULT_BRANCH_VARIABLE = "DEFAULT_BRANCH"
 
 SCANNER_WORK_DIRECTORY = ".scannerwork"
@@ -137,7 +137,8 @@ class Project:
 
 
 class RunKind(StrEnum):
-    """What the run is: the one answer to which findings fail it and whether SonarCloud holds anything of it."""
+    """What the run is: the one answer to which findings fail it and whether SonarCloud holds anything of it. The
+    verdict refuses an unserved run that is not a merge group."""
 
     PULL_REQUEST = "pull request"
     DEFAULT_BRANCH = "default branch"
@@ -159,7 +160,7 @@ class Run:
     @property
     def kind(self) -> RunKind:
         # SonarCloud answers a read of any other branch with HTTP 403, so such a run is neither scanned nor read.
-        if self.event == PULL_REQUEST_EVENT:
+        if self.event == PullRequestEvent.PULL_REQUEST:
             return RunKind.PULL_REQUEST
         return RunKind.DEFAULT_BRANCH if self.ref == self.default_branch else RunKind.UNSERVED
 
