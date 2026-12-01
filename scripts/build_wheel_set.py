@@ -12,7 +12,7 @@ does not pin, or one that a package's `build-system` does not accept, stops the 
 `uv pip check` judges the result. What only quality's code knows, its wheel's file name and the release download address,
 is asked of the quality installed in that environment, and `requirements.txt` is written with the answers. `dist` must be
 absent or empty; the version is the one the built quality wheel carries, so a tagged checkout builds the tag's release.
-Exit 0 builds the set; a refusal prints `Refused:` and exits 1.
+Exit 0 builds the set; a refusal prints `Refused:` with the command that failed, leaves `dist` as it found it and exits 1.
 """
 
 # ruff: noqa: T201 - this script prints what it built and why it refuses as its one output
@@ -65,9 +65,13 @@ def canonical(name: str) -> str:
 
 def run(command: Sequence[str | Path], cwd: Path | None = None) -> str:
     """The standard output of `command`; a command that does not exit 0 is a refusal with its own words."""
-    done = subprocess.run([str(word) for word in command], cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603 - argv is built here and never a shell
+    words = [str(word) for word in command]
+    try:
+        done = subprocess.run(words, cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603 - argv is built here and never a shell
+    except FileNotFoundError:
+        raise Refused(f"`{words[0]}` is not on PATH") from None
     if done.returncode != 0:
-        raise Refused(f"`{' '.join(str(word) for word in command[:3])}` exited {done.returncode}: {done.stderr.strip() or done.stdout.strip()}")
+        raise Refused(f"`{' '.join(words)}` exited {done.returncode}: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout
 
 
@@ -154,9 +158,22 @@ def install_from_files(venv: Path, locked: Sequence[LockedPackage], wheels: Mapp
 def build(dist: Path, venv: Path) -> None:
     if dist.exists() and any(dist.iterdir()):
         raise Refused(f"{dist} is not empty")
-    dist.mkdir(parents=True, exist_ok=True)
     locked = locked_packages(run(RUNTIME_PACKAGES, cwd=ROOT))
     backends = run(BUILD_BACKENDS, cwd=ROOT)
+    created = not dist.exists()
+    dist.mkdir(parents=True, exist_ok=True)
+    try:
+        build_into(dist, venv, locked, backends)
+    except Refused:
+        for file in dist.iterdir():
+            file.unlink()
+        if created:
+            dist.rmdir()
+        raise
+    print("\n".join(sorted(file.name for file in dist.iterdir())))
+
+
+def build_into(dist: Path, venv: Path, locked: Sequence[LockedPackage], backends: str) -> None:
     with tempfile.TemporaryDirectory() as scratch_name:
         scratch = Path(scratch_name)
         constraints = scratch / "build-constraints.txt"
@@ -172,7 +189,6 @@ def build(dist: Path, venv: Path) -> None:
         release = f"v{quality_metadata['Version']}"
         check_quality_wheel(python, quality_wheel, quality_metadata["Version"])
         (dist / REQUIREMENTS).write_text(requirements_text(locked, wheels, release_address(python, release)), encoding="utf-8")
-    print("\n".join(sorted(file.name for file in dist.iterdir())))
 
 
 def main(arguments: list[str]) -> int:
