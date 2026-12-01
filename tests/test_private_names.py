@@ -139,6 +139,7 @@ def test_a_private_name_starts_with_an_underscore_is_longer_than_one_and_is_no_d
     [
         reaches("def f():\n    from shop.clients import _send", [(2, SEND)]),
         reaches("if TYPE_CHECKING:\n    from shop.clients import _Client", [(2, CLIENT)]),
+        reaches("from shop import clients\nif TYPE_CHECKING:\n    x = clients._send", [(3, SEND)]),
         reaches("from shop.clients import _send\nfrom shop.clients import _send", [(1, SEND), (2, SEND)]),
         reaches("from shop import clients\nx = clients._send + clients._send", [(2, SEND)]),
         reaches("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND)]),
