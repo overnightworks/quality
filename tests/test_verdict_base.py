@@ -5,7 +5,7 @@ import pytest
 
 from quality.baseline_file import BASELINE_PATH
 from quality.config_entries import CONFIG_PATH
-from tests.support.git_repositories import git, head_commit, put
+from tests.support.git_repositories import git, head_commit, stage
 from tests.support.verdict import declaration, gate_config, join_pull_request, verdict_streams, without_standing_rows
 
 pytestmark = pytest.mark.integration
@@ -19,9 +19,7 @@ STEP = "next: quality verdict runs in gate.yml's verdict job, which checks out t
 
 
 def commit_files(repo, files: dict[str, str], message: str) -> str:
-    for name, content in files.items():
-        put(repo / name, content)
-    git(repo, "add", "-A")
+    stage(repo, files)
     git(repo, "commit", "-q", "-m", message)
     return head_commit(repo)
 
@@ -78,7 +76,27 @@ def head_itself(repo, landed, head):
     return git(repo, "rev-parse", "--short=7", "HEAD^").stdout.strip()
 
 
-@pytest.mark.parametrize("arrange", [head_itself, own_merge_of_the_base], ids=["head checked out", "a lane's own merge"])
+def a_root_commit(repo, landed, head):
+    """HEAD is a commit without parents."""
+    git(repo, "checkout", "-q", "--orphan", "root")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "root")
+    return "none"
+
+
+def a_merge_of_three_parents(repo, landed, head):
+    """HEAD merges the base, the head and the head's own parent: its second parent is the head all the same."""
+    first = git(repo, "rev-parse", "--short=7", f"{head}^").stdout.strip()
+    tree = git(repo, "rev-parse", "HEAD^{tree}").stdout.strip()
+    octopus = git(repo, "commit-tree", tree, "-p", landed, "-p", head, "-p", first, "-m", "three parents").stdout.strip()
+    git(repo, "reset", "-q", "--hard", octopus)
+    return f"{landed[:7]}, {head[:7]}, {first}"
+
+
+@pytest.mark.parametrize(
+    "arrange",
+    [head_itself, own_merge_of_the_base, a_root_commit, a_merge_of_three_parents],
+    ids=["head checked out", "a lane's own merge", "a root commit", "a merge of three parents"],
+)
 def test_a_checkout_that_is_not_the_merge_of_the_pull_requests_head_cannot_be_judged(monkeypatch, capsys, moved_base, run_env, arrange):
     """VERDICT-86, VERDICT-88, VERDICT-89: exit 2 with the head and the parents the checkout has, before any side is read, in the step summary too."""
     repo, checkout = moved_base
