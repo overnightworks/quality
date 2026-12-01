@@ -113,8 +113,13 @@ def test_the_attestation_and_the_published_ref_name_the_digest_the_build_pushed(
 
 def test_no_step_or_job_continues_on_error(image):
     """IMAGE-10: a failed attestation fails the job."""
-    assert all("continue-on-error" not in candidate for candidate in image["jobs"]["image"]["steps"])
-    assert "continue-on-error" not in image["jobs"]["image"]
+    continuing = [
+        candidate.get("name", candidate.get("id"))
+        for candidate in image["jobs"]["image"]["steps"]
+        if "continue-on-error" in candidate
+    ]
+    assert not continuing, f"steps that set continue-on-error: {continuing}"
+    assert "continue-on-error" not in image["jobs"]["image"], "the image job sets continue-on-error"
 
 
 @pytest.mark.parametrize(

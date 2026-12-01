@@ -169,9 +169,9 @@ def test_the_tag_call_is_this_repository_s_own_and_gets_the_gated_commit(release
 def test_the_build_checks_out_the_dispatched_commit_without_a_ref(release):
     """RELEASE-6, RELEASE-18."""
     checkout = step(release, "build", CHECKOUT_STEP)["with"]
-    assert "ref" not in checkout
-    assert "repository" not in checkout
-    assert checkout["persist-credentials"] is False
+    assert "ref" not in checkout, f"the build checkout sets ref: {checkout.get('ref')}"
+    assert "repository" not in checkout, f"the build checkout sets repository: {checkout.get('repository')}"
+    assert checkout["persist-credentials"] is False, f"persist-credentials is {checkout['persist-credentials']!r}"
 
 
 def test_nothing_runs_between_the_checkout_and_the_refusal(release):
