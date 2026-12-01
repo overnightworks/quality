@@ -11,11 +11,11 @@ from quality.baseline_file import (
     JobKey,
     SizeError,
     TwinKey,
-    TwinKind,
     holds_table,
     load_baseline,
     render_baseline,
 )
+from quality.report import TwinKind
 from tests.support.baselines import CONFLICT_MARKERS, ceiling
 
 SPELLINGS = [
