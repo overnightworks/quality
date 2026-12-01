@@ -1,7 +1,0 @@
-claim_id = "0e0a668b0ebe4471a52ae9490ad478c7"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "c9a1b0bc23c7e3d95d51c3491b40534d73cb0ebd"
-branch = "fix/audit-entry"
-scope = [".aco/board.toml"]
-opened_commit = "57910125e648c41054d63b558ae91fce26572509"
