@@ -383,7 +383,7 @@ def test_the_sampled_commits_are_spread_over_the_creation_of_each_commit_s_earli
         runs += [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number), run(f"c{number}", created=10000 - number, updated=20000 - number, run_id=1000 + number, event="push")]
     _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(count), *range(1000, 1000 + count))})
     sampled_ids = jobs_read(fetch)
-    assert (len(sampled_ids), sampled_ids == sorted(sampled_ids)) == (COMMITS_PER_REPOSITORY, True)
+    assert (len(sampled_ids), sampled_ids == sorted(sampled_ids), 1000 + count - 1 in sampled_ids) == (COMMITS_PER_REPOSITORY, True, True)
 
 
 def with_a_cancelled(**cancelled):
