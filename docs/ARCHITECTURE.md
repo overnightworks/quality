@@ -120,8 +120,8 @@ with its caller contract in [codeql](codeql.md), and `code-scanning.yml` quality
 its suite with coverage and calls its local `gate.yml`. `report.yml` runs the fleet report weekly and lists the organizations' public repositories with the job's read-only token. The
 report writes no repository and opens no issue: its measuring job holds `contents: read`, and a second job deploys the weekly
 CI-time file to the repository's GitHub Pages with `pages: write` and `id-token: write`, on the default branch only. `release.yml`, dispatched with a version, calls the reusable `release-gate.yml`, then builds the release's wheel set
-(`scripts/build_wheel_set.py`: wheels of quality and of the fleet packages `uv.lock` takes from git, built with the
-backends the lock pins by hash, in an environment that holds no project and builds nothing, and a `requirements.txt` naming every runtime package by its hashes) and runs
+(`scripts/build_wheel_set.py`: wheels of quality and of the fleet packages `uv.lock` takes from git, built in
+isolation, held to the backends the lock pins by hash, by a script that runs in an empty environment and never syncs the project, and a `requirements.txt` naming every runtime package by its hashes) and runs
 `scripts/verify_release.py` in the environment the set installs into; its tag job publishes the set and calls `release-tag.yml` and is the only job that writes to the repository
 ([release](release.md)). `image.yml` is the reusable image build an app's release calls; it pushes to GHCR and attests
 ([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which uv prepares into its cache;

@@ -59,7 +59,7 @@ class LockedPackage:
 
 
 def canonical(name: str) -> str:
-    """The name as PEP 503 normalises it."""
+    """The name as PEP 503 normalises it; the script runs in an empty environment and cannot import quality's normaliser."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
