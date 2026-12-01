@@ -228,3 +228,9 @@ def test_the_pull_requests_number_and_head_are_set_only_on_a_pull_request(gate, 
     of that pull request."""
     guarded = GUARDED_EXPRESSION.fullmatch(step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"][variable])
     assert (guarded["event"], guarded["value"].startswith("github.event.pull_request.")) == ("pull_request", True)
+
+
+def test_the_verdict_step_never_reads_the_events_base_sha(gate):
+    """VERDICT-87: no variable of the verdict step names the event's base sha, which can still name the base of the pull request's last update."""
+    env = step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"]
+    assert [name for name, value in env.items() if "pull_request.base.sha" in str(value)] == []

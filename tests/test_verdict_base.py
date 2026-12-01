@@ -6,11 +6,11 @@ import pytest
 from quality.baseline_file import BASELINE_PATH
 from quality.config_entries import CONFIG_PATH
 from tests.support.git_repositories import git, head_commit, stage
+from tests.support.merge import B_REMOVED
 from tests.support.verdict import declaration, gate_config, join_pull_request, verdict_streams, without_standing_rows
 
 pytestmark = pytest.mark.integration
 
-B_REMOVED = 'mandatory job "B" removed'
 SIZE_82 = '[function_lines."src/quality/cli.py"]\n"main" = 82\n'
 SIZE_90 = SIZE_82.replace("82", "90")
 SIZE_RAISE = "    ! size baseline raises function_lines src/quality/cli.py main 82 -> 90"

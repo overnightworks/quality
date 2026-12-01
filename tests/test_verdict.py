@@ -344,8 +344,11 @@ def test_a_head_baseline_that_links_out_of_the_repository_cannot_be_judged(capsy
     assert (code, expected in output, "Traceback" in output) == (2, True, False)
 
 
-def test_without_a_base_the_base_is_never_read(capsys, pull_request, fake_git, elsewhere):
-    """BASELINE-28: on a push no base is read, so a raise against the previous commit stays green, git unread."""
+@pytest.mark.parametrize("event", ["push", "merge_group", "workflow_dispatch"])
+def test_without_a_base_the_base_is_never_read(event, capsys, monkeypatch, pull_request, fake_git, elsewhere):
+    """BASELINE-27, BASELINE-28: outside a pull request no base is read, so a raise against the previous commit stays
+    green, git unread."""
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     repo, commit_base = pull_request
     commit_base(main_lines(82))
     put(repo / BASELINE_PATH, main_lines(90))

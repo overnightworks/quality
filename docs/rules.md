@@ -1251,7 +1251,7 @@ It applies these rules:
     commit <sha>: ...`, `quality/baseline.toml at the head: ...`).
   - BASELINE-21: So is a head baseline that links out of the repository,
   - BASELINE-22: a base file that is not a regular file (`... : not a regular file`),
-  - BASELINE-23: and a base that git refuses to read, a base commit the clone lacks included (`... : git exited <n>`),
+  - BASELINE-23: and a base that git refuses to read (`... : git exited <n>`),
   - BASELINE-24: git's own words never printed.
 
   A `quality/config.toml` the verdict cannot read is told in [gate](gate.md): the side shows in its step, not in its
