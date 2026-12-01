@@ -432,7 +432,7 @@ def test_an_entry_without_lineage_refuses(held, committed, tracked, path):
 
 def adapters(counts):
     """A ceiling that holds only an adapter import table."""
-    return ceiling({}, None, None, None, counts)
+    return ceiling({}, None, None, counts)
 
 
 def moved_marked(moves, marked):
