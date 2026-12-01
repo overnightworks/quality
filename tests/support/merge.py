@@ -358,6 +358,14 @@ def sonar(new=0, legacy=4, main_analysed=True, analysed=SHA, unreachable=False, 
     return transport
 
 
+def gate_body(value):
+    return f'{{"properties":[{{"property_name":"quality_gate","value":"{value}"}}]}}'
+
+
+def gate_request(repository, value):
+    return (("api", "-X", "PATCH", f"repos/{repository}/properties/values", "--input", "-"), gate_body(value))
+
+
 def merge_request(pull_request=7, repository=REPO, method="merge", message="Closes #3\n\nWork-Item: #3"):
     """The merge request the door sends: gh's arguments and the JSON on its stdin."""
     argv = ("api", "-X", "PUT", f"repos/{repository}/pulls/{pull_request}/merge", "--input", "-")

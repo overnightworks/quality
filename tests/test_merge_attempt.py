@@ -23,6 +23,7 @@ from tests.support.merge import (
     declared_loosening,
     declaring,
     drive,
+    gate_request,
     guarded,
     log_body,
     merge_request,
@@ -138,14 +139,6 @@ def after_the_rows(gh, capsys, **arguments):
     """The exit code, stdout and stderr once the landing row, the last of the rows, was shown."""
     code, out, err = run(gh, capsys, **arguments)
     return code, after_the_rows_row(out), err
-
-
-def gate_body(value):
-    return f'{{"properties":[{{"property_name":"quality_gate","value":"{value}"}}]}}'
-
-
-def gate_request(repository, value):
-    return (("api", "-X", "PATCH", f"repos/{repository}/properties/values", "--input", "-"), gate_body(value))
 
 
 def requests_of_the_attempt(gh, repository=REPO):
@@ -403,6 +396,30 @@ def test_a_merge_answered_during_ctrl_c_needs_no_read_back(capsys):
         assert run(gh, capsys)[0] == 0
     after_the_merge = gh.calls[gh.calls.index(merge_request()[0]) + 1 :]
     assert ("api", "repos/acme/widgets/pulls/7") not in after_the_merge
+
+
+@pytest.mark.parametrize(
+    ("gh_kwargs", "out", "err"),
+    [
+        (
+            {"fail_on": ["merge"], "signal_on": {"read back": signal.SIGINT}},
+            off() + on() + "\n" + unknown_row(merge_broke()) + posted(),
+            unknown_pair(),
+        ),
+        (
+            {"signal_on": {"comment": signal.SIGINT}},
+            off() + merged() + on() + "\n" + comment_failed_row("interrupted"),
+            merged_comment_pair(),
+        ),
+    ],
+    ids=["the read back", "the log comment"],
+)
+def test_a_ctrl_c_after_the_switch_on_stops_only_its_step(gh_kwargs, out, err, capsys):
+    """MERGE-146, MERGE-147: a Ctrl-C sent once the switch-on has answered is no longer held, so it stops the read back or
+    the log comment it meets and nothing else, the handler the hold replaced being back."""
+    gh = FakeGh(**gh_kwargs)
+    with guarded(signal.SIGINT, instead=signal.default_int_handler):
+        assert after_the_rows(gh, capsys) == (2, out, err)
 
 
 @pytest.mark.parametrize("held", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT], ids=["sigterm", "sighup", "sigquit"])
