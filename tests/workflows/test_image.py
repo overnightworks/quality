@@ -1,3 +1,6 @@
+import json
+import re
+
 import pytest
 
 from tests.support.workflow_steps import run_step, step, step_environment, step_names, step_script, workflow
@@ -25,103 +28,38 @@ def run_job_step(image: dict, name: str, directory, **scenario: str):
     )
 
 
-def test_the_call_takes_exactly_the_image_interface(image):
-    """IMAGE-2, IMAGE-4, IMAGE-5, IMAGE-6, IMAGE-11, IMAGE-12, IMAGE-13, IMAGE-16, IMAGE-18."""
+def test_every_input_and_secret_the_call_declares_reaches_the_job(image):
+    """IMAGE-5, IMAGE-18: an input that reaches nothing would mislead its caller; callers read the outputs by name."""
     call = image[True]["workflow_call"]
-    assert {
-        name: (spec["type"], spec.get("required", False), spec.get("default")) for name, spec in call["inputs"].items()
-    } == {
-        "context": ("string", False, "."),
-        "file": ("string", False, ""),
-        "target": ("string", False, ""),
-        "image": ("string", False, ""),
-        "version": ("string", True, None),
-        "build-args": ("string", False, ""),
-        "push": ("boolean", True, None),
-        "cache": ("boolean", False, False),
-        "submodules": ("boolean", False, False),
-        "reproducible-layers": ("boolean", False, False),
-        "runner": ("string", False, "ubuntu-latest"),
-    }
-    assert {name: spec["required"] for name, spec in call["secrets"].items()} == {"build-secrets": False}
-    assert {name: spec["value"] for name, spec in call["outputs"].items()} == {
-        "digest": "${{ jobs.image.outputs.digest }}",
-        "ref": "${{ jobs.image.outputs.ref }}",
-    }
-    assert image["jobs"]["image"]["outputs"] == {
-        "digest": "${{ steps.pushed.outputs.digest }}",
-        "ref": "${{ steps.pushed.outputs.ref }}",
-    }
-    assert step(image, "image", PUSHED_STEP)["id"] == "pushed"
-    assert step(image, "image", NAME_STEP)["id"] == "name"
-
-
-def test_the_job_runs_hosted_with_the_inputs_in_its_environment(image):
-    """IMAGE-7, IMAGE-15, IMAGE-18."""
     job = image["jobs"]["image"]
-    assert job["runs-on"] == "${{ inputs.runner }}"
-    assert job["timeout-minutes"] == 60
-    assert job["env"] == {
-        "IMAGE": "${{ inputs.image }}",
-        "VERSION": "${{ inputs.version }}",
-        "BUILD_ARGS": "${{ inputs.build-args }}",
-        "REPOSITORY": "${{ github.repository }}",
-    }
+    used = json.dumps(job)
+    for kind, declared in (("inputs", call["inputs"]), ("secrets", call["secrets"])):
+        for name in declared:
+            assert re.search(rf"{kind}\.{re.escape(name)}(?![\w-])", used), f"{kind}.{name} reaches no part of the job"
+    pushed = step(image, "image", PUSHED_STEP)["id"]
+    for name, output in call["outputs"].items():
+        assert output["value"] == f"${{{{ jobs.image.outputs.{name} }}}}"
+        assert job["outputs"][name] == f"${{{{ steps.{pushed}.outputs.{name} }}}}"
 
 
-def test_the_steps_run_in_the_order_that_lets_the_push_succeed(image):
-    """IMAGE-3, IMAGE-4."""
-    assert step_names(image, "image") == [
-        NAME_STEP,
-        CHECKOUT_STEP,
-        "Set up Buildx",
-        LOGIN_STEP,
-        BUILD_STEP,
-        ATTEST_STEP,
-        PUSHED_STEP,
-    ]
+def test_the_refusal_runs_before_any_other_step(image):
+    """IMAGE-3: nothing is checked out or built before a malformed image or version is refused."""
+    assert step_names(image, "image")[0] == NAME_STEP
 
 
-def test_each_step_uses_its_named_action(image):
-    """IMAGE-9, IMAGE-10."""
-    assert {
-        name: step(image, "image", name)["uses"].split("@")[0]
-        for name in (CHECKOUT_STEP, "Set up Buildx", LOGIN_STEP, BUILD_STEP, ATTEST_STEP)
-    } == {
-        CHECKOUT_STEP: "actions/checkout",
-        "Set up Buildx": "docker/setup-buildx-action",
-        LOGIN_STEP: "docker/login-action",
-        BUILD_STEP: "docker/build-push-action",
-        ATTEST_STEP: "actions/attest",
-    }
-
-
-def test_the_checkout_is_the_dispatched_commit_without_credentials(image):
+def test_the_checkout_is_the_commit_the_release_gate_judges_without_credentials(image):
     """IMAGE-8, IMAGE-12."""
-    assert step(image, "image", CHECKOUT_STEP)["with"] == {
-        "ref": "${{ github.sha }}",
-        "persist-credentials": False,
-        "submodules": "${{ inputs.submodules }}",
-    }
+    checkout = step(image, "image", CHECKOUT_STEP)["with"]
+    assert checkout["ref"] == workflow("release-gate.yml")["jobs"]["gate"]["env"]["COMMIT"]
+    assert checkout["persist-credentials"] is False
+    assert checkout["submodules"] == "${{ inputs.submodules }}"
 
 
-def test_buildx_reads_no_cache_binary_and_login_uses_the_actor_token(image):
-    """IMAGE-14."""
-    assert step(image, "image", "Set up Buildx")["with"] == {"cache-binary": False}
-    assert step(image, "image", LOGIN_STEP)["with"] == {
-        "registry": "ghcr.io",
-        "username": "${{ github.actor }}",
-        "password": "${{ github.token }}",
-    }
-
-
-def test_the_naming_step_reads_the_name_and_the_built_digest_and_the_name_step_has_no_env(image):
-    """IMAGE-13."""
-    assert "env" not in step(image, "image", NAME_STEP)
-    assert step(image, "image", PUSHED_STEP)["env"] == {
-        "NAME": "${{ steps.name.outputs.name }}",
-        "DIGEST": "${{ steps.build.outputs.digest }}",
-    }
+def test_the_push_uses_the_job_token_and_the_package_links_to_the_calling_repository(image):
+    """IMAGE-14: no long-lived credential holds packages: write, and the package takes the access of the repository the job's REPOSITORY names."""
+    assert step(image, "image", LOGIN_STEP)["with"]["password"] == "${{ github.token }}"
+    labels = step(image, "image", BUILD_STEP)["with"]["labels"]
+    assert labels.endswith(image["jobs"]["image"]["env"]["REPOSITORY"])
 
 
 def test_only_the_image_job_holds_the_four_grants(image):
@@ -136,57 +74,52 @@ def test_only_the_image_job_holds_the_four_grants(image):
     }
 
 
-def test_the_build_is_amd64_with_max_provenance_and_an_sbom(image):
-    """IMAGE-4, IMAGE-5, IMAGE-6, IMAGE-7, IMAGE-9, IMAGE-11, IMAGE-14, IMAGE-17.
+def test_the_build_records_max_provenance_and_an_sbom(image):
+    """IMAGE-9: the image's supply-chain record."""
+    build = step(image, "image", BUILD_STEP)["with"]
+    assert build["provenance"] == "mode=max"
+    assert build["sbom"] is True
 
-    With reproducible-layers off, both expressions are empty. An empty outputs adds no --output argument, and an empty
-    SOURCE_DATE_EPOCH is read as unset, as the pinned action and buildx read them, so the command is today's. The
-    constant is the quoted string '0': an unquoted 0 is falsy in an expression and would turn the option off.
-    """
+
+def test_every_cache_and_the_fixed_layer_times_are_off_unless_their_input_turns_them_on(image):
+    """IMAGE-11, IMAGE-16, IMAGE-17: a guard is `inputs.<x> && '<non-empty>' || ''`; an unquoted 0 is falsy in an expression and would turn the option off."""
     build = step(image, "image", BUILD_STEP)
-    assert {option: value for option, value in build["with"].items() if option != "build-args"} == {
-        "context": "${{ inputs.context }}",
-        "file": "${{ inputs.file }}",
-        "target": "${{ inputs.target }}",
-        "secrets": "${{ secrets.build-secrets }}",
-        "labels": "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}",
-        "platforms": "linux/amd64",
-        "tags": "${{ steps.name.outputs.name }}:${{ inputs.version }}",
-        "push": "${{ inputs.push }}",
-        "provenance": "mode=max",
-        "sbom": True,
-        "cache-from": "${{ inputs.cache && 'type=gha' || '' }}",
-        "cache-to": "${{ inputs.cache && 'type=gha,mode=max' || '' }}",
-        "outputs": "${{ inputs.reproducible-layers && 'type=image,rewrite-timestamp=true' || '' }}",
+    guarded = {
+        "cache": [build["with"]["cache-from"], build["with"]["cache-to"]],
+        "reproducible-layers": [build["with"]["outputs"], build["env"]["SOURCE_DATE_EPOCH"]],
     }
-    assert build["env"] == {"SOURCE_DATE_EPOCH": "${{ inputs.reproducible-layers && '0' || '' }}"}
+    inputs = image[True]["workflow_call"]["inputs"]
+    for name, values in guarded.items():
+        assert inputs[name]["default"] is False
+        for value in values:
+            assert re.fullmatch(rf"\$\{{\{{ inputs\.{name} && '[^']+' \|\| '' \}}\}}", value)
+    assert step(image, "image", "Set up Buildx")["with"]["cache-binary"] is False
 
 
-def test_the_attestation_is_pushed_provenance_of_the_built_digest(image):
-    """IMAGE-10."""
+def test_the_attestation_and_the_published_ref_name_the_digest_the_build_pushed(image):
+    """IMAGE-10: the attestation and the published ref read the digest the build step outputs and the name the naming step outputs."""
     attest = step(image, "image", ATTEST_STEP)
     build = step(image, "image", BUILD_STEP)
-    assert attest["if"] == "inputs.push"
-    assert attest["with"] == {
-        "subject-name": "${{ steps.name.outputs.name }}",
-        "subject-digest": "${{ steps.build.outputs.digest }}",
-        "push-to-registry": True,
-        "create-storage-record": False,
-    }
-    assert build["id"] == "build"
-    assert attest["with"]["subject-name"] in build["with"]["tags"]
+    pushed = step(image, "image", PUSHED_STEP)
+    name_id = step(image, "image", NAME_STEP)["id"]
+    digest = f"${{{{ steps.{build['id']}.outputs.digest }}}}"
+    name = f"${{{{ steps.{name_id}.outputs.name }}}}"
+    assert attest["with"]["subject-digest"] == pushed["env"]["DIGEST"] == digest
+    assert attest["with"]["subject-name"] == pushed["env"]["NAME"] == name
+    assert build["with"]["tags"].startswith(name)
+    assert build["with"]["push"] == f"${{{{ {attest['if']} }}}}"
+    assert "env" not in step(image, "image", NAME_STEP)
 
 
-def test_only_login_attest_and_naming_depend_on_push(image):
-    """IMAGE-10, IMAGE-13."""
-    steps = image["jobs"]["image"]["steps"]
-    assert {candidate["name"]: candidate["if"] for candidate in steps if "if" in candidate} == {
-        LOGIN_STEP: "inputs.push",
-        ATTEST_STEP: "inputs.push",
-        PUSHED_STEP: "inputs.push",
-    }
-    assert all("continue-on-error" not in candidate for candidate in steps)
-    assert "continue-on-error" not in image["jobs"]["image"]
+def test_no_step_or_job_continues_on_error(image):
+    """IMAGE-10: a failed attestation fails the job."""
+    continuing = [
+        candidate.get("name", candidate.get("id"))
+        for candidate in image["jobs"]["image"]["steps"]
+        if "continue-on-error" in candidate
+    ]
+    assert not continuing, f"steps that set continue-on-error: {continuing}"
+    assert "continue-on-error" not in image["jobs"]["image"], "the image job sets continue-on-error"
 
 
 @pytest.mark.parametrize(

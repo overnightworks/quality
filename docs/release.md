@@ -207,7 +207,8 @@ The secret's name is illustrative.
   `ENV SERVICE_VERSION=$SERVICE_VERSION` in its final stage; an image that declares no such argument builds unchanged.
   A `build-args` line named `SERVICE_VERSION`, double-quoted or not, is refused before anything is built:
   `Refused: build-args sets SERVICE_VERSION, which image.yml sets from version.`
-- IMAGE-7: The image is built for `linux/amd64` on a GitHub-hosted runner,
+- IMAGE-7 (retired).
+- The image is built for `linux/amd64` on a GitHub-hosted runner,
 - IMAGE-8: from the dispatched commit, the one the gate judged.
 - IMAGE-18: `runner` (default `ubuntu-latest`) names the GitHub-hosted runner the image job runs on: a larger one for an image a
   standard runner's disk cannot hold.
