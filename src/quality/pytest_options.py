@@ -109,7 +109,7 @@ def options(arguments: Sequence[str], grammar: OptionGrammar = PYTEST_GRAMMAR) -
 def _long_option(word: str, arguments: Sequence[str], index: int, grammar: OptionGrammar) -> tuple[list[Option], int]:
     """The option of a `--name[=value]` word and the index past its value."""
     name, equals, glued = word.partition("=")
-    value, index = (glued, index) if equals or name not in grammar.long_values else next_word(arguments, index)
+    value, index = (glued, index) if equals or name not in grammar.long_values else _next_word(arguments, index)
     return [Option(name, value, True)], index
 
 
@@ -119,14 +119,14 @@ def _short_cluster(word: str, arguments: Sequence[str], index: int, grammar: Opt
     for position, letter in enumerate(word[1:], 1):
         if letter in grammar.value_letters:
             glued = word[position + 1 :]
-            value, index = (glued.removeprefix("=") if grammar.strips_equals else glued, index) if glued else next_word(arguments, index)
+            value, index = (glued.removeprefix("=") if grammar.strips_equals else glued, index) if glued else _next_word(arguments, index)
             found.append(Option(f"-{letter}", value, position == 1))
             break
         found.append(Option(f"-{letter}", "", position == 1))
     return found, index
 
 
-def next_word(arguments: Sequence[str], index: int) -> tuple[str, int]:
+def _next_word(arguments: Sequence[str], index: int) -> tuple[str, int]:
     """The word at `index` and the index past it; empty at the end."""
     return (arguments[index], index + 1) if index < len(arguments) else ("", index)
 
