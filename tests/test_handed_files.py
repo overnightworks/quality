@@ -228,6 +228,16 @@ def test_an_unreadable_file_is_a_row_with_its_errno_and_never_its_name(home, ser
 @pytest.mark.integration
 def test_the_copies_are_batched_by_blocks_and_each_batch_is_deleted_before_the_next(home, served_scanners, handing, monkeypatch):
     """HANDED-7, HANDED-8, HANDED-10, HANDED-21: a file over the cap is not copied, one at the cap fills a batch alone,
+@pytest.mark.integration
+@pytest.mark.skipif(not Path("/proc/self/mem").exists(), reason="reading a file that opens and then fails needs procfs")
+def test_a_file_that_opens_and_then_fails_to_read_is_a_row_with_its_errno(home, served_scanners, handing):
+    """HANDED-8: a regular file whose read fails after it opened is `cannot be read` with its errno name, and nothing is copied."""
+    fake_gitleaks(served_scanners, on_scan=scanning_directory())
+    code, out, err = handing(listed(Path("/proc/self/mem")))
+    assert (code, out, err) == (2, not_checked("1", "cannot be read · EIO"), f"error: 1 of 1 file could not be checked\n{REFUSED_NEXT}")
+    assert directory_runs(served_scanners) == []
+
+
     a file counts at least one 4 KiB block, a file that states no size is read to its end, and each batch is judged
     with only its own copies on disk."""
     cap = 16 * KIB
