@@ -74,6 +74,7 @@ Each line has a reason:
   - CALLER-7: In quality's own repository each job skips that checkout and runs the tool from the commit under test.
   - CALLER-8: The tool is its own uv workspace root, so a caller's checkout above it can neither take it in nor
     configure it.
+  - CALLER-15: Each job sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
 
 - VERDICT-2: The verdict judges the jobs named in `quality/config.toml`:
 
