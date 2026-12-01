@@ -43,6 +43,9 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
 - ROW-17: The first
   row of a run names the release that judges ([commands](commands.md#which-release-judges)).
 
+`quality secrets` prints the same rows with a file's position as the subject and no area rows
+([commands](commands.md#quality-secrets)).
+
 ```text
   · release       v0.10.0        pinned in .github/workflows/ci.yml
   ! files         3 findings

@@ -5,6 +5,7 @@ SonarCloud findings, and the fail-closed pull request verdict. It is for the eng
 repository and for the agent that lands a pull request past it.
 
     quality check [AREA ...] [--staged] [--fix] [--dry-run] [-v]
+    quality secrets --files0-from - [-v]
     quality sonar properties [-v]
     quality sonar scanner [-v]
     quality sonar findings [-v]

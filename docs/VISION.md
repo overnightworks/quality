@@ -13,11 +13,15 @@ quality owns and judges the fleet's shared naming rule, written in [naming.md](n
 
 quality owns and judges the fleet's shared proof and CI-time standard, written in [proof.md](proof.md).
 
+quality also owns the one value boundary around its pinned secret scanner for a fleet tool that hands it files.
+
 ## Who uses it today
 
 - Engineers, who check their repository before they push.
 - The operator, who decides the rare exceptions.
 - Every repository of the fleet, whose changes and releases it judges.
+- overnightworks/marketplace, which agreed the row form of `quality secrets` for its `/pc-security` skill: a row names a file
+  by its position, so a change to that form is asked of marketplace before it lands.
 - overnightworks/marketplace's lane relay, which matches the verdict's closing line by `only declared loosenings`
   and its `next: quality merge <owner>/<repo>#<n>` line word for word, so a change to either is asked of marketplace
   before it lands.
