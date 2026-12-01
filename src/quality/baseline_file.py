@@ -120,9 +120,14 @@ class TwinKey(NamedTuple):
 TwinEntries = dict[TwinKey, int]
 
 
+def twin_totals(entries: TwinEntries) -> dict[str, int]:
+    """The held count of each kind summed over the test files, by the kind's noun, a kind at zero included."""
+    return {kind.noun: sum(count for key, count in entries.items() if key.kind is kind) for kind in TwinKind}
+
+
 def counted_twins(entries: TwinEntries) -> list[str]:
     """The totals of each kind as a person reads them, a kind at zero included: `1 test twin`, `2 copied test helpers`."""
-    return [counted(sum(count for key, count in entries.items() if key.kind is kind), kind.noun) for kind in TwinKind]
+    return [counted(total, noun) for noun, total in twin_totals(entries).items()]
 
 
 def adapter_directory(test: str) -> str:

@@ -24,6 +24,7 @@ from quality.baseline_file import (
     TwinKey,
     TwinKind,
     lowered_count_note,
+    twin_totals,
 )
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult, TwinExtent
@@ -166,7 +167,7 @@ def check_test_twins(sources: dict[str, bytes], tracked: list[str], baseline: Ba
         notes = (Note(NOTE_PATH, NoteEvent.OPEN, " · ".join(facts)),) if facts else ()
         return RuleResult([], 0, False, notes)
     require_read(sources, tracked)
-    extent = TwinExtent(*(sum(count for key, count in held.items() if key.kind is kind) for kind in TwinKind))
+    extent = TwinExtent(twin_totals(held))
     return RuleResult(_findings(found, held), extent, False)
 
 

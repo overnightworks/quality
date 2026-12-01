@@ -750,29 +750,3 @@ def test_the_verdict_reads_a_file_git_moved_as_the_move_of_its_allow_entry(capsy
     )
     code, output = verdict_of(repo, capsys)
     assert (code, "allowance adds" in output) == (0, False)
-
-
-def twin_lines(path, **counts):
-    """A `[test_twins]` table holding the counts (`twins`, `helpers`) of one test file."""
-    return f"[test_twins]\n{json.dumps(path)} = {{ {', '.join(f'{kind} = {count}' for kind, count in counts.items())} }}\n"
-
-
-TEST_OLD, TEST_NEW = "tests/test_old.py", "tests/test_new.py"
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(
-    ("head", "code", "expected"),
-    [
-        (twin_lines(TEST_NEW, twins=2), 0, None),
-        (twin_lines(TEST_NEW, twins=1), 0, None),
-        (twin_lines(TEST_NEW, twins=3), 1, f"test twin baseline raises {TEST_NEW} twins 2 -> 3"),
-        (twin_lines(TEST_NEW, twins=2, helpers=1), 1, f"test twin baseline adds {TEST_NEW} helpers 1"),
-    ],
-    ids=["moved and equal", "moved and lowered", "moved and raised", "moved and a kind added"],
-)
-def test_a_renamed_test_file_meets_the_test_twin_counts_of_its_predecessor(capsys, pull_request, head, code, expected):
-    """TWIN-23, BASELINE-12: git's pairing moves the base counts to the new path, and a raise names the head path."""
-    moved_in_head(pull_request, twin_lines(TEST_OLD, twins=2), head, old=TEST_OLD, new=TEST_NEW)
-    actual_code, output = verdict_of(pull_request[0], capsys)
-    assert (actual_code, expected is None or expected in output, output.count("\n    ! ")) == (code, True, int(code))

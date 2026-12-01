@@ -1,6 +1,6 @@
 import shlex
 import unicodedata
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -340,10 +340,9 @@ class StagedExtent:
 
 @dataclass(frozen=True)
 class TwinExtent:
-    """How much the test twin rule holds: the test twins and the copied test helpers its table allows."""
+    """How much the test twin rule holds: the held count of each kind its table allows, by the kind's noun."""
 
-    twins: int
-    helpers: int
+    totals: Mapping[str, int]
 
 
 type Extent = int | LockExtent | StagedExtent | TwinExtent
