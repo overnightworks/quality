@@ -188,13 +188,25 @@ def _findings(found: TwinCounts, held: TwinEntries) -> list[Finding]:
     for kind in TwinKind:
         places = found.places(kind)
         ceilings = {key.path: count for key, count in held.items() if key.kind is kind}
-        for path, in_file in sorted(places.items()):
-            if (ceiling := ceilings.get(path, 0)) < len(in_file):
-                event = FindingEvent.GREW if path in ceilings else FindingEvent.NEW_DEBT
-                fact = SEPARATOR.join((in_file[-1].fact, counted(len(in_file), kind.noun), f"ceiling {ceiling}"))
-                grown.append(Finding(Rule.TEST_TWIN, path, in_file[-1].line, fact, FIXES[kind], event=event))
-        for path, ceiling in sorted(ceilings.items()):
-            if (measured := len(places.get(path, ()))) < ceiling:
-                fact = SEPARATOR.join((path, counted(measured, kind.noun), f"ceiling {ceiling}"))
-                can_fall.append(Finding(Rule.TEST_TWIN, BASELINE_PATH, None, fact, FIX_COMMAND, event=FindingEvent.CAN_FALL))
+        grown += _grown(kind, places, ceilings)
+        can_fall += _can_fall(kind, places, ceilings)
     return [*sorted(grown, key=lambda finding: (finding.path, finding.line or 0)), *can_fall]
+
+
+def _grown(kind: TwinKind, places: Mapping[str, tuple[TwinPlace, ...]], ceilings: dict[str, int]) -> list[Finding]:
+    grown: list[Finding] = []
+    for path, in_file in sorted(places.items()):
+        if (ceiling := ceilings.get(path, 0)) < len(in_file):
+            event = FindingEvent.GREW if path in ceilings else FindingEvent.NEW_DEBT
+            fact = SEPARATOR.join((in_file[-1].fact, counted(len(in_file), kind.noun), f"ceiling {ceiling}"))
+            grown.append(Finding(Rule.TEST_TWIN, path, in_file[-1].line, fact, FIXES[kind], event=event))
+    return grown
+
+
+def _can_fall(kind: TwinKind, places: Mapping[str, tuple[TwinPlace, ...]], ceilings: dict[str, int]) -> list[Finding]:
+    can_fall: list[Finding] = []
+    for path, ceiling in sorted(ceilings.items()):
+        if (measured := len(places.get(path, ()))) < ceiling:
+            fact = SEPARATOR.join((path, counted(measured, kind.noun), f"ceiling {ceiling}"))
+            can_fall.append(Finding(Rule.TEST_TWIN, BASELINE_PATH, None, fact, FIX_COMMAND, event=FindingEvent.CAN_FALL))
+    return can_fall

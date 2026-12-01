@@ -37,9 +37,11 @@ def test_a_file_above_its_held_twin_count_grows_at_its_last_twin(build_repo, cap
     repo = build_repo({A: THREE_TWINS, **held({A: {"twins": 1}})})
     fact = "test test_c repeats test_a · 2 test twins · ceiling 1"
     assert event_line_fact(findings_of(repo)) == [(FindingEvent.GREW, line_of(THREE_TWINS, "def test_c():"), fact)]
-    assert findings_of(repo)[0].path == A and findings_of(repo)[0].fix == TWIN_FIX
+    assert findings_of(repo)[0].path == A
+    assert findings_of(repo)[0].fix == TWIN_FIX
     code, out, _ = fixed(capsys, repo, "check", "debt")
-    assert (code, f"{fact}" in squashed(out)) == (1, True)
+    assert code == 1
+    assert fact in squashed(out)
 
 
 def test_a_file_without_an_entry_is_new_debt_at_ceiling_zero(build_repo):
