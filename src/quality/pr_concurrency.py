@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
+from yaml.nodes import MappingNode, Node, ScalarNode
 
 from quality.report import Example, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
@@ -91,25 +91,25 @@ def _concurrency_findings(name: str, document: Document, events: frozenset[PullR
         yield finding(FindingEvent.CANCELS_MAIN, flag.line, "cancel-in-progress is not a listed form")
 
 
-def _group_and_flag(name: str, document: Document, key: yaml.ScalarNode, node: yaml.Node) -> tuple[Entry | None, Entry | None]:
+def _group_and_flag(name: str, document: Document, key: ScalarNode, node: Node) -> tuple[Entry | None, Entry | None]:
     """The `group` and `cancel-in-progress` of a `concurrency`; a scalar is a group with no flag."""
     if document.is_alias(node) or hides_keys(document, node):
         raise hidden(name)
-    if isinstance(node, yaml.ScalarNode):
+    if isinstance(node, ScalarNode):
         return Entry(scalar_text(node), line_of(key)), None
-    if not isinstance(node, yaml.MappingNode):
+    if not isinstance(node, MappingNode):
         raise unreadable(name, "concurrency is neither a mapping nor a string")
     entries = mapping_entries(node)
     return _entry(name, document, entries.get(GROUP_KEY)), _entry(name, document, entries.get(FLAG_KEY))
 
 
-def _entry(name: str, document: Document, pair: tuple[yaml.ScalarNode, yaml.Node] | None) -> Entry | None:
+def _entry(name: str, document: Document, pair: tuple[ScalarNode, Node] | None) -> Entry | None:
     if pair is None:
         return None
     key, value = pair
     if document.is_alias(value):
         raise hidden(name)
-    if not isinstance(value, yaml.ScalarNode):
+    if not isinstance(value, ScalarNode):
         raise unreadable(name, f"{key.value} is not a string")
     return Entry(scalar_text(value), line_of(key))
 

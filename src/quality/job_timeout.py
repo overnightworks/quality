@@ -10,7 +10,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from pathlib import Path, PurePosixPath
 
-import yaml
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from quality import checkout
 from quality.baseline_file import FIX_COMMAND, Baseline, JobKey, JobMinutes
@@ -180,7 +180,7 @@ def _root_document(name: str, text: str) -> Document:
     return document
 
 
-def _hides_push(document: Document, triggers: yaml.Node | None) -> bool:
+def _hides_push(document: Document, triggers: Node | None) -> bool:
     push = mapping_values(triggers).get("push")
     if push is None:
         return False
@@ -190,8 +190,8 @@ def _hides_push(document: Document, triggers: yaml.Node | None) -> bool:
     return any(_hides_items(document, filters[key]) for key in PUSH_FILTER_KEYS if key in filters)
 
 
-def _hides_items(document: Document, node: yaml.Node) -> bool:
-    items = node.value if isinstance(node, yaml.SequenceNode) else []
+def _hides_items(document: Document, node: Node) -> bool:
+    items = node.value if isinstance(node, SequenceNode) else []
     return document.is_alias(node) or any(document.is_alias(item) for item in items)
 
 
@@ -212,7 +212,7 @@ def _reached(documents: dict[str, Document | None], roots: frozenset[str]) -> li
 
 def _called_files(name: str, document: Document) -> list[str]:
     calls = (guarded(name, document, mapping_values(job.mapping).get("uses")) for job in jobs(name, document))
-    return [call.value for call in calls if isinstance(call, yaml.ScalarNode)]
+    return [call.value for call in calls if isinstance(call, ScalarNode)]
 
 
 def _limit_findings(name: str, document: Document, job: Job, ceiling: int | None, new_debt_fix: str) -> Iterator[Finding]:
@@ -241,7 +241,7 @@ def _limit_findings(name: str, document: Document, job: Job, ceiling: int | None
         yield finding(FindingEvent.CAN_FALL, line_of(key), f"{given} · ceiling {ceiling}", FIX_COMMAND)
 
 
-def _read_limit(name: str, document: Document, mapping: yaml.MappingNode) -> tuple[tuple[yaml.Node, yaml.Node] | None, Decimal | None]:
+def _read_limit(name: str, document: Document, mapping: MappingNode) -> tuple[tuple[Node, Node] | None, Decimal | None]:
     """The job's `timeout-minutes` key and value, and the minutes the value spells, each None where there is none."""
     limit = mapping_entries(mapping).get(TIMEOUT_KEY)
     return limit, None if limit is None else _minutes(guarded(name, document, limit[1]))
@@ -258,8 +258,8 @@ def _debt_minutes(limit: Decimal) -> int:
     return math.ceil(limit)
 
 
-def _minutes(value: yaml.Node | None) -> Decimal | None:
+def _minutes(value: Node | None) -> Decimal | None:
     """The limit a plain scalar spells as a decimal number above zero, else None."""
-    if not isinstance(value, yaml.ScalarNode) or value.style or not MINUTES.fullmatch(value.value):
+    if not isinstance(value, ScalarNode) or value.style or not MINUTES.fullmatch(value.value):
         return None
     return Decimal(value.value) or None

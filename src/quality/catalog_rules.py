@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePosixPath
 
-import yaml
 from design.catalogs import DeclarationError, catalog_directory
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
+from yaml.nodes import Node, ScalarNode
 
 from quality import checkout, makefile, repository
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
@@ -31,7 +31,6 @@ CHECK_FLAG = "--check"
 CONTINUE_ON_ERROR = "continue-on-error"
 WORKING_DIRECTORY = "working-directory"
 ROOT_DIRECTORY = "."
-WORKFLOWS_PATH = ".github/workflows"
 MAKEFILE = "Makefile"
 MAKEFILE_ALTERNATIVES = frozenset({"GNUmakefile", "makefile"})
 GENERATOR_WORD = re.compile(r"(?<![\w.-])(?:design-catalogs|design\.catalogs\.command)(?![\w.-])")
@@ -177,8 +176,8 @@ GENERATOR_READING = LineReading[Problem](
 )
 
 
-def _scalar(node: yaml.Node | None) -> str | None:
-    return node.value if isinstance(node, yaml.ScalarNode) else None
+def _scalar(node: Node | None) -> str | None:
+    return node.value if isinstance(node, ScalarNode) else None
 
 
 def _counts(step: PullRequestRunStep) -> bool:
@@ -244,4 +243,4 @@ def check_catalog_call(root: Path, tracked: list[str]) -> RuleResult:
     if _has_call(problems):
         return RuleResult([], len(steps), False)
     invalid = [_finding(path, number, FindingEvent.INVALID, PROBLEM_FACTS[problem]) for path, number, problem in problems]
-    return RuleResult(invalid or [_finding(WORKFLOWS_PATH, None, FindingEvent.MISSING, MISSING_FACT)], len(steps), False)
+    return RuleResult(invalid or [_finding(str(checkout.WORKFLOW_DIRECTORY), None, FindingEvent.MISSING, MISSING_FACT)], len(steps), False)
