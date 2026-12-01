@@ -1,0 +1,7 @@
+claim_id = "f623b97926114b4093cb6c0b5f3df40a"
+agent = "Claude d49a0647-099a-4082-9f52-bcf159ee886d"
+role = "builder"
+base = "16b67fe0ff1c1cbc5b7327c146178904a9b1cc63"
+branch = "claude/issue-1243-code-help-line-names-logging"
+scope = ["docs/commands.md", "src/quality/rules.py", "tests/test_cli_help.py"]
+opened_commit = "932a8e0afaa2e3c70088dd59c796b166b35c665b"
