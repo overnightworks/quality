@@ -57,6 +57,20 @@ class ScratchUnwinder:
 
 
 @contextmanager
+def _handlers_installed(handler: Callable[[int, FrameType | None], object], caught: Sequence[signal.Signals]) -> Iterator[None]:
+    """`handler` for each of `caught` that is not ignored at start; every exit restores what it replaced."""
+    previous: dict[int, Callable[[int, FrameType | None], object] | int | signal.Handlers | None] = {}
+    try:
+        for number in caught:
+            if signal.getsignal(number) != signal.SIG_IGN:
+                previous[number] = signal.signal(number, handler)
+        yield
+    finally:
+        for number, replaced in previous.items():
+            signal.signal(number, replaced)
+
+
+@contextmanager
 def scratch_directory() -> Iterator[Path]:
     """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
 
@@ -71,17 +85,42 @@ def scratch_directory() -> Iterator[Path]:
     enclosing = next(
         (handler for caught in UNWOUND_SIGNALS if isinstance(handler := signal.getsignal(caught), ScratchUnwinder)), None
     )
-    unwinder = ScratchUnwinder(enclosing)
-    previous: dict[int, Callable[[int, FrameType | None], object] | int | signal.Handlers | None] = {}
-    try:
-        for caught in UNWOUND_SIGNALS:
-            if signal.getsignal(caught) != signal.SIG_IGN:
-                previous[caught] = signal.signal(caught, unwinder)
-        with tempfile.TemporaryDirectory() as scratch:
-            yield Path(scratch)
-    finally:
-        for caught, handler in previous.items():
-            signal.signal(caught, handler)
+    with _handlers_installed(ScratchUnwinder(enclosing), UNWOUND_SIGNALS), tempfile.TemporaryDirectory() as scratch:
+        yield Path(scratch)
+
+
+class SignalHold:
+    """The handler `held_signals` installs: it records a signal and acts on none."""
+
+    def __init__(self) -> None:
+        self.first_signal: signal.Signals | None = None
+        self._interrupt_unasked = False
+
+    def __call__(self, signal_number: int, _frame: FrameType | None) -> None:
+        caught = signal.Signals(signal_number)
+        if self.first_signal is None:
+            self.first_signal = caught
+        if caught is signal.SIGINT:
+            self._interrupt_unasked = True
+
+    def interrupted_since_asked(self) -> bool:
+        """Whether a SIGINT arrived since this was last asked."""
+        asked, self._interrupt_unasked = self._interrupt_unasked, False
+        return asked
+
+
+@contextmanager
+def held_signals() -> Iterator[SignalHold]:
+    """SIGINT and the `UNWOUND_SIGNALS` are recorded and acted on by nothing while the context is open; the first one is
+    the hold's `first_signal`.
+
+    The handler returns, so Python retries the wait a signal interrupted (PEP 475) and a running call ends with its own
+    answer or its deadline. A signal ignored at start stays ignored, and every exit restores the handlers the context
+    replaced. Nothing inside it opens a `scratch_directory`, whose handlers would replace the hold's.
+    """
+    hold = SignalHold()
+    with _handlers_installed(hold, (signal.SIGINT, *UNWOUND_SIGNALS)):
+        yield hold
 
 
 def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
