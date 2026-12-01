@@ -381,14 +381,14 @@ are over every counted commit, median and p90 nearest-rank over the walls. `Red`
 with a `pull_request` run that have one concluded `failure` or `timed_out`, `Red on main` the same over the commits with a
 `push` run on the default branch; each cell reads `N % (K of M)` over its own population, a push run on another branch, or on none (a null `head_branch`), is in
 neither, and a commit red only through a verdict of declared loosenings counts as red. After every repository's runs are
-read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 12, an even share of the calls the
+read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 10, an even share of the calls the
 report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the number of sampled commits, `Queue p90` the nearest-rank 90th percentile of the time
 the sampled jobs waited between creation and start (a skipped or cancelled job is left out), counted apart from their
 running time, and `Over 12 min` each job name with at least 5 samples whose running time is above 12 minutes at its 90th
 percentile, the slowest first, or `none`.
 
 - FLEET-137: The jobs sample reads, for counted commits spread evenly over the window, the jobs of the run that ended last, and only commits whose runs are all first attempts.
-- FLEET-138: `Chain` is the median over the sampled commits of the most running time along jobs that waited on each other in that run, by VERDICT-74's link rule.
+- FLEET-138: `Chain` is the median over the sampled commits of the most running time along jobs that waited on each other in that run, wherever that chain ends and a lone job included, by VERDICT-74's link rule.
 - FLEET-139: `Waiting` is the median over the sampled commits of the commit's wall less its chain; `Chain` and `Waiting` need not add up to `Median`.
 - FLEET-140: `Breach` reads `chain` when `Median` and `Chain` both exceed 10 minutes, `waiting` when only `Median` does, `none` when `Median` does not, and a dash when `Median` does but no chain was sampled.
 - FLEET-141: A commit is left out when one of its runs was cancelled no earlier than the creation of a newer run of the same workflow on the same branch; a run cancelled otherwise counts.

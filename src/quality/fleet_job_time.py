@@ -13,7 +13,7 @@ from quality import ci_time, output
 from quality.deadline import RunDeadline
 from quality.report import CannotJudge
 
-COMMITS_PER_REPOSITORY = 12
+COMMITS_PER_REPOSITORY = 10
 JOBS_URL = "https://api.github.com/repos/{name}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
 JOB_LIMIT = timedelta(minutes=12)
 NOT_RAN = frozenset({"skipped", "cancelled"})
