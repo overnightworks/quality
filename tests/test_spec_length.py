@@ -172,14 +172,14 @@ def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_plac
 @pytest.mark.parametrize(
     ("changes", "committed", "base", "expected"),
     [
-        pytest.param(spec_with(SHORT, rule("X-1", OVER)), True, spec_with(SHORT), 1, id="committed on the branch"),
-        pytest.param(spec_with(SHORT, rule("X-1", OVER)), False, spec_with(SHORT), 1, id="uncommitted in the work tree"),
-        pytest.param(None, True, spec_with(SHORT, rule("X-1", OVER)), 0, id="main's own commit"),
+        pytest.param(spec_with(SHORT, rule("X-1", OVER)), True, spec_with(SHORT), too_long(("X-1", OVER), line=2), id="committed on the branch"),
+        pytest.param(spec_with(SHORT, rule("X-1", OVER)), False, spec_with(SHORT), too_long(("X-1", OVER), line=2), id="uncommitted in the work tree"),
+        pytest.param(None, True, spec_with(SHORT, rule("X-1", OVER)), [], id="main's own commit"),
     ],
 )
 def test_a_change_is_what_the_tree_holds_beyond_the_merge_base_with_origin_main_uncommitted_edits_included(branched, capsys, changes, committed, base, expected):
     """SPECLENGTH-2: the work tree against the merge base of HEAD and origin/main, so main's own commit changes nothing."""
-    assert judged(branched(base, changes, committed), capsys)[0] == expected
+    assert judged(branched(base, changes, committed), capsys)[2] == expected
 
 
 @pytest.mark.integration
