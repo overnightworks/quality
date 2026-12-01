@@ -393,9 +393,10 @@ def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, w
 
 @pytest.mark.scanner
 def test_quality_own_workflows_pass_both_scanners(build_repo, installed_scanners):
-    """Quality's own workflows pass actionlint and zizmor unchanged."""
+    """Quality's own workflows pass actionlint and zizmor unchanged, beside a configuration that holds the floor their coverage calls read."""
     own = Path(__file__).parent.parent / ".github" / "workflows"
-    repo = build_repo({f".github/workflows/{file.name}": file.read_text() for file in own.glob("*.yml")})
+    workflows = {f".github/workflows/{file.name}": file.read_text() for file in own.glob("*.yml")}
+    repo = build_repo({"pyproject.toml": "[tool.coverage.report]\nfail_under = 100\n", **workflows})
     assert scan(repo) == 0
 
 

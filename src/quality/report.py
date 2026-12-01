@@ -208,6 +208,7 @@ class FindingEvent(StrEnum):
     CATALOG_TEXT = "catalog text"
     BELOW_FLOOR = "below floor"
     NO_FLOOR = "no floor"
+    FLOOR_FLAG = "floor flag"
     NEW_DEBT = "new debt"
     GREW = "grew"
     CAN_FALL = "can fall"

@@ -18,6 +18,7 @@ from quality import (
     checkout,
     clones,
     compose,
+    coverage_floor,
     env_file,
     fleet_sources,
     job_timeout,
@@ -666,7 +667,11 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
 def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | CannotJudge]:
     """The rules over the pyprojects' pytest tables, which are read once; each refuses with the reason they cannot be read."""
     pyprojects = _attempt(lambda: _pyproject_contents(inputs.root, _required(inputs.modes)))
-    checks = {Rule.PYTEST_RANDOM: pytest_random.check_pytest_random, Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations}
+    checks = {
+        Rule.PYTEST_RANDOM: pytest_random.check_pytest_random,
+        Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations,
+        Rule.COVERAGE_FLOOR: coverage_floor.check_coverage_floor,
+    }
     return {
         rule: pyprojects if isinstance(pyprojects, CannotJudge) else _attempt(partial(check, inputs.root, inputs.tracked, pyprojects))
         for rule, check in checks.items()

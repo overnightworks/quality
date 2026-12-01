@@ -18,6 +18,9 @@ DECLARED_SPELLINGS = [
     pytest.param(pytest_options.AUTOLOAD_NAMES, id="autoload"),
     pytest.param(pytest_options.DURATIONS_NAMES, id="durations"),
     pytest.param(pytest_options.DURATIONS_MIN_NAMES, id="durations floor"),
+    pytest.param(pytest_options.MEASURE_NAMES, id="measure"),
+    pytest.param(pytest_options.COVERAGE_CONFIG_NAMES, id="coverage configuration"),
+    pytest.param(pytest_options.COVERAGE_FLOOR_NAMES, id="coverage floor"),
 ]
 
 
@@ -33,7 +36,8 @@ def actions(parser) -> dict[str, argparse.Action]:
 
 
 def takes_value(action: argparse.Action) -> bool:
-    return action.nargs != 0
+    """Whether the option needs a value; one with an optional value (`--cov`) is never read as taking the next word, because an operand does not end pytest's options."""
+    return action.nargs not in (0, "?")
 
 
 def test_the_short_value_letters_are_the_ones_the_parsers_declare(actions):
