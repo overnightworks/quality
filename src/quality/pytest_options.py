@@ -122,7 +122,10 @@ def _short_cluster(word: str, arguments: Sequence[str], index: int, grammar: Opt
     for position, letter in enumerate(word[1:], 1):
         if letter in grammar.value_letters:
             glued = word[position + 1 :]
-            value, index = (glued.removeprefix("=") if grammar.strips_equals else glued, index) if glued else _next_word(arguments, index)
+            if glued:
+                value = glued.removeprefix("=") if grammar.strips_equals else glued
+            else:
+                value, index = _next_word(arguments, index)
             found.append(Option(f"-{letter}", value, position == 1))
             break
         found.append(Option(f"-{letter}", "", position == 1))
