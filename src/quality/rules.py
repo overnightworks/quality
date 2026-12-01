@@ -27,7 +27,7 @@ class SwitchChange:
     switch: Switch
 
 
-STANDS_AS_NOTE_WITHOUT_TABLE = frozenset({Switch.SPEC_TABLE, Switch.TWIN_TABLE})
+STANDS_AS_NOTE_WITHOUT_TABLE = frozenset({Switch.TWIN_TABLE})
 
 
 @dataclass(frozen=True)
@@ -41,13 +41,17 @@ class RuleRelease:
     switched: tuple[SwitchChange, ...] = ()
 
     @property
+    def switch_on_main(self) -> Switch:
+        """What decides the rule on main: its last switch change, else its first switch."""
+        return self.switched[-1].switch if self.switched else self.switch
+
+    @property
     def decides_measurement(self) -> bool:
-        """Whether a switch turns the rule on or off. One that only reports and never changes its switch leaves the
-        area's state as it is, and so does one whose table switch is in `STANDS_AS_NOTE_WITHOUT_TABLE`: its note stands
-        without the table and is never measured only."""
-        reports_only = self.switch is Switch.REPORT_ONLY and not self.switched
-        stands_as_note = any(change.switch in STANDS_AS_NOTE_WITHOUT_TABLE for change in self.switched)
-        return self.switch is not Switch.ALWAYS and not reports_only and not stands_as_note
+        """Whether a switch turns the rule on or off on main. One that is always on or only reports leaves the area's
+        state as it is, and so does one whose table switch is in `STANDS_AS_NOTE_WITHOUT_TABLE`: its note stands without
+        the table and is never measured only."""
+        on_main = self.switch_on_main
+        return on_main not in {Switch.ALWAYS, Switch.REPORT_ONLY} | STANDS_AS_NOTE_WITHOUT_TABLE
 
 
 RELEASE_0_1 = "v0.1.0"
@@ -103,7 +107,10 @@ class Rule(StrEnum):
     CLONE = "clone", Area.DEBT, "v0.4.0", Switch.REPORT_ONLY, SwitchChange("v0.5.0", Switch.CLONE_TABLE)
     JOB_TIMEOUT = "job-timeout", Area.DEBT, RELEASE_0_12, Switch.ALWAYS
     TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_30, Switch.TWIN_TABLE)
-    SPEC_CITATION = "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE)
+    SPEC_CITATION = (
+        "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY,
+        SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE), SwitchChange(None, Switch.ALWAYS),
+    )
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
     ADAPTER_IMPORT = "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT

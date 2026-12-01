@@ -606,12 +606,12 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
     timeouts = _attempt(
         lambda: job_timeout.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else judged_baseline(inputs.root))
     )
-    held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and these rules only report
+    held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and `test-twin` only reports
     if fixed:
         held = made.ceiling
     twin = sources if isinstance(sources, CannotJudge) else _attempt(lambda: twins.check_test_twins(sources, inputs.tracked, held))
     citations = sources if isinstance(sources, CannotJudge) else _attempt(
-        lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, held, _required(inputs.allow_lists))
+        lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, _required(inputs.allow_lists))
     )
     judged: dict[Rule, Judged] = {
         Rule.SIZE: size, Rule.CLONE: clone, Rule.JOB_TIMEOUT: timeouts, Rule.TEST_TWIN: twin, Rule.SPEC_CITATION: citations,

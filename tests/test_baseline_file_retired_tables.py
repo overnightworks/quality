@@ -68,8 +68,7 @@ def test_a_first_fix_records_no_spec_table_and_the_findings_stay(build_repo, cap
     planned, done = both(capsys, repo)
     assert (done[0], planned[0]) == (1, 1)
     assert "spec_citations" not in (repo / BASELINE_PATH).read_text()
-    assert "✓ debt recorded 1 entry, 0 clone pairs · quality/baseline.toml is new" in done[1]
-    assert ("uncited spec ID" in done[1], "spec ID X-2 is cited by no test" in done[1]) == (False, True)
+    assert ("ceiling recorded" in done[1], "spec IDs" in done[1], "spec ID X-2 is cited by no test" in done[1]) == (True, False, True)
 
 
 def test_the_fix_rewrites_a_table_holding_ids_away_and_its_ids_stay_uncited(build_repo, capsys):

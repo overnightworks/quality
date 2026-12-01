@@ -448,13 +448,11 @@ def _lowered_fact(ceiling: ratchet.CeilingFix | DryRun) -> str:
 
 
 def _recorded_extent(fix: ratchet.CeilingFix) -> str:
-    """What a first recording holds: its entries and clone pairs, its job limits, uncited spec IDs and adapter import
+    """What a first recording holds: its entries and clone pairs, its job limits and adapter import
     exceptions when it holds them, and the test twins and copied test helpers of the table it records, zeros included."""
     parts = [counted(len(fix.ceiling.size), "entry", "entries"), counted(len(fix.ceiling.clones), CLONE_PAIR)]
     if fix.ceiling.job_minutes:
         parts.append(counted(len(fix.ceiling.job_minutes), baseline_file.JOB_LIMIT))
-    if fix.ceiling.spec_citations:
-        parts.append(counted(len(fix.ceiling.spec_citations), baseline_file.UNCITED_SPEC_ID))
     if fix.ceiling.adapter_imports:
         parts.append(counted(sum(fix.ceiling.adapter_imports.values()), baseline_file.ADAPTER_EXCEPTION))
     if fix.ceiling.test_twins is not None:
@@ -596,9 +594,8 @@ _DEBT_EXTENT: dict[Measurement, Callable[[_DebtCounts], str]] = {
 def _debt_extent(verdict: AreaVerdict, extents: Mapping[Rule, Extent | None]) -> str:
     entries, pairs = counted(extents[Rule.SIZE], "entry", "entries"), counted(extents[Rule.CLONE], CLONE_PAIR)
     limits = [counted(extents[Rule.JOB_TIMEOUT], baseline_file.JOB_LIMIT)] if extents[Rule.JOB_TIMEOUT] else []
-    held_parts = [counted(extents[Rule.SPEC_CITATION], baseline_file.UNCITED_SPEC_ID)] if extents[Rule.SPEC_CITATION] else []
-    if isinstance(held_twins := extents[Rule.TEST_TWIN], TwinExtent):
-        held_parts += [counted(total, kind.noun) for kind, total in held_twins.totals.items() if total]
+    held_twins = extents[Rule.TEST_TWIN]
+    held_parts = [counted(total, kind.noun) for kind, total in held_twins.totals.items() if total] if isinstance(held_twins, TwinExtent) else []
     return _DEBT_EXTENT[verdict.measurement](_DebtCounts(entries, pairs, limits, held_parts))
 
 

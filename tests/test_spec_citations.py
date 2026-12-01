@@ -51,7 +51,7 @@ STALE_TABLES = {
     "a table holding the ID": CEILING + spec_table("X-1"),
     "a table holding another ID": CEILING + spec_table("X-9"),
     "a list that is a string": CEILING + '[spec_citations]\nuncited = "X-1"\n',
-    "a table that is none": CEILING + "spec_citations = 3\n",
+    "a table that is none": "spec_citations = 3\n\n" + CEILING,
     "a table with another key": CEILING + "[spec_citations]\nother = []\n",
 }
 EVERY_BASELINE = {**WITHOUT_THE_TABLE, **{name: {BASELINE_PATH: text} for name, text in STALE_TABLES.items()}}

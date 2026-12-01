@@ -671,14 +671,14 @@ def rule_cell(rule: RuleRelease, release: Gate | str, declared: Declared) -> Cel
 
 
 def switch_at(rule: RuleRelease, release: Gate | str) -> Switch:
-    """The switch of the latest change main or a tag reaches (a tag at or above the change's release), else the first."""
+    """The switch on main, or under a tag the latest change at or below its release, else the first."""
+    if release is Gate.MAIN:
+        return rule.switch_on_main
     reached = [change for change in rule.switched if _reaches(change, release)]
     return reached[-1].switch if reached else rule.switch
 
 
 def _reaches(change: SwitchChange, release: Gate | str) -> bool:
-    if release is Gate.MAIN:
-        return True
     return isinstance(release, str) and change.release is not None and checkout.release_order(release) >= checkout.release_order(change.release)
 
 
