@@ -1,0 +1,7 @@
+claim_id = "5023e7d560184eeab105cebf4d2b9050"
+agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
+role = "builder"
+base = "14c6058ceb1feca15d1b7cdcccc70faf85403f91"
+branch = "claude/issue-1197-pinlag-5-states-differing-pins"
+scope = ["docs/rules.md", "tests/test_pin_lag.py"]
+opened_commit = "422de9d23b453409f4222e6b8f8386a28baa3c0c"
