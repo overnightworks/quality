@@ -1,0 +1,7 @@
+claim_id = "3863d5c51eb04d7eacb501853bd4c479"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "795f53a751f9a0118416a07539dfe99a27031b10"
+branch = "claude/issue-1177-name-only-secret-line"
+scope = ["docs/rules.md", "src/quality/scanners.py", "tests/test_scanners_secrets.py"]
+opened_commit = "5ca87f0d873fe9a22ed0e98767f6be3c95e0e393"
