@@ -40,6 +40,7 @@ from tests.support.check import check_output as run
 from tests.support.config_refusals import GATE, Refusal, check_refusals
 from tests.support.door import check_door
 from tests.support.generated_files import generated_config
+from tests.support.processes import process_is_gone
 from tests.support.python_lint import fake_ruff
 from tests.support.scanners import (
     CLEAN_SCANS,
@@ -533,20 +534,6 @@ DEADLINE_RULES = tuple(SCANNER_OF_RULE)
 DEADLINE_FILES = {".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/p/a.py": "x = 1\n"}
 
 
-def ends_soon(pid: int) -> bool:
-    """Whether `pid`, killed a moment ago, is gone within a few seconds: the kill lands asynchronously, and a process
-    that waits to be reaped counts as gone."""
-    limit = time.monotonic() + 5
-    while time.monotonic() < limit:
-        try:
-            if Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1][0] == "Z":
-                return True
-        except FileNotFoundError:
-            return True
-        time.sleep(0.01)
-    return False
-
-
 class Locators(NamedTuple):
     zizmor: Callable[[], str]
     ruff: Callable[[], str]
@@ -640,7 +627,7 @@ def test_a_scanner_still_running_when_the_time_ends_is_stopped_and_its_rule_cann
     assert time.monotonic() - started < 10
     assert refusals_of(result)[rule] == f"{scanner} did not finish within the run's 2 seconds"
     if rule is Rule.LEAK:
-        assert ends_soon(int(child.read_text()))
+        assert process_is_gone(int(child.read_text()))
 
 
 LOCATED_BY_MISE = (scanners.GITLEAKS, scanners.ACTIONLINT, scanners.OSV_SCANNER)
