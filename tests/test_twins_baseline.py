@@ -6,27 +6,21 @@ import pytest
 from quality.baseline_file import BASELINE_PATH
 from quality.report import FindingEvent
 from quality.rules import Rule
-from tests.support.baselines import rendered, twin_table
+from tests.support.baselines import SIZE_AND_CLONES, rendered, twin_table
 from tests.support.check import area_fact, event_line_fact, rule_findings
 from tests.support.door import fixed, squashed
 from tests.support.git_repositories import git
-from tests.support.twins import helper, twin_test
+from tests.support.twins import THREE_TWINS, TWO_TWINS, A, B, C, deleted_from_disk, helper, joined
 
 pytestmark = pytest.mark.integration
 
-A, B, C = "tests/test_a.py", "tests/test_b.py", "tests/test_c.py"
-HELD = "[file_lines]\n\n[clones]\n"
 TWIN_FIX = "make the twins one parametrized test whose case ids name the behaviours"
 HELPER_FIX = "give the helper one home in conftest.py or a support module and import it"
 FIX_COMMAND = "quality check --fix"
 
 
 def held(counts: dict[str, dict[str, int]]) -> dict[str, str]:
-    return {BASELINE_PATH: rendered(HELD + twin_table(counts))}
-
-
-def joined(*sources: str) -> str:
-    return "\n\n".join(sources)
+    return {BASELINE_PATH: rendered(SIZE_AND_CLONES + twin_table(counts))}
 
 
 def line_of(text: str, declaration: str) -> int:
@@ -35,10 +29,6 @@ def line_of(text: str, declaration: str) -> int:
 
 def findings_of(repo):
     return rule_findings(repo, Rule.TEST_TWIN)
-
-
-THREE_TWINS = joined(twin_test("test_a", 1), twin_test("test_b", 2), twin_test("test_c", 3))
-TWO_TWINS = joined(twin_test("test_a", 1), twin_test("test_b", 2))
 
 
 def test_a_file_above_its_held_twin_count_grows_at_its_last_twin(build_repo, capsys):
@@ -122,11 +112,6 @@ def test_an_empty_table_adds_nothing_to_the_debt_row(build_repo, capsys):
     """TWIN-16."""
     code, out, _ = fixed(capsys, build_repo({"src/a.py": "x = 1\n", **held({})}), "check", "debt")
     assert (code, "test" in area_fact(out, "debt")) == (0, False), out
-
-
-def deleted_from_disk(repo, *names):
-    for name in names:
-        (repo / name).unlink()
 
 
 MISSING = {

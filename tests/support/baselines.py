@@ -34,6 +34,9 @@ def ceiling(
     return Baseline(size, clones, job_minutes, spec_citations, adapter_imports, test_twins)
 
 
+SIZE_AND_CLONES = "[file_lines]\n\n[clones]\n"
+
+
 def spec_table(*identifiers: str) -> str:
     """The `[spec_citations]` table, as TOML text, that holds `identifiers` as uncited."""
     listed = "".join(f'"{identifier}", ' for identifier in identifiers)
