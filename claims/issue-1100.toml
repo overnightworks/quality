@@ -1,5 +1,5 @@
 claim_id = "0b57443b13b74e1f900bc32ff684808b"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
+agent = "Claude d49a0647-099a-4082-9f52-bcf159ee886d"
 role = "builder"
 base = "16b67fe0ff1c1cbc5b7327c146178904a9b1cc63"
 branch = "claude/issue-1100-a-refused-root-or-layout-entry-stops-the"
