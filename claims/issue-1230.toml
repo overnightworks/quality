@@ -1,7 +1,0 @@
-claim_id = "a71031b96c1f418895fee29b115abfce"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "e0c447bba9a1ca28c2bb63e5c0a63f0ef20f7817"
-branch = "claude/issue-1230-a-jobs-listing-github-answers-with-a-5xx"
-scope = ["docs/commands.md", "src/quality/fleet_job_time.py", "tests/test_fleet_job_time.py"]
-opened_commit = "89b4503932f16751372e1cf9087b15f108010043"
