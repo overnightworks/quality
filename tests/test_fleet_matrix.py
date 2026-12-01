@@ -397,7 +397,7 @@ def test_the_gates_own_clone_reads_a_table_rules_cell_from_its_baseline_on_main(
     ids=["an older tag", "the rule's first release"],
 )
 def test_literal_text_reads_the_pin_against_the_rules_first_release(fleet_report, public, pin, words):
-    """FLEET-101, FLEET-135, FLEET-137: a pin before the rule's first release says so, and that release only reports it."""
+    """FLEET-101, FLEET-135, FLEET-18: a pin before the rule's first release says so, and that release only reports it."""
     tags = {**FIRST_RELEASES, LITERAL_TEXT.first_release: FIRST_RELEASE_COMMIT}
     _, output = fleet_report(public("pinned", pinned_gate(pin)), tags=first_releases(tags))
     assert cell(output, "o/pinned", "literal-text") == words
@@ -487,7 +487,7 @@ def test_the_adapter_contract_cells_follow_the_contract_the_config_holds(fleet_r
 
 @ADAPTER_CONTRACT_COLUMNS
 def test_the_adapter_contract_cells_say_not_in_the_tag_under_a_pin_below_their_release(fleet_report, public, column):
-    """FLEET-18, FLEET-136, FLEET-137, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
+    """FLEET-18, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
     _, output = fleet_report(public("tagged", pinned_gate(NEWEST)), tags=first_releases())
     assert cell(output, "o/tagged", column) == "not in v0.3.1"
 
@@ -559,7 +559,7 @@ def test_a_malformed_size_baseline_is_named_in_the_size_cell_only_where_the_cell
     ids=["an older tag", "the rule's first release"],
 )
 def test_the_job_timeout_column_reads_the_pin_against_the_rules_first_release(fleet_report, public, pin, words):
-    """TIMEOUT-11, FLEET-18, FLEET-137: a pin before the rule's first release says so, and that release enforces it."""
+    """TIMEOUT-11, FLEET-18: a pin before the rule's first release says so, and that release enforces it."""
     tags = {**FIRST_RELEASES, Rule.JOB_TIMEOUT.release.first_release: FIRST_RELEASE_COMMIT}
     _, output = fleet_report(public("pinned", pinned_gate(pin)), tags=first_releases(tags))
     assert cell(output, "o/pinned", "job-timeout") == words
