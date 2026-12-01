@@ -292,7 +292,7 @@ changes after the check cannot make a file pass as clean.
 - HANDED-21: A batch holds at most 64 MiB of copies, each counted as its size rounded up to whole 4 KiB and as at least 4 KiB; its copies are deleted before the next batch is copied.
 
 The output is [`check`'s row form](output.md#rows) with files in place of areas: rows and the closing line go to stdout, `error:` and
-`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`) and SIGTERM with `143`.
+`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`), and SIGTERM, SIGHUP or SIGQUIT with `128` plus the signal (SECRET-30).
 
 - HANDED-13: Exit `0` ends with `✓ clean · N files · <duration>`, exit `1` with `! F findings in K files · M files clean · <duration>`, the clean part left out when M is 0, both on stdout.
 - HANDED-14: A `✗` row makes the run exit `2` with `error: K of N files could not be checked`, followed by `· F findings in the others` where any stand.
@@ -322,7 +322,7 @@ A run with a file it could not check, `3` here, which was gone:
 - HANDED-19: `-v` adds each gitleaks run's exit and its stderr once gitleaks cleared it, as `check -v` does; that stderr may name a copy by its file's name.
 - HANDED-23: The scratch directory is made by `tempfile`, which takes `$TMPDIR` first where it is writable, so a caller can point `TMPDIR` at a folder it owns.
 
-The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
+The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL or the out-of-memory killer leaves it
 as it is, at most one batch of copies and the redacted report, so a caller that wants none left points `TMPDIR` at a folder
 it owns and empties that folder at its start.
 
