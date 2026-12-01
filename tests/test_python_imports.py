@@ -17,7 +17,6 @@ def test_a_statement_records_the_alias_each_name_binds(source, expected):
     assert python_imports.import_statements("m.py", source.encode()) == [expected]
 
 
-def test_the_statements_of_a_parsed_tree_are_those_of_its_content():
-    source = b"import a\n\ndef f():\n    from b import c\n"
-    tree = python_imports.parsed("m.py", source)
-    assert python_imports.tree_statements(tree) == python_imports.import_statements("m.py", source)
+def test_the_statements_of_a_parsed_tree_include_those_inside_a_function():
+    tree = python_imports.parsed("m.py", b"import a\n\ndef f():\n    from b import c\n")
+    assert python_imports.tree_statements(tree) == [Import(1, ("a",), (None,)), FromImport(4, 0, "b", ("c",), (None,))]
