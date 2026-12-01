@@ -56,6 +56,7 @@ def test_the_fix_rewrites_the_ceiling_file_without_the_table_and_a_second_fix_ch
     out = capsys.readouterr().out
     assert door_in(repo, *FIX_WORDS) == 0
     assert (first, "rewritten" in out, (repo / BASELINE_PATH).read_text()) == (rendered(CLONES), True, first)
+    assert not any(name in first for name in ("literal_text", "spec_citations"))
 
 
 HELD = "[file_lines]\n\n[clones]\n\n[test_twins]\n"
@@ -81,6 +82,7 @@ def test_the_fix_rewrites_a_table_holding_ids_away_and_its_ids_stay_uncited(buil
     assert (code, (repo / BASELINE_PATH).read_text(), "rewritten" in done, "spec ID X-1 is cited by no test" in done) == (
         1, rendered(HELD), True, True
     )
+    assert "spec_citations" not in (repo / BASELINE_PATH).read_text()
 
 
 def test_a_table_git_held_is_no_refusal_for_the_fix(build_repo, capsys):
