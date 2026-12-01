@@ -391,7 +391,7 @@ percentile, the slowest first, or `none`.
 - FLEET-138: `Chain` is the median over the sampled commits of the most running time along jobs that waited on each other in that run, wherever that chain ends and a lone job included, by VERDICT-74's link rule.
 - FLEET-139: `Waiting` is the median over the sampled commits of the commit's wall less its chain; `Chain` and `Waiting` need not add up to `Median`.
 - FLEET-140: `Breach` reads `chain` when `Median` and `Chain` both exceed 10 minutes, `waiting` when only `Median` does, `none` when `Median` does not, and a dash when `Median` does but no chain was sampled.
-- FLEET-141: A commit is left out when one of its runs was cancelled after the creation of a newer run of the same workflow on the same branch; a run cancelled otherwise counts.
+- FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
 - FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
 
 A repository whose jobs cannot be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
