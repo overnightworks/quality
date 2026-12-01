@@ -47,7 +47,6 @@ from tests.support.generated_files import TYPES_FILE, generated_config
 from tests.support.specs import declaring, foreign_entry, implemented_entry
 
 load_head_settings = functools.partial(load_gate_settings, side=ConfigSide.HEAD)
-# The reader of each table the check reads, keyed by the table it reads.
 TABLE_READERS = {
     "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
     "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
@@ -55,14 +54,10 @@ TABLE_READERS = {
 }
 
 
-def read_tables_of(document: ConfigDocument) -> dict[str, object]:
-    """What every table of `document` holds, read one table at a time."""
+def read_tables(source: str | None | ConfigDocument) -> dict[str, object]:
+    """What every table holds, read one table at a time."""
+    document = source if isinstance(source, ConfigDocument) else load_document(source)
     return {table: read(document) for table, read in TABLE_READERS.items()}
-
-
-def read_tables(text: str | None) -> dict[str, object]:
-    return read_tables_of(load_document(text))
-
 
 
 def test_reads_the_mandatory_job_names():
@@ -223,7 +218,7 @@ def test_the_staged_allow_list_ignores_everything_outside_secrets(extra):
 
 def test_a_repository_without_the_file_allows_nothing(tmp_path):
     """SECRET-4: a missing quality/config.toml allows nothing."""
-    assert read_tables_of(read_document(tmp_path))["secrets"] == {}
+    assert read_tables(read_document(tmp_path))["secrets"] == {}
 
 
 @pytest.mark.parametrize(
@@ -282,7 +277,7 @@ def test_an_advisory_allowance_is_read_by_every_loader_that_reads_the_whole_conf
     (tmp_path / "quality").mkdir()
     (tmp_path / CONFIG_PATH).write_text(text)
     assert load_head_settings(text).advisory_allowances == (QWEN_ALLOWANCE,)
-    assert read_tables_of(read_document(tmp_path))["advisories"] == read_tables(text)["advisories"] == (QWEN_ALLOWANCE,)
+    assert read_tables(read_document(tmp_path))["advisories"] == read_tables(text)["advisories"] == (QWEN_ALLOWANCE,)
     assert read_tables(text)["secrets"] == {}
 
 
@@ -343,8 +338,7 @@ TEXT_DATE_DECLARATION = SONGMAKER_DECLARATION.replace("2026-10-20", '"20.10.2026
 def test_check_judges_a_declaration_as_the_verdict_does_and_the_commit_hook_reads_only_secrets(
     build_repo, capsys, command, config, code, line
 ):
-    """VERDICT-57, VERDICT-58, CHECK-10: a [[gate.loosened]] entry is no unknown key for the check or the commit hook; a
-    malformed one is the verdict's to refuse, so neither the check nor the commit hook reads it."""
+    """VERDICT-57, VERDICT-58, CHECK-10: a malformed [[gate.loosened]] entry is the verdict's to refuse; neither the check nor the commit hook reads it."""
     repo = build_repo({CONFIG_PATH: config})
     assert door_in(repo, *command) == code
     captured = capsys.readouterr()
@@ -398,8 +392,7 @@ ADVISORY_KEYS = f"{ADVISORY} entry 1 needs exactly an id, a lock, an until, a da
 def test_a_malformed_advisory_allowance_cannot_be_judged_by_the_verdict_and_the_advisory_rule(
     capsys, run_env, entry, named
 ):
-    """ALLOW-12, ALLOW-13, ALLOW-14, ALLOW-15, ALLOW-16, ALLOW-17, ALLOW-18: a malformed [advisories] entry is exit 2 in
-    the verdict and in the advisory rule of the check alone, each naming the entry on its first line."""
+    """ALLOW-12, ALLOW-13, ALLOW-14, ALLOW-15, ALLOW-16, ALLOW-17, ALLOW-18: a malformed [advisories] entry is exit 2 in the verdict and the advisory rule alone."""
     repo, _ = run_env
     (repo / CONFIG_PATH).write_text(entry + '[gate]\nmandatory_jobs = ["checks"]\n')
     assert cli.main(["verdict"], fetcher_for=lambda token: lambda url: ("{}", None)) == 2
@@ -497,7 +490,7 @@ def test_a_generated_file_is_read_by_every_loader_that_reads_the_whole_config(tm
     (tmp_path / "quality").mkdir()
     (tmp_path / CONFIG_PATH).write_text(text)
     assert load_head_settings(text).generated_files == (TYPES_DECLARATION,)
-    assert read_tables_of(read_document(tmp_path))["size"] == read_tables(text)["size"] == (TYPES_DECLARATION,)
+    assert read_tables(read_document(tmp_path))["size"] == read_tables(text)["size"] == (TYPES_DECLARATION,)
 
 
 @pytest.mark.parametrize("text", [None, GATE_WITH_CHECKS], ids=["no config", "no declaration"])
