@@ -24,7 +24,9 @@ GIT_LINES = (
     f"overnightworks-design @ git+https://github.com/overnightworks/design@{DESIGN_COMMIT}\n"
     f"overnightworks-logline @ git+https://github.com/overnightworks/logline@{LOGLINE_COMMIT}\n"
 )
-RUNTIME = HASHED + GIT_LINES + f"pyyaml==6.0.4 \\\n    --hash=sha256:{DIGESTS[0]}\n"
+MARKED = f"colorama==0.4.6 ; sys_platform == 'win32' \\\n    --hash=sha256:{DIGESTS[1]}\n"
+RUNTIME = HASHED + MARKED + GIT_LINES + f"pyyaml==6.0.4 \\\n    --hash=sha256:{DIGESTS[0]}\n"
+DEV = f"pytest==9.0.0 \\\n    --hash=sha256:{DIGESTS[0]}\n"
 BACKENDS = f"hatchling==1.33.0 \\\n    --hash=sha256:{DIGESTS[0]}\nuv-build==0.13.10 \\\n    --hash=sha256:{DIGESTS[1]}\n"
 VERSION = "0.31.0"
 
@@ -38,12 +40,21 @@ with open(scenario["log"], "a") as log:
 def option(name):
     return argv[argv.index(name) + 1]
 if argv[0] == "export":
-    sys.stdout.write(scenario["backends" if "--only-group" in argv else "runtime"])
+    # like uv: the runtime closure and the dev group, unless `--no-dev`; the build group only when it is asked for
+    if "--only-group" in argv:
+        groups = ["backends"]
+    else:
+        groups = ["runtime"] + ([] if "--no-dev" in argv else ["dev"]) + (["backends"] if "--all-groups" in argv or "--group" in argv else [])
+    sys.stdout.write("".join(scenario[group] for group in groups))
 elif argv[0] == "build":
     constraints = Path(option("--build-constraint")) if "--build-constraint" in argv else None
     if constraints is None or "--require-hashes" not in argv:
         sys.exit("error: the build requirements are not held to hashes")
     held = constraints.read_text()
+    as_wheels = [argv[at + 1] for at, word in enumerate(argv) if word == "--no-build-package"]
+    for line in held.splitlines():
+        if line[:1].isalpha() and line.split("==")[0] not in as_wheels:
+            sys.exit(f"error: {{line.split('==')[0]}} may be built from its source")
     for requirement in scenario["requires"]:
         if requirement not in held:
             sys.exit(f"error: {{requirement}} is not what the build requirements pin")
@@ -85,7 +96,7 @@ class Tools:
 
     def scenario(self, **changes: object) -> None:
         scenario = {
-            "log": str(self.root / "uv.log"), "runtime": RUNTIME, "backends": BACKENDS, "requires": [], "version": VERSION,
+            "log": str(self.root / "uv.log"), "runtime": RUNTIME, "dev": DEV, "backends": BACKENDS, "requires": [], "version": VERSION,
         } | changes
         (self.root / "scenario.json").write_text(json.dumps(scenario))
 
@@ -146,6 +157,7 @@ def test_the_requirements_name_every_runtime_package_by_its_hashes_and_the_fleet
     }
     assert lines == [
         f"click==8.5.0 --hash=sha256:{DIGESTS[0]} --hash=sha256:{DIGESTS[1]}",
+        f"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:{DIGESTS[1]}",
         fleet["overnightworks-design"], fleet["overnightworks-logline"], fleet["overnightworks-quality"],
         f"pyyaml==6.0.4 --hash=sha256:{DIGESTS[0]}",
     ]
@@ -182,6 +194,15 @@ def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_l
     assert built_from == {
         "overnightworks_design-0.36.0-py3-none-any.whl": DESIGN_COMMIT, "overnightworks_logline-1.13.0-py3-none-any.whl": LOGLINE_COMMIT,
     }
+
+
+def test_the_built_requirements_hold_the_runtime_packages_with_their_markers_and_no_dev_or_build_package(tools, tmp_path, capsys):
+    """RELEASE-26: `requirements.txt` names the runtime closure only, each requirement with its environment marker."""
+    code, dist, _ = run_build(tmp_path, capsys)
+    lines = (dist / "requirements.txt").read_text().splitlines()
+    assert code == 0
+    assert f"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:{DIGESTS[1]}" in lines
+    assert not [line for line in lines if line.startswith(("pytest", "hatchling", "uv-build"))]
 
 
 def test_a_backend_the_environment_does_not_satisfy_refuses_the_build_naming_package_and_requirement(tools, tmp_path, capsys):
