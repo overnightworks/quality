@@ -12,6 +12,7 @@ from quality.installation import VcsOrigin
 from quality.pin import RunningQuality
 from quality.report import CannotJudge
 from tests.support.door import RELEASE_ROW
+from tests.support.sonar import GATE_OK
 
 REPO = "acme/widgets"
 
@@ -303,12 +304,16 @@ def no_network(repository):
     raise AssertionError(f"the door reached for {repository}'s remote")
 
 
-def sonar(new=0, legacy=4, main_analysed=True, analysed=SHA, unreachable=False, added=None, pull_requests=None):
+def sonar(new=0, legacy=4, main_analysed=True, analysed=SHA, unreachable=False, added=None, pull_requests=None, gate=GATE_OK):
     """`added` lists the pull request's open issues (`new` makes that many alike); `pull_requests` replaces the analyses
-    SonarCloud lists for the project."""
+    SonarCloud lists for the project; `gate` is the pull request's quality gate answer, or the error its read raises."""
     def transport(url, authorization):
         if unreachable:
             raise CannotJudge("SonarCloud is down")
+        if "qualitygates/project_status" in url:
+            if isinstance(gate, Exception):
+                raise gate
+            return gate
         if "project_branches" in url:
             return {"branches": [{"name": "main", "isMain": True, **({"analysisDate": "x"} if main_analysed else {})}]}
         if "project_pull_requests" in url:

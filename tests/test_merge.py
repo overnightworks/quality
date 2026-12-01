@@ -4,6 +4,7 @@ import signal
 import subprocess
 import sys
 from datetime import UTC, date, datetime
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -11,6 +12,7 @@ from quality import architecture, cli
 from quality.baseline_file import BASELINE_PATH
 from quality.config_entries import CONFIG_PATH
 from quality.merge import github_remote
+from quality.report import CannotJudge
 from quality.sonar import SonarHttpError, basic_authorization
 from tests.support.advisories import allowance_config
 from tests.support.check import assert_every_line_starts_with_the_door
@@ -44,7 +46,9 @@ from tests.support.merge import (
     run,
     sonar,
 )
+from tests.support.sonar import GATE_OK, failed_condition, gate_error
 
+GATE_URL = "https://sonarcloud.io/api/qualitygates/project_status"
 REPORT_CONFIG = GATE_CONFIG.replace("fail", "report")
 LINEAR_HISTORY = {"type": "required_linear_history"}
 UNRELATED_RULE = {"type": "creation"}
@@ -112,12 +116,15 @@ def malformed_rules():
 
 def recording(transport):
     sent = []
+    urls = []
 
     def record(url, authorization):
         sent.append(authorization)
+        urls.append(url)
         return transport(url, authorization)
 
     record.sent = sent
+    record.urls = urls
     return record
 
 
@@ -245,6 +252,7 @@ def test_the_door_reads_nothing_from_stdin_and_needs_no_terminal(monkeypatch):
         ({"head_config": REPORT_CONFIG, "base_config": REPORT_CONFIG}, {"unreachable": True}, "legacy = report"),
         ({"head_config": None, "base_config": None}, {}, "legacy = report at the pull request's current merge commit"),
         ({"head_config": REPORT_CONFIG, "base_config": REPORT_CONFIG}, {"new": 1}, "adds findings"),
+        ({"head_config": REPORT_CONFIG, "base_config": REPORT_CONFIG}, {"gate": SonarHttpError(500, GATE_URL)}, "legacy = report"),
         ({"head_config": '[gate]\nmandatory_jobs = ["other"]\nlegacy = "fail"\n'}, {}, 'mandatory job "checks" removed'),
         ({"state": "closed"}, {}, "closed"),
         ({}, {"legacy": 0}, "not legacy findings"),
@@ -258,13 +266,14 @@ def test_the_door_reads_nothing_from_stdin_and_needs_no_terminal(monkeypatch):
         "sonar cancelled", "no sonar run", "verdict green", "undeclared removal",
         "a stale declaration", "the removed job still runs red", "only the head sha declares",
         "a gate.loosened entry for an allowance",
-        "loosened legacy", "report on both sides", "head fail but merge commit report", "report and Sonar unreachable", "no config at either sha", "report mode and a new finding", "removed mandatory job",
+        "loosened legacy", "report on both sides", "head fail but merge commit report", "report and Sonar unreachable", "no config at either sha", "report mode and a new finding",
+        "report and an unreadable gate", "removed mandatory job",
         "closed", "no legacy", "legacy unknown", "stale analysis", "no analysis of the pull request",
     ],
 )
 def test_refuses_unless_the_door_is_the_only_way(gh_kwargs, sonar_kwargs, message, capsys):
     """MERGE-14, MERGE-15, MERGE-56, MERGE-59, MERGE-60, MERGE-61, MERGE-62, MERGE-72, MERGE-73, MERGE-74, MERGE-75,
-    MERGE-76, MERGE-82, MERGE-84, MERGE-85, MERGE-87: each refusal of the door names its reason, changes nothing and
+    MERGE-76, MERGE-82, MERGE-84, MERGE-85, MERGE-87, MERGE-141: each refusal of the door names its reason, changes nothing and
     changes nothing."""
     gh = FakeGh(**gh_kwargs)
     code = drive(gh, sonar(**sonar_kwargs))
@@ -298,6 +307,100 @@ def test_names_the_finding_a_pull_request_adds(capsys):
     """MERGE-75: a pull request that adds a finding is refused, naming it."""
     drive(FakeGh(), sonar(new=1))
     assert "a.py:3" in capsys.readouterr().out
+
+
+def gate_reads(transport):
+    """The query and Authorization of each quality gate request the door sent."""
+    return [(parse_qs(urlparse(url).query), sent) for url, sent in zip(transport.urls, transport.sent, strict=True) if url.startswith(GATE_URL)]
+
+
+@pytest.mark.parametrize(
+    "sonar_kwargs",
+    [{}, {"main_analysed": False}, {"legacy": 0}],
+    ids=["legacy findings on the default branch", "the default branch not analysed", "no legacy finding"],
+)
+def test_a_failed_quality_gate_is_refused_naming_each_failed_condition(sonar_kwargs, capsys):
+    """MERGE-139, MERGE-140: a gate that failed refuses at the `! sonar` row with each failed condition below it, though
+    the pull request adds no finding and whatever the legacy count or the default branch's analysis would have said."""
+    gh = FakeGh()
+    gate = gate_error(failed_condition(), failed_condition(metric="new_security_rating", comparator="GT", actual="2", threshold="1"))
+    code, out, _ = run(gh, capsys, transport=sonar(gate=gate, **sonar_kwargs))
+    assert code == 1
+    assert (
+        "  ! sonar         refused        quality gate failed: 2 conditions\n"
+        "    ! new_coverage is 70.0, the gate needs at least 80\n"
+        "    ! new_security_rating is 2, the gate needs at most 1\n"
+    ) in out
+    changed_nothing(gh)
+
+
+def test_a_passed_quality_gate_adds_no_row(capsys):
+    """MERGE-139, MERGE-3: a gate that passed leaves the legacy path as it is."""
+    code, out, _ = run(FakeGh(), capsys, transport=sonar(gate=GATE_OK))
+    assert code == 0
+    assert legacy_row() in out
+    assert "gate" not in out.replace("quality_gate", "")
+
+
+def test_the_quality_gate_is_read_once_for_the_pull_request_with_the_token(monkeypatch):
+    """MERGE-140, MERGE-77: one request, by the project key and the pull request's number, sent as every other read is."""
+    monkeypatch.setenv("SONAR_TOKEN", "s3cret-token")
+    transport = recording(sonar())
+    assert drive(FakeGh(), transport) == 0
+    assert gate_reads(transport) == [({"projectKey": ["acme_widgets"], "pullRequest": ["7"]}, basic_authorization("s3cret-token"))]
+
+
+@pytest.mark.parametrize(
+    ("sonar_kwargs", "message"),
+    [
+        ({"analysed": "c" * 40}, f"Sonar analysed {'c' * 40}, head is {SHA}"),
+        ({"new": 1}, "adds findings"),
+    ],
+    ids=["another commit analysed", "a new finding"],
+)
+def test_the_quality_gate_is_read_only_after_the_commit_matched_and_no_finding_was_named(sonar_kwargs, message, capsys):
+    """MERGE-140, MERGE-74, MERGE-75: an earlier refusal is named without a gate request."""
+    transport = recording(sonar(gate=gate_error(failed_condition()), **sonar_kwargs))
+    code, out, _ = run(FakeGh(), capsys, transport=transport)
+    assert code == 1
+    assert message in out
+    assert "quality gate failed" not in out
+    assert gate_reads(transport) == []
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [
+        {"projectStatus": {"status": "NONE", "conditions": []}},
+        {"projectStatus": {"status": "WARN", "conditions": []}},
+        {},
+        gate_error(),
+        gate_error(failed_condition(comparator="EQ")),
+        SonarHttpError(500, GATE_URL),
+        SonarHttpError(404, GATE_URL),
+        CannotJudge("SonarCloud did not answer the quality gate within 30s"),
+    ],
+    ids=[
+        "status NONE", "status WARN", "no projectStatus", "ERROR without a failed condition", "an unknown comparator",
+        "HTTP 500", "HTTP 404 for a pull request SonarCloud does not hold", "a timeout",
+    ],
+)
+def test_a_quality_gate_that_cannot_be_read_or_judged_is_never_passed(gate, capsys):
+    """MERGE-141, MERGE-16: any answer but OK or a readable ERROR, and a read that fails, is the `✗ sonar` row, exit 2,
+    with nothing changed."""
+    gh = FakeGh()
+    code, out, _ = run(gh, capsys, transport=sonar(gate=gate))
+    assert code == 2
+    assert "  ✗ sonar         not judged" in out
+    changed_nothing(gh)
+
+
+def test_a_failed_condition_prints_escaped(capsys):
+    """MERGE-22, MERGE-139: a metric key with control characters cannot hide or forge a line."""
+    code, out, err = run(FakeGh(), capsys, transport=sonar(gate=gate_error(failed_condition(metric="new_cov\x1b[8merage"))))
+    assert code == 1
+    assert "    ! new_cov\\x1b[8merage is 70.0, the gate needs at least 80\n" in out
+    assert_every_line_starts_with_the_door([*out.splitlines(), *err.splitlines()])
 
 
 @pytest.mark.parametrize(

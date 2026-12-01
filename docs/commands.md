@@ -851,7 +851,7 @@ removed, and the few seconds between the gate request and the merge request stay
   one read with the head.
 - MERGE-87: **Sonar green: declared loosenings.** The re-derived verdict must hold at least one declared loosening (otherwise
   `re-run the verdict`).
-- MERGE-88: SonarCloud is not asked and `SONAR_TOKEN` is not needed.
+- MERGE-88: SonarCloud is not asked and `SONAR_TOKEN` is not needed, since a failed gate fails the Sonar job (SONAR-10).
 - MERGE-71: **Sonar failed: legacy findings,** with or without a declared loosening:
 - MERGE-72: `[gate] legacy` is `fail` at the
   merge commit
@@ -860,6 +860,12 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-74: SonarCloud's analysis of the pull request is of the head being merged
 - MERGE-75: and adds no
   finding (the findings are named otherwise),
+- MERGE-139: and SonarCloud's quality gate for the pull request has not failed: a failed gate is refused at the `! sonar` row,
+  each failed condition [whole](output.md#length) below it as the Sonar job prints it,
+- MERGE-140: read from `api/qualitygates/project_status` by the project key and the pull request's number, after the analysed
+  commit matched the head and no finding was named;
+- MERGE-141: a gate answer other than `OK` or a readable `ERROR`, or a gate read that fails or times out, never counts as passed:
+  it is the `✗ sonar` row (exit `2`) unless `legacy = report` refuses first,
 - MERGE-76: and the default branch has legacy findings.
 - MERGE-77: `SONAR_TOKEN` is read from the environment and sent when set,
 - MERGE-78: never shown in a row:

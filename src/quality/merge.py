@@ -27,6 +27,7 @@ from quality.output import (
     Glyph,
     Row,
     SubLine,
+    counted,
     format_duration,
     write_closing_line,
     write_pair,
@@ -54,6 +55,7 @@ from quality.sonar import (
     legacy_unknown,
     open_findings,
     project_of,
+    pull_request_quality_gate,
     require_resolved,
 )
 from quality.verdict import (
@@ -292,7 +294,8 @@ def judge_sonar(
     transport: Transport,
     sonar_token: str,
 ) -> int:
-    """The legacy count, once the pull request's own scope at this head is proven free of findings."""
+    """The legacy count, once the pull request's own scope at this head is proven free of findings and its quality gate
+    has not failed."""
     project = project_of({"GITHUB_REPOSITORY": repository})
     pull_scope = Scope("pullRequest", str(pull_request))
     analysis = Analysis(project, pull_scope, "", basic_authorization(sonar_token) if sonar_token else None, default_branch)
@@ -303,6 +306,9 @@ def judge_sonar(
     findings = open_findings(analysis, transport)
     if findings.count:
         raise Refused("the pull request adds findings:", *(f"{finding.location}{SEPARATOR}{finding.fact}" for finding in findings.listed))
+    gate = pull_request_quality_gate(analysis, transport)
+    if not gate.passed:
+        raise Refused(f"quality gate failed: {counted(len(gate.failed), 'condition')}", *(condition.sentence for condition in gate.failed))
     if not default_branch_analysed(analysis, transport):
         raise Refused(legacy_unknown(default_branch))
     legacy = legacy_count(analysis, transport)
@@ -313,7 +319,7 @@ def judge_sonar(
 
 def judge_legacy(settings: GateSettings, count: Callable[[], int]) -> int:
     """The legacy count behind a red Sonar check; under legacy = report Sonar cannot be red on legacy findings, though
-    a finding the pull request adds is named first."""
+    a finding the pull request adds, or a failed quality gate, is named first."""
     legacy_refusal = refusal_of_legacy_mode(settings)
     try:
         legacy = count()

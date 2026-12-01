@@ -220,7 +220,7 @@ class GateCondition:
 
 @dataclass(frozen=True)
 class GateStatus:
-    """What SonarCloud's quality gate answered for the run's own analysis; only `OK` and `ERROR` are a judgement."""
+    """What SonarCloud's quality gate answered for an analysis or a pull request; only `OK` and `ERROR` are a judgement."""
 
     failed: tuple[GateCondition, ...]
     conditions_ignored: bool
@@ -592,7 +592,17 @@ def quality_gate_status(analysis: Analysis, analysis_id: object, transport: Tran
     """The quality gate of this run's own analysis; the threshold arrives with SonarCloud's answer."""
     if not isinstance(analysis_id, str) or not analysis_id:
         raise CannotJudge(f"SonarCloud task {analysis.task_id} names no analysisId, so its quality gate cannot be read")
-    url = api_url("qualitygates/project_status", analysisId=analysis_id)
+    return read_quality_gate(api_url("qualitygates/project_status", analysisId=analysis_id), analysis, transport)
+
+
+def pull_request_quality_gate(analysis: Analysis, transport: Transport) -> GateStatus:
+    """The quality gate SonarCloud holds now for the analysis's pull request."""
+    url = api_url("qualitygates/project_status", projectKey=analysis.project.key, **scope_query(analysis.scope))
+    return read_quality_gate(url, analysis, transport)
+
+
+def read_quality_gate(url: str, analysis: Analysis, transport: Transport) -> GateStatus:
+    """SonarCloud's answer from `qualitygates/project_status`: only `OK` and an `ERROR` with a failed condition are read."""
     status = answer_object(transport(url, analysis.authorization), "projectStatus", url)
     try:
         word = status["status"]
