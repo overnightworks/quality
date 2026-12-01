@@ -16,7 +16,7 @@ from tests.support.merge import (
     not_judged_pair,
 )
 from tests.support.processes import process_is_gone
-from tests.support.verdict import declaration, gate_config, verdict_of, verdict_streams, viewed
+from tests.support.verdict import declaration, gate_config, join_pull_request, verdict_of, verdict_streams, viewed
 from tests.support.verdict_renames import MOVABLE_FILE, OLD_ENTRY, commit_all, file_text, pulled
 
 STRUCK_FIELD = "source_modules"
@@ -47,6 +47,7 @@ def committed(pull_request, base_contract, head_contract, head_files, baselines=
         (repo / path).mkdir(parents=True)
         make_repo(repo / path, {"README.md": "a repository of its own\n"})
     commit_all(repo, "head")
+    commit_base.merge()
     return repo
 
 
@@ -366,7 +367,7 @@ def test_the_verdict_and_the_door_print_the_same_loosening_lines_for_the_same_tw
                 merge_files={**merge_files, "pyproject.toml": contracts_toml({"guarded": head_contract})}, **DECLARED_JOB_REMOVAL)
     gh.files[("pyproject.toml", gh.base_sha)] = base
     gh.files[("pyproject.toml", gh.merge_sha)] = contracts_toml({"guarded": head_contract})
-    monkeypatch.setenv("GATE_BASE_SHA", gh.base_sha)
+    join_pull_request(monkeypatch, tmp_path / "work", gh.base_sha)
     verdict_code, verdict_out = verdict_of(tmp_path / "work", capsys)
     door_code = drive(gh)
     door_out = capsys.readouterr().out

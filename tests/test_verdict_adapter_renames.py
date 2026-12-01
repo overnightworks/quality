@@ -90,6 +90,7 @@ def moved_unreadable(pull_request, base, head, unreadable):
     put(repo / "quality/baseline.toml", head)
     put(repo / "pyproject.toml", REGISTERED)
     commit_all(repo, "head moves the module")
+    commit_base.merge()
 
 
 @pytest.mark.integration

@@ -70,6 +70,7 @@ def judged(pull_request, capsys, base, head, head_config=None):
     put(repo / BASELINE_PATH, head)
     if head_config is not None:
         put(repo / "quality/config.toml", head_config)
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert "Traceback" not in output
     return code, output
@@ -166,14 +167,15 @@ def test_a_pair_moves_with_its_files_by_the_rules_of_the_size_entries(pull_reque
 
 
 @pytest.mark.integration
-def test_a_moved_pair_is_not_copied_into_a_later_pull_request(pull_request, capsys, monkeypatch):
+def test_a_moved_pair_is_not_copied_into_a_later_pull_request(pull_request, capsys):
     """BASELINE-4: after the move the base holds no pair under the old path, so recreating the old file adds it."""
-    repo, _ = pull_request
+    repo, commit_base = pull_request
     moves_in_head(pull_request, FIRST, pairs_text(MOVED_PAIR), [("tests/test_a.py", "tests/test_e.py")])
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    moved = head_commit(repo)
     put(repo / "tests/test_a.py", file_text("again"))
     put(repo / BASELINE_PATH, pairs_text(FIRST_PAIR, MOVED_PAIR))
     commit_all(repo, "recreates the old file")
+    commit_base.merge(moved)
     assert UNDECLARED + f"clone baseline adds {FIRST_LABEL}" in verdict_of(repo, capsys)[1]
 
 
@@ -290,6 +292,7 @@ def test_a_malformed_clone_table_at_the_base_names_the_base_commit_without_a_rew
     repo, commit_base = pull_request
     base_sha = commit_base(MALFORMED[3], ONE_JOB)
     put(repo / BASELINE_PATH, FIRST)
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert code == 2
     assert f"{BASELINE_PATH} at the base commit {base_sha}" in output

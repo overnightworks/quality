@@ -140,6 +140,8 @@ def reread(capsys, monkeypatch, run_env, pull_request):
         if base:
             commit_base(None, base)
         put(repo / CONFIG_PATH, gate_config("checks") if head is None else head)
+        if base:
+            commit_base.merge()
         gate_needs = {name: {"result": result} for name, result in {**GREEN_GATE, **dict(needs)}.items()}
         monkeypatch.setenv("GATE_NEEDS", json.dumps(gate_needs))
         monkeypatch.setenv("GITHUB_RUN_ATTEMPT", str(attempt))
@@ -514,6 +516,7 @@ def judged_contracts(capsys, pull_request):
         for name in architecture.CONFIG_FILES:
             put(repo / name, head_files.get(name))
         put(repo / CONFIG_PATH, gate_config("A", declared=tuple(declaration(what) for what in declared)))
+        commit_base.merge()
         page = json.dumps({"total_count": 1, "jobs": [{"id": 1, "name": "A", "run_attempt": 1, "status": "completed", "conclusion": "success"}]})
         code = cli.main(["verdict"], fetcher_for=lambda token: lambda url: (page, None), clock=lambda: 0.0)
         out, err = capsys.readouterr()

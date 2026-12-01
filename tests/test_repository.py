@@ -407,8 +407,7 @@ def checkout_paths(repo: Path) -> tuple[str, ...]:
 @pytest.fixture
 def git_repo(build_repo, tmp_path_factory, monkeypatch):
     """A committed repository (build_repo builds in tmp_path) and a scratch place outside it, environment clean."""
-    for name in ("GATE_BASE_SHA", "GITHUB_STEP_SUMMARY"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     repo = build_repo({"README.md": "x\n"})
     scratch = tmp_path_factory.mktemp("outside")
     yield repo, scratch

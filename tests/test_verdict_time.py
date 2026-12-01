@@ -77,6 +77,7 @@ def test_the_time_row_stands_between_the_jobs_and_the_loosenings_in_print_and_su
     """VERDICT-74, VERDICT-75: after the jobs, before the loosenings, in the step summary too; the exit stays the jobs'."""
     _, commit_base = pull_request
     commit_base(None)
+    commit_base.merge()
     entry = timed_entry(1, "checks", 1, 0, 2, 30) | {"conclusion": conclusion}
     page = json.dumps({"total_count": 1, "jobs": [entry]})
     assert cli.main(["verdict"], fetcher_for=lambda token: lambda url: (page, None)) == exit_code

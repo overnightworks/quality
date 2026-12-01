@@ -2,8 +2,11 @@ import json
 from pathlib import Path
 
 from quality import verdict
+from quality.baseline_file import BASELINE_PATH
+from quality.config_entries import CONFIG_PATH
 from quality.verdict import Job
 from tests.support.door import door_in
+from tests.support.git_repositories import git, head_commit, merge_onto, put
 
 GREEN_GATE = {"check": "success"}
 
@@ -28,9 +31,10 @@ def jobs_page(*jobs: tuple[str, str, str | None]) -> str:
 
 
 def set_gate_variables(monkeypatch) -> None:
-    """The variables gate.yml's verdict step hands the verdict, outside a pull request: no base commit. The pull
-    request's head is a sha of its own, never a commit of the fixture."""
+    """The variables gate.yml's verdict step hands the verdict on a push: the pull request's own are set but unread
+    until `join_pull_request` makes the run a pull request's."""
     for name, value in {
+        "GITHUB_EVENT_NAME": "push",
         "GITHUB_REPOSITORY": "o/r",
         "GITHUB_RUN_ID": "1",
         "GITHUB_RUN_ATTEMPT": "1",
@@ -41,7 +45,38 @@ def set_gate_variables(monkeypatch) -> None:
         "GATE_HEAD_SHA": "5d1e0b7" + "c" * 33,
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("GATE_BASE_SHA", raising=False)
+
+
+def join_pull_request(monkeypatch, repo: Path, base: str) -> str:
+    """Makes the checkout what gate.yml's verdict job checks out of a pull request, the merge of HEAD onto `base`, and
+    the run that pull request's; returns the head's sha."""
+    head = merge_onto(repo, base)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GATE_HEAD_SHA", head)
+    return head
+
+
+class BaseCommitter:
+    """Commits the base side of a pull request a test builds in `repo`; the head is what the test leaves in the work
+    tree or commits after it."""
+
+    def __init__(self, monkeypatch, repo: Path) -> None:
+        self._monkeypatch = monkeypatch
+        self._repo = repo
+        self._last = ""
+
+    def __call__(self, base: str | bytes | None, config: str | None = None) -> str:
+        put(self._repo / BASELINE_PATH, base)
+        if config is not None:
+            put(self._repo / CONFIG_PATH, config)
+        git(self._repo, "add", "-A")
+        git(self._repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self._last = head_commit(self._repo)
+        return self._last
+
+    def merge(self, base: str | None = None) -> str:
+        """The checkout of the pull request's verdict job: HEAD merged onto the last committed base, or onto `base`."""
+        return join_pull_request(self._monkeypatch, self._repo, base or self._last)
 
 
 def without_standing_rows(text: str) -> str:

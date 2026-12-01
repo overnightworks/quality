@@ -20,6 +20,7 @@ from quality.verdict import judge
 from tests.support.advisories import allowance_config
 from tests.support.check import assert_every_line_starts_with_the_door
 from tests.support.git_repositories import GIT_IDENTITY, head_commit, put
+from tests.support.merge import B_REMOVED
 from tests.support.secrets import UNKNOWN_KEY_CONFIGS
 from tests.support.sonar import reply
 from tests.support.verdict import (
@@ -31,6 +32,7 @@ from tests.support.verdict import (
     fetch_jobs,
     gate_config,
     job,
+    join_pull_request,
     verdict_of,
     verdict_view,
     viewed,
@@ -181,7 +183,7 @@ def test_a_pull_request_that_turns_sonar_off_is_red_in_the_verdict(monkeypatch, 
     """VERDICT-18: At the real entry, a head config with sonar = false under a base that scans is red, naming the
     loosening."""
     repo, _ = run_env
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    join_pull_request(monkeypatch, repo, head_commit(repo))
     (repo / "quality" / "config.toml").write_text('[gate]\nmandatory_jobs = ["checks"]\nsonar = false\n')
     page = json.dumps(
         {"total_count": 1, "jobs": [{"id": 1, "name": "checks", "run_attempt": 1, "status": "completed", "conclusion": "success"}]}
@@ -198,7 +200,7 @@ def test_a_pull_request_that_removes_legacy_fail_is_red_in_the_verdict(monkeypat
     config.write_text('[gate]\nmandatory_jobs = ["checks"]\nlegacy = "fail"\n')
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
     subprocess.run([*git, "commit", "-qam", "base switches legacy on"], check=True)
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    join_pull_request(monkeypatch, repo, head_commit(repo))
     config.write_text('[gate]\nmandatory_jobs = ["checks"]\n')
     page = json.dumps(
         {"total_count": 1, "jobs": [{"id": 1, "name": "checks", "run_attempt": 1, "status": "completed", "conclusion": "success"}]}
@@ -245,6 +247,7 @@ def test_the_size_baseline_only_falls_against_the_base(capsys, pull_request, bas
     repo, commit_base = pull_request
     base_sha = commit_base(base)
     put(repo / BASELINE_PATH, head)
+    commit_base.merge()
     actual_code, output = verdict_of(repo, capsys)
     assert (actual_code, expected.format(base=base_sha) in output, "Traceback" in output) == (code, True, False)
 
@@ -259,6 +262,7 @@ def test_only_the_head_baseline_is_told_to_rewrite_itself(capsys, pull_request, 
     repo, commit_base = pull_request
     commit_base(base)
     put(repo / BASELINE_PATH, head)
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert (code, output.count("restore quality/baseline.toml from git, or repair it by hand")) == (2, hints), output
 
@@ -276,6 +280,7 @@ def test_an_unknown_baseline_table_states_its_fact_and_advises_only_the_head(cap
     repo, commit_base = pull_request
     commit_base(base)
     put(repo / BASELINE_PATH, head)
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert code == 2
     assert UNKNOWN_TABLE_FACT in output
@@ -294,7 +299,7 @@ def make_baseline_a_symlink(repo: Path) -> None:
 
 
 @pytest.mark.parametrize("make_non_file", [make_baseline_a_directory, make_baseline_a_symlink], ids=["a directory", "a symlink"])
-def test_a_base_baseline_that_is_no_regular_file_is_named_so_and_never_parsed(capsys, monkeypatch, pull_request, make_non_file):
+def test_a_base_baseline_that_is_no_regular_file_is_named_so_and_never_parsed(capsys, pull_request, make_non_file):
     """BASELINE-22: a directory or symlink at the base commit is exit 2, `not a regular file`, and is never parsed."""
     repo, commit_base = pull_request
     commit_base(main_lines(82))
@@ -303,25 +308,27 @@ def test_a_base_baseline_that_is_no_regular_file_is_named_so_and_never_parsed(ca
     subprocess.run([*git, "add", "-A"], check=True)
     subprocess.run([*git, "commit", "-q", "-m", "non-file"], check=True)
     base_sha = head_commit(repo)
-    monkeypatch.setenv("GATE_BASE_SHA", base_sha)
     subprocess.run([*git, "rm", "-rq", "--cached", BASELINE_PATH], check=True)
     if (repo / BASELINE_PATH).is_symlink():
         (repo / BASELINE_PATH).unlink()
     else:
         shutil.rmtree(repo / BASELINE_PATH)
     put(repo / BASELINE_PATH, main_lines(82))
+    commit_base.merge(base_sha)
     code, output = verdict_of(repo, capsys)
     expected = f"cannot read {BASELINE_PATH} at the base commit {base_sha}: not a regular file"
     assert (code, expected in output, "TOML" in output) == (2, True, False)
 
 
-def test_a_base_git_refuses_to_read_is_worded_without_git_stderr_or_the_checkout_path(capsys, monkeypatch, pull_request):
+def test_a_base_git_refuses_to_read_is_worded_without_git_stderr_or_the_checkout_path(capsys, pull_request):
     """BASELINE-23, BASELINE-24: git's exit code is named and git's own words are not printed."""
     repo, commit_base = pull_request
-    commit_base(main_lines(82))
-    monkeypatch.setenv("GATE_BASE_SHA", "f" * 40)
+    base = commit_base(main_lines(82))
+    commit_base.merge()
+    tree = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{base}^{{tree}}"], capture_output=True, text=True, check=True).stdout.strip()
+    (repo / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
     code, output = verdict_of(repo, capsys)
-    assert (code, f"cannot read the base commit {'f' * 40}: git exited 128" in output, "fatal:" in output) == (2, True, False)
+    assert (code, f"cannot read the base commit {base}: git exited 128" in output, "fatal:" in output) == (2, True, False)
 
 
 def test_a_head_baseline_that_links_out_of_the_repository_cannot_be_judged(capsys, pull_request, elsewhere):
@@ -332,44 +339,24 @@ def test_a_head_baseline_that_links_out_of_the_repository_cannot_be_judged(capsy
     outside.write_text(main_lines(82))
     (repo / BASELINE_PATH).unlink()
     (repo / BASELINE_PATH).symlink_to(outside)
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     expected = f"error: {BASELINE_PATH} at the head: {BASELINE_PATH} resolves outside the repository"
     assert (code, expected in output, "Traceback" in output) == (2, True, False)
 
 
-def test_without_a_base_the_base_is_never_read(capsys, monkeypatch, pull_request, fake_git, elsewhere):
-    """BASELINE-28: on a push GATE_BASE_SHA is empty, so a raise against the previous commit stays green, git unread."""
+@pytest.mark.parametrize("event", ["push", "merge_group", "workflow_dispatch"])
+def test_without_a_base_the_base_is_never_read(event, capsys, monkeypatch, pull_request, fake_git, elsewhere):
+    """BASELINE-27, BASELINE-28: outside a pull request no base is read, so a raise against the previous commit stays
+    green, git unread."""
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     repo, commit_base = pull_request
     commit_base(main_lines(82))
-    monkeypatch.setenv("GATE_BASE_SHA", "")
     put(repo / BASELINE_PATH, main_lines(90))
     calls = elsewhere / "git-calls"
     fake_git(f'echo "$@" >> "{calls}"')
     assert viewed(repo, capsys) == (0, ["✓ green"])
     assert not calls.exists()
-
-
-@pytest.mark.parametrize(
-    ("base_sha", "expected"),
-    [
-        ("HEAD~1", "error: GATE_BASE_SHA is not a commit sha"),
-        ("f" * 40, f"cannot read the base commit {'f' * 40}"),
-        ("-x", "error: GATE_BASE_SHA is not a commit sha"),
-    ],
-    ids=["a revision expression", "a sha missing from the clone", "an option"],
-)
-def test_a_base_that_is_no_commit_sha_or_is_missing_from_the_clone_cannot_be_judged(
-    capsys, monkeypatch, pull_request, fake_git, elsewhere, base_sha, expected
-):
-    """BASELINE-23, BASELINE-26, VERDICT-44: exit 2 naming the base; a base that is no commit sha never reaches git."""
-    repo, commit_base = pull_request
-    commit_base(main_lines(82))
-    monkeypatch.setenv("GATE_BASE_SHA", base_sha)
-    calls = elsewhere / "git-calls"
-    fake_git(f'echo "$@" >> "{calls}"')
-    code, output = verdict_of(repo, capsys)
-    assert (code, expected in output, "Traceback" in output) == (2, True, False)
-    assert calls.exists() == (base_sha == "f" * 40)
 
 
 def test_a_raised_baseline_and_a_dropped_legacy_fail_are_both_listed(capsys, pull_request):
@@ -378,6 +365,7 @@ def test_a_raised_baseline_and_a_dropped_legacy_fail_are_both_listed(capsys, pul
     commit_base(main_lines(82), config=LEGACY_FAIL_CONFIG)
     put(repo / "quality" / "config.toml", '[gate]\nmandatory_jobs = ["checks"]\n')
     put(repo / BASELINE_PATH, main_lines(90))
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert code == 1
     assert "    ! legacy fail → report" in output
@@ -385,12 +373,13 @@ def test_a_raised_baseline_and_a_dropped_legacy_fail_are_both_listed(capsys, pul
 
 
 def test_a_verdict_without_git_on_the_path_cannot_judge(capsys, monkeypatch, pull_request, elsewhere):
-    """With no git to read the base commit the verdict is exit 2, never a traceback."""
+    """With no git to read the checked-out merge the verdict is exit 2, never a traceback."""
     repo, commit_base = pull_request
     commit_base(main_lines(82))
+    commit_base.merge()
     monkeypatch.setenv("PATH", str(elsewhere))
     code, output = verdict_of(repo, capsys)
-    assert (code, "error: cannot run git" in output, "Traceback" in output) == (2, True, False)
+    assert (code, "is not a readable git repository: git did not run" in output, "Traceback" in output) == (2, True, False)
 
 
 def test_the_github_fetcher_sends_the_token_and_reads_the_jobs_page(stub_server):
@@ -440,21 +429,18 @@ def test_git_output_is_decoded_as_utf_8_whatever_the_locale(build_repo):
     assert (read.returncode, read.stdout.strip()) == (0, ascii("Grüße")), read.stderr
 
 
-B_REMOVED = 'mandatory job "B" removed'
-
-
 @pytest.fixture
-def judged(capsys, monkeypatch, pull_request):
+def judged(capsys, pull_request):
     """Commits the base side, writes the head side, and returns the verdict's exit code and printed lines."""
     repo, commit_base = pull_request
 
     def run(base_config, head_config, jobs, baselines=(None, None), with_base=True):
         put(repo / CONFIG_PATH, base_config)
         commit_base(baselines[0])
-        if not with_base:
-            monkeypatch.setenv("GATE_BASE_SHA", "")
         put(repo / CONFIG_PATH, head_config)
         put(repo / BASELINE_PATH, baselines[1])
+        if with_base:
+            commit_base.merge()
         listed = [
             {"id": number, "name": name, "run_attempt": 1, "status": "completed", "conclusion": state}
             for number, (name, state) in enumerate(jobs.items())

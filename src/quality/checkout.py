@@ -149,6 +149,12 @@ def last_change(root: Path, name: str) -> Change | None:
     return Change(fields[0].decode(), len(fields) > 1) if fields else None
 
 
+def commit_parents(root: Path, revision: str = "HEAD") -> tuple[str, ...]:
+    """The parents of a commit in git's order: none for a root commit, two or more for a merge."""
+    listing = _git_listing(root, ["rev-list", "--parents", "-n", "1", revision, "--"]).stdout.split()
+    return tuple(field.decode() for field in listing[1:])
+
+
 def renamed_since(root: Path, commit: str) -> bytes:
     """git's renames from `commit` to the index, what the next commit records."""
     return _git_listing(root, ["diff", "--cached", *RENAME_LISTING, commit, "--"]).stdout

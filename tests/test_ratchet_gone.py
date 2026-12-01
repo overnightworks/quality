@@ -324,6 +324,7 @@ def test_a_dropped_generated_entry_beside_its_new_declaration_prints_only_the_de
     assert fixed(capsys, repo, *FIX_WORDS)[0] == 0
     assert "gen/api.py" not in (repo / BASELINE_PATH).read_text()
     commit_all(repo, "declare and drop")
+    commit_base.merge()
     code, out, err = verdict_streams(repo, capsys)
     declared_line = declared_line_of("size leaves out generated file gen/api.py", "#174 of 2026-10-30")
     assert (code, verdict_view(out), err) == (1, [declared_line, ONLY_DECLARED], "next: quality merge o/r#7\n")

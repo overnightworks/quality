@@ -219,30 +219,18 @@ def test_only_the_preflight_and_the_findings_step_bind_the_default_branch_from_t
         assert "main" not in str(step)
 
 
-BASE_SHA_EXPRESSION = re.compile(r"\$\{\{ github\.event_name == '(?P<event>\w+)' && (?P<value>[\w.]+) \|\| '' \}\}")
-
-
-@pytest.mark.parametrize(
-    ("event", "expected"),
-    [
-        ("pull_request", "github.event.pull_request.base.sha"),
-        ("push", ""),
-        ("merge_group", ""),
-        ("workflow_dispatch", ""),
-    ],
-)
-def test_the_verdict_sees_a_base_only_on_a_pull_request(gate, event, expected):
-    """BASELINE-27: GATE_BASE_SHA yields '' outside pull_request, so gate.yml passes no base."""
-    verdict_step = step_named(gate["jobs"]["verdict"]["steps"], "Verdict")
-    expression = BASE_SHA_EXPRESSION.fullmatch(verdict_step["env"]["GATE_BASE_SHA"])
-    assert expression is not None
-    assert (expression["value"] if event == expression["event"] else "") == expected
+GUARDED_EXPRESSION = re.compile(r"\$\{\{ github\.event_name == '(?P<event>\w+)' && (?P<value>[\w.]+) \|\| '' \}\}")
 
 
 @pytest.mark.parametrize("variable", ["GATE_PULL_REQUEST", "GATE_HEAD_SHA"])
-def test_the_pull_requests_number_and_head_share_the_base_shas_guard(gate, variable):
-    """CALLER-10: the verdict reads the pull request's number and head only beside a base, so each is guarded by the same event
-    as GATE_BASE_SHA and names a field of that pull request."""
+def test_the_pull_requests_number_and_head_are_set_only_on_a_pull_request(gate, variable):
+    """CALLER-10: on a pull request the step sets its number and head, each guarded by the pull_request event and naming a field
+    of that pull request."""
+    guarded = GUARDED_EXPRESSION.fullmatch(step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"][variable])
+    assert (guarded["event"], guarded["value"].startswith("github.event.pull_request.")) == ("pull_request", True)
+
+
+def test_the_verdict_step_never_reads_the_events_base_sha(gate):
+    """VERDICT-87: no variable of the verdict step names the event's base sha, which can still name the base of the pull request's last update."""
     env = step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"]
-    base, guarded = BASE_SHA_EXPRESSION.fullmatch(env["GATE_BASE_SHA"]), BASE_SHA_EXPRESSION.fullmatch(env[variable])
-    assert (guarded["event"], guarded["value"].startswith("github.event.pull_request.")) == (base["event"], True)
+    assert [name for name, value in env.items() if "pull_request.base.sha" in str(value)] == []

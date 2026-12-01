@@ -131,7 +131,7 @@ mandatory_jobs = ["checks"]
   on stdout, all sharing one subject column:
   - VERDICT-23: the release that judges, first in every frame, a refusal's included: `· release  <tag>  this gate run`,
   - VERDICT-24: and in quality's own run `· release  this checkout  <version> · quality judges itself`;
-  - VERDICT-25: the base, `· base  compared  <branch> <base sha> · head <head sha>` with the pull request's head,
+  - VERDICT-25: the base, `· base  compared  <branch> <base sha> · head <head sha>` with the pull request's head, where `<base sha>` is that first parent (VERDICT-85),
   - VERDICT-26: or `· base  none  a push or merge group: no loosening judged`;
   - VERDICT-27: the jobs, as one `✓ jobs  success  N mandatory jobs · M gate jobs` row when all are green,
   - VERDICT-28: else one row
@@ -152,6 +152,9 @@ mandatory_jobs = ["checks"]
   - VERDICT-30: on a pull request the loosenings, `✓ loosenings  none` or `! loosenings  N undeclared  M declared` (a count of none
     left out) with each loosening below it;
   - VERDICT-31: `! declarations  N unmatched` where a new entry (below) matches nothing.
+
+- VERDICT-85: On a pull request (`GITHUB_EVENT_NAME` is `pull_request`) the base is the first parent of the checked-out commit, the merge GitHub built of the pull request's head onto its base branch as it stood then.
+- VERDICT-87: Its configs, baselines, files and renames are compared against that base; the event's `pull_request.base.sha` is never read, since the event can still name the base of the pull request's last update.
 
 - VERDICT-32: One closing line follows, ending with the run's duration (its form: [the closing line](output.md#the-closing-line)):
   `✓ green · N mandatory jobs · 4s` (exit `0`)
@@ -175,8 +178,10 @@ mandatory_jobs = ["checks"]
     form `<NAME> is not …`,
   - VERDICT-45: each with the step
     `quality verdict runs as gate.yml's verdict step, which sets it` and its value never printed;
-  - CALLER-10: beside a
-    base the step also sets the pull request's number and head;
+  - CALLER-10: on a pull request the step sets its number and head;
+  - VERDICT-86: on a pull request, a checked-out commit that is not a merge of exactly two parents whose second is the pull request's head cannot be judged, before either side is read:
+  - VERDICT-88: its fact is `the checked-out commit is not the merge of the pull request's head <head, 7 characters> · its parents: <each, 7 characters, or none>`,
+  - VERDICT-89: and its step `quality verdict runs in gate.yml's verdict job, which checks out the pull request's merge`;
   - VERDICT-46: a jobs page that is not GitHub's jobs answer (not JSON, no `total_count`, a job whose `id`, `name` or `run_attempt`
     has the wrong type) cannot be judged;
   - VERDICT-47: a GitHub answer a re-run may clear names `re-run this run's failed jobs`.
