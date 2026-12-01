@@ -151,7 +151,7 @@ def _listed_jobs(body: bytes) -> tuple[list[_ListedJob], list[tuple[str, timedel
     try:
         listed, timed = [], []
         for entry in json.loads(body)["jobs"]:
-            created, started, completed = (ci_time.parsed_moment(entry[key]) for key in ("created_at", "started_at", "completed_at"))
+            created, started, completed = (ci_time.parsed_moment(entry.get(key)) for key in ("created_at", "started_at", "completed_at"))
             if not isinstance(entry["name"], str):
                 raise _unreadable(ValueError(entry))
             listed.append(_ListedJob(entry["name"], entry["conclusion"], created, started, completed))
