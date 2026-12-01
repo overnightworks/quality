@@ -1,4 +1,5 @@
 import io
+import shlex
 import shutil
 import stat
 import subprocess
@@ -22,6 +23,11 @@ SIGNED_LONG_AGO = "20230601T120000"
 CREATED_LONG_AGO = "20230101T120000"
 
 
+def frozen_clock(at: str | None) -> list[str]:
+    """The trailing `!` stops gpg's clock at `at`; without it each process counts on from there, so a slow first process dates its key after a faster second one."""
+    return ["--faked-system-time", f"{at}!"] if at else []
+
+
 @dataclass(frozen=True)
 class Signer:
     """A throwaway key in its own short home: gpg's socket path must stay under the system limit, which `tmp_path` may not."""
@@ -31,7 +37,10 @@ class Signer:
 
     def gpg(self, *arguments: str, stdin: bytes | None = None) -> bytes:
         command = ["gpg", "--homedir", str(self.home), "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", *arguments]
-        return subprocess.run(command, check=True, capture_output=True, input=stdin).stdout  # noqa: S603 - a fixed argv of a test
+        done = subprocess.run(command, check=False, capture_output=True, input=stdin)  # noqa: S603 - a fixed argv of a test
+        if done.returncode:
+            pytest.fail(f"{shlex.join(command)} exited {done.returncode}: {done.stderr.decode(errors='replace')}", pytrace=False)
+        return done.stdout
 
     @property
     def subkey(self) -> str:
@@ -42,8 +51,7 @@ class Signer:
         return self.gpg("--armor", "--export", self.fingerprint)
 
     def sign(self, payload: bytes, at: str | None = None, with_key: str | None = None) -> bytes:
-        faked = ["--faked-system-time", at] if at else []
-        return self.gpg(*faked, "--armor", "--detach-sign", "--local-user", with_key or self.fingerprint, stdin=payload)
+        return self.gpg(*frozen_clock(at), "--armor", "--detach-sign", "--local-user", with_key or self.fingerprint, stdin=payload)
 
 
 @pytest.fixture
@@ -54,7 +62,7 @@ def make_signer() -> Iterator[Callable[..., Signer]]:
         home = Path(tempfile.mkdtemp(prefix="g"))
         homes.append(home)
         home.chmod(0o700)
-        faked = ["--faked-system-time", created] if created else []
+        faked = frozen_clock(created)
         signer = Signer(home, "")
         signer.gpg(*faked, "--quick-generate-key", "Throwaway <throwaway@example.invalid>", "ed25519", "cert,sign", primary_expiry)
         fingerprint = next(
