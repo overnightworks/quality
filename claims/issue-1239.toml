@@ -1,7 +1,0 @@
-claim_id = "c80121be3b2c452aaf8bd4fe79787059"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "6f81d4ba95ea05aca2ee468b4214a52e9c3fcb29"
-branch = "claude/issue-1239-a-deadline-test-reads-proc-through-its-o"
-scope = ["tests/test_check.py"]
-opened_commit = "840516f479bc038a54f9a004ac1c7342bfd2fdb8"
