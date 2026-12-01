@@ -2244,7 +2244,7 @@ table it holds each test file's counts so that they only fall.
 - TWIN-5: **Refusals.** Sources the `debt` area cannot read refuse the area, and no note stands. A baseline that cannot be read
   refuses `size` and `clone` (CLONE-9), and the note still stands. A file Python cannot parse is skipped; `size` refuses it.
 - TWIN-6: **Report only under a tag.** It first ships in v0.23.0, so a gate pinned below that release shows `not in <tag>` in
-  the fleet matrix's column, and from v0.23.0 until v0.30.0 every tag reads `report-only` (FLEET-18, TWIN-25).
+  the fleet matrix's column, and from v0.23.0 until v0.30.0 every tag reads `report-only` (FLEET-133, TWIN-25).
 - TWIN-10: **The held table.** `[test_twins]` in `quality/baseline.toml` holds one line per test file with its positive counts,
   `"tests/test_a.py" = { twins = 2, helpers = 1 }`, a zero count left out; a table without a file stands as its header alone.
 - TWIN-11: **A malformed table.** An entry that is no table, a key other than `twins` and `helpers`, an entry without either, or
