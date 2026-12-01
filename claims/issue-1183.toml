@@ -1,0 +1,7 @@
+claim_id = "ab9dc58a01c342deaf125ff888c04fd6"
+agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
+role = "builder"
+base = "2cadc6f59916cd585dbfb7e842824c77867fbf83"
+branch = "claude/issue-1183-scratch-unwinds-on-sighup"
+scope = ["docs/rules.md", "src/quality/process.py", "tests/test_scanners_secrets.py"]
+opened_commit = "c160d63eaec49416b1ff1d14c16154606e0ecce8"
