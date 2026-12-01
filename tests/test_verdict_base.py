@@ -50,7 +50,7 @@ def merge_the_head_onto(monkeypatch, repo, base: str) -> str:
 
 
 def test_a_base_that_moved_after_the_pull_request_was_updated_gives_it_no_loosening_of_its_own(monkeypatch, capsys, moved_base):
-    """VERDICT-85, VERDICT-25: the base is the merge's first parent, so the landing it holds is not the pull request's."""
+    """VERDICT-85, VERDICT-87, VERDICT-25: the base is the merge's first parent, so the landing it holds is not the pull request's."""
     repo, checkout = moved_base
     landed, head = checkout({"docs/notes.md": "an unrelated change\n"})
     merge_the_head_onto(monkeypatch, repo, landed)
@@ -59,7 +59,7 @@ def test_a_base_that_moved_after_the_pull_request_was_updated_gives_it_no_loosen
 
 
 def test_a_loosening_the_pull_request_adds_is_red_on_a_base_that_moved_and_names_only_that_one(monkeypatch, capsys, moved_base):
-    """VERDICT-85: only the head's raise is listed; the base's declared removal is not the pull request's."""
+    """VERDICT-85, VERDICT-87: only the head's raise is listed; the base's declared removal is not the pull request's."""
     repo, checkout = moved_base
     landed, _ = checkout({BASELINE_PATH: SIZE_90})
     merge_the_head_onto(monkeypatch, repo, landed)
@@ -80,7 +80,7 @@ def head_itself(repo, landed, head):
 
 @pytest.mark.parametrize("arrange", [head_itself, own_merge_of_the_base], ids=["head checked out", "a lane's own merge"])
 def test_a_checkout_that_is_not_the_merge_of_the_pull_requests_head_cannot_be_judged(monkeypatch, capsys, moved_base, run_env, arrange):
-    """VERDICT-86: exit 2 with the head and the parents the checkout has, before any side is read, in the step summary too."""
+    """VERDICT-86, VERDICT-88, VERDICT-89: exit 2 with the head and the parents the checkout has, before any side is read, in the step summary too."""
     repo, checkout = moved_base
     _, summary = run_env
     landed, head = checkout({"docs/notes.md": "an unrelated change\n"})
