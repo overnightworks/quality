@@ -16,7 +16,7 @@ Flow and probe tests that share one running app turn flaky when more workers hit
 
 ## The limits
 
-No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
+No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, quality's head until the fleet's capacity question is ruled or dropped, then the repository's head, by a chain under 10 minutes less its waiting or by fewer jobs per run; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
 
 ## The rules a machine checks
 
@@ -61,7 +61,7 @@ The weekly report prints them in the run summary of `report.yml`, for the heads 
 
 | Number | What it counts | Where it stands |
 |---|---|---|
-| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, red share, queue p90 and the jobs over 12 minutes at p90 | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104) |
+| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, the `Breach` cell, red share, the `Chain` and `Waiting` medians, queue p90 and the jobs over 12 minutes at p90 | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104) |
 | M2 | jobs that failed and then passed on a re-run | the `Re-runs` and `Green on re-run` columns (FLEET-104); by test id: open on quality#720 |
 | M3 | the share of red push runs on main | the `Red on main` column (FLEET-104) |
 | M4 | test lines against source lines and tests per layer | the size table's `Lines prod / test` and `test:prod` (FLEET-77, FLEET-84); the `Tests per layer` table (FLEET-119 to FLEET-121) |

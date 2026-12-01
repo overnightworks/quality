@@ -103,6 +103,40 @@ def test_the_chain_of_a_re_run_counts_the_newest_attempt_only():
     assert chain(measure(jobs)) == (2, 50)
 
 
+def running(time: CiTime) -> float | None:
+    return None if time.chain_running is None else time.chain_running.total_seconds()
+
+
+@pytest.mark.parametrize(
+    ("jobs", "expected"),
+    [
+        pytest.param(
+            [
+                timed("tests", created=0, started=5, completed=100),
+                timed("sonar", created=100, started=102, completed=160),
+                timed("verdict", created=160, started=161, completed=200),
+                timed("lint", created=0, started=1, completed=90),
+            ],
+            192,
+            id="the running time of the linked jobs only, with no queue and no parallel job",
+        ),
+        pytest.param(
+            [
+                timed("early", created=0, started=1, completed=60),
+                timed("late", created=30, started=31, completed=60),
+                timed("verdict", created=60, started=61, completed=70),
+            ],
+            68,
+            id="the longer running chain where a job was created as two jobs of different ancestry finished",
+        ),
+        pytest.param([timed("only", created=0, started=1, completed=2, conclusion="skipped")], None, id="no job ran"),
+    ],
+)
+def test_the_chain_counts_the_running_time_of_jobs_waiting_on_each_other(jobs, expected):
+    """FLEET-138: the most running time along jobs waiting on each other, by the verdict's link rule."""
+    assert running(measure(jobs)) == expected
+
+
 @pytest.mark.parametrize(
     "jobs",
     [
