@@ -602,7 +602,7 @@ def load_staged_secret_allowances(text: str | None) -> dict[Allowance, str]:
     """
     if text is None:
         return {}
-    return _parse_allowances(config_entries.table_named(config_entries.parse(text, ALLOWANCE_EXAMPLE), "secrets", ALLOWANCE_EXAMPLE))
+    return ConfigDocument(config_entries.parse(text, ALLOWANCE_EXAMPLE)).secrets()
 
 
 def _parse_allowances(secrets: dict) -> dict[Allowance, str]:
