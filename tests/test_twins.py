@@ -8,19 +8,14 @@ from quality.report import NoteEvent
 from quality.rules import Area, Rule
 from tests.support.baselines import DEBT_BASELINE_STATES
 from tests.support.check import check_output, check_result, note_rows, refusals, rule_notes, runs_apart_by_the_note
-from tests.support.twins import helper, twin_test
+from tests.support.twins import A, B, C, helper, joined, twin_test
 
 BASELINE_PATH = "quality/baseline.toml"
-A, B, C = "tests/test_a.py", "tests/test_b.py", "tests/test_c.py"
 
 
 def counts(files: dict[str, str]) -> twins.TwinCounts:
     """The test twins and the copied helper places per file among `files`."""
     return twins.count_twins({path: text.encode() for path, text in files.items()})
-
-
-def joined(*sources: str) -> str:
-    return "\n\n".join(sources)
 
 
 @pytest.mark.parametrize(

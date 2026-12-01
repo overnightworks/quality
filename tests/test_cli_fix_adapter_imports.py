@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration
 REGISTERED = ("imports_adapter: reads a real service",)
 MARKED = "import pytest\n\npytestmark = pytest.mark.imports_adapter\nimport shop.adapters.db\n"
 UNUSED = "import pytest\n\npytestmark = pytest.mark.imports_adapter\nimport shop.core.config\n"
-HELD = "[file_lines]\n\n[clones]\n"
+HELD = "[file_lines]\n\n[clones]\n\n[test_twins]\n"
 CORE_TEST, STORES_TEST, DEEP_TEST = "tests/core/test_config.py", "tests/core/test_config_stores.py", "tests/core/deep/test_nothing_known.py"
 
 
@@ -76,8 +76,8 @@ def test_a_first_fix_with_no_ceiling_file_counts_the_adapter_exceptions_in_its_r
     repo = build_repo({key: value for key, value in shop({CORE_TEST: MARKED}).items() if key != BASELINE_PATH})
     planned, done = both(capsys, repo)
     assert (planned[0], done[0], written(repo)) == (1, 0, {"tests/core": 1})
-    assert "✓ debt recorded 0 entries, 0 clone pairs, 1 adapter import exception · quality/baseline.toml is new" in done[1]
-    assert "~ debt to record 0 entries, 0 clone pairs, 1 adapter import exception · quality/baseline.toml would be new" in planned[1]
+    assert "✓ debt recorded 0 entries, 0 clone pairs, 1 adapter import exception, 0 test twins, 0 copied test helpers · quality/baseline.toml is new" in done[1]
+    assert "~ debt to record 0 entries, 0 clone pairs, 1 adapter import exception, 0 test twins, 0 copied test helpers · quality/baseline.toml would be new" in planned[1]
 
 
 @pytest.mark.parametrize("tests", [{CORE_TEST: UNUSED}, {}], ids=["every mark unused", "no mark"])

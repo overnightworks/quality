@@ -15,6 +15,7 @@ from quality import (
     repository,
     spec_citations,
     spec_definitions,
+    twins,
 )
 from quality.config import AllowLists
 from quality.output import SEPARATOR, counted
@@ -188,6 +189,21 @@ def _with_adapter_imports(
     return replace(made, ceiling=replace(made.ceiling, adapter_imports=counts), changes=(*made.changes, *changes))
 
 
+def _with_test_twins(root: Path, tracked: list[str], sources: dict[str, bytes], made: ratchet.CeilingFix) -> ratchet.CeilingFix:
+    """The fix with the test twin table made: a held table needs every tracked test file on disk and falls to the measured
+    counts, never gaining one; a ceiling without it records the counts where the tree holds a Python test file, every one
+    on disk, and git never held the table, which a first recording carries in the ceiling alone, as its row counts."""
+    held = made.ceiling.test_twins
+    if held is not None:
+        twins.require_read(sources, tracked)
+        counts, changes = twins.lowered(held, tracked, sources)
+        return replace(made, ceiling=replace(made.ceiling, test_twins=counts), changes=(*made.changes, *changes))
+    if (recorded := twins.recordable(sources, tracked)) is None:
+        return made
+    fact = ", ".join(baseline_file.counted_twins(recorded))
+    return _recording(root, tracked, made, baseline_file.TEST_TWINS, fact, replace(made.ceiling, test_twins=recorded))
+
+
 def fix_ceiling(
     root: Path,
     tracked: list[str],
@@ -209,7 +225,8 @@ def fix_ceiling(
         _require_no_ceiling_in_git(root, tracked)
         first = ratchet.CeilingFix(baseline_file.Baseline(ratchet.debt(measurements), pairs), (), first=True)
         recorded = _with_spec_citations(root, tracked, sources, declared, _with_recorded_jobs(root, tracked, first))
-        return _with_adapter_imports(root, tracked, sources, adapter_counts, None, recorded)
+        adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, None, recorded)
+        return _with_test_twins(root, tracked, sources, adapted)
     if held.clones is None:
         _require_no_table_in_git(root, tracked, baseline_file.CLONES)
     lineage = _ceiling_lineage(root, rerun_command)
@@ -222,7 +239,8 @@ def fix_ceiling(
     changes = (*followed.changes, *lowered.changes, *jobs.changes)
     recorded_jobs = _with_recorded_jobs(root, tracked, replace(jobs, changes=changes))
     cited = _with_spec_citations(root, tracked, sources, declared, recorded_jobs)
-    return _with_adapter_imports(root, tracked, sources, adapter_counts, lineage, cited)
+    adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, lineage, cited)
+    return _with_test_twins(root, tracked, sources, adapted)
 
 
 def reported(fix: ratchet.CeilingFix, planned: bool) -> ratchet.CeilingFix:

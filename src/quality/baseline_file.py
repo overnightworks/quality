@@ -14,7 +14,8 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Self
 
 from quality import __version__, checkout, repository
-from quality.report import Note, NoteEvent
+from quality.output import counted
+from quality.report import Note, NoteEvent, TwinKind
 
 BASELINE_PATH = "quality/baseline.toml"
 FIX_COMMAND = "quality check --fix"
@@ -24,6 +25,7 @@ JOB_MINUTES = "job_minutes"
 SPEC_CITATIONS = "spec_citations"
 UNCITED = "uncited"
 ADAPTER_IMPORTS = "adapter_imports"
+TEST_TWINS = "test_twins"
 LITERAL_TEXT = "literal_text"
 JOB_LIMIT = "job limit"
 UNCITED_SPEC_ID = "uncited spec ID"
@@ -89,6 +91,30 @@ class DirectoryKey(NamedTuple):
 AdapterCounts = dict[str, int]
 
 
+class TwinKey(NamedTuple):
+    """One test twin entry: a test file and the kind of count held for it."""
+
+    path: str
+    kind: TwinKind
+
+    @property
+    def label(self) -> str:
+        return f"{self.path} {self.kind.value}"
+
+
+TwinEntries = dict[TwinKey, int]
+
+
+def twin_totals(entries: TwinEntries) -> dict[TwinKind, int]:
+    """The held count of each kind summed over the test files, a kind at zero included."""
+    return {kind: sum(count for key, count in entries.items() if key.kind is kind) for kind in TwinKind}
+
+
+def counted_twins(entries: TwinEntries) -> list[str]:
+    """The totals of each kind as a person reads them, a kind at zero included: `1 test twin`, `2 copied test helpers`."""
+    return [counted(total, kind.noun) for kind, total in twin_totals(entries).items()]
+
+
 def adapter_directory(test: str) -> str:
     """The key of `[adapter_imports]` that a test module counts toward: its direct parent directory."""
     return str(PurePosixPath(test).parent)
@@ -111,10 +137,10 @@ def moved_adapter_counts(
     return {directory: count for directory, count in counts.items() if count}, planned
 
 
-def lowered_adapter_note(directory: str, before: int, now: int) -> Note:
-    """The note of a directory whose count falls from `before` to `now`: dropped when none is left."""
+def lowered_count_note(path: str, before: int, now: int, nouns: str) -> Note:
+    """The note of a held count that falls from `before` to `now`: dropped when none is left."""
     event = NoteEvent.LOWERED if now else NoteEvent.DROPPED
-    return Note(directory, event, f"{before} → {now} {ADAPTER_EXCEPTION}s")
+    return Note(path, event, f"{before} → {now} {nouns}")
 
 
 def fixed_adapter_counts(
@@ -162,7 +188,7 @@ def _adapter_notes(held: AdapterCounts, counts: AdapterCounts, planned: list[tup
         for _ in range(max(change[directory], 0))
     ]
     notes += [
-        lowered_adapter_note(directory, held[directory], counts.get(directory, 0))
+        lowered_count_note(directory, held[directory], counts.get(directory, 0), f"{ADAPTER_EXCEPTION}s")
         for directory in sorted(held)
         if change[directory] < 0
     ]
@@ -188,15 +214,16 @@ class ClonePair:
 
 @dataclass(frozen=True)
 class Baseline:
-    """What `quality/baseline.toml` holds; `clones`, `job_minutes`, `spec_citations` and `adapter_imports` are None when the
-    file has no such table, so no pair, no job limit, no uncited spec ID and no adapter import exception is held. A
-    `[literal_text]` table is read and ignored."""
+    """What `quality/baseline.toml` holds; `clones`, `job_minutes`, `spec_citations`, `adapter_imports` and `test_twins` are
+    None when the file has no such table, so no pair, no job limit, no uncited spec ID, no adapter import exception and no
+    test twin or copied test helper is held. A `[literal_text]` table is read and ignored."""
 
     size: SizeEntries
     clones: frozenset[ClonePair] | None
     job_minutes: JobMinutes | None = None
     spec_citations: frozenset[str] | None = None
     adapter_imports: AdapterCounts | None = None
+    test_twins: TwinEntries | None = None
 
 
 class SizeError(Exception):
@@ -228,6 +255,8 @@ def render_baseline(baseline: Baseline) -> str:
         sections.update(_spec_sections(baseline.spec_citations))
     if baseline.adapter_imports is not None:
         sections.update(_adapter_sections(baseline.adapter_imports))
+    if baseline.test_twins is not None:
+        sections.update(_twin_sections(baseline.test_twins))
     return BASELINE_HEADER + "".join(f"\n{header}\n" + "".join(f"{line}\n" for line in lines) for header, lines in sections.items())
 
 
@@ -268,6 +297,16 @@ def _adapter_sections(counts: AdapterCounts) -> dict[str, list[str]]:
     return {f"[{ADAPTER_IMPORTS}]": [f"{_toml_key(directory)} = {counts[directory]}" for directory in sorted(counts)]}
 
 
+def _twin_sections(entries: TwinEntries) -> dict[str, list[str]]:
+    """A line per test file in plain string order, its counts inline, twins before helpers; an empty table stands as its
+    header alone."""
+    lines = []
+    for path in sorted({key.path for key in entries}):
+        counts = ", ".join(f"{kind.value} = {entries[TwinKey(path, kind)]}" for kind in TwinKind if TwinKey(path, kind) in entries)
+        lines.append(f"{_toml_string(path)} = {{ {counts} }}")
+    return {f"[{TEST_TWINS}]": lines}
+
+
 def _toml_key(name: str) -> str:
     """A key as TOML allows it bare, else quoted."""
     return name if BARE_KEY.fullmatch(name) else _toml_string(name)
@@ -288,7 +327,7 @@ def load_baseline(text: str) -> Baseline:
     except repository.TomlError as error:
         raise SizeError(f"{BASELINE_PATH} is not valid TOML ({error})") from error
     size: SizeEntries = {}
-    clones = job_minutes = spec_citations = adapter_imports = None
+    clones = job_minutes = spec_citations = adapter_imports = test_twins = None
     for table_name, table in document.items():
         if table_name == CLONES:
             clones = _clone_pairs(table)
@@ -298,11 +337,13 @@ def load_baseline(text: str) -> Baseline:
             spec_citations = _uncited_ids(table)
         elif table_name == ADAPTER_IMPORTS:
             adapter_imports = _adapter_counts(table)
+        elif table_name == TEST_TWINS:
+            test_twins = _twin_entries(table)
         elif table_name == LITERAL_TEXT:
             continue  # read and ignored; `--fix` rewrites the file without it
         else:
             size.update(_size_entries(table_name, table))
-    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports)
+    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports, test_twins)
 
 
 def _size_entries(table_name: str, table: object) -> SizeEntries:
@@ -369,11 +410,26 @@ def _adapter_counts(table: object) -> AdapterCounts:
     return {directory: _count(f"{ADAPTER_IMPORTS}.{directory}", count) for directory, count in _table(ADAPTER_IMPORTS, table).items()}
 
 
+def _twin_entries(table: object) -> TwinEntries:
+    entries = {}
+    for path, entry in _table(TEST_TWINS, table).items():
+        where = f"{TEST_TWINS}.{path}"
+        held = _table(where, entry)
+        if held.keys() - {kind.value for kind in TwinKind}:
+            raise SizeError(f"{BASELINE_PATH} needs {where} to hold only twins and helpers")
+        if not held:
+            raise SizeError(f"{BASELINE_PATH} needs {where} to hold twins or helpers")
+        for kind in TwinKind:
+            if kind.value in held:
+                entries[TwinKey(path, kind)] = _count(f"{where}.{kind.value}", held[kind.value])
+    return entries
+
+
 def _metric_named(name: str) -> Metric:
     try:
         return Metric(name)
     except ValueError:
-        known = ", ".join([*(metric.value for metric in Metric), CLONES, JOB_MINUTES, SPEC_CITATIONS, ADAPTER_IMPORTS])
+        known = ", ".join([*(metric.value for metric in Metric), CLONES, JOB_MINUTES, SPEC_CITATIONS, ADAPTER_IMPORTS, TEST_TWINS])
         raise UnknownTable(f"{BASELINE_PATH} has an unknown table [{name}]; quality {__version__} knows {known}") from None
 
 

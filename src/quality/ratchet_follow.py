@@ -18,10 +18,12 @@ from quality.baseline_file import (
     JobMinutes,
     Key,
     SizeEntries,
+    TwinEntries,
+    TwinKey,
     key_order,
     moved_adapter_counts,
 )
-from quality.output import SEPARATOR
+from quality.output import SEPARATOR, counted
 from quality.ratchet import RESTORE_STEP, CeilingFix, Renames, describe_value, subject
 from quality.report import CannotJudge, Note, NoteEvent
 
@@ -30,7 +32,7 @@ from quality.report import CannotJudge, Note, NoteEvent
 class RaisedEntry:
     """A baseline entry the head holds higher than the base; `base` is None when the head adds the entry."""
 
-    key: Key | JobKey | DirectoryKey
+    key: Key | JobKey | DirectoryKey | TwinKey
     base: int | None
     head: int
 
@@ -42,13 +44,14 @@ class RaisedEntry:
 
 
 def named_paths(baseline: Baseline) -> frozenset[str]:
-    """Every path a baseline names, by a size entry, a pair side or a job limit."""
+    """Every path a baseline names, by a size entry, a pair side, a job limit or a test twin count."""
     sides = {place.path for pair in baseline.clones or () for place in (pair.first, pair.second)}
     workflows = {key.path for key in baseline.job_minutes or ()}
-    return frozenset({key.path for key in baseline.size} | sides | workflows)
+    tests = {key.path for key in baseline.test_twins or ()}
+    return frozenset({key.path for key in baseline.size} | sides | workflows | tests)
 
 
-def _rekeyed[Entry: (Key, JobKey)](
+def _rekeyed[Entry: (Key, JobKey, TwinKey)](
     entries: dict[Entry, int], new_path: Callable[[str], str | None]
 ) -> dict[Entry, int]:
     """The entries with each key under the path `new_path` gives it; an entry whose path it drops is dropped."""
@@ -74,13 +77,17 @@ def carried_base(base: Baseline, renames: Renames, kept: Collection[str]) -> Bas
 
     size = _rekeyed(base.size, new_path)
     limits = base.job_minutes and _rekeyed(base.job_minutes, new_path)
+    twins = base.test_twins and _rekeyed(base.test_twins, new_path)
     pairs = base.clones and {
         ClonePair.of(pair.first._replace(path=first), pair.second._replace(path=second))
         for pair in base.clones
         if (first := new_path(pair.first.path)) and (second := new_path(pair.second.path))
     }
     adapters = None if base.adapter_imports is None else moved_adapter_counts(base.adapter_imports, renames.marked_moves())[0]
-    return copy.replace(base, size=size, job_minutes=limits, clones=None if pairs is None else frozenset(pairs), adapter_imports=adapters)
+    return copy.replace(
+        base, size=size, job_minutes=limits, clones=None if pairs is None else frozenset(pairs), adapter_imports=adapters,
+        test_twins=twins,
+    )
 
 
 def raised_entries(base: SizeEntries, head: SizeEntries) -> list[RaisedEntry]:
@@ -93,8 +100,14 @@ def raised_job_limits(base: JobMinutes, head: JobMinutes) -> list[RaisedEntry]:
     return _raised(base, head, head)
 
 
-def _raised[Entry: (Key, JobKey)](base: Mapping[Entry, int], head: Mapping[Entry, int], order: Iterable[Entry]) -> list[RaisedEntry]:
+def _raised[Entry: (Key, JobKey, TwinKey)](base: Mapping[Entry, int], head: Mapping[Entry, int], order: Iterable[Entry]) -> list[RaisedEntry]:
     return [RaisedEntry(key, base.get(key), head[key]) for key in order if key not in base or head[key] > base[key]]
+
+
+def raised_twin_counts(base: TwinEntries, head: TwinEntries) -> list[RaisedEntry]:
+    """The same for the test twin and copied test helper counts, in the order the head file holds them; a file the base
+    lacks holds none."""
+    return _raised(base, head, head)
 
 
 def raised_adapter_counts(base: AdapterCounts, head: AdapterCounts) -> list[RaisedEntry]:
@@ -121,7 +134,7 @@ def _unexplained(path: str) -> CannotJudge:
 
 
 @dataclass(frozen=True)
-class EntryKind[Entry: (Key, JobKey)]:
+class EntryKind[Entry: (Key, JobKey, TwinKey)]:
     """How one table of the ceiling words a held entry when a rename moves it, and which entries of a rename it moves."""
 
     held: Callable[[Entry, int], str]
@@ -131,7 +144,7 @@ class EntryKind[Entry: (Key, JobKey)]:
     ]
 
 
-def _require_placed[Entry: (Key, JobKey)](
+def _require_placed[Entry: (Key, JobKey, TwinKey)](
     entries: Mapping[Entry, int], committed: Mapping[Entry, int], tracked: frozenset[str]
 ) -> None:
     """An entry the committed ceiling lacks under a path git no longer tracks has no lineage."""
@@ -140,7 +153,7 @@ def _require_placed[Entry: (Key, JobKey)](
         raise _unexplained(unplaced[0])
 
 
-def _holds[Entry: (Key, JobKey)](table: Mapping[Entry, int] | None, key: Entry, value: int) -> bool:
+def _holds[Entry: (Key, JobKey, TwinKey)](table: Mapping[Entry, int] | None, key: Entry, value: int) -> bool:
     """The table holds the entry at this value or higher."""
     return table is not None and key in table and value <= table[key]
 
@@ -161,7 +174,7 @@ def _group_to_move(
     return moving, {key: mine[key] for key in source_first if key.path != source}
 
 
-def _entries_to_move[Entry: (Key, JobKey)](
+def _entries_to_move[Entry: (Key, JobKey, TwinKey)](
     held: Mapping[Entry, int],
     committed: Mapping[Entry, int] | None,
     carried: Mapping[Entry, int] | None,
@@ -190,9 +203,10 @@ def _entries_to_move[Entry: (Key, JobKey)](
 
 SIZE_ENTRIES = EntryKind(lambda key, value: f"{subject(key)} {describe_value(key.metric, value)}", _group_to_move)
 JOB_ENTRIES = EntryKind(lambda key, value: f"job {key.job} {value} minutes", _entries_to_move)
+TWIN_ENTRIES = EntryKind(lambda key, value: counted(value, key.kind.noun), _entries_to_move)
 
 
-def _followed_entries[Entry: (Key, JobKey)](
+def _followed_entries[Entry: (Key, JobKey, TwinKey)](
     kind: EntryKind[Entry],
     held: Mapping[Entry, int],
     committed: Mapping[Entry, int] | None,
@@ -222,8 +236,8 @@ def _followed_entries[Entry: (Key, JobKey)](
 
 
 def follow_renames(held: Baseline, committed: Baseline, renames: Renames, tracked: frozenset[str]) -> CeilingFix:
-    """The held ceiling as the verdict will carry the committed one, for the size entries, the clone pairs and the job
-    entries alike; a table the held ceiling lacks stays lacking. The adapter import counts follow in
+    """The held ceiling as the verdict will carry the committed one, for the size entries, the clone pairs, the job
+    entries and the test twin counts alike; a table the held ceiling lacks stays lacking. The adapter import counts follow in
     `fixed_adapter_counts`, which the contract that carries the id gates."""
     carried = carried_base(committed, renames, ())  # git renamed every source out of the index, so the fix keeps none
     size, changes = _followed_entries(SIZE_ENTRIES, held.size, committed.size, carried.size, renames, tracked)
@@ -237,7 +251,13 @@ def follow_renames(held: Baseline, committed: Baseline, renames: Renames, tracke
             JOB_ENTRIES, held.job_minutes, committed.job_minutes, carried.job_minutes, renames, tracked
         )
         changes += limit_changes
-    return CeilingFix(replace(held, size=size, clones=pairs, job_minutes=limits), tuple(changes))
+    twins = held.test_twins
+    if held.test_twins is not None:
+        twins, twin_changes = _followed_entries(
+            TWIN_ENTRIES, held.test_twins, committed.test_twins, carried.test_twins, renames, tracked
+        )
+        changes += twin_changes
+    return CeilingFix(replace(held, size=size, clones=pairs, job_minutes=limits, test_twins=twins), tuple(changes))
 
 
 def _followed_pairs(

@@ -10,10 +10,12 @@ from quality.baseline_file import (
     BASELINE_HEADER,
     JobKey,
     SizeError,
+    TwinKey,
     holds_table,
     load_baseline,
     render_baseline,
 )
+from quality.report import TwinKind
 from tests.support.baselines import CONFLICT_MARKERS, ceiling
 
 SPELLINGS = [
@@ -28,7 +30,7 @@ SPELLINGS = [
 ]
 
 
-@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports"])
+@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports", "test_twins"])
 @pytest.mark.parametrize(("spelling", "held"), SPELLINGS)
 def test_a_version_holds_a_table_if_it_parses_so(name, spelling, held):
     """FIX-12, TIMEOUT-28: a version of the ceiling holds a table where it parses as one, in any spelling, and not
@@ -38,7 +40,7 @@ def test_a_version_holds_a_table_if_it_parses_so(name, spelling, held):
 
 @pytest.mark.parametrize(
     ("held", "asked"),
-    [("clones", "job_minutes"), ("job_minutes", "clones"), ("clones", "spec_citations"), ("spec_citations", "clones"), ("clones", "adapter_imports"), ("adapter_imports", "clones")],
+    [("clones", "job_minutes"), ("job_minutes", "clones"), ("clones", "spec_citations"), ("spec_citations", "clones"), ("clones", "adapter_imports"), ("adapter_imports", "clones"), ("clones", "test_twins"), ("test_twins", "clones")],
 )
 def test_a_version_holding_one_table_does_not_hold_the_other(held, asked):
     """TIMEOUT-28: the table asked about is the only one that counts."""
@@ -56,7 +58,7 @@ UNREAD_NOT_NAMING = [
 ]
 
 
-@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports"])
+@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports", "test_twins"])
 @pytest.mark.parametrize("text", UNREAD_NAMING)
 def test_a_version_no_parser_reads_that_names_the_table_raises(text, name):
     """FIX-13, TIMEOUT-28: a version of the ceiling in git that no parser reads and whose bytes name the table raises the
@@ -66,7 +68,7 @@ def test_a_version_no_parser_reads_that_names_the_table_raises(text, name):
         holds_table(version, name)
 
 
-@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports"])
+@pytest.mark.parametrize("name", ["clones", "job_minutes", "spec_citations", "adapter_imports", "test_twins"])
 @pytest.mark.parametrize("version", UNREAD_NOT_NAMING)
 def test_a_version_no_parser_reads_that_never_names_the_table_holds_nothing(version, name):
     """FIX-46: a version no TOML parser reads whose bytes never name the table does not hold it."""
@@ -74,10 +76,10 @@ def test_a_version_no_parser_reads_that_never_names_the_table_holds_nothing(vers
 
 
 def test_an_unknown_table_names_the_tool_version_and_every_known_table_with_the_held_lists():
-    """TIMEOUT-13, CEILING-3, CITE-13, ADAPTERIMPORT-30: an unknown table is named with the tool's version and every table it knows,
-    `clones`, `job_minutes`, `spec_citations` and `adapter_imports` among them."""
+    """TIMEOUT-13, CEILING-3, CITE-13, ADAPTERIMPORT-30, TWIN-26: an unknown table is named with the tool's version and every table it knows,
+    `clones`, `job_minutes`, `spec_citations`, `adapter_imports` and `test_twins` among them."""
     with pytest.raises(
-        SizeError, match=rf"unknown table \[future\]; quality {re.escape(__version__)} knows ccn, .*, clones, job_minutes, spec_citations, adapter_imports$"
+        SizeError, match=rf"unknown table \[future\]; quality {re.escape(__version__)} knows ccn, .*, clones, job_minutes, spec_citations, adapter_imports, test_twins$"
     ):
         load_baseline("[future]\n")
 
@@ -260,3 +262,59 @@ def test_the_adapter_imports_table_renders_after_the_spec_citations_with_the_dir
 def test_a_held_adapter_table_renders_and_an_absent_one_does_not_and_the_rendering_reads_back_byte_for_byte(text, rendered_table):
     rendered = render_baseline(load_baseline(text))
     assert (rendered.removeprefix(BASELINE_HEADER).strip(), render_baseline(load_baseline(rendered))) == (rendered_table.strip(), rendered)
+
+
+A, B = "tests/test_a.py", "tests/test_b.py"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param("", None, id="no table"),
+        pytest.param("[test_twins]\n", {}, id="a held empty table"),
+        pytest.param(
+            f'[test_twins]\n"{A}" = {{ twins = 2, helpers = 1 }}\n"{B}" = {{ helpers = 3 }}\n',
+            {TwinKey(A, TwinKind.TWINS): 2, TwinKey(A, TwinKind.HELPERS): 1, TwinKey(B, TwinKind.HELPERS): 3},
+            id="a line per file with its counts",
+        ),
+        pytest.param(f'[test_twins."{A}"]\ntwins = 2\n', {TwinKey(A, TwinKind.TWINS): 2}, id="a sub-table reads as the inline line"),
+    ],
+)
+def test_the_test_twins_table_reads_to_a_count_per_file_and_kind(text, expected):
+    """TWIN-10."""
+    assert load_baseline(text).test_twins == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "needs"),
+    [
+        pytest.param("test_twins = 3\n", "test_twins as a table", id="the table itself that is no table"),
+        pytest.param(f'[test_twins]\n"{A}" = 3\n', f"test_twins.{A} as a table", id="an entry that is no table"),
+        pytest.param(f'[test_twins]\n"{A}" = {{ other = 1 }}\n', f"test_twins.{A} to hold only twins and helpers", id="another key"),
+        pytest.param(f'[test_twins]\n"{A}" = {{ twins = 1, other = 1 }}\n', f"test_twins.{A} to hold only twins and helpers", id="a key beside a known one"),
+        pytest.param(f'[test_twins]\n"{A}" = {{}}\n', f"test_twins.{A} to hold twins or helpers", id="an entry without a count"),
+        pytest.param(f'[test_twins]\n"{A}" = {{ twins = 0 }}\n', f"test_twins.{A}.twins as a positive count, not 0", id="zero"),
+        pytest.param(f'[test_twins]\n"{A}" = {{ helpers = "2" }}\n', f"test_twins.{A}.helpers as a positive count", id="a string"),
+        pytest.param(f'[test_twins]\n"{A}" = {{ twins = true }}\n', f"test_twins.{A}.twins as a positive count", id="a boolean"),
+    ],
+)
+def test_a_test_twins_table_that_is_not_a_map_of_counts_is_the_malformed_file_error(text, needs):
+    """TWIN-11."""
+    with pytest.raises(SizeError, match=re.escape(f"needs {needs}")):
+        load_baseline(text)
+
+
+def test_the_test_twins_table_renders_last_with_the_files_sorted_and_twins_before_helpers():
+    """TWIN-10."""
+    text = f'[test_twins]\n"{B}" = {{ helpers = 1 }}\n"{A}" = {{ helpers = 1, twins = 2 }}\n\n[adapter_imports]\n"tests/a" = 1\n\n[file_lines]\n"src/a.py" = 820\n'
+    assert render_baseline(load_baseline(text)) == (
+        f'{BASELINE_HEADER}\n[file_lines]\n"src/a.py" = 820\n\n[adapter_imports]\n"tests/a" = 1\n\n'
+        f'[test_twins]\n"{A}" = {{ twins = 2, helpers = 1 }}\n"{B}" = {{ helpers = 1 }}\n'
+    )
+
+
+@pytest.mark.parametrize("text", ["", "[test_twins]\n", f'[test_twins]\n"{A}" = {{ twins = 2 }}\n'], ids=["no table", "a held empty table", "one file"])
+def test_a_held_twin_table_renders_and_an_absent_one_does_not_and_the_rendering_reads_back_byte_for_byte(text):
+    """TWIN-10: an empty held table renders as its header alone, and a file that renders reads back to the same text."""
+    rendered = render_baseline(load_baseline(text))
+    assert (rendered.removeprefix(BASELINE_HEADER).strip(), render_baseline(load_baseline(rendered))) == (text.strip(), rendered)

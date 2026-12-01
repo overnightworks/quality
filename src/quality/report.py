@@ -1,8 +1,9 @@
 import shlex
 import unicodedata
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import Enum, StrEnum
+from typing import Self
 
 from quality.config import Allowance
 from quality.config_allowances import DECLARATION_NEEDS, LAYOUT_ALLOWANCE_HEADING
@@ -338,7 +339,29 @@ class StagedExtent:
     files: int
 
 
-type Extent = int | LockExtent | StagedExtent
+class TwinKind(Enum):
+    """What a `[test_twins]` count counts, by its key in the file and the noun a finding and a note use for it."""
+
+    noun: str
+
+    TWINS = "twins", "test twin"
+    HELPERS = "helpers", "copied test helper"
+
+    def __new__(cls, key: str, noun: str) -> Self:
+        member = object.__new__(cls)
+        member._value_ = key
+        member.noun = noun
+        return member
+
+
+@dataclass(frozen=True)
+class TwinExtent:
+    """How much the test twin rule holds: the held count of each kind its table allows."""
+
+    totals: Mapping[TwinKind, int]
+
+
+type Extent = int | LockExtent | StagedExtent | TwinExtent
 
 
 @dataclass(frozen=True)

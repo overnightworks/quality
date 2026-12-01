@@ -142,6 +142,12 @@ def python_test_trees(sources: dict[str, bytes]) -> Iterator[tuple[str, ast.Modu
             yield path, tree
 
 
+def unit_stream(function: FUNCTION_NODES) -> list[str] | None:
+    """The folded stream of a function long enough to be `clone`'s unit, else None."""
+    stream = tokens(function, names_kept=False, literals_kept=False)
+    return stream if len(stream) >= MIN_TOKENS else None
+
+
 def units_of(sources: dict[str, bytes], repository: str = "") -> list[Unit]:
     """The functions of the Python files among `sources` that are long enough to be a copy; a file Python cannot parse
     has none."""
@@ -150,7 +156,7 @@ def units_of(sources: dict[str, bytes], repository: str = "") -> list[Unit]:
         if language_of(path) is not Language.PYTHON or (tree := parsed(path, source)) is None:
             continue
         for place, function in _functions(path, tree):
-            if len(stream := tokens(function, names_kept=False, literals_kept=False)) >= MIN_TOKENS:
+            if (stream := unit_stream(function)) is not None:
                 units.append(Unit(place, function.lineno, _shingles(stream), repository))
     return units
 

@@ -23,7 +23,7 @@ from tests.support.specs import SPEC, declaring, foreign_entry, implemented_entr
 pytestmark = pytest.mark.integration
 
 TEST_FILE = "tests/test_a.py"
-HELD = "[file_lines]\n\n[clones]\n"
+HELD = "[file_lines]\n\n[clones]\n\n[test_twins]\n"
 
 
 def citing(*identifiers: str) -> dict[str, str]:
