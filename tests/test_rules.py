@@ -19,13 +19,19 @@ def test_the_debt_help_line_explains_the_ceiling_file():
 
 @pytest.mark.integration
 def test_quality_holds_no_table_whose_switch_no_release_names_yet():
-    """#916 invariant: a gate older than the release that names a table's switch refuses the table as unknown (BASELINE-25), so
-    a table whose switch is main only stays out of quality's own baseline until that release."""
+    """A gate older than the release that names a table's switch refuses the table as unknown (BASELINE-25), so a table
+    whose switch is main only stays out of quality's own baseline until that release."""
     declared = fleet.read_declared(ROOT, [])
-    held = [
-        rule.value
-        for rule in Rule
-        for change in rule.release.switched
-        if change.release is None and change.switch in fleet.TABLE_OF_SWITCH and fleet.switch_words(change.switch, declared) == fleet.ENFORCED
-    ]
-    assert held == [], f"{baseline_file.BASELINE_PATH} holds the table of {held}, whose switch no release names yet: strip it before committing"
+    assert baseline_file.BASELINE_PATH not in declared.unreadable
+    held = sorted(
+        {
+            fleet.TABLE_OF_SWITCH[switch]
+            for rule in Rule
+            for switch in [
+                *([rule.release.switch] if rule.release.first_release is None else []),
+                *(change.switch for change in rule.release.switched if change.release is None),
+            ]
+            if switch in fleet.TABLE_OF_SWITCH and fleet.switch_words(switch, declared) == fleet.ENFORCED
+        }
+    )
+    assert held == [], f"{baseline_file.BASELINE_PATH} holds [{', '.join(held)}], whose switch no release names yet: strip it before committing"
