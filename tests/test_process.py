@@ -231,22 +231,32 @@ def rmtree_hit_by_a_hangup(path, *args, **kwargs):
     return real_rmtree(path, *args, **kwargs)
 
 shutil.rmtree = rmtree_hit_by_a_hangup
-with process.scratch_directory() as outermost:
-    outer.append(str(outermost))
-    (outermost / "report.json").write_text("unredacted")
+handlers_before = [signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS]
+try:
     with process.scratch_directory():
         os.kill(os.getpid(), signal.SIGTERM)
+except SystemExit:
+    print([signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS] == handlers_before)
+try:
+    with process.scratch_directory() as outermost:
+        outer.append(str(outermost))
+        (outermost / "report.json").write_text("unredacted")
+        with process.scratch_directory():
+            os.kill(os.getpid(), signal.SIGTERM)
+except SystemExit:
+    print([signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS] == handlers_before)
+    raise
 """
 
 
 @pytest.mark.integration
 def test_a_second_unwound_signal_during_the_removal_of_an_enclosing_scratch_directory_leaves_it_removed(tmp_path):
-    """SECRET-30: a scratch directory that unwound hands the removal of its enclosing one to a process that still
-    discards the unwound signals."""
+    """SECRET-30: a nested scratch directory that unwound leaves the enclosing one's removal safe from a second unwound
+    signal, and every outermost one gives the original handlers back, one that unwound included."""
     parent = tmp_path / "scratch-parent"
     parent.mkdir()
     ended = subprocess.run(
         [sys.executable, "-I", "-c", NESTED_SCRATCHES_UNWOUND_TWICE],
         env={**os.environ, "TMPDIR": str(parent)}, capture_output=True, text=True, check=False,
     )
-    assert (ended.returncode, list(parent.iterdir())) == (128 + signal.SIGTERM, [])
+    assert (ended.returncode, ended.stdout.split(), list(parent.iterdir())) == (128 + signal.SIGTERM, ["True", "True"], [])

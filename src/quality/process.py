@@ -38,8 +38,22 @@ def exit_as_interrupted(send_signal: Callable[[int, int], None]) -> NoReturn:
     raise SystemExit(EXIT_INTERRUPTED)
 
 
-def discard_signal(_signal_number: int, _frame: FrameType | None) -> None:
-    """The handler of an unwound signal after the first one has arrived: Python runs it and nothing happens."""
+class ScratchUnwinder:
+    """The handler a scratch directory installs for the `UNWOUND_SIGNALS`: the first signal raises SystemExit, and any
+    later one is harmless, for this scratch directory and the ones around it."""
+
+    def __init__(self, enclosing: ScratchUnwinder | None) -> None:
+        self.enclosing = enclosing
+        self.unwinding = False
+
+    def __call__(self, signal_number: int, _frame: FrameType | None) -> None:
+        if self.unwinding:
+            return
+        unwinder: ScratchUnwinder | None = self
+        while unwinder is not None:
+            unwinder.unwinding = True
+            unwinder = unwinder.enclosing
+        raise SystemExit(128 + signal_number)
 
 
 @contextmanager
@@ -51,30 +65,23 @@ def scratch_directory() -> Iterator[Path]:
     directory.
 
     The first of them to arrive makes the others harmless, so a second one pending (systemd sends SIGHUP right after
-    SIGTERM) cannot abort a removal. A context that unwound leaves them harmless instead of restoring the handlers it
-    replaced, which belong to an enclosing scratch directory that is still to be removed; the exit follows, and a context
-    that did not unwind restores each handler it installed on leaving.
+    SIGTERM) cannot abort a removal; that holds for the scratch directories around this one too, whose handlers stay
+    installed until each of them leaves. Every exit restores the handlers the context replaced.
     """
-    unwinding = False
+    enclosing = next(
+        (handler for caught in UNWOUND_SIGNALS if isinstance(handler := signal.getsignal(caught), ScratchUnwinder)), None
+    )
+    unwinder = ScratchUnwinder(enclosing)
     previous: dict[int, Callable[[int, FrameType | None], object] | int | signal.Handlers | None] = {}
-
-    def unwind(signal_number: int, _frame: FrameType | None) -> None:
-        nonlocal unwinding
-        unwinding = True
-        for caught in previous:
-            signal.signal(caught, discard_signal)
-        raise SystemExit(128 + signal_number)
-
     try:
         for caught in UNWOUND_SIGNALS:
             if signal.getsignal(caught) != signal.SIG_IGN:
-                previous[caught] = signal.signal(caught, unwind)
+                previous[caught] = signal.signal(caught, unwinder)
         with tempfile.TemporaryDirectory() as scratch:
             yield Path(scratch)
     finally:
-        if not unwinding:
-            for caught, handler in previous.items():
-                signal.signal(caught, handler)
+        for caught, handler in previous.items():
+            signal.signal(caught, handler)
 
 
 def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
