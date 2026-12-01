@@ -215,7 +215,7 @@ PYTHON_PATH_NEED = f"{PYTHON} entry 1 needs path as the exact tracked path of on
     ],
     ids=["duplicate", "folder", "folder without slash", "pattern", "dotdot", "empty reason", "multi-line reason", "unknown key"],
 )
-def test_a_malformed_python_allowance_cannot_be_judged_by_any_rule_that_reads_the_config(build_repo, capsys, config, fact):
+def test_a_malformed_python_allowance_refuses_only_the_python_floor_rule(build_repo, capsys, config, fact):
     """FLOOR-15, FLOOR-16, FLOOR-17, REFUSAL-24: a malformed allowance refuses python-floor alone, and its example stands
     once under next:."""
     repo = build_repo({"src/a/pyproject.toml": project(), CONFIG_PATH: config})
