@@ -81,7 +81,9 @@ def run_verify_step(release: dict, directory: Path, version: str, failing: str =
     python = wheel_set_environment(release, runner_temp) / "bin" / "python"
     python.parent.mkdir(parents=True)
     write_executable(python, SEEN_BY_PYTHON.format(failing=failing))
-    environment = step_environment(release, "build", VERIFY_STEP, VERSION=version, COMMIT=commit, RUNNER_TEMP=str(runner_temp))
+    environment = step_environment(
+        release, "build", VERIFY_STEP, VERSION=version, COMMIT=commit, RUNNER_TEMP=str(runner_temp)
+    )
     result = run_step(step_script(release, "build", VERIFY_STEP), checkout, environment, directory)
     seen = python.parent / "python.seen"
     return result, seen.read_text().splitlines() if seen.exists() else []
@@ -247,7 +249,9 @@ def test_the_tag_job_publishes_the_files_the_build_uploaded_from_no_cache(releas
     upload = step(release, "build", KEEP_STEP)
     assert upload["uses"].startswith("actions/upload-artifact@")
     assert (
-        release["jobs"]["tag"]["with"]["artifact"], upload["with"]["path"], upload["with"]["if-no-files-found"],
+        release["jobs"]["tag"]["with"]["artifact"],
+        upload["with"]["path"],
+        upload["with"]["if-no-files-found"],
         step(release, "build", "Set up uv")["with"]["enable-cache"],
     ) == (upload["with"]["name"], build_arguments(release, "build")[0], "error", False)
 
@@ -258,14 +262,16 @@ def test_the_build_job_never_syncs_the_project_that_it_builds_the_wheel_set_from
     keep the project and the cache out, and so none syncs the project or adds a package to the environment."""
     lexers = [
         shlex.shlex(candidate["run"].replace("\n", " ; "), posix=True, punctuation_chars=True)
-        for candidate in release["jobs"]["build"]["steps"] if "run" in candidate
+        for candidate in release["jobs"]["build"]["steps"]
+        if "run" in candidate
     ]
     for lexer in lexers:
         lexer.whitespace_split = True
     uv_commands = [words for words in map(list, lexers) if {"uv", "uvx"} & set(words)]
     assert uv_commands
     assert [
-        (words[:2], {"&&", "||", ";", "|", "&"} & set(words), sorted(words[2 : words.index("python")])) for words in uv_commands
+        (words[:2], {"&&", "||", ";", "|", "&"} & set(words), sorted(words[2 : words.index("python")]))
+        for words in uv_commands
     ] == [(["uv", "run"], set(), ["--isolated", "--no-project"])] * len(uv_commands)
 
 
