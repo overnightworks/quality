@@ -509,18 +509,18 @@ def test_a_batch_that_fails_after_a_batch_that_found_something_prints_no_row(hom
 
 @pytest.mark.integration
 def test_a_copy_that_cannot_be_written_is_a_row_and_leaves_no_partial_file(tmp_path, home, served_scanners, scratch_parent):
-    """HANDED-8, HANDED-18: a write that fails (a file size limit) is `cannot be copied` with its errno name, and the
-    partial copy is removed."""
+    """HANDED-8, HANDED-10, HANDED-18: a write that fails (a file size limit) is `cannot be copied` with its errno name, and
+    the partial copy is removed, so the batch of the next file holds that copy alone."""
     fake_gitleaks(served_scanners, on_scan=scanning_directory())
-    (planted,) = plant(home, {"big": b"x" * (3 * 1024 * KIB)})
+    big, small = plant(home, {"big": b"x" * (3 * 1024 * KIB), "small": b"x" * 10})
     limit = 2 * 1024 * KIB
 
     def limited() -> None:
         resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 
     done = subprocess.run(
-        [*MODULE_DOOR, *SECRETS_WORDS], input=listed(planted), capture_output=True, env=os.environ, preexec_fn=limited, check=False
+        [*MODULE_DOOR, *SECRETS_WORDS], input=listed(big, small), capture_output=True, env=os.environ, preexec_fn=limited, check=False
     )
     assert (done.returncode, done.stdout.decode()) == (2, not_checked("1", "cannot be copied · EFBIG"))
-    assert done.stderr.decode() == f"error: 1 of 1 file could not be checked\n{REFUSED_NEXT}"
-    assert directory_runs(served_scanners) == []
+    assert done.stderr.decode() == f"error: 1 of 2 files could not be checked\n{REFUSED_NEXT}"
+    assert [run.files for run in directory_runs(served_scanners)] == [{"tree/2/small": 10}]
