@@ -12,6 +12,7 @@ import pytest
 from quality.deadline import RunDeadline
 from quality.fleet_ci_time import (
     CALLS_PER_REPORT,
+    COLUMNS,
     FleetCiTime,
     PartlyRead,
     RedShare,
@@ -20,6 +21,7 @@ from quality.fleet_ci_time import (
     read_fleet_ci_time,
     table_cells,
 )
+from quality.fleet_job_time import COMMITS_PER_REPOSITORY, JobsCut, JobsUnread, JobTime
 from quality.report import CannotJudge
 from tests.support.clock import Clock
 
@@ -32,10 +34,11 @@ SEARCH_RESULT_LIMIT = 1000
 PAGE_SIZE = 100
 
 
-def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1):
+def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1, workflow_id=1):
     """A workflow run of `sha` on `branch` whose moments are seconds after START; without a `run_id` it gets one derived from its other fields."""
     return {
-        "id": crc32(repr((sha, created, updated, event, status, conclusion, branch, attempt)).encode()) if run_id is None else run_id,
+        "id": crc32(repr((sha, created, updated, event, status, conclusion, branch, attempt, workflow_id)).encode()) if run_id is None else run_id,
+        "workflow_id": workflow_id,
         "head_branch": branch,
         "head_sha": sha,
         "event": event,
@@ -165,7 +168,7 @@ def test_the_calls_of_the_whole_report_are_capped_and_the_repository_it_stops_is
     reading, fetch = read(served)
     assert (reading.calls, len(fetch.urls)) == (CALLS_PER_REPORT, CALLS_PER_REPORT)
     assert reading.rows[f"o/r{CALLS_PER_REPORT // 30}"] == PartlyRead(f"{29} pages read")
-    assert table_cells("o/r0", reading)[-3:] == ("not sampled · call cap",) * 3
+    assert table_cells("o/r0", reading)[-5:] == ("not sampled · call cap",) * 5
 
 
 def test_a_run_without_a_head_branch_counts_in_neither_red_cell_of_the_default_branch_and_does_not_hide_the_repository():
@@ -302,12 +305,13 @@ def moments(queued, ran):
     return {"created_at": stamp(0), "started_at": stamp(queued), "completed_at": stamp(queued + ran)}
 
 
-def test_the_jobs_of_a_sample_of_runs_spread_over_the_window_give_the_queue_p90_and_the_jobs_above_twelve_minutes():
+def test_the_jobs_of_a_sample_of_commits_spread_over_the_window_give_the_queue_p90_and_the_jobs_above_twelve_minutes():
+    """FLEET-137."""
     runs = [run(f"c{number}", created=number * 86400 // 10, run_id=number) for number in range(10)]
     jobs = {number: [job("tests", queued=number, ran=800), job("lint", queued=0, ran=30)] for number in range(10)}
     reading, fetch = read({"o/a": runs}, jobs=jobs)
     sampled = reading.jobs["o/a"]
-    assert (sampled.runs, sampled.queue_p90.total_seconds(), [(name, wall.total_seconds()) for name, wall in sampled.over_limit]) == (10, 7, [("tests", 800)])
+    assert (sampled.commits, sampled.queue_p90.total_seconds(), [(name, wall.total_seconds()) for name, wall in sampled.over_limit]) == (10, 7, [("tests", 800)])
     assert [url.split("/runs/")[1].split("/jobs")[0] for url in fetch.urls if "/jobs?" in url] == [str(number) for number in range(10)]
 
 
@@ -329,14 +333,113 @@ def test_the_deadline_stops_a_runs_read_and_the_repository_is_partly_read_with_t
 
 def test_a_jobs_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
     reading, fetch = read({"o/a": [run("x", run_id=1)]}, seconds_per_call=5, seconds_left=5)
-    assert (table_cells("o/a", reading)[-3:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 3, 1, 1)
+    assert (table_cells("o/a", reading)[-5:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 5, 1, 1)
 
 
 def test_a_jobs_sample_the_deadline_stops_midway_shows_the_runs_it_read():
     runs = [run(f"c{number}", created=number, run_id=number) for number in range(30)]
     jobs = {number: [job("tests")] for number in range(30)}
     reading, fetch = read({"o/a": runs}, jobs=jobs, seconds_per_call=3, seconds_left=8)
-    assert (reading.jobs["o/a"].runs, reading.calls, len(fetch.urls)) == (2, 3, 3)
+    assert (reading.jobs["o/a"].commits, reading.calls, len(fetch.urls)) == (2, 3, 3)
+
+
+def jobs_read(fetch):
+    return [int(url.split("/runs/")[1].split("/jobs")[0]) for url in fetch.urls if "/jobs?" in url]
+
+
+def test_the_jobs_of_the_run_of_a_commit_that_ended_last_are_read():
+    """FLEET-137: the commit's earlier run is not read."""
+    runs = [run("x", created=0, updated=100, run_id=1), run("x", created=10, updated=500, run_id=2, event="push"), run("x", created=20, updated=300, run_id=3, workflow_id=2)]
+    _, fetch = read({"o/a": runs}, jobs={2: [job("tests")]})
+    assert jobs_read(fetch) == [2]
+
+
+def test_the_waiting_of_a_commit_of_several_runs_is_the_wall_from_its_earliest_creation_to_its_latest_update_less_the_chain():
+    """FLEET-139: the commit's wall is 500 seconds, not the 400 of the run that ended last."""
+    runs = [run("x", created=0, updated=300, run_id=1), run("x", created=100, updated=500, run_id=2, event="push")]
+    reading, _ = read({"o/a": runs}, jobs={2: [job("tests", ran=200)]})
+    assert (reading.jobs["o/a"].chain, reading.jobs["o/a"].waiting) == (timedelta(seconds=200), timedelta(seconds=300))
+
+
+def test_a_commit_with_a_re_run_is_not_sampled():
+    """FLEET-137: a re-run's gap is a person's, so the commit counts in the median and is read for no chain."""
+    runs = [run("rerun", attempt=2, run_id=1), run("first", run_id=2)]
+    reading, fetch = read({"o/a": runs}, jobs={1: [job("tests")], 2: [job("tests")]})
+    assert (reading.rows["o/a"].commits, jobs_read(fetch)) == (2, [2])
+
+
+def test_at_most_the_commits_per_repository_are_sampled_for_their_jobs():
+    """FLEET-137."""
+    runs = [run(f"c{number}", created=number, run_id=number) for number in range(30)]
+    reading, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in range(30)})
+    assert (reading.rows["o/a"].commits, reading.jobs["o/a"].commits, len(jobs_read(fetch))) == (30, COMMITS_PER_REPOSITORY, COMMITS_PER_REPOSITORY)
+
+
+def test_the_sampled_commits_are_spread_over_the_creation_of_each_commit_s_earliest_run():
+    """FLEET-137: a commit whose last-ended run was created late still sits where its first run was created."""
+    count = 2 * COMMITS_PER_REPOSITORY
+    runs = []
+    for number in range(count):
+        runs += [run(f"c{number}", created=10 * number, updated=10 * number + 60, run_id=number), run(f"c{number}", created=10000 - number, updated=20000 - number, run_id=1000 + number, event="push")]
+    _, fetch = read({"o/a": runs}, jobs={number: [job("tests")] for number in (*range(count), *range(1000, 1000 + count))})
+    sampled_ids = jobs_read(fetch)
+    assert (len(sampled_ids), sampled_ids == sorted(sampled_ids), 1000 + count - 1 in sampled_ids) == (COMMITS_PER_REPOSITORY, True, True)
+
+
+def with_a_cancelled(**cancelled):
+    """A commit whose cancelled run is described by `cancelled` beside one that succeeded, and a newer run of the same
+    workflow on the same branch created at second 50."""
+    return [run("old", conclusion="cancelled", **{"created": 0, "updated": 100, **cancelled}), run("old", created=0, updated=100, workflow_id=9), run("new", created=50, updated=140)]
+
+
+@pytest.mark.parametrize(
+    ("runs", "commits"),
+    [
+        pytest.param(with_a_cancelled(), 1, id="cancelled with a newer run of its workflow and branch created before its end"),
+        pytest.param([run("new", created=101, updated=140), *with_a_cancelled()[:2]], 2, id="the newer run created after the end"),
+        pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, workflow_id=2)], 2, id="the newer run of another workflow"),
+        pytest.param([*with_a_cancelled()[:2], run("new", created=50, updated=140, branch="other")], 2, id="the newer run on another branch"),
+        pytest.param([*with_a_cancelled(created=50)[:2], run("new", created=50, updated=140)], 2, id="the other run created at the same moment"),
+        pytest.param([*with_a_cancelled()[:2], run("new", created=100, updated=140)], 2, id="the newer run created at the very second the cancelled run ended"),
+        pytest.param([run("old", created=0, updated=100), run("old", created=0, updated=100, workflow_id=9), run("new", created=50, updated=140)], 2, id="a succeeded run overlapped by a newer run of its workflow and branch"),
+    ],
+)
+def test_a_commit_is_left_out_when_a_newer_run_of_the_same_workflow_and_branch_superseded_its_cancelled_run(runs, commits):
+    """FLEET-141: superseded commits leave the count; a run cancelled any other way keeps its commit counted."""
+    assert weekly({"o/a": runs}).commits == commits
+
+
+def test_the_median_of_the_document_leaves_the_superseded_commits_out():
+    """FLEET-106, FLEET-141: the median is over the counted commits, and the keys and schema stay."""
+    reading, _ = read({"o/a": with_a_cancelled() + [run("slow", created=0, updated=900, workflow_id=3)]})
+    row = json.loads(document(reading, START))["repositories"][0]
+    assert (row["commits_sampled"], row["median_seconds"], list(row)) == (2, 90, ["name", "median_seconds", "commits_sampled", "measured", "breach"])
+
+
+def sampled(chain=None, commits=20):
+    """A reading of the jobs with a chain of `chain` seconds, or none."""
+    return JobTime(commits, None if chain is None else timedelta(seconds=chain), None if chain is None else timedelta(seconds=1), timedelta(seconds=5), ())
+
+
+@pytest.mark.parametrize(
+    ("median", "jobs", "breach"),
+    [
+        pytest.param(600, sampled(600), "none", id="a median of exactly ten minutes"),
+        pytest.param(400, sampled(700), "none", id="a median below the limit whatever the chain"),
+        pytest.param(601, sampled(600), "waiting", id="a median above the limit and a chain of exactly ten minutes"),
+        pytest.param(900, sampled(601), "chain", id="a median above the limit and a longer chain"),
+        pytest.param(900, sampled(), "—", id="a median above the limit without a chain"),
+        pytest.param(900, None, "—", id="a median above the limit without a sample"),
+        pytest.param(600, None, "none", id="a median at the limit without a sample"),
+        pytest.param(900, JobsUnread("cannot read jobs"), "—", id="a median above the limit whose jobs cannot be read"),
+        pytest.param(900, JobsCut("not sampled · call cap"), "—", id="a median above the limit whose jobs the call cap left"),
+        pytest.param(900, JobsCut("not sampled · time limit"), "—", id="a median above the limit whose jobs the deadline left"),
+    ],
+)
+def test_the_breach_cell_names_who_acts_on_a_median_above_ten_minutes(median, jobs, breach):
+    """FLEET-140."""
+    fleet = FleetCiTime(WINDOW_START, {"o/a": counted_week(median)}, {} if jobs is None else {"o/a": jobs}, 0)
+    assert dict(zip(COLUMNS, table_cells("o/a", fleet), strict=True))["Breach"] == breach
 
 
 def counted_week(seconds: int, commits: int = 12) -> WeeklyCiTime:

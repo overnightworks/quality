@@ -370,22 +370,31 @@ What the command does not do:
   of every repository under a heading with the date and the quality version,
 - FLEET-42: then the same rows as a repo × rule matrix,
 - FLEET-104: then under the heading
-  `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Red`, `Red on main`,
-  `Re-runs`, `Green on re-run`, `Jobs sampled`, `Queue p90` and `Over 12 min`, then the pairs between repositories (FLEET-113), then the tests per layer (FLEET-119).
+  `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Breach`, `Red`,
+  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90` and `Over 12 min`.
 
 A commit is the unit, except in `Re-runs` and `Green on re-run`, which count runs. One commit fans out into several
 runs: the runs created in the 7 days before the report's day over the events `pull_request` and `push`, grouped by head
 commit; its wall is its latest `updated_at` minus its earliest `created_at`, so a re-run counts from its first attempt. A
-commit with a run still in progress and a commit whose runs are all `cancelled` are left out. `Commits`, `Median` and `p90`
+commit with a run still in progress and a commit whose runs are all `cancelled` are left out, as FLEET-141 adds. `Commits`, `Median` and `p90`
 are over every counted commit, median and p90 nearest-rank over the walls. `Red` is the share of the counted commits
 with a `pull_request` run that have one concluded `failure` or `timed_out`, `Red on main` the same over the commits with a
 `push` run on the default branch; each cell reads `N % (K of M)` over its own population, a push run on another branch, or on none (a null `head_branch`), is in
 neither, and a commit red only through a verdict of declared loosenings counts as red. After every repository's runs are
-read, the jobs listing reads a sample of its runs spread evenly over the window (at most 10, an even share of the calls the
-report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the sample's size, `Queue p90` the nearest-rank 90th percentile of the time
+read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 10, an even share of the calls the
+report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the number of sampled commits, `Queue p90` the nearest-rank 90th percentile of the time
 the sampled jobs waited between creation and start (a skipped or cancelled job is left out), counted apart from their
 running time, and `Over 12 min` each job name with at least 5 samples whose running time is above 12 minutes at its 90th
-percentile, the slowest first, or `none`; a repository whose jobs cannot be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all three cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
+percentile, the slowest first, or `none`.
+
+- FLEET-137: The jobs sample reads, for counted commits spread evenly over the window, the jobs of the run that ended last, and only commits whose runs are all first attempts.
+- FLEET-138: `Chain` is the median over the sampled commits of the most running time along jobs that waited on each other in that run, wherever that chain ends and a lone job included, by VERDICT-74's link rule.
+- FLEET-139: `Waiting` is the median over the sampled commits of the commit's wall less its chain; `Chain` and `Waiting` need not add up to `Median`.
+- FLEET-140: `Breach` reads `chain` when `Median` and `Chain` both exceed 10 minutes, `waiting` when only `Median` does, `none` when `Median` does not, and a dash when `Median` does but no chain was sampled.
+- FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
+- FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
+
+A repository whose jobs cannot be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
 runs without a page cap per repository, within its 600 calls; a repository the cap stops shows `partly read` and the pages
 read, or `cannot read CI time` where its runs cannot be read, in place of its numbers, and the table raises no finding and
 changes no exit (FLEET-105, FLEET-130). One large repository can use up the cap and leave those read after it `partly read`, in the

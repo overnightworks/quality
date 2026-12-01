@@ -1,12 +1,14 @@
 """The weekly CI time of the fleet's repositories: each one's workflow runs of the last seven days read from GitHub,
-grouped by head commit, and the commits' median, p90 and red shares, then the jobs of a sample of those runs."""
+grouped by head commit, and the commits' median, p90 and red shares, then the jobs of a sample of those commits."""
 
 import json
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from email.message import Message
+from enum import StrEnum
 from pathlib import Path
 
 from quality import ci_time, fleet_job_time, output
@@ -23,12 +25,25 @@ RED_CONCLUSIONS = frozenset({"failure", "timed_out"})
 CANCELLED, SUCCESS = "cancelled", "success"
 UNREADABLE = "cannot read CI time"
 MEDIAN, P90 = 50, 90
-COLUMNS = ("Repo", "Commits", "Median", "p90", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Queue p90", "Over 12 min")
+COLUMNS = (
+    "Repo", "Commits", "Median", "p90", "Breach", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Chain", "Waiting", "Queue p90", "Over 12 min",
+)
 PARTLY_READ = "partly read"
 DASH = "—"
 LIMIT = timedelta(minutes=10)
 DOCUMENT_SCHEMA = 1
 DOCUMENT_PATH = Path("site") / "fleet-ci-time.json"
+
+
+class Breach(StrEnum):
+    """Who acts on a median above LIMIT: the chain of jobs is the repository's head's, the waiting for runners is quality's
+    head's until the fleet's capacity question is ruled; a dash is a breach without a chain to attribute it by."""
+
+    NONE = "none"
+    CHAIN = "chain"
+    WAITING = "waiting"
+    UNATTRIBUTED = DASH
+
 
 RunsFetch = Callable[[str, Mapping[str, str], Callable[[Exception], CannotJudge]], tuple[bytes, Message]]
 
@@ -79,6 +94,7 @@ class FleetCiTime:
 @dataclass(frozen=True)
 class _Run:
     run_id: int
+    workflow_id: int
     sha: str
     event: str
     branch: str
@@ -98,11 +114,11 @@ def read_fleet_ci_time(
     names: tuple[str, ...], today: date, token: str, fetch: RunsFetch, default_branch: str, deadline: RunDeadline
 ) -> FleetCiTime:
     """Each repository's weekly CI time, read page by page within the report's call cap and deadline, then the jobs of
-    a sample of each one's runs within what both leave."""
+    a sample of each one's commits within what both leave."""
     window_start = datetime.combine(today - timedelta(days=WINDOW_DAYS), time.min, UTC)
     headers = api_headers(token)
     rows: dict[str, WeeklyCiTime | PartlyRead] = {}
-    sampled: dict[str, list[fleet_job_time.RunToSample]] = {}
+    sampled: dict[str, list[fleet_job_time.CommitToSample]] = {}
     calls = 0
     for name in names:
         rows[name], sampled[name], used = _read_repository(name, window_start, headers, fetch, default_branch, CALLS_PER_REPORT - calls, deadline)
@@ -127,8 +143,17 @@ def table_cells(name: str, fleet: FleetCiTime) -> tuple[str, ...]:
         return (name, f"{PARTLY_READ}{output.SEPARATOR}{reading.reason}", *[DASH] * (len(COLUMNS) - 2))
     if reading.median is None or reading.p90 is None:
         return (name, "0", *[DASH] * (len(COLUMNS) - 2))
-    walls = (str(reading.commits), _duration(reading.median), _duration(reading.p90), reading.red.cell(), reading.red_on_main.cell(), str(reading.reruns), str(reading.green_on_rerun))
-    return (name, *walls, *fleet_job_time.table_cells(fleet.jobs.get(name)))
+    jobs = fleet.jobs.get(name)
+    walls = (str(reading.commits), _duration(reading.median), _duration(reading.p90), _breach(reading.median, jobs), reading.red.cell(), reading.red_on_main.cell(), str(reading.reruns), str(reading.green_on_rerun))
+    return (name, *walls, *fleet_job_time.table_cells(jobs))
+
+
+def _breach(median: timedelta, jobs: fleet_job_time.JobTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None) -> Breach:
+    if median <= LIMIT:
+        return Breach.NONE
+    if not isinstance(jobs, fleet_job_time.JobTime) or jobs.chain is None:
+        return Breach.UNATTRIBUTED
+    return Breach.CHAIN if jobs.chain > LIMIT else Breach.WAITING
 
 
 def document(fleet: FleetCiTime, generated_at: datetime) -> str:
@@ -174,7 +199,7 @@ def _duration(wall: timedelta) -> str:
 
 def _read_repository(
     name: str, window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
-) -> tuple[WeeklyCiTime | PartlyRead, list[fleet_job_time.RunToSample], int]:
+) -> tuple[WeeklyCiTime | PartlyRead, list[fleet_job_time.CommitToSample], int]:
     runs: dict[int, _Run] = {}
     pages = 0
     try:
@@ -194,9 +219,9 @@ def _read_repository(
     return PartlyRead(f"{output.counted(pages, 'page')} read"), [], pages
 
 
-def _read(runs: dict[int, _Run], default_branch: str, pages: int) -> tuple[WeeklyCiTime, list[fleet_job_time.RunToSample], int]:
-    counted = list(runs.values())
-    return _weekly(counted, default_branch), [fleet_job_time.RunToSample(run.run_id, run.created) for run in counted if run.finished], pages
+def _read(runs: dict[int, _Run], default_branch: str, pages: int) -> tuple[WeeklyCiTime, list[fleet_job_time.CommitToSample], int]:
+    commits = _counted_commits(list(runs.values()))
+    return _weekly(list(runs.values()), commits, default_branch), [_sampled(commit) for commit in commits if all(run.attempt == 1 for run in commit)], pages
 
 
 def _unreadable(error: Exception) -> CannotJudge:
@@ -240,24 +265,60 @@ def _run(entry: Mapping[str, object], created: datetime) -> _Run | None:
     if entry["event"] not in COUNTED_EVENTS:
         return None
     updated = ci_time.parsed_moment(entry["updated_at"])
-    run_id, sha, branch = entry["id"], entry["head_sha"], entry["head_branch"] or ""
+    run_id, workflow_id, sha, branch = entry["id"], entry["workflow_id"], entry["head_sha"], entry["head_branch"] or ""
     attempt = entry["run_attempt"]
-    if updated is None or type(run_id) is not int or type(attempt) is not int or not isinstance(sha, str) or not isinstance(branch, str):
+    numbers_typed = type(run_id) is int and type(workflow_id) is int and type(attempt) is int
+    if updated is None or not numbers_typed or not isinstance(sha, str) or not isinstance(branch, str):
         raise _unreadable(ValueError(entry))
     conclusion = entry["conclusion"]
-    return _Run(run_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt)
+    return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt)
 
 
-def _weekly(runs: list[_Run], default_branch: str) -> WeeklyCiTime:
+def _counted_commits(runs: list[_Run]) -> list[list[_Run]]:
+    """The commits whose runs are all finished, not all cancelled and none cancelled by a newer push."""
     by_commit: dict[str, list[_Run]] = defaultdict(list)
     for run in runs:
         by_commit[run.sha].append(run)
-    counted = [commit for commit in by_commit.values() if all(run.finished for run in commit) and any(run.conclusion != CANCELLED for run in commit)]
+    superseded = _superseded(runs)
+    return [
+        commit
+        for commit in by_commit.values()
+        if all(run.finished and run.run_id not in superseded for run in commit) and any(run.conclusion != CANCELLED for run in commit)
+    ]
+
+
+def _superseded(runs: list[_Run]) -> set[int]:
+    """The ids of the cancelled runs a newer run of the same workflow on the same branch was created before their end."""
+    creations: dict[tuple[int, str], list[datetime]] = defaultdict(list)
+    for run in runs:
+        creations[run.workflow_id, run.branch].append(run.created)
+    for moments in creations.values():
+        moments.sort()
+    superseded = set()
+    for run in runs:
+        moments = creations[run.workflow_id, run.branch]
+        newer = bisect_right(moments, run.created)
+        if run.conclusion == CANCELLED and newer < len(moments) and moments[newer] < run.updated:
+            superseded.add(run.run_id)
+    return superseded
+
+
+def _sampled(commit: list[_Run]) -> fleet_job_time.CommitToSample:
+    """The run of the commit that ended last, the run that set its wall."""
+    last = max(commit, key=lambda run: (run.updated, run.run_id))
+    return fleet_job_time.CommitToSample(last.run_id, min(run.created for run in commit), _wall(commit))
+
+
+def _wall(commit: list[_Run]) -> timedelta:
+    return max(run.updated for run in commit) - min(run.created for run in commit)
+
+
+def _weekly(runs: list[_Run], counted: list[list[_Run]], default_branch: str) -> WeeklyCiTime:
     reruns, green_on_rerun = _reruns(runs)
     none = RedShare(0, 0)
     if not counted:
         return WeeklyCiTime(0, None, None, none, none, reruns, green_on_rerun)
-    walls = [max(run.updated for run in commit) - min(run.created for run in commit) for commit in counted]
+    walls = [_wall(commit) for commit in counted]
     red = _red_share(counted, lambda run: run.event == PULL_REQUEST)
     red_on_main = _red_share(counted, lambda run: run.event == PUSH and run.branch == default_branch)
     return WeeklyCiTime(len(counted), ci_time.nearest_rank(walls, MEDIAN), ci_time.nearest_rank(walls, P90), red, red_on_main, reruns, green_on_rerun)

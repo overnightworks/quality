@@ -1,4 +1,4 @@
-"""The jobs of a sample of runs: the even sample, the queue p90 and the jobs above twelve minutes at their p90."""
+"""The jobs of a sample of commits: the even sample, the chain and waiting medians, the queue p90 and the jobs above twelve minutes at their p90."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -8,10 +8,10 @@ import pytest
 
 from quality.deadline import RunDeadline
 from quality.fleet_job_time import (
-    JOBS_PER_REPOSITORY,
+    COMMITS_PER_REPOSITORY,
+    CommitToSample,
     JobsUnread,
     JobTime,
-    RunToSample,
     evenly,
     read_job_time,
     sample_size,
@@ -22,12 +22,14 @@ from tests.support.clock import Clock
 START = datetime(2026, 11, 20, 10, tzinfo=UTC)
 
 
-def job(name="tests", queued=0, ran=60, conclusion="success"):
+def job(name="tests", queued=0, ran=60, conclusion="success", created=0):
+    """A job of a listing whose moments are seconds after START."""
     stamp = lambda seconds: (START + timedelta(seconds=seconds)).isoformat()
-    return {"name": name, "conclusion": conclusion, "created_at": stamp(0), "started_at": stamp(queued), "completed_at": stamp(queued + ran)}
+    return {"name": name, "conclusion": conclusion, "created_at": stamp(created), "started_at": stamp(created + queued), "completed_at": stamp(created + queued + ran)}
 
 
-def read(*pages):
+def read(*pages, walls=()):
+    """The read of one listing per commit; the commit's wall is its entry of `walls` in seconds, 600 without one."""
     served = iter(pages)
 
     def fetch(url, headers, unreadable):
@@ -36,27 +38,29 @@ def read(*pages):
             raise unreadable(page)
         return (page if isinstance(page, bytes) else json.dumps({"jobs": page}).encode()), Message()
 
-    runs = [RunToSample(number, START) for number, _ in enumerate(pages)]
-    return read_job_time("o/a", runs, {}, fetch, RunDeadline(1e9, Clock()))
+    commits = [CommitToSample(number, START, timedelta(seconds=walls[number] if number < len(walls) else 600)) for number, _ in enumerate(pages)]
+    return read_job_time("o/a", commits, {}, fetch, RunDeadline(1e9, Clock()))
 
 
-def test_the_sample_spreads_over_the_runs_by_their_creation():
-    runs = [RunToSample(number, START + timedelta(hours=number)) for number in reversed(range(40))]
-    assert [run.run_id for run in evenly(runs, 4)] == [5, 15, 25, 35]
+def test_the_sample_spreads_over_the_commits_by_their_creation():
+    """FLEET-137."""
+    commits = [CommitToSample(number, START + timedelta(hours=number), timedelta()) for number in reversed(range(40))]
+    assert [commit.run_id for commit in evenly(commits, 4)] == [5, 15, 25, 35]
 
 
 @pytest.mark.parametrize(
     ("available", "budget", "repositories", "size"),
-    [(100, 600, 3, JOBS_PER_REPOSITORY), (4, 600, 3, 4), (100, 40, 5, 8), (100, 0, 2, 0), (100, 30, 0, JOBS_PER_REPOSITORY)],
-    ids=["capped", "fewer runs", "budget share", "no budget", "no repository"],
+    [(100, 600, 3, COMMITS_PER_REPOSITORY), (4, 600, 3, 4), (100, 40, 5, 8), (100, 0, 2, 0), (100, 30, 0, COMMITS_PER_REPOSITORY)],
+    ids=["capped", "fewer commits", "budget share", "no budget", "no repository"],
 )
-def test_a_repository_reads_the_fewest_of_its_runs_the_cap_and_its_share_of_the_budget(available, budget, repositories, size):
+def test_a_repository_reads_the_fewest_of_its_commits_the_cap_and_its_share_of_the_budget(available, budget, repositories, size):
+    """FLEET-137."""
     assert sample_size(available, budget, repositories) == size
 
 
 def test_queue_time_is_the_wait_before_the_start_counted_apart_from_the_running_time_and_skipped_jobs_are_left_out():
     reading, calls = read([job(queued=2, ran=900), job("lint", queued=30), job("later", queued=500, conclusion="skipped"), job("gone", conclusion="cancelled")])
-    assert (calls, reading.runs, reading.queue_p90, reading.over_limit) == (1, 1, timedelta(seconds=30), ())
+    assert (calls, reading.commits, reading.queue_p90, reading.over_limit) == (1, 1, timedelta(seconds=30), ())
 
 
 def test_a_job_is_above_the_limit_at_its_p90_only_from_five_samples_and_the_slowest_comes_first():
@@ -65,22 +69,54 @@ def test_a_job_is_above_the_limit_at_its_p90_only_from_five_samples_and_the_slow
     assert reading.over_limit == (("e2e", timedelta(seconds=900)), ("tests", timedelta(seconds=800)))
 
 
-@pytest.mark.parametrize("page", [OSError("down"), b"not json", json.dumps({"jobs": [{"name": "x"}]}).encode(), json.dumps({"jobs": [{**job(), "started_at": None}]}).encode()])
+@pytest.mark.parametrize(
+    "page",
+    [OSError("down"), b"not json", json.dumps({"jobs": [{"name": "x"}]}).encode(), json.dumps({"jobs": [{**job(), "name": 7}]}).encode(), json.dumps({"jobs": [{**job(), "started_at": None}]}).encode()],
+    ids=["read fails", "page is no json", "job lacks its moments", "job name is no string", "job has not started"],
+)
 def test_a_jobs_read_that_fails_leaves_the_repository_without_a_sample(page):
     reading, calls = read([job()], page, [job()])
     assert (reading, calls) == (JobsUnread("cannot read jobs"), 2)
 
 
+def seconds(count):
+    return timedelta(seconds=count)
+
+
 @pytest.mark.parametrize(
     ("reading", "cells"),
     [
-        (None, ("—", "—", "—")),
-        (JobTime(3, None, ()), ("—", "—", "—")),
-        (JobsUnread("cannot read jobs"), ("cannot read jobs", "—", "—")),
-        (JobTime(5, timedelta(seconds=75), ()), ("5", "1m15s", "none")),
-        (JobTime(5, timedelta(seconds=7), (("e2e", timedelta(seconds=900)), ("tests", timedelta(seconds=800)))), ("5", "7s", "e2e 15m00s, tests 13m20s")),
+        (None, ("—",) * 5),
+        (JobTime(3, None, None, None, ()), ("3", "—", "—", "—", "none")),
+        (JobsUnread("cannot read jobs"), ("cannot read jobs", "—", "—", "—", "—")),
+        (JobTime(5, seconds(300), seconds(75), seconds(75), ()), ("5", "5m00s", "1m15s", "1m15s", "none")),
+        (JobTime(5, None, None, seconds(7), ()), ("5", "—", "—", "7s", "none")),
+        (
+            JobTime(5, seconds(500), seconds(100), seconds(7), (("e2e", seconds(900)), ("tests", seconds(800)))),
+            ("5", "8m20s", "1m40s", "7s", "e2e 15m00s, tests 13m20s"),
+        ),
     ],
+    ids=["no reading", "no job ran", "unreadable", "all measured", "no chain", "jobs over the limit"],
 )
-def test_the_cells_are_the_sample_size_the_queue_p90_and_the_jobs_above_the_limit(reading, cells):
+def test_the_cells_are_the_sample_size_the_chain_the_waiting_the_queue_p90_and_the_jobs_above_the_limit(reading, cells):
+    """FLEET-104, FLEET-138, FLEET-139."""
     assert table_cells(reading) == cells
+
+
+def test_a_commits_waiting_is_its_wall_less_the_chain_whose_first_job_was_created_late():
+    """FLEET-139: a job created 100 seconds into the commit's wall leaves them as waiting, with no queue time in it."""
+    reading, _ = read([job("tests", created=100, queued=0, ran=200)], walls=[400])
+    assert (reading.chain, reading.waiting, reading.queue_p90) == (seconds(200), seconds(200), seconds(0))
+
+
+def test_the_chain_and_the_waiting_are_the_nearest_rank_medians_over_the_sampled_commits():
+    """FLEET-138, FLEET-139: three commits of chains 100, 300 and 200 seconds and walls 500, 400 and 900."""
+    reading, _ = read([job(ran=100)], [job(ran=300)], [job(ran=200)], walls=[500, 400, 900])
+    assert (reading.chain, reading.waiting) == (seconds(200), seconds(400))
+
+
+def test_a_commit_whose_run_has_no_job_that_ran_is_left_out_of_both_medians():
+    """FLEET-142: a commit whose only job was skipped gives no chain, so the median is the other commit's."""
+    reading, _ = read([job(ran=100)], [job(conclusion="skipped")], walls=[500, 9000])
+    assert (reading.commits, reading.chain, reading.waiting) == (2, seconds(100), seconds(400))
 
