@@ -54,6 +54,12 @@ jobs:
       - name: Pytest
         run: uv run --locked pytest -n auto --cov --cov-report=xml --cov-report=term-missing:skip-covered
 
+      - name: Build the wheel set and install it from its files
+        run: uv run --isolated --no-project python scripts/build_wheel_set.py dist --venv "$RUNNER_TEMP/wheel-set"
+
+      - name: Ask the installed quality its version
+        run: '"$RUNNER_TEMP/wheel-set/bin/quality" --version'
+
       - name: Keep the coverage report for the gate's scan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

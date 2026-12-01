@@ -1,10 +1,11 @@
 """The build's check: `release.yml`'s build job runs it at the gated commit, tagged in the runner's own checkout, before
 the tag job creates the immutable tag. The gate judges the dispatch; this script judges what only the build can.
 
-    uv sync --locked --reinstall-package overnightworks-quality && uv run --locked python scripts/verify_release.py
+    <the wheel set's environment>/bin/python scripts/verify_release.py
 
-The release tag is read from git: the one tag `vX.Y.Z` that points at HEAD. Exit 0 only when exactly one release tag is at
-HEAD, the installed version is that tag, the gate's tool checkouts pin it and every rule's release facts name a release;
+It runs under the python of the environment `scripts/build_wheel_set.py` installed the wheel set into, so the installed
+quality is the built wheel's. The release tag is read from git: the one tag `vX.Y.Z` that points at HEAD. Exit 0 only when
+exactly one release tag is at HEAD, the installed version is that tag, the gate's tool checkouts pin it and every rule's release facts name a release;
 one line per check says which, and the tag judged is in the first. It reads no remote.
 A rule or switch new since the last release names the tag being cut in `src/quality/rules.py`, set in the release pull
 request that moves gate.yml's tool refs. Exit 2 for an unexpected command-line argument;

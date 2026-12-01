@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from coverage.config import CoverageConfig
 
-from quality import output, pin, process
+from quality import checkout, output, pin, process
 from quality.report import CannotJudge, Release
 from tests.support.door import LAUNCH_DRIVER, door_environment
 from tests.support.git_repositories import git, head_commit, make_repo
@@ -127,9 +127,13 @@ class Scene:
         log = self.root / "uv.log"
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
-    def queried_tags(self) -> bool:
+    def asks(self) -> int:
+        """How many times quality asked its remote for the release tags."""
         trace = self.root / "trace"
-        return trace.exists() and "ls-remote" in trace.read_text()
+        return trace.read_text().count("ls-remote") if trace.exists() else 0
+
+    def queried_tags(self) -> bool:
+        return self.asks() > 0
 
     def environment(self, **extra: str) -> dict[str, str]:
         kept = {key: value for key, value in door_environment().items() if key != pin.RUN_AT_PIN_VARIABLE}
@@ -237,6 +241,19 @@ def test_a_child_that_is_not_the_pin_refuses(scene, running, error, step):
     scene.composed_child("--running", running.format(commit=scene.commit))
     done = scene.run("check", "files")
     assert (done.returncode, done.stdout, done.stderr.splitlines()[0], step in done.stderr) == (2, "", error.format(short=scene.commit[:7]), True)
+
+
+def test_a_release_wheel_at_its_pin_judges_in_its_own_process_after_one_ask(scene):
+    """PIN-5, PIN-51, PIN-21, PIN-22, PIN-25: a wheel from its release's download address judges as the pinned release in
+    the process the operator started, without uv; the first run asks quality's remote and keeps a record, the second asks
+    nothing."""
+    address = checkout.release_download_address(RELEASE, checkout.quality_wheel_name("0.10.1"))
+    first = scene.run("check", "files", running=f"0.10.1:archive:{address}")
+    asked_first = scene.asks()
+    second = scene.run("check", "files", running=f"0.10.1:archive:{address}")
+    assert (
+        (first.returncode, first.stdout.splitlines()[0], first.stderr), asked_first, scene.asks(), scene.uv_calls(), second.stdout.splitlines()[0],
+    ) == ((0, release_row(PINNED_IN), ""), 1, 1, [], release_row(PINNED_IN))
 
 
 def test_the_child_gets_the_same_words_folder_environment_and_terminal(scene):

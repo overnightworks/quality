@@ -1,5 +1,5 @@
 """The door as a process: `cli.run` with its words from argv, judged at `pinned_release`, or, after a leading
-`--running <version>:vcs:<commit>` or `--running <version>:dir:<path>`, by `pin.judging_release` as that installation;
+`--running <version>:vcs:<commit>`, `--running <version>:archive:<address>` or `--running <version>:dir:<path>`, by `pin.judging_release` as that installation;
 a following `--block-ruff <fifo>` makes the ruff lookup write `ready` to the FIFO and block."""
 
 import sys
@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from quality import cli, pin
-from quality.installation import DirectoryOrigin, VcsOrigin
+from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.pin import RunningQuality
 from tests.support.door import judging_at_the_pin
 
@@ -18,6 +18,8 @@ def running_as(word: str) -> RunningQuality:
     kind, _, value = origin.partition(":")
     if kind == "vcs":
         return RunningQuality(version, Path(pin.__file__).parent, VcsOrigin(value))
+    if kind == "archive":
+        return RunningQuality(version, Path(pin.__file__).parent, ArchiveOrigin(value))
     return RunningQuality(version, Path(value) / "src" / "quality", DirectoryOrigin(Path(value)))
 
 
