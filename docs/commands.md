@@ -292,7 +292,7 @@ changes after the check cannot make a file pass as clean.
 - HANDED-21: A batch holds at most 64 MiB of copies, each counted as its size rounded up to whole 4 KiB and as at least 4 KiB; its copies are deleted before the next batch is copied.
 
 The output is [`check`'s row form](output.md#rows) with files in place of areas: rows and the closing line go to stdout, `error:` and
-`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`) and SIGTERM with `143`.
+`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`), and SIGTERM, SIGHUP or SIGQUIT with `128` plus the signal (SECRET-30).
 
 - HANDED-13: Exit `0` ends with `✓ clean · N files · <duration>`, exit `1` with `! F findings in K files · M files clean · <duration>`, the clean part left out when M is 0, both on stdout.
 - HANDED-14: A `✗` row makes the run exit `2` with `error: K of N files could not be checked`, followed by `· F findings in the others` where any stand.
