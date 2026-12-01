@@ -361,13 +361,14 @@ def test_two_catchable_terminations_in_a_burst_leave_no_scratch_directory_and_no
     keyed_repo, served_scanners, scratch_parent, words, first, second
 ):
     """SECRET-30: a second unwound signal arriving while the first unwinds does not abort the removal of the scratch
-    directory or the kill of gitleaks' process group; the exit is 128 plus the first signal handled."""
+    directory or the kill of gitleaks' process group. The exit is 128 plus a signal handled, or the second signal's own
+    default action when it lands after the unwind finished and the handlers are back."""
     with scan_holding_report(keyed_repo, served_scanners, scratch_parent, words) as scanner:
         gitleaks_groups = children_of(scanner.pid)
         assert gitleaks_groups
         scanner.send_signal(first)
         scanner.send_signal(second)
-        assert scanner.wait(timeout=30) in {128 + first, 128 + second}
+        assert scanner.wait(timeout=30) in {128 + first, 128 + second, -second}
     assert list(scratch_parent.iterdir()) == []
     for group in gitleaks_groups:
         with pytest.raises(ProcessLookupError):
