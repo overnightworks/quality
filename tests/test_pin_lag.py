@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import checkout, pin_lag
+from quality import checkout, pin, pin_lag
 from quality.deadline import RunDeadline
 from quality.report import CannotJudge, Finding, FindingEvent
 from quality.rules import Area, Rule
@@ -121,6 +121,15 @@ def test_a_repository_pinning_its_gate_in_two_workflows_at_one_release_is_judged
     second = gate_call("v0.9.0")[WORKFLOW_FILE]
     repo = caller({**gate_call("v0.9.0"), ".github/workflows/other.yml": second})
     assert len(findings_of(repo)) == 1
+
+
+def test_workflows_pinning_two_releases_give_no_lag_finding_and_the_unknown_pin_is_refused(caller, released, capsys):
+    """PINLAG-5."""
+    released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
+    other = gate_call("v0.10.0")[WORKFLOW_FILE]
+    repo = caller({**gate_call("v0.9.0"), ".github/workflows/other.yml": other})
+    code, _, err = fixed(capsys, repo, *CHECK_WORKFLOWS, judging=pin.judge_here)
+    assert (code, findings_of(repo), "pin one release in every workflow" in err) == (2, [], True), err
 
 
 def test_quality_s_own_checkout_is_not_judged_and_reads_nothing(caller, monkeypatch, capsys):
