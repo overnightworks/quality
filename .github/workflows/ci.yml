@@ -52,7 +52,7 @@ jobs:
           MISE_CEILING_PATHS: ${{ github.workspace }}/src/quality
 
       - name: Pytest
-        run: uv run --locked pytest -n auto --cov --cov-report=xml
+        run: uv run --locked pytest -n auto --cov --cov-report=xml --cov-report=term-missing:skip-covered
 
       - name: Build the wheel set and install it from its files
         run: uv run --isolated --no-project python scripts/build_wheel_set.py dist --venv "$RUNNER_TEMP/wheel-set"

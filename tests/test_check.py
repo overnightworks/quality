@@ -59,6 +59,12 @@ def deleted_compose_repo(build_repo, tmp_path):
     return repo
 
 
+def debt_and_imports_held_repo(build_repo, tmp_path):
+    repo = build_repo({**KEPT_CONTRACT, "quality/baseline.toml": "[clones]\n"})
+    assert check_result(repo).worst is check.Outcome.CLEAN
+    return repo
+
+
 def truncated_compose_repo(build_repo, tmp_path):
     return build_repo({"compose.yaml": "services: [\n"})
 
@@ -73,6 +79,7 @@ def non_utf8_filename_repo(build_repo, tmp_path):
     [
         (lambda build_repo, tmp_path: build_repo({}), 0, CLEAN_VERDICT),
         (non_utf8_filename_repo, 0, CLEAN_VERDICT),
+        (debt_and_imports_held_repo, 0, CLEAN_VERDICT),
         (lambda build_repo, tmp_path: tmp_path, 2, "error: not inside a git work tree"),
         (lambda build_repo, tmp_path: build_repo({".env": "A=1\n"}), 1, "findings in 1 area · "),
         (lambda build_repo, tmp_path: build_repo({"\udcff.env": "A=1\n"}), 1, printable("\udcff.env")),
@@ -82,6 +89,7 @@ def non_utf8_filename_repo(build_repo, tmp_path):
     ids=[
         "empty-repository",
         "non-utf8-filename",
+        "every-area-clean-with-debt-baseline-and-import-contract",
         "not-a-git-repository",
         "tracked-env-file",
         "non-utf8-env-filename-rendered-safely",
@@ -90,7 +98,7 @@ def non_utf8_filename_repo(build_repo, tmp_path):
     ],
 )
 def test_exit_code_tells_clean_from_cannot_judge(build_repo, tmp_path, capsys, arrange, expected_code, expected_text):
-    """COMPOSE-5, CLOSING-27, CLOSING-28, CLOSING-30: exit 0 is clean, 1 findings and 2 cannot judge, and a tracked
+    """COMPOSE-5, CLOSING-27, CLOSING-28, CLOSING-29, CLOSING-30: exit 0 is clean, 1 findings and 2 cannot judge, and a tracked
     compose file missing from disk is skipped."""
     code, output = run(capsys, arrange(build_repo, tmp_path))
     assert code == expected_code
@@ -99,10 +107,9 @@ def test_exit_code_tells_clean_from_cannot_judge(build_repo, tmp_path, capsys, a
 
 @pytest.mark.integration
 def test_quality_tracks_no_env_or_compose_file():
-    """CLOSING-29: the quality repository passes its own check and tracks no env or compose file."""
+    """The quality repository tracks no env or compose file; the gate job runs its own check over the checkout."""
     root = Path(__file__).resolve().parents[1]
     tracked = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True, check=True).stdout
-    assert check_door(root) == 0
     assert not [name for name in tracked.splitlines() if is_compose_file(name)]
     assert ".env" not in tracked
 
