@@ -631,9 +631,12 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
   without an import-linter config,
 - FLEET-17: `clone` on v0.4.0 and, from v0.5.0 on, without a `[clones]` table in
   `quality/baseline.toml`,
-- FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` and `test-twin` on every release that has them, which report notes only (LOGGING-6, TWIN-6), `spec-citation` without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118), `literal-text` under a tag below v0.16.0, which only measures, and from v0.16.0 until the release that names the catalogs declaration without a `[literal_text]` table (FLEET-101, FLEET-102; `SwitchChange` in `src/quality/rules.py`)),
-  `no adapter contract` (`adapter-import` and `integration-marker`, when the clone's import-linter config holds no `forbidden` contract with the id `core-imports-no-adapter`) (ADAPTERIMPORT-21, INTEGRATION-11),
-  `not in <tag>` when the pinned release predates the rule,
+- FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` on every release that has it, which reports notes only (LOGGING-6),
+- FLEET-133: `test-twin` from v0.23.0 until v0.30.0 and, from v0.30.0 on, without a `[test_twins]` table in `quality/baseline.toml` (TWIN-6, TWIN-25),
+- FLEET-134: `spec-citation` without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118),
+- FLEET-135: `literal-text` under a tag below v0.16.0, which only measures, and from v0.16.0 until the release that names the catalogs declaration without a `[literal_text]` table (FLEET-101, FLEET-102; `SwitchChange` in `src/quality/rules.py`)),
+- FLEET-136: `no adapter contract` (`adapter-import` and `integration-marker`, when the clone's import-linter config holds no `forbidden` contract with the id `core-imports-no-adapter`) (ADAPTERIMPORT-21, INTEGRATION-11),
+- FLEET-137: `not in <tag>` when the pinned release predates the rule,
 - FLEET-19: `not released` when only main has the rule,
 - FLEET-20: `no catalogs declaration` (`catalog-check` on main, `literal-text` on main and from the release that names the catalogs declaration as its switch, `locator-text` on main and from v0.21.0 on, `render-pass` on main and from v0.17.0 on, in the gate's own
   repository, when the clone's `pyproject.toml` does not declare `overnightworks-design[catalogs]`; `enforced` when it does)
