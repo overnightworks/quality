@@ -123,6 +123,13 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-35: a preparation that fails there is
   `error: cannot prepare this checkout · uv exited 2` with `next: uv run quality check`.
 
+- PIN-51: A quality wheel whose installer recorded exactly its own version's download address on quality's release runs as the
+  commit quality's remote shows that release's tag at, asked and remembered as PIN-21 and PIN-22 say.
+- PIN-52: Where that ask fails, the run is the pair of PIN-27; where the tag stands at another commit than the pin, the
+  pair of a misnamed pin (PIN-10).
+- PIN-53: A wheel from any other address, a local file included, never runs as a pinned commit, so the run prepares the pinned
+  release as PIN-24 says.
+
 - PIN-36: `quality merge` judges at the release its target's gate pins at the pull request's merge commit,
 - PIN-37: read through
   `gh` before its first row

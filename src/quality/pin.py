@@ -14,7 +14,7 @@ from typing import NoReturn
 
 from quality import DISTRIBUTION, __version__, checkout, gate_calls, installation, output, process
 from quality.gate_calls import GatePin, GateState, NoGatePin, OwnGate, UnknownGatePin
-from quality.installation import DirectoryOrigin, VcsOrigin
+from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.output import Glyph, Row
 from quality.report import CannotJudge, Command, Instruction, Release, Step
 
@@ -51,7 +51,7 @@ class RunningQuality:
 
     version: str
     package: Path
-    origin: VcsOrigin | DirectoryOrigin | None
+    origin: VcsOrigin | DirectoryOrigin | ArchiveOrigin | None
 
 
 @dataclass(frozen=True)
@@ -153,8 +153,27 @@ def _installed_release(running: RunningQuality) -> JudgingRelease:
     return JudgingRelease(Release(shown), "installed · no gate pins a release here")
 
 
-def _at_the_pin(pin: GatePin, running: RunningQuality, command: str, fetch: Fetch | None, door: str) -> JudgingRelease | ReleaseAtPin:
-    commit = running_commit(running)
+def _released_wheel_commit(pin: GatePin, running: RunningQuality, command: str, environment: Mapping[str, str]) -> str | None:
+    """The pinned commit where `running` is quality's wheel of the pin's release, fetched from that release's own download
+    address, once quality's remote showed the release at the commit, asked and remembered as for a git preparation; None
+    for a wheel from any other address or of another release."""
+    tag = f"v{running.version}"
+    own_address = checkout.release_download_address(tag, checkout.quality_wheel_name(running.version))
+    if running.origin != ArchiveOrigin(own_address) or tag != pin.release:
+        return None
+    reexecution, records = ReleaseAtPin(Release(pin.release), pin.commit), release_records(environment)
+    if not is_recorded(records, pin.commit, pin.release):
+        try:
+            _check_release(reexecution, environment, records)
+        except Failed as failed:
+            raise preparation_refusal(failed, reexecution, command) from failed
+    return pin.commit
+
+
+def _at_the_pin(
+    pin: GatePin, running: RunningQuality, command: str, fetch: Fetch | None, door: str, environment: Mapping[str, str]
+) -> JudgingRelease | ReleaseAtPin:
+    commit = _released_wheel_commit(pin, running, command, environment) or running_commit(running)
     if commit == pin.commit and pin.release == f"v{running.version}":
         fetched = "fetched now · " if fetch is Fetch.FETCHED else ""
         return JudgingRelease(Release(pin.release), f"{fetched}pinned in " + ", ".join(pin.workflows))
@@ -206,7 +225,7 @@ def judging_release(
             return ThisCheckout(top.absolute())
         case OwnGate():
             raise CannotJudge(f"this is quality {running.version}, not this checkout's code", (Command(f"uv run {command}"),))
-    return _at_the_pin(pin, running, command, fetch, "quality check")
+    return _at_the_pin(pin, running, command, fetch, "quality check", environment)
 
 
 def judging_of(
@@ -228,7 +247,7 @@ def judging_of(
         case OwnGate():
             fact = f"the gate of {repository} pins no release, but this is quality {running.version} prepared by uv"
             raise CannotJudge(fact, (Instruction(f"run {command} again"),))
-    release = _at_the_pin(state, running, command, fetch, door)
+    release = _at_the_pin(state, running, command, fetch, door, environment)
     if isinstance(release, ReleaseAtPin):
         reexecute(release, command)
     return release
@@ -367,7 +386,9 @@ def _prepare(command: list[str], environment: Mapping[str, str], every_second: C
     return executable
 
 
-def _check_release(pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, every_second: Callable[[int], None]) -> None:
+def _check_release(
+    pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, every_second: Callable[[int], None] | None = None
+) -> None:
     """quality's remote must show the comment's tag at the pinned commit before uv builds or runs any of it."""
     try:
         tagged = checkout.read_release_tags(process.AsOperator(_preparation_environment(environment)), every_second).get(pin.release.tag)
