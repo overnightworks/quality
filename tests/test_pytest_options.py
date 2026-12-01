@@ -36,7 +36,7 @@ def actions(parser) -> dict[str, argparse.Action]:
 
 
 def takes_value(action: argparse.Action) -> bool:
-    """Whether the option needs a value; one with an optional value (`--cov`) takes it glued only."""
+    """Whether the option needs a value; one with an optional value (`--cov`) is never read as taking the next word, because an operand does not end pytest's options."""
     return action.nargs not in (0, "?")
 
 

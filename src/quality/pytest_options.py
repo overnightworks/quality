@@ -35,7 +35,8 @@ REORDER_NAMES = frozenset({"--randomly-dont-reorganize"})
 AUTOLOAD_NAMES = frozenset({"--disable-plugin-autoload"})
 DURATIONS_NAMES = frozenset({"--durations"})
 DURATIONS_MIN_NAMES = frozenset({"--durations-min"})
-# `--cov` takes its source only glued (`--cov=src`), so a word after it is never read as its value.
+# `--cov` is never read as taking the next word: an operand does not end pytest's options, so a source written as the next word is harmless
+# and `-n` in `--cov -n auto` stays an option.
 MEASURE_NAMES = frozenset({"--cov"})
 COVERAGE_CONFIG_NAMES = frozenset({"--cov-config"})
 COVERAGE_FLOOR_NAMES = frozenset({"--cov-fail-under"})
