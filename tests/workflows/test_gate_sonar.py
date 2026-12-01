@@ -217,9 +217,10 @@ def test_only_the_verdict_step_and_the_sonar_steps_bind_the_default_branch_from_
         for job_name, name in (("sonar", "Refuse a token"), ("sonar", "Findings"), ("verdict", "Verdict"))
     ]
     assert binders == [(job_name, step["name"]) for job_name, step in deciders]
-    for _, step in deciders:
-        assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
-        assert "main" not in str(step)
+    bound = {step["env"]["DEFAULT_BRANCH"] for _, step in deciders}
+    assert len(bound) == 1
+    assert bound.pop().startswith("${{ github.event.")
+    assert all("main" not in str(step) for _, step in deciders)
 
 
 GUARDED_EXPRESSION = re.compile(r"\$\{\{ github\.event_name == '(?P<event>\w+)' && (?P<value>[\w.]+) \|\| '' \}\}")

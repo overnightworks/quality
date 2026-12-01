@@ -159,7 +159,8 @@ class Run:
 
     @property
     def kind(self) -> RunKind:
-        # SonarCloud answers a read of any other branch with HTTP 403, so such a run is neither scanned nor read.
+        # SonarCloud answers a read of any other branch with HTTP 403, so such a run is neither scanned nor read; the
+        # verdict refuses an UNSERVED run that is not a merge group.
         if self.event == PullRequestEvent.PULL_REQUEST:
             return RunKind.PULL_REQUEST
         return RunKind.DEFAULT_BRANCH if self.ref == self.default_branch else RunKind.UNSERVED

@@ -466,7 +466,7 @@ def read_gate_run(environment: Mapping[str, str], parents: Callable[[], tuple[st
     token = _variable(environment, "GITHUB_TOKEN")
     gate_results = _gate_results(_variable(environment, "GATE_NEEDS"))
     pull_request = None
-    event = _variable(environment, "GITHUB_EVENT_NAME")
+    event = _variable(environment, sonar.EVENT_VARIABLE)
     if event == PullRequestEvent.PULL_REQUEST:
         ref = _variable(environment, "GITHUB_BASE_REF", is_git_ref_name, "a branch name")
         number = int(_variable(environment, "GATE_PULL_REQUEST", WHOLE_NUMBER.fullmatch, "a pull request number"))
