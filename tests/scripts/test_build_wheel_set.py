@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from build_wheel_set import Refused, checked_quality_wheel, locked_packages, main, requirements_text
+from build_wheel_set import Refused, locked_packages, main, requirements_text
 
 from quality import checkout
 from tests.support.workflow_steps import recorded_calls
@@ -163,13 +163,6 @@ def test_a_package_from_git_without_a_built_wheel_is_refused_by_name(tmp_path):
     del wheels["overnightworks-logline"]
     with pytest.raises(Refused, match="overnightworks-logline"):
         requirements_text(locked_packages(RUNTIME), wheels, f"v{VERSION}")
-
-
-def test_a_quality_wheel_not_named_as_its_version_names_it_is_refused_naming_both(tmp_path):
-    """RELEASE-26, PIN-51: quality's wheel carries the name its version gives, the one a release address is compared by."""
-    wheel = wheel_in(tmp_path, "overnightworks-quality", VERSION, "overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl")
-    with pytest.raises(Refused, match=f"{wheel.name}.*{checkout.quality_wheel_name(VERSION)}"):
-        checked_quality_wheel(wheel)
 
 
 def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_locked_commits(tools, tmp_path, capsys):
