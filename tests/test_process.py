@@ -260,3 +260,29 @@ def test_nested_scratch_directories_survive_a_second_unwound_signal_and_give_the
         env={**os.environ, "TMPDIR": str(parent)}, capture_output=True, text=True, check=False,
     )
     assert (ended.returncode, ended.stdout.split(), list(parent.iterdir())) == (128 + signal.SIGTERM, ["True", "True"], [])
+
+
+HELD_BY_THE_PARENT = """
+from quality import process
+
+with process.held_signals() as hold:
+    done = process.run_bounded_in_own_group(["sh", "-c", {command!r}], 10)
+    print(done.stdout.strip(), hold.first_signal.name)
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("command", "held"),
+    [("kill -s TERM $PPID; echo finished", "SIGTERM"), ("kill -s INT -- -$PPID; echo finished", "SIGINT")],
+    ids=["a SIGTERM to the parent", "a SIGINT to the parent's group"],
+)
+def test_a_signal_to_the_door_is_held_while_a_bounded_command_runs_and_its_output_comes_back(command, held):
+    """MERGE-144: inside the hold a SIGTERM, or a SIGINT sent to the door's process group, ends neither the door nor the
+    command it waits for, and the hold names the signal. The parent leads a session of its own, so the group signal
+    reaches only it."""
+    ended = subprocess.run(
+        [sys.executable, "-I", "-c", HELD_BY_THE_PARENT.format(command=command)],
+        capture_output=True, text=True, check=False, start_new_session=True,
+    )
+    assert (ended.returncode, ended.stdout) == (0, f"finished {held}\n")

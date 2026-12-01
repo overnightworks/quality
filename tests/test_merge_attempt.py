@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import signal
 import sys
 
 import pytest
@@ -22,6 +23,7 @@ from tests.support.merge import (
     declared_loosening,
     declaring,
     drive,
+    guarded,
     log_body,
     merge_request,
     restore_line,
@@ -290,11 +292,6 @@ def test_the_closing_line_counts_the_seconds_from_the_end_of_the_rows(capsys):
             rerun_pair(not_merged()), all_four_but("gate false", "merge"), log_body("not switched off", "no merge"),
         ),
         (
-            {"interrupt_on": ["gate"]}, 2,
-            "\n" + off_failed_row("interrupted") + on() + posted(),
-            rerun_pair(not_merged()), all_four_but("gate false", "merge"), log_body("not switched off", "no merge"),
-        ),
-        (
             {"fail_on": ["merge"]}, 2,
             off() + on() + merge_failed_row() + posted(),
             rerun_pair(not_merged()), all_four_but("merge"), log_body(outcome=merge_failed()),
@@ -325,16 +322,6 @@ def test_the_closing_line_counts_the_seconds_from_the_end_of_the_rows(capsys):
             "", all_four_but("merge"), log_body(),
         ),
         (
-            {"interrupt_on": ["merge"]}, 2,
-            off() + "\n" + on() + unknown_row("interrupted") + posted(),
-            unknown_pair(), all_four_but("merge"), log_body(outcome=merge_state_unknown()),
-        ),
-        (
-            {"interrupt_on": ["merge"], "merge_lands": True}, 0,
-            off() + "\n" + on() + merged() + posted() + closing_line(),
-            "", all_four_but("merge"), log_body(),
-        ),
-        (
             {"fail_on": ["merge", "read back"]}, 2,
             off() + on() + unknown_row(merge_broke()) + posted(),
             unknown_pair(), all_four_but("merge"), log_body(outcome=merge_state_unknown()),
@@ -357,34 +344,97 @@ def test_the_closing_line_counts_the_seconds_from_the_end_of_the_rows(capsys):
             all_four_but("gate true"), unrestored_log_body(),
         ),
         (
-            {"interrupt_on": ["restore"]}, 2,
-            off() + merged() + "\n" + restore_failed_row("interrupted while switching it on") + posted(),
-            merged_restore_pair(),
-            all_four_but("gate true"), unrestored_log_body(),
-        ),
-        (
             {"fail_on": ["restore", "merge"]}, 2,
             off() + restore_failed_row() + merge_failed_row() + posted(),
             ("error: quality_gate MAY STILL BE OFF on acme/widgets · #7 is not merged\nnext:\n" + restore_line() + f"    quality merge acme/widgets#7 --head {SHA}\n"),
             all_four_but("merge", "gate true"), unrestored_log_body(merge_failed()),
         ),
+        (
+            {"signal_on": {"restore": signal.SIGINT}}, 0,
+            off() + merged() + "\n" + on() + posted() + closing_line(),
+            "", all_four(), log_body(),
+        ),
+        (
+            {"signal_on": {"gate": signal.SIGINT}}, 2,
+            "\n" + off() + on() + merge_failed_row("interrupted") + posted(),
+            rerun_pair(not_merged()), all_four_but("merge"), log_body(outcome="no merge"),
+        ),
+        (
+            {"signal_on": {"merge": signal.SIGINT}}, 0,
+            off() + "\n" + merged() + on() + posted() + closing_line(),
+            "", all_four(), log_body(),
+        ),
+        (
+            {"signal_on": {"merge": signal.SIGINT, "restore": signal.SIGINT}}, 0,
+            off() + "\n" + merged() + "\n" + on() + posted() + closing_line(),
+            "", all_four(), log_body(),
+        ),
+        (
+            {"fail_on": ["merge"], "signal_on": {"merge": signal.SIGINT}}, 2,
+            off() + "\n" + on() + merge_failed_row() + posted(),
+            rerun_pair(not_merged()), all_four_but("merge"), log_body(outcome=merge_failed()),
+        ),
     ],
     ids=[
-        "the switch off fails", "interrupted while switching off", "the merge fails", "the merge answers merged: false", "the merge answers nothing", "the merge answers nothing but landed",
-        "the merge answers nothing and the read back is no object", "the merge fails but landed", "the merge is interrupted",
-        "interrupted, but landed", "the read back fails", "the read back is interrupted", "the read back is no object", "the restore fails",
-        "the restore is interrupted", "the restore and the merge fail",
+        "the switch off fails", "the merge fails", "the merge answers merged: false", "the merge answers nothing", "the merge answers nothing but landed",
+        "the merge answers nothing and the read back is no object", "the merge fails but landed", "the read back fails",
+        "the read back is interrupted", "the read back is no object", "the restore fails", "the restore and the merge fail",
+        "sigint while switching on", "sigint while switching off", "sigint while merging", "sigint while merging and switching on",
+        "sigint while a merge fails",
     ],
 )
 def test_each_way_the_attempt_ends_is_its_rows_and_the_pair(gh_kwargs, code, out, err, sequence, comment, capsys):
-    """MERGE-30, MERGE-34, MERGE-35, MERGE-36, MERGE-37, MERGE-38, MERGE-39, MERGE-41, MERGE-42, MERGE-43, MERGE-50,
-    MERGE-51, MERGE-52: whichever way the attempt ends (a refused or failed merge request, 405 or 409 included, and an
-    answer without `merged: true` are read back, and only GitHub's word makes it merged), the gate is set back to true or its failure is a `not restored` row, each
-    step is a row, the log comment names the outcome, and a merge that landed with the gate on and the comment posted
-    ends with the closing line."""
+    """MERGE-30, MERGE-34, MERGE-35, MERGE-36, MERGE-37, MERGE-38, MERGE-39, MERGE-41, MERGE-42, MERGE-43, MERGE-45,
+    MERGE-50, MERGE-51, MERGE-52, MERGE-144, MERGE-145, MERGE-146: whichever way the attempt ends (a refused or failed
+    merge request, 405 or 409 included, and an answer without `merged: true` are read back, and only GitHub's word makes
+    it merged; a Ctrl-C held until the gate is on skips only a merge not yet sent), the gate is set back to true or its
+    failure is a `not restored` row, each step is a row, the log comment names the outcome, and a merge that landed with
+    the gate on and the comment posted ends with the closing line."""
     gh = FakeGh(**gh_kwargs)
-    assert after_the_rows(gh, capsys) == (code, out, err)
+    with guarded(signal.SIGINT):
+        assert after_the_rows(gh, capsys) == (code, out, err)
     assert (gh.sequence, gh.comments) == (sequence, [comment])
+
+
+def test_a_merge_answered_during_ctrl_c_needs_no_read_back(capsys):
+    """MERGE-146: a merge request that ends with GitHub's answer while Ctrl-C is held is not read back."""
+    gh = FakeGh(signal_on={"merge": signal.SIGINT})
+    with guarded(signal.SIGINT):
+        assert run(gh, capsys)[0] == 0
+    after_the_merge = gh.calls[gh.calls.index(merge_request()[0]) + 1 :]
+    assert ("api", "repos/acme/widgets/pulls/7") not in after_the_merge
+
+
+@pytest.mark.parametrize("held", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT], ids=["sigterm", "sighup", "sigquit"])
+def test_a_signal_that_unwinds_the_door_is_held_until_the_gate_is_on(held, capsys):
+    """MERGE-144, MERGE-147: a SIGTERM, SIGHUP or SIGQUIT while the gate is switched on ends neither the run nor the
+    gate's row, and the handler the hold replaced is back once the switch-on has answered."""
+    gh = FakeGh(signal_on={"restore": held})
+    with guarded(held):
+        streams = after_the_rows(gh, capsys)
+    assert (streams, gh.sequence) == ((0, attempt_rows() + closing_line(), ""), all_four())
+
+
+def test_a_signal_ignored_when_the_door_starts_stays_ignored(capsys):
+    """MERGE-147: a hang-up ignored at the start is no held signal, so the merge goes through, and it is ignored after."""
+    gh = FakeGh(signal_on={"gate": signal.SIGHUP})
+    with guarded(signal.SIGHUP, instead=signal.SIG_IGN):
+        streams = after_the_rows(gh, capsys)
+    assert (streams, gh.sequence) == ((0, attempt_rows() + closing_line(), ""), all_four())
+
+
+def test_an_unexpected_exception_of_the_merge_still_leaves_the_gate_on(capsys):
+    """MERGE-34: whatever ends the merge, an exception nobody expected included, the gate is switched on again."""
+    gh = FakeGh()
+
+    def breaking(arguments, stdin=None):
+        if gh.moment_of(arguments, stdin) == "merge":
+            raise ZeroDivisionError
+        return gh(arguments, stdin)
+
+    with pytest.raises(ZeroDivisionError):
+        drive(breaking)
+    assert gh.gate_values == ["false", "true"]
 
 
 @pytest.mark.parametrize(
@@ -421,12 +471,12 @@ def test_a_log_comment_not_posted_is_its_cross_row_and_its_command(gh_kwargs, ou
     assert shlex.split(err.splitlines()[-1]) == ["gh", *comment_argv]
 
 
-def test_the_restore_command_repeats_the_request_that_failed(capsys):
-    """MERGE-39: the command that switches the gate on repeats the request that failed."""
+def test_the_door_names_the_restore_command_alone_on_its_line_where_the_gate_is_not_on(capsys):
+    """MERGE-39, MERGE-151: where the door could not switch the gate on, the gate's step under `next:` is `quality
+    restore-gate <owner/repo>`, alone on its line."""
     gh = FakeGh(fail_on=["restore"])
     _, _, err = after_the_rows(gh, capsys)
-    argv, stdin = next(request for request in gh.requests if request[1] is not None and '"true"' in request[1])
-    assert shlex.split(err.splitlines()[2]) == ["echo", stdin, "|", "gh", *argv]
+    assert shlex.split(err.splitlines()[2]) == ["quality", "restore-gate", REPO]
 
 
 @pytest.mark.parametrize(
@@ -518,7 +568,7 @@ class RefusingGh(FakeGh):
         ("gate", {}, 0, "", "", all_four()),
         ("gate", {"fail_on": ["gate"]}, 2, "", rerun_pair(not_merged()), all_four_but("gate false", "merge")),
         ("merge", {}, 0, off(), "", all_four()),
-        ("merge", {"interrupt_on": ["merge"]}, 2, off(), unknown_pair(), all_four_but("merge")),
+        ("merge", {"signal_on": {"merge": signal.SIGINT}}, 0, off(), "", all_four()),
         ("restore", {}, 0, off() + merged(), "", all_four()),
         (
             "restore", {"fail_on": ["restore"]}, 2, off() + merged(),
@@ -543,6 +593,7 @@ def test_a_stdout_that_refuses_a_row_after_the_rows_leaves_the_attempt_whole(mom
     with shown.open("w", buffering=1) as stream:
         monkeypatch.setattr(sys, "stdout", stream)
         gh = RefusingGh(moment, stream, **gh_kwargs)
-        result = drive(gh)
+        with guarded(signal.SIGINT):
+            result = drive(gh)
     actual = (result, shown.read_text(), capsys.readouterr().err, gh.sequence)
     assert actual == (code, rows_before_the_attempt() + written, err, sequence)

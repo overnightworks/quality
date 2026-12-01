@@ -1,4 +1,6 @@
 import json
+import signal
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -112,18 +114,20 @@ def declared_loosening(reason="ruled"):
 class FakeGh:
     """Answers the gh calls the command makes and records every one; `fail_on` names a call to break. `base_sha` is the
     live tip of the base branch, `pull_base_sha` the base sha the pull request still names (the tip when None), and
-    `later_compare` the (tip, behind_by) the comparison answers from its second read on. It answers no review and no
+    `later_compare` the (tip, behind_by) the comparison answers from its second read on. `signal_on` maps a moment to
+    the signal the call raises on the process, in that call, before it answers. It answers no review and no
     membership request: a run that asks fails."""
 
     def __init__(
         self, admin=True, checks=None, statuses=None, state="open", fail_on=(), interrupt_on=(), merge_lands=False,
         head_config=GATE_CONFIG, base_config=GATE_CONFIG, merge_config=None, merge_sha=MERGE_SHA,
         base_baseline=None, merge_baseline=None, base_sha=BASE_SHA, remote=None, extra_runs=(), settings=None, rules=((),), base_ref="main", rules_error=None, rules_raw=None,
+        signal_on=None,
         body="Work-Item: #3\n\nCloses #3", later_body=None, draft=False, raw_answers=None, workflows=None, listing=None,
         behind_by=0, pull_base_sha=None, later_compare=None,
     ):
         self.admin, self.state, self.fail_on, self.merge_lands = admin, state, set(fail_on), merge_lands
-        self.interrupt_on = list(interrupt_on)
+        self.interrupt_on, self.signal_on = list(interrupt_on), signal_on or {}
         self.settings = ALL_METHODS_ALLOWED if settings is None else settings
         self.rules, self.base_ref, self.rules_error, self.rules_raw = rules, base_ref, rules_error, rules_raw
         self.merge_sha, self.base_sha, self.remote = merge_sha, base_sha, remote
@@ -158,6 +162,8 @@ class FakeGh:
             self.merged = True
         if moment in self.interrupt_on:
             raise KeyboardInterrupt
+        if moment in self.signal_on:
+            signal.raise_signal(self.signal_on[moment])
         if moment in self.fail_on:
             raise GhFailed(f"{moment} broke")
         return self.answer(step, arguments, stdin, moment)
@@ -300,6 +306,29 @@ class FakeGh:
         return [json.loads(stdin) for argv, stdin in self.requests if argv[:3] == ("api", "-X", "PUT")]
 
 
+class SignalNotHeld(Exception):
+    """The guard handler ran: the code under test left a signal to the process's own handler."""
+
+
+@contextmanager
+def guarded(*signals, instead=None):
+    """Each of `signals` has a handler that raises `SignalNotHeld` (or `instead`, such as `signal.SIG_IGN`) for the run
+    inside, so a code path that leaves a signal unheld fails the test and never ends the worker. The worker's own
+    handlers are back on every exit, and a clean exit asserts the guard is back too."""
+    guard = instead if instead is not None else _raise_not_held
+    own = {caught: signal.signal(caught, guard) for caught in signals}
+    try:
+        yield
+        assert [signal.getsignal(caught) for caught in signals] == [guard] * len(signals)
+    finally:
+        for caught, handler in own.items():
+            signal.signal(caught, handler)
+
+
+def _raise_not_held(signal_number, _frame):
+    raise SignalNotHeld(signal.Signals(signal_number).name)
+
+
 def no_network(repository):
     raise AssertionError(f"the door reached for {repository}'s remote")
 
@@ -399,7 +428,7 @@ def closing_line():
 
 
 def restore_line():
-    return '    echo \'{"properties":[{"property_name":"quality_gate","value":"true"}]}\' | gh api -X PATCH repos/acme/widgets/properties/values --input -\n'
+    return "    quality restore-gate acme/widgets\n"
 
 
 def log_body(
