@@ -479,7 +479,7 @@ ADAPTER_CONTRACT_COLUMNS = pytest.mark.parametrize("column", ["adapter-import", 
     ids=["the contract with the id", "a contract without it", "no config", "two configs", "two contracts with the id"],
 )
 def test_the_adapter_contract_cells_follow_the_contract_the_config_holds(fleet_report, gate_clone, files, code, cell_words, column):
-    """FLEET-13, ADAPTERIMPORT-21, INTEGRATION-11: on main the cell reads enforced when the config holds the contract with the id."""
+    """FLEET-13, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: on main the cell reads enforced when the config holds the contract with the id."""
     result, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
     assert result == code, output
     assert cell(output, GATE_REPOSITORY, column) == cell_words
@@ -487,7 +487,7 @@ def test_the_adapter_contract_cells_follow_the_contract_the_config_holds(fleet_r
 
 @ADAPTER_CONTRACT_COLUMNS
 def test_the_adapter_contract_cells_say_not_in_the_tag_under_a_pin_below_their_release(fleet_report, public, column):
-    """FLEET-18, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
+    """FLEET-18, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
     _, output = fleet_report(public("tagged", pinned_gate(NEWEST)), tags=first_releases())
     assert cell(output, "o/tagged", column) == "not in v0.3.1"
 
