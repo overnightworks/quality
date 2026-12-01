@@ -281,6 +281,7 @@ def test_the_cap_is_worded_in_the_unit_it_fills():
         pytest.param(f'printf \'[{{"File":"{handed_files.TREE}/1/a.txt","StartLine":1,"RuleID":"a-rule"}}]\' > "$report"; exit 0', id="exit 0 with a leak"),
         pytest.param(f'echo "aws_access_key_id = {FAKE_KEY}" >&2; exit 3', id="a failing gitleaks with the key on stderr"),
         pytest.param(f'printf \'["{FAKE_KEY}"]\' > "$report"; exit 7', id="a leak that is the key"),
+        pytest.param(f'printf \'[{{"File":"{handed_files.TREE}/1/a.txt","StartLine":"{FAKE_KEY}","RuleID":"a-rule"}}]\' > "$report"; exit 7', id="a line that is the key"),
     ],
 )
 def test_a_report_gitleaks_or_quality_cannot_trust_is_exit_2_with_the_pair_alone(home, served_scanners, handing, reporting, on_directory):
