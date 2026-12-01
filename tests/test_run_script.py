@@ -81,6 +81,8 @@ def test_a_c_string_the_reader_cannot_split_is_refused():
         (["uv", "run", "--locked", "pytest", "-q"], ("-q",)),
         (["uv", "run", "python", "-m", "pytest"], ()),
         (["uvx", "pytest@8", "-q"], ("-q",)),
+        (["uv", "run", "--with", "pytest", "pytest", "-q"], ("-q",)),
+        (["uvx", "--from", "pytest", "pytest", "-q"], ("-q",)),
         (["npx", "pytest@8", "-q"], ("-q",)),
         (["npx", "--yes", "pytest", "-q"], ("-q",)),
         (["npx", "-p", "pkg", "pytest", "-q"], ("-q",)),
