@@ -319,7 +319,7 @@ def judge_sonar(
 
 def judge_legacy(settings: GateSettings, count: Callable[[], int]) -> int:
     """The legacy count behind a red Sonar check; under legacy = report Sonar cannot be red on legacy findings, though
-    a finding the pull request adds is named first."""
+    a finding the pull request adds, or a failed quality gate, is named first."""
     legacy_refusal = refusal_of_legacy_mode(settings)
     try:
         legacy = count()
