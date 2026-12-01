@@ -2,7 +2,7 @@ import pytest
 
 from quality.report import FindingEvent
 from quality.rules import Rule
-from tests.support.check import check_output, rule_findings
+from tests.support.check import check_output, refusal_row, rule_findings
 
 pytestmark = pytest.mark.integration
 
@@ -184,3 +184,22 @@ def test_an_invalid_catalogs_path_in_an_uncovered_repository_is_no_exit(build_re
     """RENDER-2: the path is read only where the repository is covered."""
     repo = build_repo({"pyproject.toml": pyproject("dependencies = []", '[tool.design-catalogs]\ncatalogs = "/abs"\n')})
     assert check_output(capsys, repo)[0] != 2
+
+
+MALFORMED_LANGUAGES = '[languages]\nrender_pass = ""\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "refused_rows"),
+    [
+        pytest.param(covered(config=GATE + MALFORMED_LANGUAGES), ["workflows"], id="covered, two catalogs"),
+        pytest.param({"pyproject.toml": pyproject("dependencies = []"), CONFIG: GATE + MALFORMED_LANGUAGES}, [], id="not covered"),
+        pytest.param({"pyproject.toml": pyproject(), **catalogs(DEFAULT_DIRECTORY, "de"), CONFIG: GATE + MALFORMED_LANGUAGES}, [], id="one catalog"),
+    ],
+)
+def test_a_malformed_languages_table_refuses_the_workflows_row_of_a_repository_that_needs_it_and_no_other(build_repo, capsys, files, refused_rows):
+    """RENDER-1, RENDER-3: a [languages] error reaches only render-pass, so an uncovered repository stops nothing and a covered one refuses the workflows row alone."""
+    code, out = check_output(capsys, build_repo(files))
+    areas = ("files", "debt", "secrets", "workflows", "dependencies")
+    assert [area for area in areas if refusal_row(area) in out] == refused_rows
+    assert (code == 2) == bool(refused_rows)
