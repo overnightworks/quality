@@ -202,12 +202,8 @@ def module_names(paths: Iterable[str]) -> dict[str, str]:
     tracked = [PurePosixPath(path) for path in paths]
     names = {}
     for project in python_projects(str(path) for path in tracked):
-        source = PurePosixPath(project.directory) / SOURCE_DIRECTORY
-        for path in tracked:
-            if path.suffix == ".py" and source in path.parents:
-                *package, file = path.relative_to(source).parts
-                if package:
-                    names[str(path)] = dotted_module(package, PurePosixPath(file).stem)
+        for path, parts in _package_files(PurePosixPath(project.directory) / SOURCE_DIRECTORY, tracked):
+            names[str(path)] = dotted_module(parts[:-1], PurePosixPath(parts[-1]).stem)
     return names
 
 
@@ -244,10 +240,17 @@ def _inside_tests(directory: PurePosixPath, other: PurePosixPath) -> bool:
     return directory == tests or tests in directory.parents
 
 
+def _package_files(source: PurePosixPath, tracked: Sequence[PurePosixPath]) -> Iterator[tuple[PurePosixPath, tuple[str, ...]]]:
+    """Each tracked `.py` file in a package below `source`, with its parts relative to `source`."""
+    for path in tracked:
+        if path.suffix == ".py" and source in path.parents:
+            parts = path.relative_to(source).parts
+            if len(parts) > 1:
+                yield path, parts
+
+
 def _packages(directory: PurePosixPath, tracked: Sequence[PurePosixPath]) -> tuple[str, ...]:
-    source = directory / SOURCE_DIRECTORY
-    below = [path.relative_to(source).parts for path in tracked if path.suffix == ".py" and source in path.parents]
-    return tuple(sorted({parts[0] for parts in below if len(parts) > 1}))
+    return tuple(sorted({parts[0] for _, parts in _package_files(directory / SOURCE_DIRECTORY, tracked)}))
 
 
 def check_test_layout(modes: Mapping[str, str], allowances: Sequence[LayoutAllowance]) -> list[Finding]:
