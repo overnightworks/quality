@@ -289,14 +289,14 @@ REPORT_ONLY_RULES_FIRST_RELEASED_IN_V0_23_OR_LATER = [Rule.TEST_TWIN.release, Ru
     "rule_release", [*RULES_FIRST_RELEASED_IN_V0_21_OR_LATER, *REPORT_ONLY_RULES_FIRST_RELEASED_IN_V0_23_OR_LATER], ids=lambda release: release.rule
 )
 def test_a_rule_first_shipped_in_a_release_reads_not_in_the_tag_of_an_older_pin(rule_release):
-    """FLEET-18: a gate pinned below the release that names the rule has no such rule."""
+    """FLEET-18, VITEST-5: a gate pinned below the release that names the rule has no such rule."""
     release = gate_release((gate_call(NEWEST),), False, FIRST_RELEASES)
     assert rule_cell(rule_release, release, declared(declares_catalogs=True)) == "not in v0.3.1"
 
 
 @pytest.mark.parametrize("rule_release", RULES_FIRST_RELEASED_IN_V0_21_OR_LATER, ids=lambda release: release.rule)
 def test_a_rule_first_shipped_in_a_release_reads_its_switch_under_that_release(rule_release):
-    """FLEET-18: a gate pinned at the release that names the rule reads the rule's switch."""
+    """FLEET-18, NAMING-21, VITEST-5: a gate pinned at the release that names the rule reads the rule's switch."""
     tags = {**FIRST_RELEASES, rule_release.first_release: FIRST_RELEASE_COMMIT}
     release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, tags)
     assert rule_cell(rule_release, release, declared(declares_catalogs=True, has_adapter_contract=True)) == "enforced"

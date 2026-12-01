@@ -110,16 +110,10 @@ Each line has a reason:
 - RELEASE-9: `contents: write` is granted to the tag job only, and no job
   of the release path holds a write grant apart from the tag job, the optional publish job and an app's image jobs.
 - RELEASE-10: Nothing dispatches the tag job apart from the release run.
-- The optional `publish` job deploys a page and holds nothing else:
-  - RELEASE-22: `needs: [gate, build, tag]` makes it run after the tag;
-  - RELEASE-23: it holds only `pages: write` and `id-token: write`, in the `github-pages` environment;
-  - RELEASE-24: it has no checkout and no secret and runs only `actions/deploy-pages`, pinned by commit with its tag in a comment, so it runs no
-    caller code. It deploys the artifact the build uploaded with `actions/upload-pages-artifact`, which lies
-    outside the release files (TAG-4 never sees it), so a broken page generator stops the release before the tag.
-  - RELEASE-25: A failed
-    publish leaves the release standing; "re-run failed jobs" deploys the page again within the Pages artifact's retention (one
-    day by default, `retention-days` of the upload sets it). The precedent for the permission
-    pair is quality's `report.yml` publish job.
+- RELEASE-22 (retired).
+- RELEASE-23 (retired).
+- RELEASE-24 (retired).
+- RELEASE-25 (retired).
 - `timeout-minutes` on `publish` is a convention that `report.yml` shares; `job-timeout` judges only workflows that run on
   `pull_request` or `push` (TIMEOUT-2), so it does not judge this `workflow_dispatch` workflow.
 - GATE-2: `commit` is the gate's output, the commit it judged.
