@@ -313,6 +313,9 @@ that offline run fails on a git tag even with a warm cache. One exception is rul
 its content hash. Never from an index: the bare names are not the fleet's, so an unpinned
 host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that in every tracked `uv.lock`; the
 library's declaration form is left to review.
+A distribution built from the same repository and tag as the package it depends on (a member of that repository's uv
+workspace) gets its version match from that repository's release check, which compares the built wheel's `Requires-Dist`
+with the root's version, and not from the range, since uv does not hold a workspace member's range against its root.
 
 Covered are every fleet repository that depends on a fleet package, library or host. The trigger is now for a new
 dependency, and an existing pin converts at its repository's next release. A deviation is asked as marketplace
