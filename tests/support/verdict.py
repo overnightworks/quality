@@ -4,6 +4,7 @@ from pathlib import Path
 from quality import verdict
 from quality.verdict import Job
 from tests.support.door import door_in
+from tests.support.git_repositories import merge_onto
 
 GREEN_GATE = {"check": "success"}
 
@@ -28,9 +29,10 @@ def jobs_page(*jobs: tuple[str, str, str | None]) -> str:
 
 
 def set_gate_variables(monkeypatch) -> None:
-    """The variables gate.yml's verdict step hands the verdict, outside a pull request: no base commit. The pull
-    request's head is a sha of its own, never a commit of the fixture."""
+    """The variables gate.yml's verdict step hands the verdict on a push: the pull request's own are set but unread
+    until `join_pull_request` makes the run a pull request's."""
     for name, value in {
+        "GITHUB_EVENT_NAME": "push",
         "GITHUB_REPOSITORY": "o/r",
         "GITHUB_RUN_ID": "1",
         "GITHUB_RUN_ATTEMPT": "1",
@@ -41,7 +43,15 @@ def set_gate_variables(monkeypatch) -> None:
         "GATE_HEAD_SHA": "5d1e0b7" + "c" * 33,
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("GATE_BASE_SHA", raising=False)
+
+
+def join_pull_request(monkeypatch, repo: Path, base: str) -> str:
+    """Makes the checkout what gate.yml's verdict job checks out of a pull request, the merge of HEAD onto `base`, and
+    the run that pull request's; returns the head's sha."""
+    head = merge_onto(repo, base)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GATE_HEAD_SHA", head)
+    return head
 
 
 def without_standing_rows(text: str) -> str:
