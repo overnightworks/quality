@@ -9,7 +9,7 @@ from coverage import cmdline
 from quality import checkout, coverage_config, coverage_floor
 from quality.report import FindingEvent
 from quality.rules import Rule
-from tests.support.check import check_result, refusals, rule_findings
+from tests.support.check import refusals, rule_findings, rule_verdict
 from tests.support.workflow_scripts import BLOCK_LINE, WORKFLOW, block_run, steps_of
 
 pytestmark = pytest.mark.integration
@@ -74,11 +74,6 @@ def unfloored(path: str, line: int, fact: str, table: str):
     return [(NO_FLOOR, path, line, fact, set_floor_in(table))]
 
 
-def verdict_of(repo: Path):
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
-    return verdict
-
-
 def floored_repo(build_repo, call: str, extra: dict[str, str] | None = None) -> Path:
     return build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run(call), **(extra or {})})
 
@@ -91,7 +86,7 @@ def floored_repo(build_repo, call: str, extra: dict[str, str] | None = None) -> 
 def test_a_configuration_with_a_floor_above_zero_and_a_measuring_call_is_clean(build_repo, floor):
     """COVFLOOR-1, COVFLOOR-4: the one configuration is judged by its `fail_under`, and a call that passes no floor leaves it clean."""
     repo = build_repo({PYPROJECT: pyproject(f"{REPORT_TABLE}\nfail_under = {floor}\n"), WORKFLOW: block_run(MEASURING_CALL)})
-    verdict = verdict_of(repo)
+    verdict = rule_verdict(repo, RULE)
     assert (list(verdict.findings), verdict.extent) == ([], 1)
 
 
@@ -153,7 +148,7 @@ def test_a_named_pyproject_that_holds_its_floor_is_counted_once_beside_the_root(
     repo = build_repo(
         {PYPROJECT: pyproject(FLOORED_REPORT), member: pyproject(FLOORED_REPORT), WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config={member}")}
     )
-    verdict = verdict_of(repo)
+    verdict = rule_verdict(repo, RULE)
     assert (list(verdict.findings), verdict.extent) == ([], 2)
 
 
@@ -195,7 +190,7 @@ def test_a_named_file_tracked_only_outside_the_working_directory_is_not_tracked(
 def test_a_repository_that_measures_coverage_without_a_configuration_is_one_finding_at_the_first_call(build_repo, call, is_finding):
     """COVFLOOR-6, COVFLOOR-7: a measuring call and no configuration is `no floor` at the call; no measuring call leaves the extent at zero."""
     repo = build_repo({WORKFLOW: block_run(call)})
-    verdict = verdict_of(repo)
+    verdict = rule_verdict(repo, RULE)
     expected = [(NO_FLOOR, WORKFLOW, BLOCK_LINE, NO_CONFIGURATION, ADD_FLOOR)] if is_finding else []
     assert (seen(verdict.findings), verdict.extent) == (expected, 0)
 
@@ -348,7 +343,7 @@ def test_a_workflow_that_judges_two_floors_from_its_own_variables_is_clean_besid
     script = (f"coverage combine --rcfile={INI} shard-a shard-b", f"coverage report --rcfile={INI}", 'python ci/judge.py "$LINE_FLOOR" "$BRANCH_FLOOR"')
     judging = block_run(*script).replace("      - name: t\n", "      - name: t\n        env:\n          LINE_FLOOR: 93\n          BRANCH_FLOOR: 97\n")
     repo = build_repo({INI: ini("report", "fail_under = 94\n"), WORKFLOW: judging, PYPROJECT: pyproject()})
-    verdict = verdict_of(repo)
+    verdict = rule_verdict(repo, RULE)
     assert (list(verdict.findings), verdict.extent) == ([], 1)
 
 
