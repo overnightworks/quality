@@ -65,12 +65,12 @@ def git_calls(fake_git, elsewhere):
     ],
 )
 def test_a_variable_the_gate_sets_that_is_missing_is_its_pair_before_git_is_asked(
-    request, monkeypatch, run_env, door, name, value
+    monkeypatch, run_env, door, git_calls, name, value
 ):
     """CALLER-10, VERDICT-43: on a pull request's run, no git runs before every variable is valid."""
     repo, _ = run_env
     join_pull_request(monkeypatch, repo, head_commit(repo))
-    git_calls = request.getfixturevalue("git_calls")  # recorded only from here, after the setup's own git calls
+    git_calls.unlink(missing_ok=True)  # recorded only from here, after the setup's own git calls
     if value is None:
         monkeypatch.delenv(name)
     else:
