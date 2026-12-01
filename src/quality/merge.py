@@ -10,12 +10,21 @@ from enum import Enum, StrEnum
 from functools import partial
 from typing import Literal, overload
 
-from quality import architecture, checkout, gate_calls
+from quality import architecture, checkout, gate_calls, process
 from quality.base_branch import MergeMethod, choose_merge_method, compare_with_tip
 from quality.baseline_file import BASELINE_PATH
 from quality.config import Declaration, GateSettings, LegacyMode
 from quality.config_allowances import ConfigSide
 from quality.config_entries import CONFIG_PATH
+from quality.gate_switch import (
+    GATE_PROPERTY,
+    GateEvent,
+    gate_may_still_be_off,
+    gate_request,
+    restore_command,
+    restore_gate,
+    show_held,
+)
 from quality.gh import GhFailed, GhRunner, file_at, git_access, workflow_texts_at
 from quality.landing import Landing, LandingKind, LandingRefused, landing_of
 from quality.loosenings import renames_can_change
@@ -74,7 +83,6 @@ EXIT_YES = 0
 EXIT_REFUSED = 1
 EXIT_COULD_NOT_DO = 2
 
-GATE_PROPERTY = "quality_gate"
 SONAR_CHECK = f"{CALLER_JOB} / sonar"
 VERDICT_CHECK = f"{CALLER_JOB} / verdict"
 LEGACY_CHECKS = (SONAR_CHECK, VERDICT_CHECK)
@@ -117,10 +125,6 @@ class DoorEvent(StrEnum):
     NOT_JUDGED = "not judged"
     WORK_ITEM = "work item"
     NO_ITEM = "no item"
-    OFF = "off"
-    OFF_FAILED = "off failed"
-    ON = "on"
-    NOT_RESTORED = "not restored"
     MERGED = "merged"
     NOT_MERGED = "not merged"
     STATE_UNKNOWN = "state unknown"
@@ -170,6 +174,7 @@ class Outcome(Enum):
 class Attempt:
     outcome: Outcome
     restore_error: str | None
+    switched_off: bool
 
 
 @dataclass(frozen=True)
@@ -332,28 +337,11 @@ def judge_legacy(settings: GateSettings, count: Callable[[], int]) -> int:
     return legacy
 
 
-def gate_request(repository: str, enabled: bool) -> tuple[list[str], str]:
-    """The request that switches the gate: gh's arguments and the body on its stdin."""
-    body = {"properties": [{"property_name": GATE_PROPERTY, "value": str(enabled).lower()}]}
-    return ["api", "-X", "PATCH", f"repos/{repository}/properties/values", "--input", "-"], json.dumps(body, separators=(",", ":"))
-
-
 def merge_request(door: Door) -> tuple[list[str], str]:
     """The request that merges: gh's arguments and the body on its stdin. It takes the head sha and the landing's message
     as they are and has no merge queue or auto-merge path."""
     body = {"sha": door.head_sha, "merge_method": door.merge_method.value, "commit_message": door.landing.message}
     return ["api", "-X", "PUT", f"repos/{door.repository}/pulls/{door.pull_request}/merge", "--input", "-"], json.dumps(body, separators=(",", ":"))
-
-
-def restore_command(repository: str) -> Command:
-    """The request that switches the gate on, as the one line a person copies whole."""
-    arguments, body = gate_request(repository, True)
-    return Command(f"echo {shlex.quote(body)} | {shlex.join(['gh', *arguments])}", own_line=True)
-
-
-def gate_may_still_be_off(repository: str) -> str:
-    """The fact printed where switching the gate on again failed or was cut short; `restore_command` is its first step."""
-    return f"{GATE_PROPERTY} MAY STILL BE OFF on {repository}"
 
 
 def comment_request(repository: str, pull_request: int, comment: str) -> list[str]:
@@ -376,23 +364,6 @@ def merged_on_github(gh: GhRunner, door: Door) -> bool | None:
         return None
 
 
-def restore_gate(gh: GhRunner, repository: str, out: DoorStream) -> str | None:
-    """Its row the moment GitHub answers, before any further request, since gh has no timeout to end one; the reason
-    the gate could not be switched on, None when it is on."""
-    try:
-        gh(*gate_request(repository, True))
-    except GhFailed as error:
-        reason = str(error)
-    except KeyboardInterrupt:
-        out.end_interrupted_line()
-        reason = "interrupted while switching it on"
-    else:
-        out.show((Row(Glyph.CLEAN, GATE_PROPERTY, DoorEvent.ON),))
-        return None
-    out.show((Row(Glyph.COULD_NOT_CHECK, GATE_PROPERTY, DoorEvent.NOT_RESTORED, reason, descriptive=True),))
-    return reason
-
-
 def merge_row(door: Door, outcome: Outcome, detail: str) -> Row:
     subject = f"#{door.pull_request}"
     if outcome is Outcome.MERGED:
@@ -402,49 +373,53 @@ def merge_row(door: Door, outcome: Outcome, detail: str) -> Row:
 
 
 def switch_off_merge_switch_on(gh: GhRunner, door: Door, out: DoorStream) -> Attempt:
-    """Each step's row as GitHub answers it; a merge whose answer was lost stands after the gate's row, read back."""
-    outcome, detail, interrupted = Outcome.NOT_STARTED, "", False
-    try:
-        gh(*gate_request(door.repository, False))
-        outcome = Outcome.UNKNOWN
-        out.show((Row(Glyph.CLEAN, GATE_PROPERTY, DoorEvent.OFF, door.repository),))
-        if says_merged(gh(*merge_request(door))):
-            outcome = Outcome.MERGED
-            out.show((merge_row(door, outcome, detail),))
-        else:
-            detail = "GitHub's answer does not say merged"
-    except (GhFailed, KeyboardInterrupt) as stop:
-        interrupted = isinstance(stop, KeyboardInterrupt)
-        detail = "interrupted" if interrupted else str(stop)
-        if interrupted:
+    """Each step's row as GitHub answers it. From the switch-off request to the switch-on's answer the signals are held:
+    one held once the switch-off has answered skips the merge, and the gate is switched on whatever ends the attempt. A
+    merge whose answer was lost stands after the gate's row, read back."""
+    outcome, detail, switched_off = Outcome.NOT_STARTED, "", False
+    with process.held_signals() as hold:
+        try:
+            gh(*gate_request(door.repository, False))
+            switched_off = True
+            show_held(out, hold, (Row(Glyph.CLEAN, GATE_PROPERTY, GateEvent.OFF, door.repository),))
+            if hold.first_signal is not None:
+                detail = "interrupted"
+            else:
+                outcome = Outcome.UNKNOWN
+                if says_merged(gh(*merge_request(door))):
+                    outcome = Outcome.MERGED
+                    show_held(out, hold, (merge_row(door, outcome, detail),))
+                else:
+                    detail = "GitHub's answer does not say merged"
+        except GhFailed as stop:
+            detail = str(stop)
+            if not switched_off:
+                show_held(out, hold, (Row(Glyph.COULD_NOT_CHECK, GATE_PROPERTY, GateEvent.OFF_FAILED, detail, descriptive=True),))
+        finally:
+            restore_error = restore_gate(gh, door.repository, out, hold)
+    merge_row_due = switched_off and outcome is not Outcome.MERGED
+    if outcome is Outcome.UNKNOWN:
+        try:
+            outcome = settled_by_github(gh, door)
+        except KeyboardInterrupt:
             out.end_interrupted_line()
-        if outcome is Outcome.NOT_STARTED:
-            out.show((Row(Glyph.COULD_NOT_CHECK, GATE_PROPERTY, DoorEvent.OFF_FAILED, detail, descriptive=True),))
-    finally:
-        restore_error = restore_gate(gh, door.repository, out)
-    if outcome is not Outcome.UNKNOWN:
-        return Attempt(outcome, restore_error)
-    try:
-        outcome = settled_by_github(gh, door, interrupted)
-    except KeyboardInterrupt:
-        out.end_interrupted_line()
-        outcome = Outcome.UNKNOWN
-    out.show((merge_row(door, outcome, detail),))
-    return Attempt(outcome, restore_error)
+    if merge_row_due:
+        out.show((merge_row(door, outcome, detail),))
+    return Attempt(outcome, restore_error, switched_off)
 
 
-def settled_by_github(gh: GhRunner, door: Door, interrupted: bool) -> Outcome:
-    """A lost answer or Ctrl-C leaves it open whether GitHub merged; after Ctrl-C a merge not yet shown stays open."""
+def settled_by_github(gh: GhRunner, door: Door) -> Outcome:
+    """A lost answer leaves it open whether GitHub merged."""
     landed = merged_on_github(gh, door)
     if landed:
         return Outcome.MERGED
-    return Outcome.UNKNOWN if landed is None or interrupted else Outcome.NOT_MERGED
+    return Outcome.UNKNOWN if landed is None else Outcome.NOT_MERGED
 
 
 def log_comment(login: str, moment: datetime, door: Door, attempt: Attempt) -> str:
     """One line naming who ran the door, the head, the legacy count and each ruling; no text a repository wrote."""
     restored = "on" if attempt.restore_error is None else "NOT restored, it may still be off"
-    switched = "not switched off" if attempt.outcome is Outcome.NOT_STARTED else "off"
+    switched = "off" if attempt.switched_off else "not switched off"
     why = "; ".join([f"head {door.head_sha}", *door.legacy_count, *door.declared_rulings])
     return printable(
         f"{MERGE_COMMAND} run by @{login} at {moment.isoformat(timespec='seconds')}: {why}; merges with a {METHOD_EVENTS[door.merge_method]}; "
