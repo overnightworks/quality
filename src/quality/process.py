@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
+from types import FrameType, MappingProxyType
 from typing import NoReturn, Protocol, overload
 
 from quality import DISTRIBUTION
@@ -38,6 +38,10 @@ def exit_as_interrupted(send_signal: Callable[[int, int], None]) -> NoReturn:
     raise SystemExit(EXIT_INTERRUPTED)
 
 
+def discard_signal(_signal_number: int, _frame: FrameType | None) -> None:
+    """The handler of an unwound signal after the first one has arrived: Python runs it and nothing happens."""
+
+
 @contextmanager
 def scratch_directory() -> Iterator[Path]:
     """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
@@ -46,22 +50,31 @@ def scratch_directory() -> Iterator[Path]:
     it. A signal ignored at start stays ignored. SIGKILL and the out-of-memory kill cannot be caught and leave the
     directory.
 
-    The first of them to arrive ignores the others, so a second one pending (systemd sends SIGHUP right after SIGTERM)
-    cannot abort the removal.
+    The first of them to arrive makes the others harmless, so a second one pending (systemd sends SIGHUP right after
+    SIGTERM) cannot abort a removal. A context that unwound leaves them harmless instead of restoring the handlers it
+    replaced, which belong to an enclosing scratch directory that is still to be removed; the exit follows, and a context
+    that did not unwind restores each handler it installed on leaving.
     """
-    def unwind(signal_number: int, _frame: object) -> None:
+    unwinding = False
+    previous: dict[int, Callable[[int, FrameType | None], object] | int | signal.Handlers | None] = {}
+
+    def unwind(signal_number: int, _frame: FrameType | None) -> None:
+        nonlocal unwinding
+        unwinding = True
         for caught in previous:
-            signal.signal(caught, signal.SIG_IGN)
+            signal.signal(caught, discard_signal)
         raise SystemExit(128 + signal_number)
 
-    unwound = [caught for caught in UNWOUND_SIGNALS if signal.getsignal(caught) != signal.SIG_IGN]
-    previous = {caught: signal.signal(caught, unwind) for caught in unwound}
     try:
+        for caught in UNWOUND_SIGNALS:
+            if signal.getsignal(caught) != signal.SIG_IGN:
+                previous[caught] = signal.signal(caught, unwind)
         with tempfile.TemporaryDirectory() as scratch:
             yield Path(scratch)
     finally:
-        for caught, handler in previous.items():
-            signal.signal(caught, handler)
+        if not unwinding:
+            for caught, handler in previous.items():
+                signal.signal(caught, handler)
 
 
 def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
