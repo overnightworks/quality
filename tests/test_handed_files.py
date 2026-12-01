@@ -163,6 +163,7 @@ def test_nothing_a_handed_folder_or_the_working_directory_holds_changes_what_is_
     plant(tmp_path / "folders", {"one/.gitleaksignore": fingerprints, "two/.gitleaksignore": fingerprints})
     code, out, err = handing(listed(first, second))
     assert (code, out, err) == (1, found("1:1") + found("2:1") + FIX + "! 2 findings in 2 files · <1s\n", "")
+    assert_no_secret(out, err)
 
 
 @pytest.mark.integration
@@ -184,6 +185,7 @@ def test_a_rule_that_reads_a_name_applies_and_a_rule_that_reads_a_folder_does_no
     code, out, err = handing(listed(*planted))
     expected = found("1", "pkcs12-file") + found("3:3") + found("4:1") + found("5:1") + FIX + "! 4 findings in 4 files · 1 file clean · <1s\n"
     assert (code, out, err) == (1, expected, "")
+    assert_no_secret(out, err)
 
 
 @pytest.mark.integration
@@ -208,6 +210,7 @@ def test_a_file_quality_cannot_copy_is_a_row_with_its_reason_and_nothing_hangs(h
         )
     )
     assert (code, err) == (2, f"error: 4 of 5 files could not be checked\n{REFUSED_NEXT}")
+    assert_no_secret(out, err)
     (run,) = directory_runs(served_scanners)
     assert run.files == {f"{handed_files.TREE}/5/clean.txt": len("nothing\n")}
 
@@ -226,9 +229,6 @@ def test_an_unreadable_file_is_a_row_with_its_errno_and_never_its_name(home, ser
 
 
 @pytest.mark.integration
-def test_the_copies_are_batched_by_blocks_and_each_batch_is_deleted_before_the_next(home, served_scanners, handing, monkeypatch):
-    """HANDED-7, HANDED-8, HANDED-10, HANDED-21: a file over the cap is not copied, one at the cap fills a batch alone,
-@pytest.mark.integration
 @pytest.mark.skipif(not Path("/proc/self/mem").exists(), reason="reading a file that opens and then fails needs procfs")
 def test_a_file_that_opens_and_then_fails_to_read_is_a_row_with_its_errno(home, served_scanners, handing):
     """HANDED-8: a regular file whose read fails after it opened is `cannot be read` with its errno name, and nothing is copied."""
@@ -238,6 +238,9 @@ def test_a_file_that_opens_and_then_fails_to_read_is_a_row_with_its_errno(home, 
     assert directory_runs(served_scanners) == []
 
 
+@pytest.mark.integration
+def test_the_copies_are_batched_by_blocks_and_each_batch_is_deleted_before_the_next(home, served_scanners, handing, monkeypatch):
+    """HANDED-7, HANDED-8, HANDED-10, HANDED-21: a file over the cap is not copied, one at the cap fills a batch alone,
     a file counts at least one 4 KiB block, a file that states no size is read to its end, and each batch is judged
     with only its own copies on disk."""
     cap = 16 * KIB
@@ -365,6 +368,7 @@ def test_a_scan_that_outlasts_the_runs_time_is_the_pair_alone(home, served_scann
     code, out, err = handing(listed(planted), clock=time.monotonic)
     assert (code, out) == (2, "")
     assert err == f"error: {deadline.RunDeadlineSpent.cut('gitleaks').reason.fact}\n{GENERAL_NEXT}"
+    assert_no_secret(out, err)
 
 
 @pytest.mark.integration
