@@ -293,7 +293,8 @@ def test_a_report_gitleaks_or_quality_cannot_trust_is_exit_2_with_the_pair_alone
     (planted,) = plant(home, {"a.txt": "one\n"})
     code, out, err = handing(listed(planted, home / "gone.txt"))
     assert (code, out) == (2, "")
-    assert err.startswith("error: ") and err.endswith(GENERAL_NEXT)
+    assert err.startswith("error: ")
+    assert err.endswith(GENERAL_NEXT)
     assert_no_secret(out, err)
 
 
@@ -375,20 +376,28 @@ def test_a_scan_that_outlasts_the_runs_time_is_the_pair_alone(home, served_scann
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("scanner", ["not installed", "another version", "no mise"])
-def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(request, home, served_scanners, handing, use_mise, scanner):
-    """HANDED-16: gitleaks missing or at another version, or a machine without mise, is exit 2 with the pair alone, naming
-    the command that installs it."""
+@pytest.mark.parametrize("scanner", ["not installed", "another version"])
+def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(home, served_scanners, handing, use_mise, scanner):
+    """HANDED-16: gitleaks missing or at another version is exit 2 with the pair alone, naming the command that installs it."""
     if scanner == "not installed":
         use_mise(NOT_INSTALLED)
     if scanner == "another version":
         fake_gitleaks(served_scanners, version="1.0.0")
-    if scanner == "no mise":
-        request.getfixturevalue("path_without_mise")
+    assert_install_command_pair(home, handing)
+
+
+@pytest.mark.integration
+def test_a_machine_without_mise_is_the_pair_with_the_install_command(home, handing, path_without_mise):
+    """HANDED-16: a machine without mise is exit 2 with the pair alone, naming the command that installs it."""
+    assert_install_command_pair(home, handing)
+
+
+def assert_install_command_pair(home, handing):
     (planted,) = plant(home, {"a.txt": KEY_LINE})
     code, out, err = handing(listed(planted))
     assert (code, out) == (2, "")
-    assert err.startswith("error: ") and scanners.install_command() in err
+    assert err.startswith("error: ")
+    assert scanners.install_command() in err
     assert_no_secret(out, err)
 
 
@@ -428,10 +437,10 @@ def test_an_empty_name_is_a_wrong_invocation_that_scans_nothing(work, served_sca
 
 @pytest.mark.integration
 @pytest.mark.parametrize("folder", ["repository", "elsewhere"])
-def test_a_run_needs_no_repository_and_no_release(request, served_scanners, handing, folder):
+def test_a_run_needs_no_repository_and_no_release(served_scanners, handing, build_repo, elsewhere, folder):
     """HANDED-3: any folder serves, inside a repository or not; the installed release judges and no release row stands."""
     fake_gitleaks(served_scanners, on_scan=scanning_directory())
-    start = request.getfixturevalue("build_repo")({"a.txt": "one\n"}) if folder == "repository" else request.getfixturevalue("elsewhere")
+    start = build_repo({"a.txt": "one\n"}) if folder == "repository" else elsewhere
     plant(start, {"b.txt": "two\n"})
     judging = PinnedJudging()
     assert handing(b"b.txt\0", folder=start, judging=judging) == (0, "✓ clean · 1 file · <1s\n", "")
