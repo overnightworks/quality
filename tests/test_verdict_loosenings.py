@@ -24,13 +24,15 @@ from tests.support.architecture import (
 )
 from tests.support.baselines import adapter_table, spec_table, twin_table
 from tests.support.generated_files import generated_config
-from tests.support.verdict import declaration, gate_config, job
+from tests.support.verdict import declaration, gate_config, job, verdict_of
+from tests.support.verdict_renames import moved_in_head
 
 CHECKS = gate_config("checks")
 GUARDED = contracts_ini({"guarded": FORBIDDEN})
 QWEN = "GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock"
 PRESENTATOR = "overnightworks/agent-presentator#371 of 2026-10-21"
 TEST_A, TEST_B = "tests/test_a.py", "tests/test_b.py"
+TEST_OLD, TEST_NEW = "tests/test_old.py", "tests/test_new.py"
 GRADIO = "        reason: gradio caps pillow<13; no image input"
 
 
@@ -510,3 +512,21 @@ def test_an_adapter_import_table_loosens_only_by_a_raised_or_added_count_or_its_
 def test_a_test_twin_table_loosens_only_by_a_raised_or_added_count_or_its_removal(baselines, expected):
     """TWIN-22, BASELINE-8: a base without the table is an adoption, and the lines stand last."""
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("head", "code", "expected"),
+    [
+        (twin_table({TEST_NEW: {"twins": 2}}), 0, None),
+        (twin_table({TEST_NEW: {"twins": 1}}), 0, None),
+        (twin_table({TEST_NEW: {"twins": 3}}), 1, f"test twin baseline raises {TEST_NEW} twins 2 -> 3"),
+        (twin_table({TEST_NEW: {"twins": 2, "helpers": 1}}), 1, f"test twin baseline adds {TEST_NEW} helpers 1"),
+    ],
+    ids=["moved and equal", "moved and lowered", "moved and raised", "moved and a kind added"],
+)
+def test_a_renamed_test_file_meets_the_test_twin_counts_of_its_predecessor(capsys, pull_request, head, code, expected):
+    """TWIN-23, BASELINE-12: git's pairing moves the base counts to the new path, and a raise names the head path."""
+    moved_in_head(pull_request, twin_table({TEST_OLD: {"twins": 2}}), head, old=TEST_OLD, new=TEST_NEW)
+    actual_code, output = verdict_of(pull_request[0], capsys)
+    assert (actual_code, expected is None or expected in output, output.count("\n    ! ")) == (code, True, int(code))
