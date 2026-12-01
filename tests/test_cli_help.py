@@ -52,7 +52,7 @@ def entries_under(lines: list[str], heading: str) -> list[str]:
 def path_of(entry: str) -> tuple[str, ...]:
     words: list[str] = []
     for word in entry.split():
-        if not (word.isalpha() and word.islower()):
+        if not (word.replace("-", "").isalpha() and word.islower()):
             break
         words.append(word)
     return tuple(words)
@@ -80,6 +80,9 @@ def test_the_help_stands_in_its_frame(capsys):
         "  merge OWNER/REPO#N --head SHA [--dry-run]\n"
         "      Merge a pull request whose gate is red only for legacy findings or\n"
         "      loosenings, at the head its reviewers judged.\n"
+        "  restore-gate OWNER/REPO\n"
+        "      Switch a repository's quality_gate on again after a merge that was killed\n"
+        "      or could not switch it back.\n"
         "  report\n"
         "      Measure every fleet repository: size, debt, the gate release it pins.\n"
         "\n"
@@ -470,20 +473,8 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
         pytest.param(["verdict", "."], (), "unknown argument{sep}.", "quality verdict", id="a path to verdict"),
         pytest.param(["verdict", "--verbose"], (), "unknown argument{sep}--verbose", "quality verdict", id="the long form of the verdict flag"),
         pytest.param(["verdict", "--he"], (), "unknown argument{sep}--he", "quality verdict", id="an abbreviated help of the verdict"),
-        pytest.param(
-            ["scan-staged"],
-            (),
-            "no command scan-staged{sep}commands: {commands}",
-            "quality",
-            id="the word scan-staged",
-        ),
-        pytest.param(
-            ["scan-staged", "--engines", "x"],
-            (),
-            "no command scan-staged{sep}commands: {commands}",
-            "quality",
-            id="the word scan-staged with an option",
-        ),
+        pytest.param(["scan-staged"], (), "no command scan-staged{sep}commands: {commands}", "quality", id="the word scan-staged"),
+        pytest.param(["scan-staged", "--engines", "x"], (), "no command scan-staged{sep}commands: {commands}", "quality", id="the word scan-staged with an option"),
         pytest.param(["check", "--stag"], (), "unknown argument{sep}--stag", "quality check", id="check --stag"),
         pytest.param(["check", "secrets", "--staged", "--nonsense"], (), "unknown argument{sep}--nonsense", "quality check", id="a stray option beside the staged flag"),
         pytest.param(["check", "docs", "--staged"], (), "no area docs{sep}areas: {areas}", "quality check", id="a wrong area beside the staged flag"),

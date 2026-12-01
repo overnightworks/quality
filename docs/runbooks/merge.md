@@ -35,8 +35,11 @@ Impact: the pull request cannot merge through `aco land` or the ruleset.
 
 Rollback: the command switches the repository's `quality_gate` property off for the merge and back on in every case. To
 undo the merge, revert it with a new pull request. If the property could not be restored the command exits `2` with
-`error: quality_gate MAY STILL BE OFF on <owner/repo>` and the command that switches it on alone below `next:`; run it at
-once, since the repository is ungated until then.
+`error: quality_gate MAY STILL BE OFF on <owner/repo>` and `quality restore-gate <owner/repo>` alone below `next:`. If
+the door was killed instead (a SIGKILL or the out-of-memory kill leaves no line), run `quality restore-gate <owner/repo>`
+the same way. Run it at once, since the repository is ungated until then; it is safe where the gate is already on. An
+install that answers `no command restore-gate` is older than the door that ran: update it, or set the repository's
+`quality_gate` property to `true` by hand.
 
 ## Escalate
 
