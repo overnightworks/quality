@@ -176,8 +176,8 @@ rows, by area:
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
   line of its last twin or copied helper, `test test_c repeats test_a · 3 test twins · ceiling 2`, `helper make_client is also in
   tests/test_b.py · 2 copied test helpers · ceiling 1`) and `can fall` (at `quality/baseline.toml`, `tests/test_a.py · 1 test twin ·
-  ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); so is `spec-citation` without a `[spec_citations]` table, its fact the spec IDs no
-  test cites, the cited IDs no spec defines and the IDs defined twice (CITE-4). With the table its findings are `uncited` (at
+  ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); `spec-citation` without a `[spec_citations]` table is such a note too, its fact the
+  spec IDs no test cites, the cited IDs no spec defines and the IDs defined twice (CITE-4). With the table its findings are `uncited` (at
   the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test`), `undefined` and `retired` (at the
   citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`), `duplicate` (at the later definition,
   `spec ID ST-01 is defined again, first at docs/spec.md:12`) and `can fall` (at `quality/baseline.toml`, `spec ID ST-01 is
@@ -240,7 +240,7 @@ Under `quality check debt --fix` it is `✓
 debt  lowered  N entries · quality/baseline.toml` with a `✓` row per lowered or dropped entry, `✓ debt  moved  N entries
 · quality/baseline.toml` where it moves entries and lowers none, `✓ debt  recorded  N entries, M clone pairs ·
 quality/baseline.toml is new` (`, K job limits` after the pairs where it records the job table, `, K uncited spec IDs` after them where it records the spec table, `, K adapter import exceptions` after those where it records the adapter table, `, T test twins, H copied test helpers` last where it records the twin table, zeros included, TWIN-19), `✓ debt  recorded  K job limits · quality/baseline.toml` with a `✓` row `recorded  K job limits` under
-it (`K uncited spec IDs` for the spec table, CITE-11) (it names the clone pairs recorded beside, and stands in place of the lowered or moved row where entries fall or move in
+it (`K uncited spec IDs` for the spec table, CITE-11, `T test twins, H copied test helpers` for the twin table, TWIN-19) (it names the clone pairs recorded beside, and stands in place of the lowered or moved row where entries fall or move in
 the same fix), `✓ debt  rewritten  quality/baseline.toml` (entries equal, text not), `! debt  N findings
 nothing lowered` or `✗ debt  not fixed  <reason>`; under `--dry-run` it is `~ debt  N to lower` (`N to move`, `to
 record`, `to rewrite  text differs · quality/baseline.toml`; the first recording is `~ debt  to record  N entries, M clone pairs ·
