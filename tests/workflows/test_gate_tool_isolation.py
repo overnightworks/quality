@@ -5,8 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.workflow_steps import the_step_using
+
 ROOT = Path(__file__).parents[2]
 TOOL_DIRECTORY = ".gate-tool"
+SETUP_UV = "astral-sh/setup-uv"
 UNSATISFIABLE_UV = ">=99"
 # setup-uv exports these in CI; they choose uv's cache and Python, never the project or its configuration
 KEPT_UV_VARIABLES = frozenset({"UV_CACHE_DIR", "UV_PYTHON", "UV_PYTHON_INSTALL_DIR"})
@@ -48,3 +51,9 @@ def test_a_caller_checkout_above_the_tool_cannot_take_it_in_or_configure_it(plan
 
     assert run.returncode == 0, run.stderr
     assert Path(run.stdout.strip()).is_relative_to(tool.resolve())
+
+
+@pytest.mark.parametrize("job", ["check", "sonar", "verdict"])
+def test_a_gate_job_sets_up_uv_once_with_its_actions_cache_off(job):
+    """CALLER-15."""
+    assert the_step_using("gate.yml", job, SETUP_UV)["with"]["enable-cache"] is False

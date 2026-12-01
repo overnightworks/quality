@@ -63,6 +63,13 @@ def step(loaded: dict, job: str, name: str) -> dict:
     return next(candidate for candidate in loaded["jobs"][job]["steps"] if candidate["name"] == name)
 
 
+def the_step_using(workflow_name: str, job: str, action: str) -> dict:
+    """The one step of `job` that runs `action`; a job with none or several fails."""
+    steps = [candidate for candidate in workflow(workflow_name)["jobs"][job]["steps"] if str(candidate.get("uses", "")).startswith(f"{action}@")]
+    assert len(steps) == 1, f"{workflow_name} {job} must run {action} in exactly one step, it has {len(steps)}"
+    return steps[0]
+
+
 def step_script(loaded: dict, job: str, name: str) -> str:
     candidate = step(loaded, job, name)
     shell = (
