@@ -43,12 +43,14 @@ def scratch_directory() -> Iterator[Path]:
     """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
 
     Each of those signals raises, so subprocess.run kills its child and the directory goes with the unredacted report in
-    it. SIGKILL and the out-of-memory kill cannot be caught and leave the directory.
+    it. A signal ignored at start stays ignored. SIGKILL and the out-of-memory kill cannot be caught and leave the
+    directory.
     """
     def unwind(signal_number: int, _frame: object) -> None:
         raise SystemExit(128 + signal_number)
 
-    previous = {caught: signal.signal(caught, unwind) for caught in UNWOUND_SIGNALS}
+    unwound = [caught for caught in UNWOUND_SIGNALS if signal.getsignal(caught) != signal.SIG_IGN]
+    previous = {caught: signal.signal(caught, unwind) for caught in unwound}
     try:
         with tempfile.TemporaryDirectory() as scratch:
             yield Path(scratch)

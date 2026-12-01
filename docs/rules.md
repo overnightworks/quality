@@ -1416,6 +1416,7 @@ staged change without the commit). Under it stands
   hash, and deletes the directory on every exit path (success, gitleaks failure, parse error).
 - SECRET-30: A SIGTERM, SIGHUP or SIGQUIT during the scan is an exit path too: gitleaks dies with its group, the
   directory goes, and the exit is `128` plus the signal. SIGKILL and the out-of-memory kill cannot be caught and leave it.
+- SECRET-31: A signal ignored at the start, as SIGHUP is under `nohup`, stays ignored during the scan.
 - SECRET-10: The value
   reaches no stdout, stderr, log, exception text or retained file;
 
