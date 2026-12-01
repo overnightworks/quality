@@ -69,7 +69,7 @@ def test_a_job_is_above_the_limit_at_its_p90_only_from_five_samples_and_the_slow
     assert reading.over_limit == (("e2e", timedelta(seconds=900)), ("tests", timedelta(seconds=800)))
 
 
-UNREADABLE = [
+UNREADABLE_PAGES = [
     pytest.param(OSError("down"), id="read fails"),
     pytest.param(b"not json", id="page is no json"),
     pytest.param(json.dumps({"jobs": [{"name": "x"}]}).encode(), id="job lacks its moments"),
@@ -78,7 +78,7 @@ UNREADABLE = [
 ]
 
 
-@pytest.mark.parametrize("page", UNREADABLE)
+@pytest.mark.parametrize("page", UNREADABLE_PAGES)
 def test_a_listing_that_cannot_be_read_leaves_its_commit_out_of_the_sample_and_still_counts_as_a_call(page):
     """FLEET-143."""
     reading, calls = read([job(ran=60)], page, [job(ran=60)])
@@ -91,7 +91,7 @@ def test_the_numbers_of_a_repository_with_an_unreadable_listing_come_from_the_co
     assert (reading.commits, reading.chain, reading.waiting) == (2, timedelta(seconds=100), timedelta(seconds=900))
 
 
-@pytest.mark.parametrize("page", UNREADABLE)
+@pytest.mark.parametrize("page", UNREADABLE_PAGES)
 def test_a_repository_none_of_whose_listings_can_be_read_shows_cannot_read_jobs(page):
     """FLEET-143: the paragraph after it."""
     reading, calls = read(page, page)
