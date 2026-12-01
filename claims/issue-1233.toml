@@ -1,0 +1,8 @@
+claim_id = "eea454e5604d4a50b95d75b7faf687ec"
+agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
+role = "builder"
+base = "95e8f894021d610743eb1007b85a07e1f3b034f3"
+branch = "claude/issue-1233-the-verdict-judges-loosenings-against-th"
+scope = [".github/workflows/gate.yml", "docs/gate.md", "docs/rules.md", "src/quality/checkout.py", "src/quality/verdict.py", "tests"]
+opened_commit = "3b2ae1ecfc7a7ffe51b518064e5dce2595760337"
+whole_reason = "The base the verdict reads, its refusal, the spec lines that name it and the test fixtures that build a pull request's checkout are one change: a fixture left on the old base variable judges nothing the new code reads."
