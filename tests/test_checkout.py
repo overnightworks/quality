@@ -361,7 +361,8 @@ def test_release_dates_are_the_commit_times_of_annotated_and_lightweight_tags(ga
 def test_a_release_s_download_address_is_its_asset_on_the_gate_repository():
     """RELEASE-26, PIN-51: a release's file is downloaded from GitHub's asset path of the gate repository, under the tag."""
     address = urlsplit(checkout.release_download_address("v0.31.0", "asset.whl"))
-    assert f"{address.scheme}://{address.netloc}" == checkout.GITHUB.rstrip("/")
+    origin = f"{address.scheme}://{address.netloc}"
+    assert origin == checkout.GITHUB.rstrip("/")
     assert address.path.removeprefix("/").split("/") == [
         *checkout.GATE_REPOSITORY.split("/"), "releases", "download", "v0.31.0", "asset.whl",
     ]

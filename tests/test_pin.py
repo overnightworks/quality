@@ -621,8 +621,9 @@ def test_a_release_wheel_whose_tag_stands_at_another_commit_is_the_misnamed_pin(
     """PIN-52, PIN-10: where the remote shows the release at another commit than the pin, the run is the pair of a
     misnamed pin, and no record is kept."""
     wheel_scene.tag_at(wheel_scene.elsewhere)
+    running, environment = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment()
     with pytest.raises(CannotJudge) as refused:
-        judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment())
+        judge(wheel_scene, running, environment)
     assert (refused.value.reason.fact, refused.value.reason.next_steps, wheel_scene.is_recorded()) == (
         f"the gate pins {wheel_scene.commit[:7]} as {WHEEL_RELEASE}, but quality's {WHEEL_RELEASE} is {wheel_scene.elsewhere[:7]}",
         (pin.COMMENT_STEP,), False,
@@ -633,8 +634,9 @@ def test_a_release_wheel_whose_tag_stands_at_another_commit_is_the_misnamed_pin(
 @EVERY_ENTRY
 def test_a_release_wheel_without_an_answer_from_the_remote_is_the_offline_pair(wheel_scene, judge):
     """PIN-52, PIN-27: where the ask fails and no record stands, the run is the pair of an unreachable remote."""
+    running, environment = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment(reachable=False)
     with pytest.raises(CannotJudge) as refused:
-        judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment(reachable=False))
+        judge(wheel_scene, running, environment)
     assert (refused.value.reason.fact, refused.value.reason.next_steps) == (
         f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer", (Instruction(f"{CHECK}, once online"),),
     )

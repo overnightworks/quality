@@ -170,16 +170,18 @@ def test_the_requirements_name_every_runtime_package_by_its_hashes_and_the_fleet
 
 def test_a_locked_package_without_a_hash_is_refused_by_name(tmp_path):
     """RELEASE-26: a package the lock gives no hash is never written unhashed."""
+    packages, wheels = locked_packages("click==8.5.0\n"), wheels_of(tmp_path)
     with pytest.raises(Refused, match="click==8.5.0"):
-        requirements_text(locked_packages("click==8.5.0\n"), wheels_of(tmp_path), str)
+        requirements_text(packages, wheels, str)
 
 
 def test_a_package_from_git_without_a_built_wheel_is_refused_by_name(tmp_path):
     """RELEASE-26: every fleet package the lock takes from git has its wheel in the set."""
     wheels = wheels_of(tmp_path)
     del wheels["overnightworks-logline"]
+    packages = locked_packages(RUNTIME)
     with pytest.raises(Refused, match="overnightworks-logline"):
-        requirements_text(locked_packages(RUNTIME), wheels, str)
+        requirements_text(packages, wheels, str)
 
 
 def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_locked_commits(tools, tmp_path, capsys):
