@@ -256,7 +256,7 @@ def test_a_quality_wheel_of_another_name_than_its_version_names_refuses_the_buil
 
 
 def test_a_refusal_after_the_wheels_are_built_leaves_a_dist_that_a_rerun_accepts(tools, tmp_path, capsys):
-    """RELEASE-26: a refusal removes the files this build made, so the same command can run again."""
+    """A refusal removes the files this build made, so the same command can run again."""
     (tmp_path / "dist").mkdir()
     tools.scenario(wheel_name="overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl")
     code, dist, _ = run_build(tmp_path, capsys)
@@ -264,14 +264,14 @@ def test_a_refusal_after_the_wheels_are_built_leaves_a_dist_that_a_rerun_accepts
 
 
 def test_a_build_without_uv_on_the_path_is_refused_and_creates_no_dist(tmp_path, monkeypatch, capsys):
-    """RELEASE-26: a missing `uv` is a refusal naming it, not a traceback, and no `dist` is left behind."""
+    """A missing `uv` is a refusal naming it, not a traceback, and no `dist` is left behind."""
     monkeypatch.setenv("PATH", str(tmp_path))
     code, dist, error = run_build(tmp_path, capsys)
     assert (code, error.startswith("Refused:"), "uv" in error, dist.exists()) == (1, True, True, False)
 
 
 def test_a_failed_command_is_named_with_all_its_words():
-    """RELEASE-26: a refusal tells which command ran, whole, so its subcommand is not cut off."""
+    """A refusal tells which command ran, whole, so its subcommand is not cut off."""
     with pytest.raises(Refused, match=r" fetch` exited 3"):
         run([sys.executable, "-c", "raise SystemExit(3)", "fetch"])
 
