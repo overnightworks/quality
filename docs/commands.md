@@ -47,11 +47,9 @@ Reference for the engineer or operator who runs `quality check --fix`, `quality 
 
 Ruled by the operator:
 
-- Seven areas, `files`, `debt`, `imports`, `secrets`, `workflows`, `dependencies` and `code`; the `code` line of
-  `quality check --help`, `code  Python source: security findings and print calls`; and the `secrets` line
-  `secrets in the committed history` (HELP-3).
+- Seven areas, `files`, `debt`, `imports`, `secrets`, `workflows`, `dependencies` and `code`; and the `secrets` line of
+  `quality check --help`, `secrets in the committed history` (HELP-3).
 - The areas replace the rule names in the verdict (CLOSING-6); `quality check --help` says which rules an area holds.
-  `code` holds `python-security` and `python-print`.
 
 What a run that names areas judges and prints is in [rules](rules.md).
 
