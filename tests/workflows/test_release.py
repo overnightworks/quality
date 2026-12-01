@@ -167,7 +167,7 @@ def test_the_tag_call_is_this_repository_s_own_and_gets_the_gated_commit(release
 
 
 def test_the_build_checks_out_the_dispatched_commit_without_a_ref(release):
-    """RELEASE-4, RELEASE-6, RELEASE-7, RELEASE-18."""
+    """RELEASE-6, RELEASE-18."""
     checkout = step(release, "build", CHECKOUT_STEP)["with"]
     assert "ref" not in checkout
     assert "repository" not in checkout
