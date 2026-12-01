@@ -1,7 +1,0 @@
-claim_id = "63afd76e7ca24cf39f565dcad4a329a3"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "bca69aa3c812738e0b25443f5fb56dfae0c77c79"
-branch = "claude/issue-1167-joined-coverage"
-scope = ["docs/proof.md", "docs/sonar.md"]
-opened_commit = "6a43dce4f8050bf5fce88c6d6019fecc75a8e104"
