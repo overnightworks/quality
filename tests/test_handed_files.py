@@ -157,7 +157,7 @@ def test_a_hostile_file_name_never_reaches_a_stream(home, installed_scanners, ha
 def test_nothing_a_handed_folder_or_the_working_directory_holds_changes_what_is_found(tmp_path, work, installed_scanners, handing):
     """HANDED-1, HANDED-10: a `.gitleaksignore` or `.gitleaks.toml` in the working directory or in a handed file's
     folder, and `gitleaks:allow` on the line, silence nothing, and a keyed file there that was not handed is not scanned."""
-    fingerprints = "\n".join(f"{prefix}{name}:aws-access-token:1" for prefix in ("", "tree/1/", "tree/2/", "1/", "2/") for name in ("a.txt", "b.txt"))
+    fingerprints = "\n".join(f"{prefix}{name}:aws-access-token:1" for prefix in ("", f"{handed_files.TREE}/1/", f"{handed_files.TREE}/2/", "1/", "2/") for name in ("a.txt", "b.txt"))
     plant(work, {".gitleaksignore": fingerprints, ".gitleaks.toml": "[allowlist]\npaths = ['''.*''']\n", "unhanded.txt": KEY_LINE})
     first, second = plant(tmp_path / "folders", {"one/a.txt": f"{KEY_LINE.rstrip()}  # gitleaks:allow\n", "two/b.txt": KEY_LINE})
     plant(tmp_path / "folders", {"one/.gitleaksignore": fingerprints, "two/.gitleaksignore": fingerprints})
@@ -255,17 +255,17 @@ def test_the_cap_is_worded_in_the_unit_it_fills():
     [
         pytest.param(("elsewhere/a.txt", 1, "aws-access-token"), id="a file outside the copies"),
         pytest.param((FAKE_KEY, 1, "aws-access-token"), id="a file that is the key"),
-        pytest.param((f"tree/{FAKE_KEY}/a.txt", 1, "aws-access-token"), id="a position that is the key"),
-        pytest.param(("tree/0/a.txt", 1, "aws-access-token"), id="position 0"),
-        pytest.param(("tree/3/a.txt", 1, "aws-access-token"), id="the position after the last"),
-        pytest.param(("tree/2/a.txt", 1, "aws-access-token"), id="a position that was not copied"),
-        pytest.param(("tree/1/a.txt", 1, FAKE_KEY), id="a rule id that is the key"),
-        pytest.param(("tree/1/a.txt", 1, "no such rule"), id="a rule id with a space"),
-        pytest.param(("tree/1/a.txt", 1, "Aws-Token"), id="a rule id in upper case"),
-        pytest.param('printf \'[{"File":"tree/1/a.txt"}\\342\\202\' > "$report"; exit 7', id="a report that is not UTF-8"),
+        pytest.param((f"{handed_files.TREE}/{FAKE_KEY}/a.txt", 1, "aws-access-token"), id="a position that is the key"),
+        pytest.param((f"{handed_files.TREE}/0/a.txt", 1, "aws-access-token"), id="position 0"),
+        pytest.param((f"{handed_files.TREE}/3/a.txt", 1, "aws-access-token"), id="the position after the last"),
+        pytest.param((f"{handed_files.TREE}/2/a.txt", 1, "aws-access-token"), id="a position that was not copied"),
+        pytest.param((f"{handed_files.TREE}/1/a.txt", 1, FAKE_KEY), id="a rule id that is the key"),
+        pytest.param((f"{handed_files.TREE}/1/a.txt", 1, "no such rule"), id="a rule id with a space"),
+        pytest.param((f"{handed_files.TREE}/1/a.txt", 1, "Aws-Token"), id="a rule id in upper case"),
+        pytest.param(f'printf \'[{{"File":"{handed_files.TREE}/1/a.txt"}}\\342\\202\' > "$report"; exit 7', id="a report that is not UTF-8"),
         pytest.param(f'printf \'[{{"File":"{FAKE_KEY}"\' > "$report"; exit 7', id="a report that is no JSON"),
         pytest.param('echo "[]" > "$report"; exit 7', id="exit 7 with no leak"),
-        pytest.param('printf \'[{"File":"tree/1/a.txt","StartLine":1,"RuleID":"a-rule"}]\' > "$report"; exit 0', id="exit 0 with a leak"),
+        pytest.param(f'printf \'[{{"File":"{handed_files.TREE}/1/a.txt","StartLine":1,"RuleID":"a-rule"}}]\' > "$report"; exit 0', id="exit 0 with a leak"),
         pytest.param(f'echo "aws_access_key_id = {FAKE_KEY}" >&2; exit 3', id="a failing gitleaks with the key on stderr"),
         pytest.param(f'printf \'["{FAKE_KEY}"]\' > "$report"; exit 7', id="a leak that is the key"),
     ],
@@ -296,7 +296,7 @@ def test_what_gitleaks_writes_to_its_streams_is_never_echoed_without_v(home, ser
 def test_a_value_in_the_report_beyond_the_three_fields_is_never_read_or_printed(home, served_scanners, handing, reporting):
     """HANDED-11, HANDED-18: with `Secret` and `Match` holding the key, the row prints from `File`, `StartLine` and
     `RuleID` alone."""
-    fake_gitleaks(served_scanners, on_scan=scanning_directory(reporting(("tree/1/a.txt", 4, "aws-access-token"), Secret=FAKE_KEY, Match=FAKE_KEY)))
+    fake_gitleaks(served_scanners, on_scan=scanning_directory(reporting((f"{handed_files.TREE}/1/a.txt", 4, "aws-access-token"), Secret=FAKE_KEY, Match=FAKE_KEY)))
     (planted,) = plant(home, {"a.txt": "one\n"})
     code, out, err = handing(listed(planted))
     assert (code, out, err) == (1, found("1:4") + FIX + "! 1 finding in 1 file · <1s\n", "")
@@ -313,7 +313,7 @@ def test_a_value_in_the_report_beyond_the_three_fields_is_never_read_or_printed(
 )
 def test_verbose_shows_the_exit_and_the_stderr_gitleaks_cleared(home, served_scanners, handing, reporting, stderr_line, leaks, exit_row, shown):
     """HANDED-19: under `-v` each run's exit stands as a row, and its stderr only once gitleaks cleared it."""
-    report = reporting(("tree/1/a.txt", 1, "aws-access-token")) if leaks else CLEAN_REPORT
+    report = reporting((f"{handed_files.TREE}/1/a.txt", 1, "aws-access-token")) if leaks else CLEAN_REPORT
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY), on_git=scanning_directory(f'echo "{stderr_line}" >&2; {report}')))
     (planted,) = plant(home, {"a.txt": "one\n"})
     code, out, err = handing(listed(planted), "-v")
@@ -334,7 +334,7 @@ def test_an_interrupt_while_gitleaks_stalls_ends_the_run_and_deletes_every_copy(
         process.stdin.write(listed(planted))
         process.stdin.close()
         started = time.monotonic()
-        while not list(scratch_parent.glob("*/tree/1/a.txt")):
+        while not list(scratch_parent.glob(f"*/{handed_files.TREE}/1/a.txt")):
             assert time.monotonic() - started < 30, "gitleaks never started"
             time.sleep(0.05)
         process.send_signal(terminator)
@@ -427,12 +427,12 @@ def test_findings_stand_first_by_position_line_and_rule_and_the_unchecked_files_
     """HANDED-6, HANDED-14: the findings stand in the order of positions, a file's by line and then rule, each leak a row
     with no line where the rule reads only the name; the `✗` rows follow, and the error counts the findings of the others."""
     leaks = [
-        ("tree/4/c", 9, "zeta"),
-        ("tree/3/b", 5, "z-rule"),
-        ("tree/3/b", 5, "a-rule"),
-        ("tree/3/b", 1, "m-rule"),
-        ("tree/3/b", 0, "name-rule"),
-        ("tree/1/a", 2, "a-rule"),
+        (f"{handed_files.TREE}/4/c", 9, "zeta"),
+        (f"{handed_files.TREE}/3/b", 5, "z-rule"),
+        (f"{handed_files.TREE}/3/b", 5, "a-rule"),
+        (f"{handed_files.TREE}/3/b", 1, "m-rule"),
+        (f"{handed_files.TREE}/3/b", 0, "name-rule"),
+        (f"{handed_files.TREE}/1/a", 2, "a-rule"),
     ]
     fake_gitleaks(served_scanners, on_scan=scanning_directory(reporting(*leaks)))
     a, b, c = plant(home, {"a": "x\n", "b": "x\n", "c": "x\n"})
@@ -484,7 +484,7 @@ def test_a_batch_that_fails_after_a_batch_that_found_something_prints_no_row(hom
     monkeypatch.setattr(handed_files, "COPY_CAP_BYTES", cap)
     leaking_once = (
         'if [ "$(grep -c "^run$" "$0.runs")" = 1 ]; then\n'
-        '  printf \'[{"File":"tree/1/a","StartLine":1,"RuleID":"a-rule","Commit":"","Secret":"REDACTED"}]\' > "$report"; exit 7\n'
+        f'  printf \'[{{"File":"{handed_files.TREE}/1/a","StartLine":1,"RuleID":"a-rule","Commit":"","Secret":"REDACTED"}}]\' > "$report"; exit 7\n'
         "fi\n"
         "exit 7"
     )
