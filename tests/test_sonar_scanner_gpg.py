@@ -167,6 +167,7 @@ def test_a_signature_by_an_expired_signing_subkey_is_refused(make_signer, tmp_pa
     code, out, err = run_command(tmp_path, capsys, signer.public_key(), signer.fingerprint, payload, signature)
     assert (code, out, installed(tmp_path)) == (2, "", False)
     assert sonar_scanner.KEY_FILE_NAME in err
+    assert sonar_scanner.EXPIRED_SIGNING_KEY in err
 
 
 def test_a_key_file_with_two_primary_keys_is_refused(make_signer, tmp_path, capsys):
