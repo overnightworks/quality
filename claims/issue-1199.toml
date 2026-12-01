@@ -3,6 +3,6 @@ agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
 role = "builder"
 base = "b2a8b56c288adc9feacca5c2b8bff02901ee1cfa"
 branch = "claude/issue-1199-coverage-floor"
-scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/proof.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/coverage_config.py", "src/quality/coverage_floor.py", "src/quality/pytest_options.py", "src/quality/report.py", "src/quality/rules.py", "tests/test_check.py", "tests/test_cli_help.py", "tests/test_coverage_floor.py", "tests/test_pytest_options.py"]
+scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/proof.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/coverage_config.py", "src/quality/coverage_floor.py", "src/quality/pytest_options.py", "src/quality/report.py", "src/quality/rules.py", "tests/support/architecture.py", "tests/support/check.py", "tests/test_check.py", "tests/test_cli_help.py", "tests/test_coverage_floor.py", "tests/test_pytest_options.py", "tests/test_run_script_rule.py", "tests/test_scanners.py"]
 opened_commit = "f361532d2634de4b96da070933ba3547a72d60c7"
 whole_reason = "The reader, the rule, its spec lines and the matrix tests are one behaviour: a spec line without its citing test is red, and the rule without its section binds no repository."
