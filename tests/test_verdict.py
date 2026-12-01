@@ -596,7 +596,7 @@ def test_an_advisory_allowance_declares_its_own_loosening(judged, base, head, ex
 
 
 def test_a_run_without_a_base_judges_no_advisory_allowance(judged):
-    """VERDICT-61: a push or merge group judges no loosening, so a new allowance leaves it green."""
+    """VERDICT-61: a run without a pull request judges no loosening, so a new allowance leaves it green."""
     assert judged(gate_config("A"), gate_config("A") + allowance_config(), A_RAN, with_base=False) == (0, ["✓ green"])
 
 

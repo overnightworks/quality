@@ -1261,7 +1261,7 @@ It applies these rules:
   - BASELINE-25: Only the head's malformed baseline adds `restore quality/baseline.toml from git, or repair it by hand`
     (an unknown table adds `run the quality release your gate pins` instead): a pull request cannot rewrite its base.
   - BASELINE-26 (retired).
-  - BASELINE-27: Outside a pull request (push, `merge_group`, `workflow_dispatch`) the verdict has no base,
+  - BASELINE-27: Without a pull request the verdict has no base,
   - BASELINE-28: so the base is never read and only `check` holds the tree.
 
   A lizard update that measures a function higher therefore turns the pull request that takes it red; a ruled raise is
