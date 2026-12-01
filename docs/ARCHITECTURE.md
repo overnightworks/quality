@@ -119,8 +119,10 @@ quality and installs the three mise scanners from `src/quality/mise/`. `codeql.y
 with its caller contract in [codeql](codeql.md), and `code-scanning.yml` quality's own caller of it. quality's CI runs
 its suite with coverage and calls its local `gate.yml`. `report.yml` runs the fleet report weekly and lists the organizations' public repositories with the job's read-only token. The
 report writes no repository and opens no issue: its measuring job holds `contents: read`, and a second job deploys the weekly
-CI-time file to the repository's GitHub Pages with `pages: write` and `id-token: write`, on the default branch only. `release.yml`, dispatched with a version, calls the reusable `release-gate.yml`, then builds and runs
-`scripts/verify_release.py`; its tag job calls `release-tag.yml` and is the only job that writes to the repository
+CI-time file to the repository's GitHub Pages with `pages: write` and `id-token: write`, on the default branch only. `release.yml`, dispatched with a version, calls the reusable `release-gate.yml`, then builds the release's wheel set
+(`scripts/build_wheel_set.py`: wheels of quality and of the fleet packages `uv.lock` takes from git, built in
+isolation, held to the backends the lock pins by hash, by a script that runs in an empty environment and never syncs the project, and a `requirements.txt` naming every runtime package by its hashes) and runs
+`scripts/verify_release.py` in the environment the set installs into; its tag job publishes the set and calls `release-tag.yml` and is the only job that writes to the repository
 ([release](release.md)). `image.yml` is the reusable image build an app's release calls; it pushes to GHCR and attests
 ([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which uv prepares into its cache;
 quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
@@ -140,7 +142,9 @@ public by design: repository names and numbers, no commit author and no run text
 the Pages permissions in its job only, and the consumer needs no token. A workflow's pin selects which code runs
 locally. The gate's tool is its own uv workspace root, so a caller's checkout above it cannot take it in or configure
 it. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
-asked before every fetch, and remembered per machine by a record that only a matched answer writes. The door reads that
+asked before every fetch, and remembered per machine by a record that only a matched answer writes. That holds for a
+wheel too: one its installer fetched from its own version's download address on quality's release runs as a pinned commit
+only after the same ask, and a wheel from any other address never does. The door reads that
 pin through `gh` at the pull request's merge commit and checks every listed name before it shapes a request; for
 quality itself it runs the installed quality, never the pull request's own code. The Sonar token's boundary stands in
 [sonar](sonar.md#quality-sonar-findings). The advisory archive is an unsigned zip over TLS; a local copy is used only

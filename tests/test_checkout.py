@@ -3,10 +3,14 @@ import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
+from packaging.tags import Tag
+from packaging.utils import canonicalize_name, parse_wheel_filename
+from packaging.version import Version
 
-from quality import checkout, cli, process
+from quality import DISTRIBUTION, checkout, cli, process
 from tests.support.door import CHECK_WORD, FIX_WORDS, check_door, door_in
 from tests.support.git_repositories import git, head_commit, make_repo, tag_release
 from tests.support.github_remote import with_github_remote
@@ -352,3 +356,20 @@ def test_release_dates_are_the_commit_times_of_annotated_and_lightweight_tags(ga
     tag_release(directory, "v0.3.0", datetime(2026, 11, 3, tzinfo=UTC))
     assert checkout.read_release_dates(process.Anonymous(), ["v0.1.0", "v0.2.0"]) == {"v0.1.0": first, "v0.2.0": second}
     assert checkout.read_release_dates(process.Anonymous(), []) == {}
+
+
+def test_a_release_s_download_address_is_its_asset_on_the_gate_repository():
+    """RELEASE-26, PIN-51: a release's file is downloaded from GitHub's asset path of the gate repository, under the tag."""
+    address = urlsplit(checkout.release_download_address("v0.31.0", "asset.whl"))
+    origin = f"{address.scheme}://{address.netloc}"
+    assert checkout.GITHUB.rstrip("/") == origin
+    assert address.path.removeprefix("/").split("/") == [
+        *checkout.GATE_REPOSITORY.split("/"), "releases", "download", "v0.31.0", "asset.whl",
+    ]
+
+
+@pytest.mark.parametrize("version", ["0.31.0", "0.31.1.dev7+gabc1234"], ids=["a release", "a development version"])
+def test_quality_s_wheel_file_name_is_the_pure_python_wheel_of_its_version(version):
+    """RELEASE-26, PIN-51: quality's wheel carries the distribution's name and the version, for every Python and platform."""
+    name, parsed, build, tags = parse_wheel_filename(checkout.quality_wheel_name(version))
+    assert (name, parsed, build, tags) == (canonicalize_name(DISTRIBUTION), Version(version), (), frozenset({Tag("py3", "none", "any")}))
