@@ -1,8 +1,0 @@
-claim_id = "9744a1391b96409c993b870a6f237fa9"
-agent = "Claude 1daab31e-bb6e-4a6b-948c-96d7651a6783"
-role = "builder"
-base = "9a058124866fc5d4bd6f69b981591aec8eba2c7b"
-branch = "claude/issue-1172-release-v0-30-0"
-scope = [".github/workflows/gate.yml", "docs/commands.md", "docs/gate.md", "docs/rules.md", "src/quality/rules.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py"]
-opened_commit = "7d31c3935ab214206ae69a4009d541234ff2a738"
-whole_reason = "One release pull request: the release constant, the gate pins, the sentences that name the release and the matrix cases that prove it change together, since any part alone tags a release that lies about itself."
