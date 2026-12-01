@@ -364,6 +364,21 @@ def test_the_quality_gate_is_read_only_after_the_commit_matched_and_no_finding_w
 
 
 @pytest.mark.parametrize(
+    "sonar_kwargs",
+    [{"main_analysed": False}, {"legacy": 0}],
+    ids=["the default branch not analysed", "no legacy finding"],
+)
+def test_a_failed_quality_gate_is_named_before_the_legacy_refusals(sonar_kwargs, capsys):
+    """MERGE-139, MERGE-140: the gate's conditions are named, not `legacy unknown` or `no legacy finding`."""
+    gate = gate_error(failed_condition())
+    code, out, _ = run(FakeGh(), capsys, transport=sonar(gate=gate, **sonar_kwargs))
+    assert code == 1
+    assert "quality gate failed: 1 condition" in out
+    assert "legacy unknown" not in out
+    assert "no legacy finding" not in out
+
+
+@pytest.mark.parametrize(
     "gate",
     [
         {"projectStatus": {"status": "NONE", "conditions": []}},
