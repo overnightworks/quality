@@ -3,8 +3,6 @@
 import ast
 from collections.abc import Iterator
 
-type Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-
 
 def bound_names(node: ast.AST) -> Iterator[str]:
     """The names a node binds, in any form: a target, walrus, `del`, import alias, `except` name, definition or match capture."""
@@ -35,4 +33,5 @@ def scope_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
         node = pending.pop()
         yield node
         inner = _inner_scope_children(node)
-        pending.extend(child for child in ast.iter_child_nodes(node) if not any(child is held for held in inner))
+        held = {id(child) for child in inner}
+        pending.extend(child for child in ast.iter_child_nodes(node) if id(child) not in held)
