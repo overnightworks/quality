@@ -1,0 +1,19 @@
+name: probe-1033
+on:
+  push:
+    branches: [claude/issue-1033-probe-job-token-update]
+permissions: {}
+jobs:
+  update:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Add an empty commit with the job token
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --allow-empty -m 'Probe 1033: an update by the job token'
+          git push
