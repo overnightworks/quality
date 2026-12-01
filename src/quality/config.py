@@ -248,8 +248,8 @@ class Allowance(NamedTuple):
 class SpecCitationDeclarations(NamedTuple):
     """What `[spec_citations]` declares: the prefixes another repository defines and the documents others implement."""
 
-    foreign_prefixes: tuple[ForeignPrefix, ...] = ()
-    implemented_documents: tuple[ImplementedDocument, ...] = ()
+    foreign_prefixes: tuple[ForeignPrefix, ...]
+    implemented_documents: tuple[ImplementedDocument, ...]
 
 
 @dataclass(frozen=True)

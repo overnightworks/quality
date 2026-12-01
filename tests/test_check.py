@@ -11,7 +11,19 @@ from typing import NamedTuple
 
 import pytest
 
-from quality import advisories, check, cli, config, config_entries, deadline, env_file, installation, report, scanners
+from quality import (
+    advisories,
+    check,
+    cli,
+    config,
+    config_allowances,
+    config_entries,
+    deadline,
+    env_file,
+    installation,
+    report,
+    scanners,
+)
 from quality.compose import is_compose_file
 from quality.report import CannotJudge, Command, Example, Finding, FindingEvent, Reason, Unparsable, printable
 from quality.rules import Area, Rule
@@ -24,6 +36,7 @@ from tests.support.check import (
     check_streams,
     clock_past_the_deadline,
     compose,
+    copy_block,
     env_row_stands,
     installed_ruff,
     is_clean,
@@ -38,7 +51,15 @@ from tests.support.check import (
     rule_notes,
 )
 from tests.support.check import check_output as run
-from tests.support.config_refusals import DOCUMENT_AREAS, ENDS_NEED, GATE, Refusal, check_refusals
+from tests.support.config_refusals import (
+    DOCUMENT_AREAS,
+    ENDS_NEED,
+    GATE,
+    GATE_ONLY,
+    Refusal,
+    all_refusals,
+    check_refusals,
+)
 from tests.support.door import check_door
 from tests.support.generated_files import generated_config
 from tests.support.processes import process_is_gone
@@ -519,6 +540,24 @@ def test_a_root_entry_without_ends_refuses_the_files_row_alone(build_repo, capsy
     refused = [area for area in DOCUMENT_AREAS if f"{refusal_row(area)}" in out]
     shown = err.count(f"next: {report.CONFIG_EXAMPLE_LABEL}:")
     assert (code, refused, f"{refusal_row('files')}{fact}" in out, env_row_stands(out), shown) == (2, ["files"], True, True, 1)
+    assert err.count(copy_block(config_allowances.ROOT_ALLOWANCE_EXAMPLE)) == 1
+
+
+GATE_REFUSALS = [
+    pytest.param(refusal.text, id=refusal.id)
+    for refusal in all_refusals()
+    if refusal.loaders == GATE_ONLY and refusal.text is not None and refusal.text.startswith(("[gate", "gate"))
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("gate", GATE_REFUSALS)
+def test_check_refuses_no_row_for_a_gate_error_and_reads_mandatory_jobs_leniently(build_repo, capsys, gate):
+    """CHECK-10: a [gate] error neither refuses a row nor stops the run; the check reads only mandatory_jobs, leniently."""
+    code, out, err = check_streams(capsys, build_repo({config_entries.CONFIG_PATH: gate}))
+    assert code == 0
+    assert CLEAN_VERDICT in out
+    assert "✗" not in out + err
 
 
 @pytest.mark.integration
