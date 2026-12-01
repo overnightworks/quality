@@ -1,20 +1,13 @@
 import posixpath
 import re
-from pathlib import Path
 
 import pytest
-import yaml
 
-from tests.support.workflow_steps import the_step_using
+from tests.support.workflow_steps import the_step_using, workflow
 
-WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
 MISE_ACTION_NAME = "jdx/mise-action"
-MISE_ACTION = re.compile(r"jdx/mise-action@[0-9a-f]{40}")
+MISE_ACTION = re.compile(rf"{re.escape(MISE_ACTION_NAME)}@[0-9a-f]{{40}}")
 GIVEN_FALSE = ("cache", "env", "export_path", "add_shims_to_path")
-
-
-def load(name: str) -> dict:
-    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
 def test_the_check_job_installs_the_scanners_through_one_pinned_mise_step():
@@ -65,7 +58,7 @@ def test_the_tests_job_installs_the_same_scanners_as_the_gate_and_runs_no_check(
         key: value for key, value in gate_step["with"].items() if key != "working_directory"
     }
     assert tests_step["uses"] == gate_step["uses"]
-    assert [step for step in load("ci.yml")["jobs"]["tests"]["steps"] if "quality check" in step.get("run", "")] == []
+    assert [step for step in workflow("ci.yml")["jobs"]["tests"]["steps"] if "quality check" in step.get("run", "")] == []
 
 
 def test_both_install_steps_let_mise_retry_a_download_the_same_whole_number_of_times():
