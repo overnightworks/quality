@@ -318,9 +318,14 @@ def test_a_failed_quality_gate_is_refused_naming_each_failed_condition(capsys):
     """MERGE-139: a gate that failed refuses at the `! sonar` row with each failed condition below it, though the pull
     request adds no finding and the default branch has legacy ones."""
     gh = FakeGh()
-    code, out, _ = run(gh, capsys, transport=sonar(gate=gate_error(failed_condition())))
+    gate = gate_error(failed_condition(), failed_condition(metric="new_security_rating", comparator="GT", actual="2", threshold="1"))
+    code, out, _ = run(gh, capsys, transport=sonar(gate=gate))
     assert code == 1
-    assert "  ! sonar         refused        quality gate failed: 1 condition\n    ! new_coverage is 70.0, the gate needs at least 80\n" in out
+    assert (
+        "  ! sonar         refused        quality gate failed: 2 conditions\n"
+        "    ! new_coverage is 70.0, the gate needs at least 80\n"
+        "    ! new_security_rating is 2, the gate needs at most 1\n"
+    ) in out
     changed_nothing(gh)
 
 
