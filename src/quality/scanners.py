@@ -220,7 +220,7 @@ class DirectoryLeak:
     rule: str
 
 
-def scan_directory(binary: Path, scratch: Path, source: str, deadline: RunDeadline, log: ScannerLog = no_log) -> list[DirectoryLeak]:
+def scan_directory(binary: Path, scratch: Path, source: str, deadline: RunDeadline, log: ScannerLog) -> list[DirectoryLeak]:
     """The leaks gitleaks reports for the folder `source` below `scratch`, where it stands: `dir` with several paths scans
     its working directory, and gitleaks reads `.gitleaksignore` from there, so `scratch` holds only what quality put in
     it. `--redact` keeps every value out of the report, and a handed file has no allowance to hash one by."""

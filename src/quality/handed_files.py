@@ -154,17 +154,19 @@ class _Batch:
         """The leaks of the copies, each at its file's position; the copies are deleted before this returns."""
         if not self.positions:
             return []
-        leaks = [self._at_position(leak) for leak in scanners.scan_directory(binary, scratch, TREE, deadline, log)]
+        folders = {str(position): position for position in self.positions}
+        leaks = [_at_position(leak, folders) for leak in scanners.scan_directory(binary, scratch, TREE, deadline, log)]
         shutil.rmtree(self.folder)
         self.counted, self.positions = 0, set()
         return leaks
 
-    def _at_position(self, leak: scanners.DirectoryLeak) -> HandedLeak:
-        folders = {str(position): position for position in self.positions}
-        parts = PurePosixPath(leak.file).parts
-        if len(parts) != 3 or parts[0] != TREE or parts[1] not in folders:
-            raise scanners.ScannerError(f"a {scanners.GITLEAKS} leak names a file quality did not copy")
-        return HandedLeak(folders[parts[1]], leak.line, leak.rule)
+
+def _at_position(leak: scanners.DirectoryLeak, folders: dict[str, int]) -> HandedLeak:
+    """The leak at the position of the copy it names, `folders` mapping each copy's folder name to its position."""
+    parts = PurePosixPath(leak.file).parts
+    if len(parts) != 3 or parts[0] != TREE or parts[1] not in folders:
+        raise scanners.ScannerError(f"a {scanners.GITLEAKS} leak names a file quality did not copy")
+    return HandedLeak(folders[parts[1]], leak.line, leak.rule)
 
 
 def scan(names: list[str], deadline: RunDeadline, log: scanners.ScannerLog) -> HandedScan:

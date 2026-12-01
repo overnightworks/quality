@@ -251,7 +251,7 @@ def test_the_cap_is_worded_in_the_unit_it_fills():
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    "report",
+    "on_directory",
     [
         pytest.param(("elsewhere/a.txt", 1, "aws-access-token"), id="a file outside the copies"),
         pytest.param((FAKE_KEY, 1, "aws-access-token"), id="a file that is the key"),
@@ -262,23 +262,6 @@ def test_the_cap_is_worded_in_the_unit_it_fills():
         pytest.param(("tree/1/a.txt", 1, FAKE_KEY), id="a rule id that is the key"),
         pytest.param(("tree/1/a.txt", 1, "no such rule"), id="a rule id with a space"),
         pytest.param(("tree/1/a.txt", 1, "Aws-Token"), id="a rule id in upper case"),
-    ],
-)
-def test_a_report_that_names_what_quality_never_copied_or_a_value_is_exit_2_with_the_pair_alone(home, served_scanners, handing, reporting, report):
-    """HANDED-11, HANDED-12, HANDED-18: a leak in a file quality did not copy, a position that is not a copied one and a
-    rule id that is not lower-case letters, digits and `-` end the run with the pair alone: no row, no value."""
-    fake_gitleaks(served_scanners, on_scan=scanning_directory(reporting(report)))
-    planted = plant(home, {"a.txt": "one\n"})
-    code, out, err = handing(listed(planted[0], home / "gone.txt"))
-    assert (code, out) == (2, "")
-    assert err.startswith("error: ") and err.endswith(GENERAL_NEXT)
-    assert_no_secret(out, err)
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(
-    "on_directory",
-    [
         pytest.param('printf \'[{"File":"tree/1/a.txt"}\\342\\202\' > "$report"; exit 7', id="a report that is not UTF-8"),
         pytest.param(f'printf \'[{{"File":"{FAKE_KEY}"\' > "$report"; exit 7', id="a report that is no JSON"),
         pytest.param('echo "[]" > "$report"; exit 7', id="exit 7 with no leak"),
@@ -287,12 +270,14 @@ def test_a_report_that_names_what_quality_never_copied_or_a_value_is_exit_2_with
         pytest.param(f'printf \'["{FAKE_KEY}"]\' > "$report"; exit 7', id="a leak that is the key"),
     ],
 )
-def test_a_report_that_disagrees_with_gitleaks_or_holds_a_value_is_exit_2_with_the_pair_alone(home, served_scanners, handing, on_directory):
-    """HANDED-11, HANDED-12, HANDED-16, HANDED-18: a report that cannot be read, that disagrees with gitleaks' exit or
-    comes with a gitleaks that failed ends the run with the pair alone and no value."""
-    fake_gitleaks(served_scanners, on_scan=scanning_directory(on_directory))
+def test_a_report_gitleaks_or_quality_cannot_trust_is_exit_2_with_the_pair_alone(home, served_scanners, handing, reporting, on_directory):
+    """HANDED-11, HANDED-12, HANDED-16, HANDED-18: a leak (given as file, line and rule) in a file quality did not copy or
+    with a rule id that is not lower-case letters, digits and `-`, and a report that cannot be read, disagrees with
+    gitleaks' exit or comes with a failed gitleaks, end the run with the pair alone: no row, no value."""
+    script = reporting(on_directory) if isinstance(on_directory, tuple) else on_directory
+    fake_gitleaks(served_scanners, on_scan=scanning_directory(script))
     (planted,) = plant(home, {"a.txt": "one\n"})
-    code, out, err = handing(listed(planted))
+    code, out, err = handing(listed(planted, home / "gone.txt"))
     assert (code, out) == (2, "")
     assert err.startswith("error: ") and err.endswith(GENERAL_NEXT)
     assert_no_secret(out, err)
@@ -356,8 +341,9 @@ def test_an_interrupt_while_gitleaks_stalls_ends_the_run_and_deletes_every_copy(
         returned = process.wait(timeout=30)
     finally:
         process.kill()
-        process.communicate()
+        out, err = process.communicate()
     assert returned == (128 + signal.SIGTERM if terminator == signal.SIGTERM else -signal.SIGINT)
+    assert_no_secret(out.decode(), err.decode())
 
 
 @pytest.mark.integration
@@ -382,10 +368,11 @@ def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(
         fake_gitleaks(served_scanners, version="1.0.0")
     if scanner == "no mise":
         request.getfixturevalue("path_without_mise")
-    (planted,) = plant(home, {"a.txt": "one\n"})
+    (planted,) = plant(home, {"a.txt": KEY_LINE})
     code, out, err = handing(listed(planted))
     assert (code, out) == (2, "")
     assert err.startswith("error: ") and scanners.install_command() in err
+    assert_no_secret(out, err)
 
 
 @pytest.mark.integration
@@ -471,8 +458,10 @@ def test_gitleaks_judges_one_folder_of_copies_as_the_scratch_directory_with_no_v
     `gitleaks:allow`, standing in the scratch directory under `$TMPDIR`, which is also its ignore path, with the folder of
     the batch's copies as its one source."""
     fake_gitleaks(served_scanners, on_scan=scanning_directory())
-    (planted,) = plant(home, {"a.txt": "one\n"})
-    assert handing(listed(planted))[0] == 0
+    (planted,) = plant(home, {"a.txt": KEY_LINE})
+    code, out, err = handing(listed(planted))
+    assert code == 0
+    assert_no_secret(out, err)
     (run,) = directory_runs(served_scanners)
     given = run.arguments
 
