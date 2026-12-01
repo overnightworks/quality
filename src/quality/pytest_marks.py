@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from quality import clones, repository
+from quality.python_scopes import bound_names, scope_nodes
 
 IMPORTS_ADAPTER = "imports_adapter"
 INTEGRATION = "integration"
@@ -35,31 +36,9 @@ def _dotted_name(node: ast.expr) -> str:
     return ".".join([node.id, *reversed(names)]) if isinstance(node, ast.Name) else ""
 
 
-def _bound_names(node: ast.AST) -> Iterator[str]:
-    """The names a node binds, in any form: a target, walrus, `del`, import alias, `except` name, definition or match capture."""
-    if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
-        yield node.id
-    elif isinstance(node, ast.alias):
-        yield (node.asname or node.name).partition(".")[0]
-    elif isinstance(node, ast.MatchMapping) and node.rest is not None:
-        yield node.rest
-    elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name is not None:
-        yield node.name
-
-
-def _scope_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
-    """Every node of a body's own scope, not the bodies of the functions and classes it defines; walks without recursion."""
-    pending: list[ast.AST] = list(body)
-    while pending:
-        node = pending.pop()
-        yield node
-        is_definition = isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        pending.extend(child for child in ast.iter_child_nodes(node) if not (is_definition and isinstance(child, ast.stmt)))
-
-
 def _single_assignments(body: list[ast.stmt]) -> dict[str, tuple[ast.expr, int]]:
     """Each name the body binds exactly once, in a plain or annotated assignment standing directly in it: its value and line."""
-    bound = Counter(name for node in _scope_nodes(body) for name in _bound_names(node))
+    bound = Counter(name for node in scope_nodes(body) for name in bound_names(node))
     assigned: dict[str, tuple[ast.expr, int]] = {}
     for statement in body:
         if isinstance(statement, ast.Assign):
@@ -102,7 +81,7 @@ def marks_by_test(tree: ast.Module) -> Iterator[frozenset[str]]:
             if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                 marks = inherited.union(*(_marks_named(decorator, visible) for decorator in child.decorator_list))
             if isinstance(child, ast.ClassDef):
-                rebound = {name for scoped in _scope_nodes(child.body) for name in _bound_names(scoped)}
+                rebound = {name for scoped in scope_nodes(child.body) for name in bound_names(scoped)}
                 child_visible = {name: held for name, held in visible.items() if name not in rebound}
                 marks = marks.union(_own_marks(child.body, child_visible))
             if clones.is_test_function(child):

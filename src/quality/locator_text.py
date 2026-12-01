@@ -14,6 +14,7 @@ from design.catalogs import CatalogEntry, CatalogFileError, parse_catalog
 
 from quality import catalog_rules, checkout, repository
 from quality.catalog_rules import Catalogs
+from quality.python_scopes import bound_names, scope_nodes
 from quality.read_attributes import READ_ATTRIBUTES
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
@@ -43,9 +44,6 @@ REGEX_ESCAPE = re.compile(r"\\(\W)")
 REGEX_COMPILE_CALL = "compile"
 REGEX_CONSTRUCTOR = "RegExp"
 FIX = "find it by its key through the generated module"
-
-SCOPE_DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-SCOPES = (*SCOPE_DEFINITIONS, ast.Lambda)
 
 type Value = ast.Constant | ast.Name
 type Site = tuple[Value, bool]
@@ -89,27 +87,6 @@ def _is_test_file(name: str) -> bool:
     return _is_python_test(path) or _is_script_test(path)
 
 
-def _module_level_nodes(node: ast.AST) -> Iterator[ast.AST]:
-    """Every node below `node` that binds in the module's own scope: not the bodies of functions, classes and lambdas."""
-    pending = list(ast.iter_child_nodes(node))
-    while pending:
-        child = pending.pop()
-        yield child
-        if not isinstance(child, SCOPES):
-            pending.extend(ast.iter_child_nodes(child))
-
-
-def _bound_names(node: ast.AST) -> list[str]:
-    """The names a node binds: a store, an import, a function or class definition, an `except ... as` handler."""
-    if isinstance(node, ast.Name):
-        return [] if isinstance(node.ctx, ast.Load) else [node.id]
-    if isinstance(node, (ast.Import, ast.ImportFrom)):
-        return [(alias.asname or alias.name).split(".")[0] for alias in node.names]
-    if isinstance(node, (*SCOPE_DEFINITIONS, ast.ExceptHandler)) and node.name:
-        return [node.name]
-    return []
-
-
 def _plain_assignments(statement: ast.stmt) -> list[tuple[str, ast.expr]]:
     """The (name, value) pairs of a module-level statement that assigns a value straight to a name."""
     if isinstance(statement, ast.Assign):
@@ -121,7 +98,7 @@ def _plain_assignments(statement: ast.stmt) -> list[tuple[str, ast.expr]]:
 
 def _module_constants(tree: ast.Module) -> dict[str, str]:
     """The names bound exactly once in the module's own scope, by an assignment of a plain string literal."""
-    bindings = Counter(name for node in _module_level_nodes(tree) for name in _bound_names(node))
+    bindings = Counter(name for node in scope_nodes(tree.body) for name in bound_names(node))
     return {
         name: value.value
         for statement in tree.body
