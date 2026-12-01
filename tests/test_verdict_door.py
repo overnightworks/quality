@@ -80,21 +80,20 @@ def test_a_variable_the_gate_sets_that_is_missing_is_its_pair_before_git_is_aske
 
 
 @pytest.mark.parametrize(
-    ("event", "ref", "default_branch"),
+    ("event", "ref"),
     [
-        pytest.param("push", "feat/a", DEFAULT_BRANCH, id="a push on a feature branch"),
-        pytest.param("workflow_dispatch", "claude/issue-805-lane", DEFAULT_BRANCH, id="a dispatch on a lane branch"),
-        pytest.param("workflow_dispatch", "v1.2.0", DEFAULT_BRANCH, id="a dispatch on a tag"),
-        pytest.param("workflow_dispatch", "main", DEFAULT_BRANCH, id="a dispatch on main when the default branch is another"),
-        pytest.param("pull_request_review", "7/merge", DEFAULT_BRANCH, id="a pull request review on its merge ref"),
+        pytest.param("push", "feat/a", id="a push on a feature branch"),
+        pytest.param("workflow_dispatch", "claude/issue-805-lane", id="a dispatch on a lane branch"),
+        pytest.param("workflow_dispatch", "v1.2.0", id="a dispatch on a tag"),
+        pytest.param("workflow_dispatch", "main", id="a dispatch on main when the default branch is another"),
+        pytest.param("pull_request_review", "7/merge", id="a pull request review on its merge ref"),
     ],
 )
-def test_a_run_without_a_pull_request_off_the_default_branch_cannot_be_judged(monkeypatch, door, git_calls, event, ref, default_branch):
+def test_a_run_without_a_pull_request_off_the_default_branch_cannot_be_judged(monkeypatch, door, git_calls, event, ref):
     """VERDICT-91, VERDICT-92, VERDICT-93, VERDICT-45, CALLER-16: no job is judged, no git runs and the pair prints
     neither the ref nor the default branch."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     monkeypatch.setenv("GITHUB_REF_NAME", ref)
-    monkeypatch.setenv("DEFAULT_BRANCH", default_branch)
     assert door() == refused(OFF_THE_DEFAULT_BRANCH)
     assert not git_calls.exists()
 
