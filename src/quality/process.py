@@ -283,19 +283,20 @@ class Run(Protocol):
 
 def run_bounded_in_own_group(
     command: list[str], timeout: float, env: Mapping[str, str] | None = None, encoding: str | None = "utf-8", *,
-    cwd: Path | None = None, every_second: Callable[[int], None] | None = None,
+    cwd: Path | None = None, every_second: Callable[[int], None] | None = None, input_text: str | None = None,
 ) -> subprocess.CompletedProcess:
     """`run` for a command that must not outlive its bound or an interruption: it leads its own process group, which
-    is killed when the bound passes or an exception (the signals of `scratch_directory`) unwinds the caller.
-    `every_second` hears the whole seconds passed, once a second while the command runs.
-
-    Only inside `scratch_directory`: outside it such a signal ends quality without unwinding, and the group would outlive it.
+    is killed when the bound passes or an exception (the signals of `scratch_directory`) unwinds the caller. Where a
+    signal ends quality without unwinding, the group finishes alone.
+    `every_second` hears the whole seconds passed, once a second while the command runs. `input_text` is written to its
+    stdin, which is the caller's own where there is none.
     """
     with _failures_as_process_errors(command), subprocess.Popen(  # noqa: S603 - callers pass an argv list and never a shell
-        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding=encoding, env=env, cwd=cwd, start_new_session=True
+        command, stdin=None if input_text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        encoding=encoding, env=env, cwd=cwd, start_new_session=True,
     ) as process:
         try:
-            stdout, stderr = _communicate(process, timeout, every_second)
+            stdout, stderr = _communicate(process, timeout, every_second, input_text)
         except subprocess.TimeoutExpired:
             _kill_group(process)
             process.wait()  # not communicate(): a descendant that left the group would hold the pipes open
@@ -306,18 +307,20 @@ def run_bounded_in_own_group(
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def _communicate(process: subprocess.Popen, timeout: float, every_second: Callable[[int], None] | None) -> tuple:
-    """`communicate` in steps of at most a second where `every_second` listens; a retried `communicate` loses no output."""
+def _communicate(process: subprocess.Popen, timeout: float, every_second: Callable[[int], None] | None, input_text: str | None) -> tuple:
+    """`communicate` in steps of at most a second where `every_second` listens; a retried `communicate` loses no output
+    and takes no input again."""
     if every_second is None:
-        return process.communicate(timeout=timeout)
+        return process.communicate(input_text, timeout=timeout)
     started = time.monotonic()
     while True:
         left = timeout - (time.monotonic() - started)
         try:
-            return process.communicate(timeout=max(0.0, min(1.0, left)))
+            return process.communicate(input_text, timeout=max(0.0, min(1.0, left)))
         except subprocess.TimeoutExpired:
             if left <= 1.0:
                 raise
+            input_text = None
             every_second(round(time.monotonic() - started))
 
 

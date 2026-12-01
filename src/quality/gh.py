@@ -1,7 +1,6 @@
 """The door's `gh` boundary: every `gh` command the door sends, gh's login for the door's git, and the reads of a repository's files at a commit."""
 
 import json
-import subprocess
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -16,6 +15,10 @@ GIT_CREDENTIAL_HELPER = "!gh auth git-credential"
 # A character that could change the path or the query of the next request, beside every control character.
 REQUEST_CHARACTERS = frozenset("/\\%?#")
 
+# GitHub ends a REST request it has worked on for 10 seconds (docs.github.com, "Troubleshooting the REST API"), so a call
+# twice that long has hung; GitHub may change that window.
+GH_TIMEOUT_SECONDS = 20
+
 GhRunner = Callable[[Sequence[str], str | None], str]
 
 
@@ -26,10 +29,12 @@ class GhFailed(Exception):
 
 
 def run_gh(arguments: Sequence[str], stdin: str | None = None) -> str:
+    """What `gh` prints, within `GH_TIMEOUT_SECONDS`; it leads a process group of its own and reads only `stdin`, a
+    body or nothing, so a signal to the door's group never reaches it."""
     try:
-        done = subprocess.run(["gh", *arguments], input=stdin, capture_output=True, text=True, check=False)  # noqa: S603, S607 - argv is the fixed gh executable plus arguments and never a shell
-    except OSError as error:
-        raise GhFailed(f"cannot run gh: {error}") from error
+        done = process.run_bounded_in_own_group(["gh", *arguments], GH_TIMEOUT_SECONDS, input_text=stdin or "")
+    except process.ProcessError as error:
+        raise GhFailed(str(error)) from error
     if done.returncode != 0:
         raise GhFailed(f"gh {' '.join(arguments[:3])} failed: {done.stderr.strip()}", not_found=NOT_FOUND in done.stderr)
     return done.stdout
