@@ -201,8 +201,11 @@ def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_l
     }
 
 
-def test_the_built_requirements_hold_the_runtime_packages_with_their_markers_and_no_dev_or_build_package(tools, tmp_path, capsys):
-    """RELEASE-26: `requirements.txt` names the runtime closure only, each requirement with its environment marker."""
+def test_the_built_requirements_hold_the_runtime_packages_with_their_markers_the_fleet_at_its_release_address_and_no_dev_or_build_package(
+    tools, tmp_path, capsys
+):
+    """RELEASE-26: `requirements.txt` names the runtime closure only, each requirement with its environment marker, and
+    names the three fleet packages by their release address and the hash of the built wheel."""
     code, dist, _ = run_build(tmp_path, capsys)
     lines = (dist / "requirements.txt").read_text().splitlines()
     assert code == 0
