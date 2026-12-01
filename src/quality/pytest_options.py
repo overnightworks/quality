@@ -32,8 +32,14 @@ REORDER_NAMES = frozenset({"--randomly-dont-reorganize"})
 AUTOLOAD_NAMES = frozenset({"--disable-plugin-autoload"})
 DURATIONS_NAMES = frozenset({"--durations"})
 DURATIONS_MIN_NAMES = frozenset({"--durations-min"})
+# `--cov` takes its source only glued (`--cov=src`), so a word after it is never read as its value.
+MEASURE_NAMES = frozenset({"--cov"})
+COVERAGE_CONFIG_NAMES = frozenset({"--cov-config"})
+COVERAGE_FLOOR_NAMES = frozenset({"--cov-fail-under"})
 # The options of the tables above that take a value, and the value-taking letters no table names.
-_VALUE_NAMES = WORKERS_NAMES | PLUGIN_NAMES | VERBOSITY_NAMES | SEED_NAMES | DURATIONS_NAMES | DURATIONS_MIN_NAMES
+_VALUE_NAMES = (
+    WORKERS_NAMES | PLUGIN_NAMES | VERBOSITY_NAMES | SEED_NAMES | DURATIONS_NAMES | DURATIONS_MIN_NAMES | COVERAGE_CONFIG_NAMES | COVERAGE_FLOOR_NAMES
+)
 VALUE_LETTERS = frozenset("orkmcW") | {name[1] for name in _VALUE_NAMES if len(name) == 2}
 LONG_VALUE_OPTIONS = frozenset(name for name in _VALUE_NAMES if len(name) > 2)
 SEPARATOR = "--"
@@ -82,7 +88,7 @@ def options(arguments: Sequence[str]) -> Iterator[Option]:
 def _long_option(word: str, arguments: Sequence[str], index: int) -> tuple[list[Option], int]:
     """The option of a `--name[=value]` word and the index past its value."""
     name, equals, glued = word.partition("=")
-    value, index = (glued, index) if equals or name not in LONG_VALUE_OPTIONS else _next_word(arguments, index)
+    value, index = (glued, index) if equals or name not in LONG_VALUE_OPTIONS else next_word(arguments, index)
     return [Option(name, value, True)], index
 
 
@@ -92,14 +98,14 @@ def _short_cluster(word: str, arguments: Sequence[str], index: int) -> tuple[lis
     for position, letter in enumerate(word[1:], 1):
         if letter in VALUE_LETTERS:
             glued = word[position + 1 :]
-            value, index = (glued.removeprefix("="), index) if glued else _next_word(arguments, index)
+            value, index = (glued.removeprefix("="), index) if glued else next_word(arguments, index)
             found.append(Option(f"-{letter}", value, position == 1))
             break
         found.append(Option(f"-{letter}", "", position == 1))
     return found, index
 
 
-def _next_word(arguments: Sequence[str], index: int) -> tuple[str, int]:
+def next_word(arguments: Sequence[str], index: int) -> tuple[str, int]:
     """The word at `index` and the index past it; empty at the end."""
     return (arguments[index], index + 1) if index < len(arguments) else ("", index)
 

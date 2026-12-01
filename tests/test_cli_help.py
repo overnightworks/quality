@@ -211,8 +211,9 @@ def test_the_check_help_stands_in_its_frame(capsys):
         "                catalog-check and render-pass\n"
         "  dependencies  known advisories, fleet package sources, the shuffling of\n"
         "                pytest (plugin in lockfiles, addopts, workflow calls), of\n"
-        "                vitest (config) and of node --test (workflow calls), and\n"
-        "                pytest's per-test durations (addopts)\n"
+        "                vitest (config) and of node --test (workflow calls),\n"
+        "                pytest's per-test durations (addopts) and coverage floors\n"
+        "                (configurations, workflow calls)\n"
         "  code          Python source: security findings and print calls\n"
         "\n"
         "Options:\n"
@@ -753,13 +754,8 @@ def test_a_fix_beside_what_it_cannot_change_is_the_pair_and_runs_nothing(capsys,
 
 @pytest.mark.parametrize(
     ("words", "pair"),
-    [
-        pytest.param(
-            ["baseline", "write", "."],
-            "error: no command baseline · commands: {commands}\nnext: quality --help\n",
-            id="the word baseline",
-        ),
-    ],
+    [(["baseline", "write", "."], "error: no command baseline · commands: {commands}\nnext: quality --help\n")],
+    ids=["the word baseline"],
 )
 def test_the_words_that_are_not_the_fix_are_refused(capsys, words, pair):
     """HELP-13: baseline is no command, so its words are refused as any unknown command."""
