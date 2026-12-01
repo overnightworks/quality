@@ -1,7 +1,0 @@
-claim_id = "64b5abdce1494c8d8f0f58e8add6de7d"
-agent = "Claude ce993cd2-f9bc-45c2-9a74-43043d6a6e80"
-role = "builder"
-base = "f6343a517a6286221e768e265fd81409aea1b696"
-branch = "claude/issue-1211-rule-tests-judge-their-area"
-scope = [".github/workflows/ci.yml", "tests/support/check.py", "tests/test_check.py"]
-opened_commit = "2c5c39faeb588ac29f0546d712a292a796504e21"
