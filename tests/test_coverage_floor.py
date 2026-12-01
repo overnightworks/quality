@@ -8,7 +8,7 @@ from coverage import cmdline
 
 from quality import checkout, coverage_config, coverage_floor
 from quality.report import FindingEvent
-from quality.rules import Rule
+from quality.rules import Rule, Switch
 from tests.support.check import refusals, rule_findings, rule_verdict
 from tests.support.workflow_scripts import BLOCK_LINE, WORKFLOW, block_run, steps_of
 
@@ -34,6 +34,7 @@ FLOORED_REPORT = f"{REPORT_TABLE}\nfail_under = 100\n"
 TABLE_LINE, KEY_LINE = 4, 5
 INI_WITHOUT_FLOOR = "[run]\nbranch = true\n\n[{section}]\nshow_missing = true\n"
 INI_SECTION_LINE = 4
+INI_KEY_LINE = 6
 
 
 def set_floor_in(table: str) -> str:
@@ -105,11 +106,29 @@ def test_a_coverage_table_without_fail_under_is_one_finding_at_the_report_table_
     assert seen(rule_findings(repo, RULE)) == unfloored(PYPROJECT, line, NO_FAIL_UNDER, table)
 
 
-@pytest.mark.parametrize("value", ["0", '"x"', "-1", "true"], ids=["zero", "a string", "below zero", "a boolean"])
-def test_a_fail_under_that_is_no_number_above_zero_is_no_floor_at_the_key(build_repo, value):
-    """COVFLOOR-4, COVFLOOR-5: a key whose value is no number above zero is `no floor` at the key's line."""
-    repo = build_repo({PYPROJECT: pyproject(f"{REPORT_TABLE}\nfail_under = {value}\n")})
-    assert seen(rule_findings(repo, RULE)) == unfloored(PYPROJECT, KEY_LINE, NOT_ABOVE_ZERO, REPORT_TABLE)
+def ini_files(key: str, section: str = "report") -> dict[str, str]:
+    """A named INI whose `section` holds `key` as its line 6, and the workflow that names it."""
+    return {INI: ini(section, f"{key}\n"), WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config={INI}")}
+
+
+@pytest.mark.parametrize(
+    ("files", "path", "line", "table"),
+    [
+        *(
+            pytest.param({PYPROJECT: pyproject(f"{REPORT_TABLE}\nfail_under = {value}\n")}, PYPROJECT, KEY_LINE, REPORT_TABLE, id=f"toml {name}")
+            for value, name in [("0", "zero"), ('"x"', "a string"), ("-1", "below zero"), ("true", "a boolean")]
+        ),
+        pytest.param({PYPROJECT: pyproject("[tool . coverage . report]\nfail_under = 0\n")}, PYPROJECT, KEY_LINE, REPORT_TABLE, id="toml heading with spaces"),
+        pytest.param(ini_files("fail_under = 0"), INI, INI_KEY_LINE, "[report]", id="ini zero"),
+        pytest.param(ini_files("fail_under = -1"), INI, INI_KEY_LINE, "[report]", id="ini below zero"),
+        pytest.param(ini_files("fail_under = x"), INI, INI_KEY_LINE, "[report]", id="ini no number"),
+        pytest.param(ini_files("fail_under: 0"), INI, INI_KEY_LINE, "[report]", id="ini colon, zero"),
+        pytest.param(ini_files("fail_under = 0", "coverage:report"), INI, INI_KEY_LINE, "[coverage:report]", id="ini prefixed section, zero"),
+    ],
+)
+def test_a_fail_under_that_is_no_number_above_zero_is_no_floor_at_the_key(build_repo, files, path, line, table):
+    """COVFLOOR-4, COVFLOOR-5: a key whose value is no number above zero, in a pyproject or a named INI, is `no floor` at the key's line."""
+    assert seen(rule_findings(build_repo(files), RULE)) == unfloored(path, line, NOT_ABOVE_ZERO, table)
 
 
 @pytest.mark.parametrize(
@@ -120,8 +139,18 @@ def test_a_fail_under_that_is_no_number_above_zero_is_no_floor_at_the_key(build_
         "coverage combine --rcfile=ci/coverage.ini a b",
         "coverage combine --rcfile ci/coverage.ini a b",
         "uv run --locked coverage report --data-file .coverage.joined --rcfile ci/coverage.ini",
+        f"{MEASURING_CALL} --cov-config=other.ini --cov-config={INI}",
+        f"coverage report --rcfile other.ini --rcfile {INI}",
     ],
-    ids=["--cov-config glued", "--cov-config next word", "--rcfile glued", "--rcfile next word", "--rcfile after another option's value"],
+    ids=[
+        "--cov-config glued",
+        "--cov-config next word",
+        "--rcfile glued",
+        "--rcfile next word",
+        "--rcfile after another option's value",
+        "--cov-config twice, the last read",
+        "--rcfile twice, the last read",
+    ],
 )
 def test_a_named_ini_without_fail_under_is_no_floor_at_its_report_section(build_repo, call):
     """COVFLOOR-1, COVFLOOR-3, COVFLOOR-12: a call names its configuration by `--rcfile` or `--cov-config`, and an INI holds its floor in `[report]`."""
@@ -169,12 +198,20 @@ def test_a_named_file_is_read_in_the_working_directory_of_its_step_else_its_job(
 
 
 @pytest.mark.parametrize("step", [True, False], ids=["step directory", "job directory"])
-def test_a_named_file_tracked_only_outside_the_working_directory_is_not_tracked(build_repo, step):
-    """COVFLOOR-2: a name tracked at the root but not in the call's working directory is `invalid`, at the call's line."""
+@pytest.mark.parametrize(
+    ("tracked", "untracked"),
+    [(INI, None), (None, "app/" + INI)],
+    ids=["tracked only at the root", "present in the working directory but not tracked"],
+)
+def test_a_named_file_not_tracked_in_the_working_directory_is_not_tracked(build_repo, step, tracked, untracked):
+    """COVFLOOR-2: a name tracked at the root but not in the call's working directory, or present there but untracked, is `invalid`, at the call's line, and its fix names `fail_under`."""
     text = workflow_in("app", f"{MEASURING_CALL} --cov-config={INI}", step=step)
-    repo = build_repo({INI: ini("report", "fail_under = 93\n"), WORKFLOW: text})
-    findings = [(finding.event, finding.path, finding.line, finding.fact) for finding in rule_findings(repo, RULE)]
-    assert findings == [(INVALID, WORKFLOW, line_of(text, MEASURING_CALL), f"coverage configuration {INI} is not tracked")]
+    repo = build_repo({WORKFLOW: text, **({tracked: ini("report", "fail_under = 93\n")} if tracked else {})})
+    if untracked:
+        (repo / untracked).parent.mkdir(parents=True)
+        (repo / untracked).write_text(ini("report", "fail_under = 93\n"))
+    findings = [(finding.event, finding.path, finding.line, finding.fact, "fail_under" in finding.fix) for finding in rule_findings(repo, RULE)]
+    assert findings == [(INVALID, WORKFLOW, line_of(text, MEASURING_CALL), f"coverage configuration {INI} is not tracked", True)]
 
 
 @pytest.mark.parametrize(
@@ -205,6 +242,7 @@ def test_a_repository_that_measures_coverage_without_a_configuration_is_one_find
         ("coverage report --data-file .coverage.joined --fail-under 0", COVERAGE_FLAG),
         ("coverage report -m --fail-under=0", COVERAGE_FLAG),
         ("coverage xml -o c.xml --fail-under=0", COVERAGE_FLAG),
+        ("coverage xml -oc.xml --fail-under=0", COVERAGE_FLAG),
         ("pytest --cov --cov-fail-under=0", PYTEST_FLAG),
         ("uv run pytest --cov-fail-under 100", PYTEST_FLAG),
         ("coverage run -m pytest --cov-fail-under=0", PYTEST_FLAG),
@@ -218,6 +256,7 @@ def test_a_repository_that_measures_coverage_without_a_configuration_is_one_find
         "after an option whose value is the next word",
         "after -m, a flag",
         "after -o and its value",
+        "after -o with its value glued",
         "pytest-cov, zero",
         "pytest-cov next word",
         "behind coverage run",
@@ -231,20 +270,18 @@ def test_a_call_that_passes_a_floor_on_the_command_line_is_a_floor_flag_at_its_l
 
 
 @pytest.mark.parametrize(
-    ("lines", "start"),
-    [(("coverage report \\", "  --fail-under=0"), BLOCK_LINE), (("coverage report", "coverage report --fail-under=0"), BLOCK_LINE + 1)],
-    ids=["a backslash continuation", "the second call of the script"],
+    ("lines", "style", "start"),
+    [
+        (("coverage report \\", "  --fail-under=0"), "|", BLOCK_LINE),
+        (("coverage report", "coverage report --fail-under=0"), "|", BLOCK_LINE + 1),
+        (("coverage report", "--fail-under=0"), ">-", BLOCK_LINE),
+    ],
+    ids=["a backslash continuation", "the second call of the script", "a folded call whose flag stands on its second line"],
 )
-def test_a_floor_flag_is_reported_at_the_first_line_of_its_call(build_repo, lines, start):
-    """COVFLOOR-8: a call that spans lines is one finding, at the line it starts on."""
-    repo = build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run(*lines)})
+def test_a_floor_flag_is_reported_at_the_first_line_of_its_call(build_repo, lines, style, start):
+    """COVFLOOR-8: a call that spans lines is one finding, at the line it starts on; a folded `>-` call is one line of the scalar."""
+    repo = build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run(*lines, style=style)})
     assert [(finding.line, finding.fact) for finding in rule_findings(repo, RULE)] == [(start, COVERAGE_FLAG)]
-
-
-def test_a_folded_call_whose_flag_stands_on_its_second_line_is_reported_at_the_first_line(build_repo):
-    """COVFLOOR-8: a folded `>-` call is one line of the scalar, and the finding stands where the scalar's text starts."""
-    repo = build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run("coverage report", "--fail-under=0", style=">-")})
-    assert [(finding.line, finding.fact) for finding in rule_findings(repo, RULE)] == [(BLOCK_LINE, COVERAGE_FLAG)]
 
 
 @pytest.mark.parametrize(
@@ -254,6 +291,8 @@ def test_a_folded_call_whose_flag_stands_on_its_second_line_is_reported_at_the_f
         "coverage run -m pytest -n auto",
         "coverage run --branch -m pytest -n auto --cov-report=xml",
         "coverage run script.py --fail-under=0",
+        "coverage report -- --fail-under=0",
+        "coverage report - --fail-under=0",
         "coverage report -m",
         "pytest --collect-only --cov-fail-under=0",
         "echo --fail-under=0",
@@ -263,6 +302,8 @@ def test_a_folded_call_whose_flag_stands_on_its_second_line_is_reported_at_the_f
         "a run of pytest",
         "options of run and of pytest",
         "an option after the script, the script's own",
+        "an option after the separator",
+        "an option after a lone dash",
         "show missing",
         "a call that only lists tests",
         "a word of another command",
@@ -302,7 +343,8 @@ def test_addopts_that_pass_a_floor_are_a_floor_flag_at_the_addopts_line(build_re
 def test_a_line_with_the_word_coverage_that_cannot_be_read_is_invalid(build_repo, script, line, fact):
     """COVFLOOR-13, COVFLOOR-14: a line the reader cannot finish, or a command built at run time in a script that names coverage, is `invalid`."""
     repo = build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run(*script)})
-    assert [(finding.event, finding.line, finding.fact) for finding in rule_findings(repo, RULE)] == [(INVALID, line, fact)]
+    findings = [(finding.event, finding.line, finding.fact, "fail_under" in finding.fix) for finding in rule_findings(repo, RULE)]
+    assert findings == [(INVALID, line, fact, True)]
 
 
 def test_a_pytest_line_that_cannot_be_read_is_invalid_under_pytest_workers_alone(build_repo):
@@ -318,24 +360,20 @@ def test_a_pytest_line_that_cannot_be_read_is_invalid_under_pytest_workers_alone
         ({PYPROJECT: "[project\nname = "}, PYPROJECT),
         ({PYPROJECT: pyproject(), INI: "no section heading\n", WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config={INI}")}, INI),
         ({PYPROJECT: pyproject(), "ci/coverage.toml": "[tool.coverage\n", WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config=ci/coverage.toml")}, "ci/coverage.toml"),
+        ({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: "on: [\n"}, WORKFLOW),
     ],
-    ids=["a pyproject that is no TOML", "a named INI that is no INI", "a named TOML file that is no TOML"],
+    ids=["a pyproject that is no TOML", "a named INI that is no INI", "a named TOML file that is no TOML", "a workflow that is no YAML"],
 )
 def test_a_file_the_rule_cannot_read_refuses_it_naming_the_file(build_repo, files, named):
-    """COVFLOOR-15: a pyproject or a named configuration that cannot be parsed is exit 2 naming the file, never no configuration."""
+    """COVFLOOR-15: a pyproject, a named configuration or a workflow that cannot be parsed is exit 2 naming the file, never no configuration."""
     assert named in refusals(build_repo(files))[RULE]
-
-
-def test_a_workflow_the_rule_cannot_read_refuses_it_naming_the_file(build_repo):
-    """COVFLOOR-15: a workflow that is no YAML is exit 2 naming it."""
-    assert WORKFLOW in refusals(build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: "on: [\n"}))[RULE]
 
 
 def test_the_checkout_of_quality_holds_no_finding_of_the_rule():
     """COVFLOOR-16, COVFLOOR-4: quality's own configuration holds its floor as a TOML float, and the rule has no switch to hold that off."""
     root = Path(__file__).parents[1]
     result = coverage_floor.check_coverage_floor(root, checkout.tracked_files(root), {PYPROJECT: (root / PYPROJECT).read_bytes()})
-    assert (result.findings, result.extent) == ([], 1)
+    assert (result.findings, result.extent, RULE.release.switch) == ([], 1, Switch.ALWAYS)
 
 
 def test_a_workflow_that_judges_two_floors_from_its_own_variables_is_clean_beside_one_fail_under(build_repo):
