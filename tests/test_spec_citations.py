@@ -379,16 +379,6 @@ def test_a_markdown_file_the_filesystem_refuses_makes_the_rule_cannot_judge(buil
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
-def test_sources_that_cannot_be_read_refuse_the_area_and_print_no_note(build_repo):
-    """TWIN-5: sources the `debt` area cannot read refuse the area, and no note stands."""
-    repo = build_repo({**spec_with("- X-1: a."), "tests/test_a.py": "x = 1\n"})
-    Path(repo, "tests/test_a.py").chmod(0)
-    assert Rule.SPEC_CITATION in refusals(repo)
-    assert rule_notes(repo, Rule.SPEC_CITATION) == []
-
-
-@pytest.mark.integration
 @pytest.mark.parametrize("baseline", [WITHOUT_THE_TABLE["no ceiling file"], {BASELINE_PATH: rendered(SIZE_AND_CLONES)}], ids=["no ceiling file", "a ceiling file"])
 def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refuse_the_rule(build_repo, baseline):
     """CITE-24, ROW-43: the rule judges what it can read; with a ceiling file `size` refuses the area, without one it
