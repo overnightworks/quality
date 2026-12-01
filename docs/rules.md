@@ -1061,12 +1061,10 @@ It applies these rules:
     PEP 503.
   - NAMING-17: The file is quality's: no `quality/config.toml` table, `[[layout.allow]]` or `[[gate.loosened]]` declares
     one, and a new entry takes effect with a quality release;
-  - NAMING-18: [naming.md](naming.md) lists the entries.
+  - NAMING-18 (retired).
   - NAMING-19: A `pyproject.toml` that is not UTF-8 TOML, a `package.json` that is not UTF-8 JSON and a `name` that is
     no string make the `files` row `✗ not checked` with the file and its reason (exit `2`).
-  - NAMING-20: Not read, and waiting for usage evidence: import clashes with a third party's package, plugin manifests,
-    a Dockerfile's or a workflow's names; forks and archived repositories are outside the coverage and the rule detects
-    neither, so a fork that calls the gate carries a deviation.
+  - NAMING-20 (retired).
 
   No configuration switches the rule off. It first ships in v0.23.0, so a gate pinned below that release shows `not in
   <tag>` in the fleet matrix's column, and from v0.23.0 on the cell reads `enforced` (FLEET-18).
@@ -1074,8 +1072,7 @@ It applies these rules:
   Ruled by the operator: coverage is every non-archived repository of the organisation except forks, private ones
   included, and a new repository conforms from its first pull request.
 
-  - NAMING-21: The rule ships as `Switch.ALWAYS` in its first release with no report-only phase, and no deviation entry,
-    held baseline table or `[[gate.loosened]]` entry covers a name red when it ships.
+  - NAMING-21: The rule ships as `Switch.ALWAYS` in its first release with no report-only phase.
 - `python-security` judges:
   - SECURITY-1: every tracked regular `.py` file in any directory with the `S` codes of quality's own ruff (an exact pin
     in quality's `pyproject.toml` that serves its own lint too):
@@ -2871,10 +2868,7 @@ values and runs no logging analysis of its own; a rule's wording and its gaps ar
 - LOGGING-4: **Exit 2.** A text logline cannot parse (`SyntaxError`) or exhausts the interpreter on (`RecursionError`),
   named with the file. Any other exception of the check is not caught. The check runs in quality's process without a time
   limit.
-- LOGGING-5: **The pin.** quality depends on logline by the full commit of a release tag, the tag named in a comment, as
-  [the fleet standard](release.md#depending-on-a-fleet-package) says for a tool installed without a lock. logline's own
-  dependencies, structlog and opentelemetry-api, enter quality's lock with it, and an advisory against either turns
-  quality's own gate red although quality never runs their code.
+- LOGGING-5 (retired).
 - LOGGING-6: **Report only.** The rule is `report-only`: it changes no verdict. It first ships in v0.23.0, so a gate
   pinned below that release shows `not in <tag>` in the fleet matrix's column, and from v0.23.0 on the cell reads `report-only` (FLEET-18).
   The matrix has no coverage signal for it: every repository whose pin has the rule reads `report-only`, covered or not.

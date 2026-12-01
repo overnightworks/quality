@@ -116,10 +116,13 @@ def test_a_member_outside_the_stem_is_red_at_its_own_file(judge):
         pytest.param("gitmirror", False, id="another name"),
         pytest.param("shopper", False, id="a longer word"),
         pytest.param("shop_", False, id="an empty component"),
+        pytest.param("shop_worker2", True, id="a digit in a component"),
+        pytest.param("shop_Worker", False, id="a capital in a component"),
+        pytest.param("Shop", False, id="imports compare exactly"),
     ],
 )
 def test_an_import_package_is_the_stem_with_an_optional_underscore_component(judge, package, accepted):
-    """NAMING-7."""
+    """NAMING-7, NAMING-9, NAMING-10."""
     assert (judge({"pyproject.toml": pyproject(), **packages(package)}) == []) is accepted
 
 
@@ -148,10 +151,13 @@ def test_an_import_writes_each_hyphen_of_the_stem_as_an_underscore(judge, reposi
         pytest.param("shop_run", False, id="an underscore"),
         pytest.param("other", False, id="another name"),
         pytest.param("shopper", False, id="a longer word"),
+        pytest.param("shop-run2", True, id="a digit in a component"),
+        pytest.param("shop-Run", False, id="a capital in a component"),
+        pytest.param("Shop", False, id="commands compare exactly"),
     ],
 )
 def test_a_command_is_the_stem_with_an_optional_hyphenated_component(judge, script, accepted):
-    """NAMING-8."""
+    """NAMING-8, NAMING-9, NAMING-10."""
     assert (judge({"pyproject.toml": pyproject(scripts=(script,))}) == []) is accepted
 
 
@@ -170,7 +176,7 @@ def test_a_command_is_the_stem_with_an_optional_hyphenated_component(judge, scri
     ],
 )
 def test_an_npm_name_is_a_stem_form_or_an_ecosystem_form(judge, name, accepted):
-    """NAMING-11."""
+    """NAMING-10, NAMING-11."""
     assert (judge({"web/package.json": package_json(name)}) == []) is accepted
 
 
@@ -236,6 +242,7 @@ def test_a_manifest_without_a_name_has_nothing_to_judge(build_repo, files):
 
 @pytest.mark.integration
 def test_each_wrong_kind_is_a_finding_of_its_own_at_its_file(judge):
+    """NAMING-1."""
     files = {
         "pyproject.toml": pyproject("wrong-dist", scripts=("wrong-cli",)),
         **packages("wrong_import"),
@@ -244,6 +251,18 @@ def test_each_wrong_kind_is_a_finding_of_its_own_at_its_file(judge):
     assert sorted(judge(files)) == [
         ("pyproject.toml", "wrong-cli"), ("pyproject.toml", "wrong-dist"), ("pyproject.toml", "wrong_import"), ("web/package.json", "wrong-npm"),
     ]
+
+
+@pytest.mark.integration
+def test_findings_of_several_files_print_sorted_by_path(judge):
+    """NAMING-15."""
+    files = {
+        "web/package.json": package_json("wrong-npm"), "pyproject.toml": pyproject("wrong-dist"),
+        "api/pyproject.toml": pyproject("wrong-api", uninstalled=True), **packages("wrong_import"),
+    }
+    paths = [path for path, _ in judge(files)]
+    assert len(set(paths)) > 1
+    assert paths == sorted(paths)
 
 
 @pytest.mark.integration

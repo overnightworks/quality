@@ -136,6 +136,7 @@ ARRAY_TABLES = (
         "workflow.allow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE, {"file": ".github/workflows/preview.yml", "reason": "ruled"},
         "exactly a file and a reason",
         (({"file": ".github/workflows/"}, WORKFLOW_FILE_NEED), ({"file": ".github/workflows/*.yml"}, WORKFLOW_FILE_NEED),
+         ({"file": "../preview.yml"}, WORKFLOW_FILE_NEED), ({"file": "/preview.yml"}, WORKFLOW_FILE_NEED),
          ({"reason": "two\nlines"}, ONE_LINE_NEED)),
         'declares file = ".github/workflows/preview.yml" twice; one entry per workflow',
     ),
