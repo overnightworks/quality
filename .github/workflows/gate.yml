@@ -2,7 +2,7 @@
 # `[gate] mandatory_jobs`, `if: always()`, `permissions: contents: read, actions: read` (without `actions: read` the run
 # fails at startup and no verdict exists) and, unless `quality/config.toml` sets `[gate] sonar = false`,
 # `secrets: SONAR_TOKEN`. See docs/gate.md.
-# SonarCloud scan transport (SonarSource/sonarqube-scan-action v8.4.0 with sonar-scanner-cli 8.3.1.16491, which
+# SonarCloud scan transport (SonarSource/sonarqube-scan-action with sonar-scanner-cli 8.3.1.16491, which
 # bundles sonar-scanner-java-library 4.2.1.1698). What is verified and what is trusted:
 #  - The scanner CLI is installed by `quality sonar scanner` before the scan: it downloads the zip and its signature
 #    from binaries.sonarsource.com and installs the zip only when the signature, checked by gpg against the key file
