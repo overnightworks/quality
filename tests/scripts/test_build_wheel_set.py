@@ -206,8 +206,13 @@ def test_the_built_requirements_hold_the_runtime_packages_with_their_markers_and
     code, dist, _ = run_build(tmp_path, capsys)
     lines = (dist / "requirements.txt").read_text().splitlines()
     assert code == 0
+    fleet = [
+        f"{wheel.name.split('-')[0].replace('_', '-')} @ {checkout.release_download_address(f'v{VERSION}', wheel.name)} --hash=sha256:{sha256_of(wheel)}"
+        for wheel in dist.glob("*.whl")
+    ]
     assert f"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:{DIGESTS[1]}" in lines
     assert not [line for line in lines if line.startswith(("pytest", "hatchling", "uv-build"))]
+    assert (len(fleet), [line for line in fleet if line not in lines]) == (3, [])
 
 
 def test_a_backend_the_environment_does_not_satisfy_refuses_the_build_naming_package_and_requirement(tools, tmp_path, capsys):
@@ -238,9 +243,10 @@ def test_a_dist_that_holds_files_is_refused(tools, tmp_path, capsys):
 
 def test_a_quality_wheel_of_another_name_than_its_version_names_refuses_the_build(tools, tmp_path, capsys):
     """RELEASE-26: the wheel the build made of quality carries the name its version gives."""
-    tools.scenario(wheel_name="overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl")
+    wheel_name = "overnightworks_quality-0.31.0-py3-none-macosx_11_0_arm64.whl"
+    tools.scenario(wheel_name=wheel_name)
     code, _, error = run_build(tmp_path, capsys)
-    assert (code, checkout.quality_wheel_name(VERSION) in error) == (1, True)
+    assert (code, wheel_name in error, checkout.quality_wheel_name(VERSION) in error) == (1, True, True)
 
 
 def test_the_set_installs_from_the_built_files_without_dependencies_builds_or_unhashed_requirements(tools, tmp_path, capsys):
