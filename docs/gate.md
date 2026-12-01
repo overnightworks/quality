@@ -153,7 +153,7 @@ mandatory_jobs = ["checks"]
     left out) with each loosening below it;
   - VERDICT-31: `! declarations  N unmatched` where a new entry (below) matches nothing.
 
-- VERDICT-85: On a pull request (`GITHUB_EVENT_NAME` is `pull_request`) the base is the first parent of the checked-out commit, the merge GitHub built of the pull request's head onto its base branch.
+- VERDICT-85: On a pull request (`GITHUB_EVENT_NAME` is `pull_request`) the base is the first parent of the checked-out commit, the merge GitHub built of the pull request's head onto its base branch as it stood then.
 - VERDICT-87: Its configs, baselines, files and renames are compared against that base; the event's `pull_request.base.sha` is never read, since the event can still name the base of the pull request's last update.
 
 - VERDICT-32: One closing line follows, ending with the run's duration (its form: [the closing line](output.md#the-closing-line)):
