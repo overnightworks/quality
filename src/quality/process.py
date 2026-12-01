@@ -17,6 +17,8 @@ VERSION_TIMEOUT_SECONDS = 30
 STDERR_TAIL_LINES = 5
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 EXIT_INTERRUPTED = 128 + signal.SIGINT
+# A hook runner or `timeout` sends SIGTERM; a closed terminal or a dropped SSH connection sends SIGHUP; SIGQUIT is Ctrl-backslash.
+UNWOUND_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 # The token GitHub's API gets from the job; git that reaches the network anonymously never holds it.
 JOB_TOKEN_VARIABLE = "GITHUB_TOKEN"  # noqa: S105 - names an environment variable and holds no secret
 NEVER_PROMPT = MappingProxyType({"GIT_TERMINAL_PROMPT": "0"})
@@ -38,19 +40,21 @@ def exit_as_interrupted(send_signal: Callable[[int, int], None]) -> NoReturn:
 
 @contextmanager
 def scratch_directory() -> Iterator[Path]:
-    """A 0700 directory removed on every exit path, SIGTERM included (a hook runner or `timeout` sends it).
+    """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
 
-    The signal raises, so subprocess.run kills its child and the directory goes with the unredacted report in it.
+    Each of those signals raises, so subprocess.run kills its child and the directory goes with the unredacted report in
+    it. SIGKILL and the out-of-memory kill cannot be caught and leave the directory.
     """
     def unwind(signal_number: int, _frame: object) -> None:
         raise SystemExit(128 + signal_number)
 
-    previous = signal.signal(signal.SIGTERM, unwind)
+    previous = {caught: signal.signal(caught, unwind) for caught in UNWOUND_SIGNALS}
     try:
         with tempfile.TemporaryDirectory() as scratch:
             yield Path(scratch)
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for caught, handler in previous.items():
+            signal.signal(caught, handler)
 
 
 def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
@@ -255,10 +259,10 @@ def run_bounded_in_own_group(
     cwd: Path | None = None, every_second: Callable[[int], None] | None = None,
 ) -> subprocess.CompletedProcess:
     """`run` for a command that must not outlive its bound or an interruption: it leads its own process group, which
-    is killed when the bound passes or an exception (the SIGTERM of `scratch_directory`) unwinds the caller.
+    is killed when the bound passes or an exception (the signals of `scratch_directory`) unwinds the caller.
     `every_second` hears the whole seconds passed, once a second while the command runs.
 
-    Only inside `scratch_directory`: outside it a SIGTERM ends quality without unwinding, and the group would outlive it.
+    Only inside `scratch_directory`: outside it such a signal ends quality without unwinding, and the group would outlive it.
     """
     with _failures_as_process_errors(command), subprocess.Popen(  # noqa: S603 - callers pass an argv list and never a shell
         command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding=encoding, env=env, cwd=cwd, start_new_session=True

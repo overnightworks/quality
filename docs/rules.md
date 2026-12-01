@@ -1414,6 +1414,8 @@ staged change without the commit). Under it stands
 - SECRET-8: Secret handling: the secret scan runs gitleaks without `--redact` so the report carries each `Secret` to be hashed.
 - SECRET-9: gitleaks writes that report to a `tempfile` scratch directory (mode 0700); quality reads it, keeps only the
   hash, and deletes the directory on every exit path (success, gitleaks failure, parse error).
+- SECRET-30: A SIGTERM, SIGHUP or SIGQUIT during the scan is an exit path too: gitleaks dies with its group, the
+  directory goes, and the exit is `128` plus the signal. SIGKILL and the out-of-memory kill cannot be caught and leave it.
 - SECRET-10: The value
   reaches no stdout, stderr, log, exception text or retained file;
 

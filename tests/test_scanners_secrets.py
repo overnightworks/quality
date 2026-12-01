@@ -311,8 +311,10 @@ def test_the_key_reaches_no_output_and_no_file_and_the_scratch_directory_is_gone
 
 @pytest.mark.integration
 @pytest.mark.parametrize("words", SECRET_COMMANDS)
-def test_a_sigterm_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scanners, tmp_path, words):
-    """SECRET-9: a SIGTERM while gitleaks holds the unredacted report deletes the scratch directory."""
+@pytest.mark.parametrize("caught", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT], ids=lambda caught: caught.name)
+def test_a_catchable_termination_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scanners, tmp_path, words, caught):
+    """SECRET-9, SECRET-30: a SIGTERM, SIGHUP or SIGQUIT while gitleaks holds the unredacted report deletes the scratch
+    directory and ends the scan with 128 plus the signal."""
     scratch_parent = tmp_path / "scratch-parent"
     scratch_parent.mkdir()
     fake_gitleaks(served_scanners, on_scan=FAILING_REPORTS["gitleaks-stalls"])
@@ -323,8 +325,8 @@ def test_a_sigterm_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scann
         while not list(scratch_parent.glob("*/report.json")):
             assert time.monotonic() < deadline, "gitleaks never wrote its report"
             time.sleep(0.05)
-        scanner.terminate()
-        assert scanner.wait(timeout=30) == 128 + signal.SIGTERM
+        scanner.send_signal(caught)
+        assert scanner.wait(timeout=30) == 128 + caught
     finally:
         scanner.kill()
         scanner.communicate()
