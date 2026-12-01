@@ -90,7 +90,10 @@ def pytest_arguments(command: Sequence[str]) -> tuple[str, ...] | None:
 
 
 def options(arguments: Sequence[str], grammar: OptionGrammar = PYTEST_GRAMMAR) -> Iterator[Option]:
-    """The options before the first `--`, each short option of a cluster apart, with its value."""
+    """The options up to the first `--`, or where the grammar ends at an operand, up to the first operand.
+
+    Each short option of a cluster is apart, with its value.
+    """
     index = 0
     while index < len(arguments) and arguments[index] != SEPARATOR:
         word = arguments[index]
