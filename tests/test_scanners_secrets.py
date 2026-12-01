@@ -345,6 +345,35 @@ def test_a_catchable_termination_mid_scan_leaves_no_scratch_directory(keyed_repo
     assert list(scratch_parent.iterdir()) == []
 
 
+def children_of(parent_pid: int) -> list[int]:
+    listed = subprocess.run(["pgrep", "-P", str(parent_pid)], capture_output=True, text=True, check=False)
+    return [int(pid) for pid in listed.stdout.split()]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("words", SECRET_COMMANDS)
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [(signal.SIGTERM, signal.SIGHUP), (signal.SIGHUP, signal.SIGTERM), (signal.SIGQUIT, signal.SIGHUP)],
+    ids=lambda caught: caught.name,
+)
+def test_two_catchable_terminations_in_a_burst_leave_no_scratch_directory_and_no_gitleaks(
+    keyed_repo, served_scanners, scratch_parent, words, first, second
+):
+    """SECRET-30: a second unwound signal arriving while the first unwinds does not abort the removal of the scratch
+    directory or the kill of gitleaks' process group; the exit is 128 plus the first signal handled."""
+    with scan_holding_report(keyed_repo, served_scanners, scratch_parent, words) as scanner:
+        gitleaks_groups = children_of(scanner.pid)
+        assert gitleaks_groups
+        scanner.send_signal(first)
+        scanner.send_signal(second)
+        assert scanner.wait(timeout=30) in {128 + first, 128 + second}
+    assert list(scratch_parent.iterdir()) == []
+    for group in gitleaks_groups:
+        with pytest.raises(ProcessLookupError):
+            os.killpg(group, 0)
+
+
 @pytest.mark.integration
 def test_a_hangup_ignored_at_start_does_not_end_the_scan(keyed_repo, served_scanners, scratch_parent):
     """SECRET-31: a scan started with SIGHUP ignored, as under `nohup`, outlives a hangup; its SIGTERM still unwinds."""

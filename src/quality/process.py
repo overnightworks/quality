@@ -45,8 +45,13 @@ def scratch_directory() -> Iterator[Path]:
     Each of those signals raises, so subprocess.run kills its child and the directory goes with the unredacted report in
     it. A signal ignored at start stays ignored. SIGKILL and the out-of-memory kill cannot be caught and leave the
     directory.
+
+    The first of them to arrive ignores the others, so a second one pending (systemd sends SIGHUP right after SIGTERM)
+    cannot abort the removal.
     """
     def unwind(signal_number: int, _frame: object) -> None:
+        for caught in previous:
+            signal.signal(caught, signal.SIG_IGN)
         raise SystemExit(128 + signal_number)
 
     unwound = [caught for caught in UNWOUND_SIGNALS if signal.getsignal(caught) != signal.SIG_IGN]
