@@ -397,9 +397,9 @@ legacy = "fail"
   When its answer says so (`ignoredConditions`), the quality gate row's fact reads
   `coverage and duplication not judged: fewer than 20 new lines`, with `passed` and with `failed`; the exit is unchanged.
   Branch coverage of a small change is therefore not judged.
-- **Joined coverage.** The gate judges the coverage SonarCloud holds, so it measures the 100 % branch rule only for a
-  repository whose report joins every test layer and carries branches. For a repository that has not joined its layers
-  yet, the coverage gap is SonarCloud's figure.
+- **Joined coverage** ([proof standard](proof.md#joined-coverage)). The gate judges the coverage SonarCloud holds,
+  so it measures the 100 % branch rule only for a repository whose report joins every test layer and carries
+  branches. For a repository that has not joined its layers yet, the coverage gap is SonarCloud's figure.
   SonarCloud indexes no `.svelte` file, so a component's lines and branches stay outside the judge: a component keeps
   its logic in a module SonarCloud measures, and the end-to-end suites prove its markup.
 

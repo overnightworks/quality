@@ -43,6 +43,18 @@ The audit skill's `tests` lens judges them per repository on the standing audit'
 - The slowest tests of each layer are known: a unit test over one second or a flow test over thirty is examined.
 - An integration test over five seconds is examined as well. pytest's figure is its list of each setup, call and teardown phase above the unit limit, which R8 holds in every pytest configuration; a listed test's layer is the one `Tests per layer` counts it in (FLEET-120, FLEET-121). vitest's default reporter prints each test above `slowTestThreshold` (300 ms unless set), and Playwright's `list` and node's `spec` and `tap` reporters print each test's duration, so a TypeScript project sets nothing; a reporter that drops them, or a threshold above the unit limit, is not machine-read.
 
+## Joined coverage
+
+1. Each coverage configuration holds its one floor as `fail_under` in its own configuration. No workflow or script passes `--fail-under` or `--cov-fail-under`.
+   - Scope: every coverage.py configuration; the ban covers a flag of zero too.
+2. A run that holds only part of a configuration's data judges no floor of that configuration: it collects with `coverage run`, never with pytest-cov over that configuration, since pytest-cov judges the configuration's `fail_under` on every run it measures. Under `-n` the configuration carries `patch = ["subprocess"]`, or the xdist workers go unmeasured.
+3. One mandatory job joins the data. It names each run's data by path or glob, never by directory, and every shard by count; it fails when a named input is missing or cannot be read; its report judges the floor.
+4. The joined total of unchanged code is the same on every run. A measured process ends in a way coverage.py saves its data: on its own, or by an end its settings cover (SIGTERM with `[run] sigterm = true`, `os._exit` with `patch = ["_exit"]`, `exec` with `patch = ["execv"]`; coverage.py's "Ending processes" page owns that list). A process that a scenario ends by SIGKILL, sent by the test or by the code under test, starts unmeasured. Any other measured process is killed only after a bounded wait for its own end.
+
+Scope: coverage.py only; JavaScript coverage joins are not covered.
+
+Order inside a repository: a join that fails on an unreadable input turns red whenever a killed process tears its file, so a repository makes rule 4 hold first.
+
 ## The numbers
 
 The weekly report prints them in the run summary of `report.yml`, for the heads and the audit; no weekly list goes to the operator.
