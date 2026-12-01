@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,7 @@ from quality import checkout, spec_length
 from quality.baseline_file import BASELINE_PATH
 from quality.report import FindingEvent
 from quality.rules import Area, Rule
-from tests.support.baselines import DEBT_BASELINE_STATES
+from tests.support.baselines import DEBT_BASELINE_STATES, spec_table
 from tests.support.check import assert_row_prints_finding, check_result, finding_rows, rule_findings
 from tests.support.door import CHECK_WORD, door_in
 from tests.support.git_repositories import git, put, shallow_clone
@@ -28,11 +29,36 @@ def rule(identifier: str, count: int) -> str:
     return f"- {identifier}: {words(count)}"
 
 
-def change(repo: Path, files: dict[str, str | None], message: str = "change") -> None:
-    """Writes `files` into `repo` (None deletes one) and commits them."""
-    for name, content in files.items():
+DEFINED_ID = re.compile(r"(?m)^\s*(?:[-*+]\s+|\|\s*)([A-Z]+-[0-9]+)(?::|\s*\|)")
+
+
+def citing(files: dict[str, str | bytes | None]) -> dict[str, str | None]:
+    """The test file of each Markdown file in `files` that cites every ID the file defines (None: it needs none), so no
+    tree here has an uncited ID that would turn the run red beside the length rule."""
+    cites: dict[str, str | None] = {}
+    for path, content in files.items():
+        if path.endswith(".md"):
+            text = content.decode("utf-8", "ignore") if isinstance(content, bytes) else content or ""
+            tests = "".join(f'def test_{number}():\n    """{identifier}: it."""\n\n\n' for number, identifier in enumerate(DEFINED_ID.findall(text)))
+            cites[f"tests/test_cites_{re.sub(r'\W', '_', path)}.py"] = tests or None
+    return cites
+
+
+@pytest.fixture
+def build_repo(build_repo):
+    """The repository builder of every test here, its Markdown files' IDs cited."""
+
+    def build(files: dict[str, str]) -> Path:
+        return build_repo({**files, **{name: content for name, content in citing(files).items() if content}})
+
+    return build
+
+
+def change(repo: Path, files: dict[str, str | bytes | None], message: str = "change") -> None:
+    """Writes `files` into `repo` (None deletes one) and commits them, with the citations of their IDs."""
+    for name, content in {**files, **citing(files)}.items():
         put(repo / name, content)
-    git(repo, "add", "-A", "-f", "--", *files)
+    git(repo, "add", "-A", "-f")
     git(repo, "commit", "-q", "-m", message)
 
 
@@ -46,7 +72,7 @@ def branched(build_repo):
         git(repo, "update-ref", ORIGIN_MAIN, "HEAD")
         if changes and committed:
             change(repo, changes)
-        for name, content in ({} if committed else changes or {}).items():
+        for name, content in ({} if committed else {**(changes or {}), **citing(changes or {})}).items():
             put(repo / name, content)
         return repo
 
@@ -225,10 +251,9 @@ def test_a_tree_with_no_long_rule_or_on_main_itself_needs_no_fetch_and_is_clean(
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("state", ["a baseline held", "no baseline"])
-def test_the_rule_is_red_without_a_spec_citation_table_and_without_a_baseline_file(branched, capsys, state):
-    """SPECLENGTH-10: it needs no table and no config, so it judges every repository the same."""
-    baseline = DEBT_BASELINE_STATES[state]
+@pytest.mark.parametrize("baseline", [DEBT_BASELINE_STATES["a baseline held"], None, spec_table("Y-1")], ids=["a baseline held", "no baseline", "a spec table"])
+def test_the_rule_is_red_with_and_without_a_baseline_file_whatever_tables_it_holds(branched, capsys, baseline):
+    """SPECLENGTH-10: it needs no baseline and no config, so it judges every repository the same."""
     files = {} if baseline is None else {BASELINE_PATH: baseline}
     repo = branched({**spec_with(SHORT), **files}, spec_with(SHORT, rule("X-1", OVER)))
     code, _, found = judged(repo, capsys)

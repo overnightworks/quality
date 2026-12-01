@@ -190,7 +190,7 @@ def test_every_rule_is_judged_and_the_exit_is_the_worst(
 
 @pytest.mark.integration
 def test_a_python_file_with_a_non_utf8_name_the_size_rule_cannot_parse_is_one_escaped_note(build_repo, capsys):
-    """ROW-41, ROW-16, MASK-4: a Python file the size rule cannot parse is one note row at its escaped path, with the
+    """ROW-41, ROW-43, ROW-16, MASK-4: a Python file the size rule cannot parse is one note row at its escaped path, with the
     note's own event and fact."""
     repo = build_repo({"src/\udcff.py": "def broken(:\n"})
     _, output = run(capsys, repo)
@@ -678,6 +678,7 @@ def test_a_locate_or_version_call_still_running_when_the_time_ends_is_stopped_an
         ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.LOGGING, measured_only=True)), check.Measurement.ENFORCED),
         ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.CLONE)), check.Measurement.PARTLY_MEASURED_ONLY),
         ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.SPEC_CITATION)), check.Measurement.MEASURED_ONLY),
+        ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.SPEC_CITATION)), check.Measurement.ENFORCED),
         ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.TEST_TWIN, measured_only=True)), check.Measurement.ENFORCED),
     ],
     ids=[
@@ -686,10 +687,11 @@ def test_a_locate_or_version_call_still_running_when_the_time_ends_is_stopped_an
         "another report-only rule beside a measured one",
         "another measured report-only rule beside an enforced one",
         "a rule with a switch change counts",
-        "a rule that stands as a note without its table beside a measured one",
+        "an always-on rule beside a measured one",
+        "an always-on rule beside an enforced one",
         "a measured rule that stands as a note without its table beside an enforced one",
     ],
 )
-def test_a_rule_that_only_reports_or_stands_as_a_note_without_its_table_leaves_the_area_measurement_alone(verdicts, expected):
-    """TWIN-24."""
+def test_a_rule_that_only_reports_stands_as_a_note_or_is_always_on_leaves_the_area_measurement_alone(verdicts, expected):
+    """TWIN-24, CITE-27."""
     assert check.AreaVerdict(Area.DEBT, verdicts).measurement is expected
