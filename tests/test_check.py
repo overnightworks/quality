@@ -59,6 +59,12 @@ def deleted_compose_repo(build_repo, tmp_path):
     return repo
 
 
+def debt_and_imports_held_repo(build_repo, tmp_path):
+    repo = build_repo({**KEPT_CONTRACT, "quality/baseline.toml": "[clones]\n"})
+    assert check_result(repo).worst is check.Outcome.CLEAN
+    return repo
+
+
 def truncated_compose_repo(build_repo, tmp_path):
     return build_repo({"compose.yaml": "services: [\n"})
 
@@ -73,6 +79,7 @@ def non_utf8_filename_repo(build_repo, tmp_path):
     [
         (lambda build_repo, tmp_path: build_repo({}), 0, CLEAN_VERDICT),
         (non_utf8_filename_repo, 0, CLEAN_VERDICT),
+        (debt_and_imports_held_repo, 0, CLEAN_VERDICT),
         (lambda build_repo, tmp_path: tmp_path, 2, "error: not inside a git work tree"),
         (lambda build_repo, tmp_path: build_repo({".env": "A=1\n"}), 1, "findings in 1 area · "),
         (lambda build_repo, tmp_path: build_repo({"\udcff.env": "A=1\n"}), 1, printable("\udcff.env")),
@@ -82,6 +89,7 @@ def non_utf8_filename_repo(build_repo, tmp_path):
     ids=[
         "empty-repository",
         "non-utf8-filename",
+        "every-area-clean-with-debt-baseline-and-import-contract",
         "not-a-git-repository",
         "tracked-env-file",
         "non-utf8-env-filename-rendered-safely",
