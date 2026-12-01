@@ -174,7 +174,9 @@ def coverage_options(command: Sequence[str]) -> tuple[Option, ...] | None:
 def _calls_of(parts: Sequence[Segment], index: int) -> Calls | None:
     coverage = coverage_options(command_words(parts[index]))
     called = running_options(parts[index])
-    return None if coverage is None and called is None else Calls(coverage, None if called is None else tuple(called))
+    if coverage is None and called is None:
+        return None
+    return Calls(coverage, None if called is None else tuple(called))
 
 
 def _starts_call(command: Sequence[str]) -> bool:
