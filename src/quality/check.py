@@ -19,6 +19,7 @@ from quality import (
     clones,
     compose,
     coverage_floor,
+    coverage_join,
     env_file,
     fleet_sources,
     job_timeout,
@@ -661,6 +662,7 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
     judged[Rule.PIN_LAG] = _attempt(lambda: pin_lag.check_pin_lag(inputs.root, inputs.deadline, datetime.now(UTC)))
     judged[Rule.CATALOG_CHECK] = _attempt(lambda: catalog_rules.check_catalog_call(inputs.root, inputs.tracked))
     judged[Rule.RENDER_PASS] = _attempt(lambda: render_pass.check_render_pass(inputs.root, inputs.tracked, lambda: _required(inputs.declarations)))
+    judged[Rule.COVERAGE_JOIN] = _attempt(lambda: coverage_join.check_coverage_join(inputs.root, inputs.tracked, lambda: _required(inputs.declarations)))
     return _area_verdict(Area.WORKFLOWS, judged, runs)
 
 

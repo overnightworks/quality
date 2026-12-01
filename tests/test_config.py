@@ -759,8 +759,8 @@ def test_a_bare_unknown_key_stands_unquoted_and_any_other_stands_as_a_toml_strin
 
 def test_the_languages_table_names_the_render_pass_job_beside_the_mandatory_jobs():
     """RENDER-3: the one validated document hands the check the declared job and the gate's mandatory jobs."""
-    render_pass = load_declarations(f'{GATE_WITH_CHECKS}\n[languages]\nrender_pass = "render"\n').render_pass
-    assert (render_pass.job, render_pass.mandatory_jobs) == ("render", ("checks",))
+    declarations = load_declarations(f'{GATE_WITH_CHECKS}\n[languages]\nrender_pass = "render"\n')
+    assert (declarations.render_pass.job, declarations.mandatory_jobs) == ("render", ("checks",))
 
 
 @pytest.mark.parametrize("text", [None, GATE_WITH_CHECKS], ids=["no config", "no table"])
