@@ -94,6 +94,7 @@ from quality.report import (
     NoteEvent,
     StagedExtent,
     Step,
+    TwinExtent,
     printable,
 )
 from quality.rules import Area, Rule
@@ -447,8 +448,8 @@ def _lowered_fact(ceiling: ratchet.CeilingFix | DryRun) -> str:
 
 
 def _recorded_extent(fix: ratchet.CeilingFix) -> str:
-    """What a first recording holds: its entries and clone pairs, and its job limits, uncited spec IDs and adapter import
-    exceptions when it holds them."""
+    """What a first recording holds: its entries and clone pairs, its job limits, uncited spec IDs and adapter import
+    exceptions when it holds them, and the test twins and copied test helpers of the table it records, zeros included."""
     parts = [counted(len(fix.ceiling.size), "entry", "entries"), counted(len(fix.ceiling.clones), CLONE_PAIR)]
     if fix.ceiling.job_minutes:
         parts.append(counted(len(fix.ceiling.job_minutes), baseline_file.JOB_LIMIT))
@@ -456,6 +457,8 @@ def _recorded_extent(fix: ratchet.CeilingFix) -> str:
         parts.append(counted(len(fix.ceiling.spec_citations), baseline_file.UNCITED_SPEC_ID))
     if fix.ceiling.adapter_imports:
         parts.append(counted(sum(fix.ceiling.adapter_imports.values()), baseline_file.ADAPTER_EXCEPTION))
+    if fix.ceiling.test_twins is not None:
+        parts.extend(baseline_file.counted_twins(fix.ceiling.test_twins))
     return ", ".join(parts)
 
 
@@ -578,14 +581,14 @@ class _DebtCounts:
     entries: str
     pairs: str
     limits: list[str]
-    held_ids: list[str]
+    held_parts: list[str]
 
 
 _DEBT_EXTENT: dict[Measurement, Callable[[_DebtCounts], str]] = {
     Measurement.MEASURED_ONLY: lambda counts: f"{counts.entries} over the thresholds",
-    Measurement.PARTLY_MEASURED_ONLY: lambda counts: ", ".join([counts.pairs, *counts.held_ids]),
+    Measurement.PARTLY_MEASURED_ONLY: lambda counts: ", ".join([counts.pairs, *counts.held_parts]),
     Measurement.ENFORCED: lambda counts: (
-        f"{CEILING_HELD}{SEPARATOR}{', '.join([counts.entries, counts.pairs, *counts.limits, *counts.held_ids])}"
+        f"{CEILING_HELD}{SEPARATOR}{', '.join([counts.entries, counts.pairs, *counts.limits, *counts.held_parts])}"
     ),
 }
 
@@ -593,8 +596,10 @@ _DEBT_EXTENT: dict[Measurement, Callable[[_DebtCounts], str]] = {
 def _debt_extent(verdict: AreaVerdict, extents: Mapping[Rule, Extent | None]) -> str:
     entries, pairs = counted(extents[Rule.SIZE], "entry", "entries"), counted(extents[Rule.CLONE], CLONE_PAIR)
     limits = [counted(extents[Rule.JOB_TIMEOUT], baseline_file.JOB_LIMIT)] if extents[Rule.JOB_TIMEOUT] else []
-    held_ids = [counted(extents[Rule.SPEC_CITATION], baseline_file.UNCITED_SPEC_ID)] if extents[Rule.SPEC_CITATION] else []
-    return _DEBT_EXTENT[verdict.measurement](_DebtCounts(entries, pairs, limits, held_ids))
+    held_parts = [counted(extents[Rule.SPEC_CITATION], baseline_file.UNCITED_SPEC_ID)] if extents[Rule.SPEC_CITATION] else []
+    if isinstance(held_twins := extents[Rule.TEST_TWIN], TwinExtent):
+        held_parts += [counted(total, kind.noun) for kind, total in held_twins.totals.items() if total]
+    return _DEBT_EXTENT[verdict.measurement](_DebtCounts(entries, pairs, limits, held_parts))
 
 
 def _workflows_extent(verdict: AreaVerdict, extents: Mapping[Rule, Extent | None]) -> str:

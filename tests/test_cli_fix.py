@@ -59,7 +59,7 @@ def test_a_first_recording_counts_the_clone_pairs_it_records(build_repo, capsys)
     """FIX-11, FIX-18: the row of a first recording counts the clone pairs it records beside the entries."""
     repo = build_repo({"src/a.py": long_function(62), "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
     printed = (
-        "  ✓ debt          recorded       1 entry, 1 clone pair · quality/baseline.toml is new\n"
+        "  ✓ debt          recorded       1 entry, 1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml is new\n"
         "✓ clean · ceiling recorded · 1 area · <1s\n"
     )
     assert fixed(capsys, repo, *FIX_WORDS) == (0, printed, "")
@@ -71,8 +71,9 @@ def test_adopting_the_clones_table_says_the_ceiling_was_recorded(build_repo, cap
     counted."""
     repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "[file_lines]\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
     printed = (
-        "  ✓ debt          recorded       1 clone pair · quality/baseline.toml\n"
+        "  ✓ debt          recorded       1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
         "    ✓ quality/baseline.toml  recorded  1 clone pair\n"
+        "    ✓ quality/baseline.toml  recorded  0 test twins, 0 copied test helpers\n"
         "✓ clean · ceiling recorded · 1 area · <1s\n"
     )
     assert fixed(capsys, repo, *FIX_WORDS) == (0, printed, "")
@@ -706,7 +707,7 @@ def test_under_v_a_fix_keeps_its_write_and_exit(build_repo, capsys, verbosity):
         pytest.param(
             {"src/a.py": "x = 1\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")},
             "[file_lines]\n",
-            '[clones."tests/test_a.py"]\nrun = [["tests/test_b.py", "check"]]\n',
+            '[clones."tests/test_a.py"]\nrun = [["tests/test_b.py", "check"]]\n\n[test_twins]\n',
             0,
             id="clones recorded",
         ),

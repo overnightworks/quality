@@ -63,7 +63,7 @@ from quality.report import (
     Unparsable,
     config_refusal,
 )
-from quality.rules import Area, Rule, Switch
+from quality.rules import Area, Rule
 
 
 def _python_floor_result(root: Path, modes: dict[str, str] | CannotJudge, allow_lists: AllowLists | CannotJudge) -> python_floor.FloorResult:
@@ -292,14 +292,6 @@ class Measurement(Enum):
     MEASURED_ONLY = auto()
 
 
-def _decides_measurement(rule: Rule) -> bool:
-    """A rule that a switch turns on or off; one that only reports and never changes its switch leaves the area's state as it is,
-    and so does spec-citation, whose note stands without its table and is never measured only."""
-    release = rule.release
-    reports_only = release.switch is Switch.REPORT_ONLY and not release.switched
-    return release.switch is not Switch.ALWAYS and not reports_only and rule is not Rule.SPEC_CITATION
-
-
 @dataclass(frozen=True)
 class AreaVerdict:
     """What the rules of one area said, in run order."""
@@ -346,7 +338,7 @@ class AreaVerdict:
 
     @property
     def measurement(self) -> Measurement:
-        switched = [verdict for verdict in self.verdicts if _decides_measurement(verdict.rule)]
+        switched = [verdict for verdict in self.verdicts if verdict.rule.release.decides_measurement]
         judging = [verdict.measured_only for verdict in switched if verdict.refusal is None]
         if judging and all(judging):
             return Measurement.MEASURED_ONLY
@@ -614,10 +606,10 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
     timeouts = _attempt(
         lambda: job_timeout.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else judged_baseline(inputs.root))
     )
-    twin = sources if isinstance(sources, CannotJudge) else twins.check_test_twins(sources)
-    held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and this rule only reports
+    held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and these rules only report
     if fixed:
         held = made.ceiling
+    twin = sources if isinstance(sources, CannotJudge) else _attempt(lambda: twins.check_test_twins(sources, inputs.tracked, held))
     citations = sources if isinstance(sources, CannotJudge) else _attempt(
         lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, held, _required(inputs.allow_lists))
     )

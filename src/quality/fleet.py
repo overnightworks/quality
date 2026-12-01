@@ -162,17 +162,21 @@ class ReleaseTagsError(Exception):
     """The gate repository's release tags cannot be read."""
 
 
+TABLE_OF_SWITCH = {
+    Switch.CLONE_TABLE: baseline_file.CLONES, Switch.LITERAL_TABLE: baseline_file.LITERAL_TEXT,
+    Switch.SPEC_TABLE: baseline_file.SPEC_CITATIONS, Switch.TWIN_TABLE: baseline_file.TEST_TWINS,
+}
+
+
 @dataclass(frozen=True)
 class Declared:
-    """What a clone's own files switch on: the gate settings, a size baseline, a clone table, a literal-text table, a spec
-    citation table, an import-linter config and in it the adapter contract, a project whose tests the layout rules judge, a catalogs declaration, and the files among them
-    that could not be read."""
+    """What a clone's own files switch on: the gate settings, a size baseline and the tables it holds, an import-linter
+    config and in it the adapter contract, a project whose tests the layout rules judge, a catalogs declaration, and
+    the files among them that could not be read."""
 
     settings: config.GateSettings | None
     has_baseline: bool
-    has_clone_table: bool
-    has_literal_table: bool
-    has_spec_table: bool
+    tables: frozenset[str]
     has_import_config: bool
     has_adapter_contract: bool
     has_judged_project: bool
@@ -419,10 +423,9 @@ def measure_repository(name: str, time_left: float) -> Row:
 
 
 def read_declared(clone: Path, tracked: list[str]) -> Declared:
-    """The clone's gate settings, size baseline, clone table, literal-text table, spec citation table and import-linter config; a file that cannot be read is named."""
+    """The clone's gate settings, size baseline and the tables it holds, and import-linter config; a file that cannot be read is named."""
     unreadable: set[str] = set()
-    settings, has_baseline, has_clone_table, has_literal_table, has_spec_table = None, False, False, False, False
-    has_import_config = has_adapter_contract = False
+    settings, has_baseline, tables, has_import_config, has_adapter_contract = None, False, frozenset[str](), False, False
     try:
         settings = config.read_gate_table(clone) if config_entries.CONFIG_PATH in tracked else None
     except config_entries.ConfigError:
@@ -430,10 +433,8 @@ def read_declared(clone: Path, tracked: list[str]) -> Declared:
     try:
         baseline = baseline_file.read_baseline(clone)
         has_baseline = baseline is not None
-        has_clone_table = baseline is not None and baseline.clones is not None
-        has_spec_table = baseline is not None and baseline.spec_citations is not None
         held = checkout.judged(repository.read_bytes, clone, baseline_file.BASELINE_PATH)
-        has_literal_table = held is not None and baseline_file.holds_table(held, baseline_file.LITERAL_TEXT)
+        tables = frozenset(name for name in TABLE_OF_SWITCH.values() if held is not None and baseline_file.holds_table(held, name))
     except (report.CannotJudge, baseline_file.SizeError):
         unreadable.add(baseline_file.BASELINE_PATH)
     try:
@@ -449,7 +450,7 @@ def read_declared(clone: Path, tracked: list[str]) -> Declared:
         layout.frontend_projects(tracked)
     )
     return Declared(
-        settings, has_baseline, has_clone_table, has_literal_table, has_spec_table, has_import_config, has_adapter_contract,
+        settings, has_baseline, tables, has_import_config, has_adapter_contract,
         has_judged_project, declares_catalogs, frozenset(unreadable),
     )
 
@@ -694,9 +695,7 @@ def switch_words(switch: Switch, declared: Declared) -> Cell:
         return ENFORCED if declared.declares_catalogs else NO_CATALOGS_DECLARATION
     file, present, absent = {
         Switch.SIZE_BASELINE: (baseline_file.BASELINE_PATH, declared.has_baseline, REPORT_ONLY),
-        Switch.CLONE_TABLE: (baseline_file.BASELINE_PATH, declared.has_clone_table, REPORT_ONLY),
-        Switch.LITERAL_TABLE: (baseline_file.BASELINE_PATH, declared.has_literal_table, REPORT_ONLY),
-        Switch.SPEC_TABLE: (baseline_file.BASELINE_PATH, declared.has_spec_table, REPORT_ONLY),
+        **{switch: (baseline_file.BASELINE_PATH, table in declared.tables, REPORT_ONLY) for switch, table in TABLE_OF_SWITCH.items()},
         Switch.IMPORT_LINTER_CONFIG: (IMPORT_LINTER_CONFIG, declared.has_import_config, REPORT_ONLY),
         Switch.ADAPTER_CONTRACT: (IMPORT_LINTER_CONFIG, declared.has_adapter_contract, NO_ADAPTER_CONTRACT),
     }[switch]

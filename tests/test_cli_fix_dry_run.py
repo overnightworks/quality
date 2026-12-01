@@ -169,8 +169,9 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
                 "src/a.py": "x = 1\n", BASELINE_PATH: "[file_lines]\n",
                 "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d"),
             }),
-            "  ~ debt          to record      1 clone pair · quality/baseline.toml\n"
+            "  ~ debt          to record      1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
             "    ~ quality/baseline.toml  record  1 clone pair\n"
+            "    ~ quality/baseline.toml  record  0 test twins, 0 copied test helpers\n"
             "~ dry run · ceiling would be recorded · nothing written · <1s\n",
             id="a clones table",
         ),
@@ -182,7 +183,7 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
         ),
         pytest.param(
             holding({"src/a.py": long_function(62), "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")}),
-            "  ~ debt          to record      1 entry, 1 clone pair · quality/baseline.toml would be new\n"
+            "  ~ debt          to record      1 entry, 1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml would be new\n"
             "~ dry run · ceiling would be recorded · nothing written · <1s\n",
             id="a first recording with a clone pair",
         ),

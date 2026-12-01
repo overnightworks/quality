@@ -6,6 +6,7 @@ from quality.baseline_file import (
     JobMinutes,
     Place,
     SizeEntries,
+    TwinKey,
     load_baseline,
     render_baseline,
 )
@@ -27,9 +28,13 @@ def ceiling(
     job_minutes: JobMinutes | None = None,
     spec_citations: frozenset[str] | None = None,
     adapter_imports: dict[str, int] | None = None,
+    test_twins: dict[TwinKey, int] | None = None,
 ) -> Baseline:
     """The baseline a test holds, every table named by keyword so a table the test leaves out is absent."""
-    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports)
+    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports, test_twins)
+
+
+SIZE_AND_CLONES = "[file_lines]\n\n[clones]\n"
 
 
 def spec_table(*identifiers: str) -> str:
@@ -41,6 +46,20 @@ def spec_table(*identifiers: str) -> str:
 def adapter_table(counts: dict[str, int]) -> str:
     """The `[adapter_imports]` table, as TOML text, that holds `counts` of marked modules per directory."""
     return "[adapter_imports]\n" + "".join(f'"{directory}" = {count}\n' for directory, count in counts.items())
+
+
+def twin_table(counts: dict[str, dict[str, int]]) -> str:
+    """The `[test_twins]` table, as TOML text, that holds `counts` (`twins` and `helpers` per test file); `{}` is its
+    header alone."""
+    lines = "".join(
+        f'"{path}" = {{ {", ".join(f"{kind} = {count}" for kind, count in held.items())} }}\n' for path, held in counts.items()
+    )
+    return f"[test_twins]\n{lines}"
+
+
+def held_twin_baseline(counts: dict[str, dict[str, int]]) -> str:
+    """The rendered baseline file that holds the size and clone tables and `counts` as its `[test_twins]` table."""
+    return rendered(SIZE_AND_CLONES + twin_table(counts))
 
 
 def holding_spec_ids(*identifiers: str) -> str:

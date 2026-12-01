@@ -177,11 +177,14 @@ retired citation, no duplicate and no unread file, it records the uncited IDs ([
 `[adapter_imports]` table, where git never held one and a registered `imports_adapter` mark exempts an import, it
 records the marked modules per test directory. A held `[adapter_imports]` count falls to the measured one and goes at
 0, never rises, and a count follows a renamed marked module to its new directory; without the contract that carries the
-id the table is left as it is. For the counts `quality check debt --fix` reads the import contracts and builds the
+id the table is left as it is. Without a `[test_twins]` table, where git never held one and the tree holds a Python test
+file, every one on disk, it records each test file's twins and copied helpers, its header alone at zero; a held table falls
+to the measured counts, drops a kind at zero and a file git no longer tracks, follows a renamed file and never rises, and a
+tracked test file missing from disk refuses the fix while the table is held (TWIN-18 to TWIN-21). For the counts `quality check debt --fix` reads the import contracts and builds the
 import graph, and a read that cannot be judged refuses the fix while the table is held ([rules](rules.md)). A
 `[literal_text]` table is read and ignored, and the rewrite leaves it out ([rules](rules.md)). A
 ceiling or `[clones]` table git holds and the tree lacks, or a `[job_minutes]` table where a job above 15 would be
-recorded or a `[spec_citations]` table where it would be recorded, refuses with the restore step, and a
+recorded, a `[spec_citations]` table or a `[test_twins]` table where it would be recorded, refuses with the restore step, and a
 shallow clone that cannot prove a first recording names `git fetch --unshallow` ([rules](rules.md)).
 
 - HELP-25: It takes no

@@ -222,9 +222,8 @@ It applies these rules:
     unjudged, while the index tracks it.
   - CEILING-2: A `quality/baseline.toml` that is not UTF-8 is malformed like invalid
     TOML and says to restore it from git or repair it by hand.
-  - CEILING-3: A baseline with a table this quality does not
-    know (`has an unknown table [future]; quality <version> knows ccn, file_lines, function_lines, clones, job_minutes, spec_citations`) is not told
-    that: a newer quality may have written it, so the head is told to run the quality release its gate pins.
+  - CEILING-3: A table this quality does not know (`has an unknown table [future]; quality <version> knows ccn, …`) is not
+    told that: a newer quality may have written it, so the head is told to run its gate's pinned release.
   - CEILING-4: With `quality/baseline.toml`, the tree on disk must hold the baseline: a new violation, an entry that grew and an
     entry above its measured value are findings, each a row under the [debt row](output.md#area-rows): `new debt`
     (`file has 800 lines · debt from 800 lines`, fix: split the file below 800 lines),
@@ -1202,6 +1201,9 @@ It applies these rules:
   - a directory count the base's `[adapter_imports]` table holds lower, or lacks, when the base has the table:
     `adapter import baseline raises tests/api 2 -> 3`, `adapter import baseline adds tests/app 1`; the base's table gone
     from a head that still has the file: `adapter import baseline removed`;
+  - a count the base's `[test_twins]` table holds lower, or lacks, when the base has the table: `test twin baseline raises
+    tests/test_a.py twins 1 -> 2`, `test twin baseline adds tests/test_b.py helpers 1`; the base's table gone from a head that
+    still has the file: `test twin baseline removed` (TWIN-22);
   - BASELINE-6: the base's file deleted: `quality/baseline.toml removed`;
   - a `[[size.generated]]` or `[[spec_citations.implemented]]` declaration is judged as in [gate](gate.md), "Declared loosenings".
 
@@ -1235,7 +1237,7 @@ It applies these rules:
   A `[job_minutes]` table the base lacks is an adoption in the same way, whatever the base's `[clones]` table is, and
   the job lines stand after the size and clone lines in the file's order (TIMEOUT-18), and the spec citation lines stand
   last. A `[spec_citations]` table the base lacks is an adoption in the same way (CITE-12), and so is an
-  `[adapter_imports]` table, whose lines stand last. A test module git renames from one directory to another that
+  `[adapter_imports]` table, whose lines stand before those of a `[test_twins]` table, which are the last (TWIN-22). A test module git renames from one directory to another that
   carries the registered `imports_adapter` mark at the head moves one count of the old directory's base entry to the new
   one, capped at the old held count, so modules that leave a directory together share it; only a count above the carried
   one is a line, and a directory moved whole moves every count. The mark and the project's registration are read from
@@ -2217,8 +2219,9 @@ and `workflow_run` as roots, the negation and the `+` of a push filter, a limit 
 step's `timeout-minutes`, and a default branch other than `main`; the jobs of a remote reusable workflow that only
 another repository calls are judged by no rule yet.
 
-The `test-twin` rule, in the `debt` area, counts two kinds of copying in the tracked Python test files and reports them as one
-`open` [note](output.md#notes); it only reports and holds no count.
+The `test-twin` rule, in the `debt` area, counts two kinds of copying in the tracked Python test files.
+Without a `[test_twins]` table in `quality/baseline.toml` it reports them as one `open` [note](output.md#notes); with the
+table it holds each test file's counts so that they only fall.
 
 - TWIN-1: **Which functions.** A file `Language.is_test_file` calls a test is read. A function whose name starts with `test`
   is a test wherever it stands, a method of any class and a nested function included; every other function of such a file is a
@@ -2234,15 +2237,56 @@ The `test-twin` rule, in the `debt` area, counts two kinds of copying in the tra
   test file it stands in. The note sums the files.
 - TWIN-8: **Clone's share.** A group of copied helpers is left out when its stream with names and literals folded, the one
   `clone` measures, holds `clone`'s 40 tokens or more: `clone` already counts its pairs.
-- TWIN-4: **The note.** One `open` note under the `debt` area at the location `.` reads `24 test twins · 20 copied test
-  helpers`; a count of zero leaves its half out, and no note stands when both are zero.
-- TWIN-9: **Only the note.** The rule holds no finding, its extent is 0 and it is never measured only, so in every baseline
-  state every other row, the closing line and the exit are what `size` and `clone` make them.
-- TWIN-5: **Refusals.** The rule reads the sources the `debt` area read; when they cannot be read the area is refused as
-  before and no note stands. It needs no baseline, so a baseline that cannot be read refuses `size` and `clone` (CLONE-9) and the
-  note still stands. A file Python cannot parse is skipped without a refusal; `size` and `clone` refuse it.
-- TWIN-6: **Report only.** The rule is `report-only` in the fleet matrix and changes no verdict. It first ships in v0.23.0, so a gate
-  pinned below that release shows `not in <tag>` in the fleet matrix's column, and from v0.23.0 on the cell reads `report-only` (FLEET-18).
+- TWIN-4: **The note.** Without the table, one `open` note under the `debt` area at the location `.` reads `24 test twins · 20
+  copied test helpers`; a count of zero leaves its half out, and no note stands when both are zero.
+- TWIN-9: **Only the note.** Without the table the rule holds no finding, its extent is 0 and it is never measured only, so
+  every other row, the closing line and the exit are what `size` and `clone` make them.
+- TWIN-5: **Refusals.** Sources the `debt` area cannot read refuse the area, and no note stands. A baseline that cannot be read
+  refuses `size` and `clone` (CLONE-9), and the note still stands. A file Python cannot parse is skipped; `size` refuses it.
+- TWIN-6: **Report only under a tag.** It first ships in v0.23.0, so a gate pinned below that release shows `not in <tag>` in
+  the fleet matrix's column, and from v0.23.0 on every tag reads `report-only` (FLEET-18).
+- TWIN-10: **The held table.** `[test_twins]` in `quality/baseline.toml` holds one line per test file with its positive counts,
+  `"tests/test_a.py" = { twins = 2, helpers = 1 }`, a zero count left out; a table without a file stands as its header alone.
+- TWIN-11: **A malformed table.** An entry that is no table, a key other than `twins` and `helpers`, an entry without either, or
+  a count that is not a positive integer is a malformed baseline, exit `2`.
+- TWIN-12: **Above the count.** With the table, a file above its held count is `grew` and a count without an entry `new debt`
+  (`ceiling 0`), at the file and the line of its last twin or copied helper.
+- TWIN-13: **A twin's finding.** It names the twin and the first test of its group, `test test_c repeats test_a · 3 test twins ·
+  ceiling 2`, fix `make the twins one parametrized test whose case ids name the behaviours`.
+- TWIN-14: **A helper's finding.** It names the first other file holding the copy, `helper make_client is also in
+  tests/test_b.py · 2 copied test helpers · ceiling 1`, fix `give the helper one home in conftest.py or a support module and
+  import it`.
+- TWIN-15: **Can fall.** A held count above the measured one is `can fall` at `quality/baseline.toml` (`tests/test_a.py · 1 test
+  twin · ceiling 2`), fix `quality check --fix`.
+- TWIN-16: **The debt row.** With the table the rule's extent is its held counts, and the debt row adds `, T test twins, H copied
+  test helpers` after the other held counts, a part at zero left out.
+- TWIN-17: **What cannot be read.** With the table, a tracked Python test file missing from disk can hide a copy, so the rule is
+  `cannot judge` (`test twins cannot be judged, tests/test_b.py is not on disk`), exit `2`.
+- TWIN-27: **Several missing files.** The refusal names the first in path order and counts the rest: `test twins cannot be judged,
+  tests/test_b.py and 2 more are not on disk`.
+- TWIN-18: **Recording.** `quality check --fix` records the table where the baseline lacks it, git never held it and the tree
+  holds a Python test file, every one on disk: its header alone where none holds a twin or copied helper.
+- TWIN-19: **The recorded row.** It reads `recorded  T test twins, H copied test helpers · quality/baseline.toml`, zeros
+  included, and a first recording adds that part last. Where git held the table, the fix refuses as TIMEOUT-28 says.
+- TWIN-20: **Lowering.** `--fix` lowers each held count to the measured one, drops a kind at zero and a file git no longer tracks,
+  follows a renamed file as `[job_minutes]` does (TIMEOUT-18), and never raises or adds a count.
+- TWIN-21: **Its step and the fix.** The refusal's step is `check out the file, or stage its deletion with git rm`, and `--fix`
+  writes nothing, in the dry run too; without the table such a file keeps `--fix` from recording.
+- TWIN-22: **The loosenings.** A raised or added count is `test twin baseline raises tests/test_a.py twins 1 -> 2` or `test twin
+  baseline adds tests/test_b.py helpers 1`, the base's table gone `test twin baseline removed`; a base without the table adopts.
+- TWIN-23: **Declared and carried.** Each of these lines is declarable, and a file git renamed carries its base counts to the new
+  path as BASELINE-12 says for size entries.
+- TWIN-24: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured, with
+  or without the table; `rules` holds that fact for its switch, as for `spec-citation`.
+- TWIN-25: **On main.** The fleet matrix's cell on main reads `enforced` with the table, `report-only` without it and `cannot read
+  quality/baseline.toml` for a baseline that cannot be read; the switch is main only until a release names it.
+- TWIN-26: **An older quality.** A quality before the release that names the switch meets `[test_twins]` as an unknown table, exit
+  `2` (BASELINE-25); the unknown-table message lists `test_twins` among the tables quality knows.
+
+Named limits: a twin or a copied helper moved into another file is new debt there, as a moved size entry is, since git's renames
+carry whole files only, and a split of a file that holds twins fixes them or declares the raise. Within one file and one kind, a
+removed twin and an added one cancel out. A copy that differs by one literal, and a helper copied within one file, stay uncounted
+(TWIN-3).
 
 The `spec-citation` rule, in the `debt` area, reads the spec IDs of a repository's Markdown files and the IDs its tests cite.
 Without a `[spec_citations]` table in `quality/baseline.toml` it reports three counts as one `open` [note](output.md#notes)
@@ -2314,9 +2358,8 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
 - FLEET-118: **The matrix cell.** The cell reads `not in <tag>` below the first release, `report-only` without the table,
   `enforced` with it from v0.26.0, the release that holds the list (`SwitchChange` in `src/quality/rules.py` names it), and
   `cannot read quality/baseline.toml` for a baseline that cannot be read.
-- CITE-13: **The unknown-table message.** `quality/baseline.toml has an unknown table [future]; quality <version> knows ccn,
-  file_lines, function_lines, clones, job_minutes, spec_citations` (CEILING-3). A quality that predates the table meets it as an
-  unknown table and exits `2` (BASELINE-25), so a repository records the table only once its gate pins v0.26.0, the release that holds it.
+- CITE-13: **The unknown-table message.** A quality that predates the table meets it as an unknown table and exits `2` (CEILING-3,
+  BASELINE-25), so a repository records the table only once its gate pins v0.26.0, the release that holds it.
 
 - CITE-14: **Foreign prefixes.** An implementer declares each prefix whose IDs its tests cite, one entry per prefix, in
   `quality/config.toml`; `owner` is the repository that defines them:

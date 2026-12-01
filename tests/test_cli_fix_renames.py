@@ -167,8 +167,8 @@ def moved_note(target: str, source: str) -> str:
         ),
         pytest.param(
             a_clone_pair_moved,
-            '[clones."tests/test_a.py"]\nrun = [["tests/test_c.py", "check"]]\n',
-            "tests/test_a.py  moved  pair tests/test_a.py run <-> tests/test_c.py check"
+            '[clones."tests/test_a.py"]\nrun = [["tests/test_c.py", "check"]]\n\n[test_twins]\n',
+            "tests/test_a.py        moved     pair tests/test_a.py run <-> tests/test_c.py check"
             " · was tests/test_a.py run <-> tests/test_b.py check\n",
             id="a moved clone pair",
         ),

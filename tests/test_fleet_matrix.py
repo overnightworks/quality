@@ -375,18 +375,20 @@ def test_a_malformed_baseline_makes_the_gates_own_clone_cell_unreadable_and_the_
 
 
 @pytest.mark.parametrize(
-    ("files", "words"),
-    [
-        ({baseline_file.BASELINE_PATH: "[spec_citations]\n"}, "enforced"),
-        ({baseline_file.BASELINE_PATH: "[file_lines]\n"}, "report-only"),
-        ({baseline_file.BASELINE_PATH: "[spec_citations\n"}, "cannot read quality/baseline.toml"),
-    ],
+    ("rule", "table"),
+    [(Rule.SPEC_CITATION, baseline_file.SPEC_CITATIONS), (Rule.TEST_TWIN, baseline_file.TEST_TWINS)],
+    ids=["spec-citation", "test-twin"],
+)
+@pytest.mark.parametrize(
+    ("baseline", "words"),
+    [("[{table}]\n", "enforced"), ("[file_lines]\n", "report-only"), ("[{table}\n", "cannot read quality/baseline.toml")],
     ids=["a table", "a baseline without it", "a baseline that cannot be read"],
 )
-def test_the_gates_own_clone_reads_the_spec_citation_cell_from_its_baseline_on_main(fleet_report, gate_clone, files, words):
-    """FLEET-118: the clone's tracked `quality/baseline.toml` decides the cell on main, an unreadable one is named."""
+def test_the_gates_own_clone_reads_a_table_rules_cell_from_its_baseline_on_main(fleet_report, gate_clone, rule, table, baseline, words):
+    """FLEET-118, TWIN-25: the clone's tracked `quality/baseline.toml` decides the cell on main, an unreadable one is named."""
+    files = {baseline_file.BASELINE_PATH: baseline.format(table=table)}
     _, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
-    assert cell(output, GATE_REPOSITORY, "spec-citation") == words, output
+    assert cell(output, GATE_REPOSITORY, rule.value) == words, output
 
 
 @pytest.mark.parametrize(

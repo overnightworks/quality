@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from quality import baseline_file
 from quality.fleet import (
     COLUMNS,
     MATRIX_COLUMNS,
@@ -63,10 +64,20 @@ CLONE_TABLE_PIN = "e" * 40
 CLONE_RELEASES = {**FIRST_RELEASES, "v0.4.0": CLONE_RELEASE, "v0.5.0": CLONE_TABLE_PIN}
 
 
+HELD_TABLE_FIELDS = {
+    "has_clone_table": baseline_file.CLONES,
+    "has_literal_table": baseline_file.LITERAL_TEXT,
+    "has_spec_table": baseline_file.SPEC_CITATIONS,
+    "has_twin_table": baseline_file.TEST_TWINS,
+}
+
+
 def declared(**fields) -> Declared:
-    """A clone that declares nothing, with the given fields set."""
-    return Declared(**{"settings": None, "has_baseline": False, "has_clone_table": False, "has_literal_table": False, "has_spec_table": False, "has_import_config": False, "has_adapter_contract": False, "has_judged_project": False,
-                       "declares_catalogs": False, "unreadable": frozenset(), **fields})
+    """A clone that declares nothing, with the given fields set; a `has_..._table` field says it holds that table."""
+    tables = frozenset(HELD_TABLE_FIELDS[name] for name, held in fields.items() if name in HELD_TABLE_FIELDS and held)
+    others = {name: value for name, value in fields.items() if name not in HELD_TABLE_FIELDS}
+    return Declared(**{"settings": None, "has_baseline": False, "tables": tables, "has_import_config": False, "has_adapter_contract": False, "has_judged_project": False,
+                       "declares_catalogs": False, "unreadable": frozenset(), **others})
 
 
 CLONE = Rule.CLONE.release
@@ -377,3 +388,19 @@ def test_a_pinned_gate_reads_the_spec_table_from_the_release_that_names_it(rule,
     pin = "e" * 40
     release = gate_release((gate_call(pin),), False, {**FIRST_RELEASES, tag: pin})
     assert rule_cell(rule, release, declared(has_spec_table=has_spec_table)) == words
+
+
+TEST_TWIN = Rule.TEST_TWIN.release
+
+
+@pytest.mark.parametrize(("has_twin_table", "words"), [(True, "enforced"), (False, "report-only")], ids=["a table", "no table"])
+def test_test_twin_on_main_reads_whether_the_clone_holds_the_table(has_twin_table, words):
+    """TWIN-25: on main the `[test_twins]` table switches the rule on."""
+    assert rule_cell(TEST_TWIN, Gate.MAIN, declared(has_twin_table=has_twin_table)) == words
+
+
+@pytest.mark.parametrize("has_twin_table", [True, False], ids=["a table", "no table"])
+def test_test_twin_under_a_tag_reads_report_only_until_a_release_names_the_switch(has_twin_table):
+    """TWIN-6, TWIN-25: the rule's first release only reports it, whatever the clone holds."""
+    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, TEST_TWIN.first_release: FIRST_RELEASE_COMMIT})
+    assert rule_cell(TEST_TWIN, release, declared(has_twin_table=has_twin_table)) == "report-only"
