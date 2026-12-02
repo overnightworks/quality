@@ -596,7 +596,7 @@ def test_an_advisory_allowance_declares_its_own_loosening(judged, base, head, ex
 
 
 def test_a_run_without_a_base_judges_no_advisory_allowance(judged):
-    """VERDICT-61: a push or merge group judges no loosening, so a new allowance leaves it green."""
+    """VERDICT-61: a run without a pull request judges no loosening, so a new allowance leaves it green."""
     assert judged(gate_config("A"), gate_config("A") + allowance_config(), A_RAN, with_base=False) == (0, ["✓ green"])
 
 
@@ -631,7 +631,7 @@ LOOSENED_REASON = f"{LOOSENED} entry 1 needs a non-empty one-line reason"
     ],
 )
 def test_a_malformed_declaration_cannot_be_judged(capsys, run_env, entry, named):
-    """REFUSAL-24, VERDICT-39, VERDICT-40, VERDICT-57: a malformed declaration is exit 2, the pair: the fact, then the
+    """REFUSAL-24, VERDICT-39, VERDICT-40, VERDICT-57, VERDICT-90: a malformed declaration is exit 2, the pair: the fact, then the
     example's lines whole below `next:` and the head's step."""
     repo, _ = run_env
     (repo / CONFIG_PATH).write_text('[gate]\nmandatory_jobs = ["checks"]\n' + entry)

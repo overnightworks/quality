@@ -16,7 +16,7 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 from quality import baseline_file, clones, suites
-from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, AllowLists
+from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
@@ -141,7 +141,7 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: AllowLists) -> Tree:
+def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
@@ -238,7 +238,7 @@ def _findings(tree: Tree, held: frozenset[str]) -> list[Finding]:
 
 
 def check_spec_citations(
-    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], baseline: baseline_file.Baseline | None, declared: AllowLists
+    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], baseline: baseline_file.Baseline | None, declared: SpecCitationDeclarations
 ) -> RuleResult:
     """Without a `[spec_citations]` table the note with the counts, a count of zero left out and no note when all are zero;
     no finding, no extent. With it the findings, an extent of the held IDs and no note.

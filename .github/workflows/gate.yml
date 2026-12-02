@@ -207,6 +207,7 @@ jobs:
           TOOL_DIR: ${{ github.repository == 'overnightworks/quality' && '.' || '.gate-tool' }}
           GITHUB_TOKEN: ${{ github.token }}
           GATE_NEEDS: ${{ toJSON(needs) }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GATE_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
           GATE_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
         run: uv run --locked --project "$TOOL_DIR" quality verdict

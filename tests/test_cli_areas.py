@@ -124,11 +124,11 @@ def test_a_refusal_outside_the_named_areas_changes_nothing(build_repo, capsys, f
 @pytest.mark.parametrize(
     ("area", "unneeded"),
     [
-        pytest.param(Area.IMPORTS, ("allow_lists", "modes", "sources"), id="imports"),
+        pytest.param(Area.IMPORTS, ("document", "modes", "sources"), id="imports"),
         pytest.param(Area.WORKFLOWS, ("modes", "sources"), id="workflows"),
         pytest.param(Area.SECRETS, ("modes", "sources"), id="secrets"),
         pytest.param(Area.DEPENDENCIES, ("sources",), id="dependencies"),
-        pytest.param(Area.CODE, ("allow_lists", "sources"), id="code"),
+        pytest.param(Area.CODE, ("document", "sources"), id="code"),
         pytest.param(Area.DEBT, ("modes",), id="debt"),
         pytest.param(Area.FILES, ("sources",), id="files"),
     ],
@@ -138,7 +138,7 @@ def test_a_named_area_starts_no_shared_read_it_does_not_need(build_repo, served_
     def never_read(*_arguments, **_keywords):
         pytest.fail("a read this area does not need was started")
 
-    reads = {"allow_lists": (check, "read_declarations"), "modes": (checkout, "index_modes"), "sources": (ratchet, "read_sources")}
+    reads = {"document": (check, "read_document"), "modes": (checkout, "index_modes"), "sources": (ratchet, "read_sources")}
     for name in unneeded:
         monkeypatch.setattr(*reads[name], never_read)
     keywords, _ = recording_scanners(served_scanners, elsewhere)

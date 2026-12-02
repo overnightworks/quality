@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from quality import checkout, coverage_join
-from quality.config import read_declarations
+from quality.config import read_document
 from quality.report import FindingEvent
 from quality.rules import Rule, Switch
 from tests.support.check import check_output, refusals, rule_findings, rule_verdict
@@ -136,5 +136,5 @@ def test_a_workflow_that_cannot_be_read_refuses_the_rule_naming_the_file(build_r
 def test_the_checkout_of_quality_holds_no_finding_of_the_rule_and_no_switch_turns_it_off():
     """COVJOIN-7: quality's own workflows hold no finding of the rule, and the rule is judged in every run."""
     root = Path(__file__).parents[1]
-    result = coverage_join.check_coverage_join(root, checkout.tracked_files(root), lambda: read_declarations(root))
+    result = coverage_join.check_coverage_join(root, checkout.tracked_files(root), lambda: read_document(root).mandatory_jobs())
     assert (result.findings, RULE.release.switch) == ([], Switch.ALWAYS)
