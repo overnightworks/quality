@@ -101,8 +101,7 @@ def _naming_findings(root: Path, modes: dict[str, str] | CannotJudge) -> list[Fi
 
 
 def _tracked_contents(root: Path, modes: dict[str, str], names: list[str]) -> dict[str, bytes]:
-    present = checkout.on_disk(root, [name for name in names if modes[name] != layout.GITLINK_MODE])
-    return checkout.read_existing(repository.read_bytes, root, present)
+    return checkout.read_bytes_on_disk(root, [name for name in names if modes[name] != layout.GITLINK_MODE])
 
 
 def _read_document(root: Path) -> ConfigDocument:
@@ -436,11 +435,6 @@ def _judge_baseline_rules(
     return size, _attempt(lambda: clones.check_clones(tree, sources, baseline))
 
 
-def _read_candidates(root: Path, indexed: dict[str, str], candidates: Callable[[dict[str, str]], list[str]]) -> dict[str, bytes]:
-    """The content of each file `candidates` names among the index modes that the tree holds."""
-    return checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, candidates(indexed)))
-
-
 def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
     root: Path,
     modes: dict[str, str] | CannotJudge,
@@ -452,7 +446,7 @@ def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
 
     def judge() -> T:
         indexed = _required(modes)
-        contents = _read_candidates(root, indexed, candidates)
+        contents = checkout.read_bytes_on_disk(root, candidates(indexed))
         try:
             return check(indexed, contents, _from_config(document, ConfigDocument.layout))
         except layout.UnparsableTestModule as error:
@@ -553,7 +547,7 @@ def _check_logging(linted: python_lint.Lint) -> RuleResult:
 def _check_private_names(inputs: RunInputs) -> RuleResult:
     """The private-name rule over every tracked `.py` file, read without the allow lists and apart from ruff's run."""
     indexed = _required(inputs.modes)
-    return private_names.check_private_names(indexed, _read_candidates(inputs.root, indexed, python_lint.candidates))
+    return private_names.check_private_names(indexed, checkout.read_bytes_on_disk(inputs.root, python_lint.candidates(indexed)))
 
 
 def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> Judged | None:

@@ -206,6 +206,11 @@ def read_existing[T](read: Callable[[Path, str], T | None], root: Path, names: S
     return {name: content for name in names if (content := judged(read, root, name)) is not None}
 
 
+def read_bytes_on_disk(root: Path, names: Sequence[str]) -> dict[str, bytes]:
+    """The bytes of each tracked name the tree holds."""
+    return read_existing(repository.read_bytes, root, on_disk(root, names))
+
+
 def judge_tracked[T](
     read: Callable[[Path, str], T | None],
     root: Path,
