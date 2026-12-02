@@ -1,5 +1,5 @@
 claim_id = "100b1e6d4b944b94b2dc157533e24448"
-agent = "Claude d49a0647-099a-4082-9f52-bcf159ee886d"
+agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
 role = "builder"
 base = "9f693fe541543836404a87b4fb1888274bf9de42"
 branch = "claude/issue-1033-probe-job-token-update"
