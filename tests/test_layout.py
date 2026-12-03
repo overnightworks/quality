@@ -267,6 +267,37 @@ def test_a_script_outside_a_scripts_folder_is_red_unless_tool_mandated_or_a_dotf
     assert script_findings(repo) == {Rule.SCRIPT_NAME: ["docker/entrypoint.sh"], Rule.SCRIPT_HEADER: []}
 
 
+CLAUDE_PLUGIN = {"plugins/x/.claude-plugin/plugin.json": "{}\n"}
+
+
+@pytest.mark.parametrize(
+    ("files", "red_paths"),
+    [
+        ({**CLAUDE_PLUGIN, "plugins/x/bin/run_it": SHELL_HEADER}, []),
+        ({"tools/bin/run_it": SHELL_HEADER}, ["tools/bin/run_it"]),
+        ({".codex-plugin/plugin.json": "{}\n", "bin/run_it": SHELL_HEADER}, ["bin/run_it"]),
+        ({**CLAUDE_PLUGIN, "plugins/x/bin/sub/run_it": SHELL_HEADER}, ["plugins/x/bin/sub/run_it"]),
+        ({**CLAUDE_PLUGIN, "plugins/x/bin/runit": SHELL_HEADER}, ["plugins/x/bin/runit"]),
+        ({"x.claude-plugin/plugin.json": "{}\n", "bin/run_it": SHELL_HEADER}, ["bin/run_it"]),
+    ],
+    ids=[
+        "plugin bin",
+        "bin outside a plugin root",
+        "codex manifest only",
+        "nested below bin",
+        "name shape still applies",
+        "lookalike manifest name",
+    ],
+)
+def test_an_executable_directly_under_a_plugin_bin_is_in_place(build_repo, files, red_paths):
+    """SCRIPT-9: a plugin root's `bin/` is a place for scripts; SCRIPT-8's shape still applies."""
+    repo = build_repo({**GUIDANCE, **files})
+    for path, content in files.items():
+        if content == SHELL_HEADER:
+            in_index(repo, "update-index", "--chmod=+x", path)
+    assert red(repo, Rule.SCRIPT_NAME) == red_paths
+
+
 def test_one_declaration_covers_the_shape_and_the_location(build_repo):
     """SUFFIX-11: one script-name entry covers both shape and location for its path."""
     config = ONE_JOB + declaring("docker/Entry-Point.sh", rule="script-name")

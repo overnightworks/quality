@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from quality.config_allowances import DECLARATION_NEEDS, ROOT_ALLOWANCE_HEADING, RootEntry
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
-from quality.layout import PACKAGE_FILE, PROJECT_FILES
+from quality.layout import PACKAGE_FILE, PLUGIN_MANIFESTS, PROJECT_FILES
 from quality.report import Finding, FindingEvent
 from quality.rules import Rule
 
@@ -26,8 +26,6 @@ ROOT_BASE_DIRECTORIES = frozenset({
     ".claude/", ".claude-plugin/", ".codex/", ".agents/",
 })
 ROOT_BASE_ENTRIES = ROOT_BASE_FILES | ROOT_BASE_DIRECTORIES
-
-PLUGIN_MANIFESTS = frozenset({".claude-plugin/plugin.json", ".codex-plugin/plugin.json"})
 
 FLUX_CLUSTERS = "clusters"
 FLUX_DIRECTORY = "flux-system"
