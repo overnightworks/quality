@@ -1,0 +1,8 @@
+claim_id = "ba7a290228754f6c906ce03abd062b0f"
+agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
+role = "builder"
+base = "ba97debb153d0f01ee06bcbc46ba73713ff8120a"
+branch = "claude/issue-1250-plugin-bin-script-place"
+scope = ["docs/rules.md", "src/quality/layout.py", "src/quality/root_layout.py", "tests/test_layout.py"]
+opened_commit = "1e0e48bf91c9e8d345d8af59a13baf55ae2fd30e"
+whole_reason = "One rule case needs its place check, the plugin-manifest owner it shares with root-layout, its spec sentence and its two tests in one landing."
