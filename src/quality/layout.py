@@ -134,11 +134,10 @@ def _is_script(path: str, mode: str, content: bytes) -> bool:
 
 def _plugin_bin_directories(tracked: Iterable[str]) -> frozenset[PurePosixPath]:
     """The `bin/` folder of each Claude plugin root: a directory holding a tracked `.claude-plugin/plugin.json`."""
-    manifests = (PurePosixPath(path) for path in tracked if path.endswith(CLAUDE_PLUGIN_MANIFEST))
+    manifest_parts = PurePosixPath(CLAUDE_PLUGIN_MANIFEST).parts
+    manifests = (PurePosixPath(path) for path in tracked)
     return frozenset(
-        manifest.parents[1] / PLUGIN_BIN_DIRECTORY
-        for manifest in manifests
-        if manifest.parts[-2:] == PurePosixPath(CLAUDE_PLUGIN_MANIFEST).parts
+        manifest.parents[1] / PLUGIN_BIN_DIRECTORY for manifest in manifests if manifest.parts[-2:] == manifest_parts
     )
 
 

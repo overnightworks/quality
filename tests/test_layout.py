@@ -278,14 +278,22 @@ CLAUDE_PLUGIN = {"plugins/x/.claude-plugin/plugin.json": "{}\n"}
         ({".codex-plugin/plugin.json": "{}\n", "bin/run_it": SHELL_HEADER}, ["bin/run_it"]),
         ({**CLAUDE_PLUGIN, "plugins/x/bin/sub/run_it": SHELL_HEADER}, ["plugins/x/bin/sub/run_it"]),
         ({**CLAUDE_PLUGIN, "plugins/x/bin/runit": SHELL_HEADER}, ["plugins/x/bin/runit"]),
+        ({"x.claude-plugin/plugin.json": "{}\n", "bin/run_it": SHELL_HEADER}, ["bin/run_it"]),
     ],
-    ids=["plugin bin", "bin outside a plugin root", "codex manifest only", "nested below bin", "name shape still applies"],
+    ids=[
+        "plugin bin",
+        "bin outside a plugin root",
+        "codex manifest only",
+        "nested below bin",
+        "name shape still applies",
+        "lookalike manifest name",
+    ],
 )
 def test_an_executable_directly_under_a_plugin_bin_is_in_place(build_repo, files, red_paths):
     """SCRIPT-9: a plugin root's `bin/` is a place for scripts; SCRIPT-8's shape still applies."""
     repo = build_repo({**GUIDANCE, **files})
-    for path in files:
-        if "/bin/" in f"/{path}":
+    for path, content in files.items():
+        if content == SHELL_HEADER:
             in_index(repo, "update-index", "--chmod=+x", path)
     assert red(repo, Rule.SCRIPT_NAME) == red_paths
 
