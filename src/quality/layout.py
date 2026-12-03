@@ -18,7 +18,8 @@ LINK_MODES = frozenset({"120000", GITLINK_MODE})
 TOOL_MANDATED_NAMES = frozenset({"LICENSE", "Dockerfile", "Makefile", "CODEOWNERS"})
 SCRIPTS_DIRECTORY = "scripts"
 PLUGIN_BIN_DIRECTORY = "bin"
-PLUGIN_MANIFESTS = frozenset({".claude-plugin/plugin.json", ".codex-plugin/plugin.json"})
+CLAUDE_PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+PLUGIN_MANIFESTS = frozenset({CLAUDE_PLUGIN_MANIFEST, ".codex-plugin/plugin.json"})
 TESTS_DIRECTORY = "tests"
 SCRIPT_SUFFIXES = frozenset({".sh", ".py", ".mjs"})
 SCRIPT_NAME_SHAPE = re.compile(r"[a-z0-9]+(_[a-z0-9]+)+")
@@ -132,13 +133,18 @@ def _is_script(path: str, mode: str, content: bytes) -> bool:
 
 
 def _plugin_bin_directories(tracked: Iterable[str]) -> frozenset[PurePosixPath]:
-    """The `bin/` folder of each plugin root: a directory holding a tracked plugin manifest."""
-    manifest_tails = {PurePosixPath(name) for name in PLUGIN_MANIFESTS}
-    paths = (PurePosixPath(path) for path in tracked)
-    return frozenset(path.parents[1] / PLUGIN_BIN_DIRECTORY for path in paths if PurePosixPath(*path.parts[-2:]) in manifest_tails)
+    """The `bin/` folder of each Claude plugin root: a directory holding a tracked `.claude-plugin/plugin.json`."""
+    manifests = (PurePosixPath(path) for path in tracked if path.endswith(CLAUDE_PLUGIN_MANIFEST))
+    return frozenset(
+        manifest.parents[1] / PLUGIN_BIN_DIRECTORY
+        for manifest in manifests
+        if manifest.parts[-2:] == PurePosixPath(CLAUDE_PLUGIN_MANIFEST).parts
+    )
 
 
-def _name_problem(path: str, _content: bytes, plugin_bins: frozenset[PurePosixPath]) -> tuple[FindingEvent, str, str] | None:
+def _name_problem(
+    path: str, _content: bytes, plugin_bins: frozenset[PurePosixPath]
+) -> tuple[FindingEvent, str, str] | None:
     pure = PurePosixPath(path)
     if pure.name.startswith(".") or pure.name in TOOL_MANDATED_NAMES:
         return None
