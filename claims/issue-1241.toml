@@ -3,6 +3,6 @@ agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
 role = "builder"
 base = "16b67fe0ff1c1cbc5b7327c146178904a9b1cc63"
 branch = "claude/issue-1241-p1-the-private-name-rule-production-half"
-scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/layout.py", "src/quality/private_names.py", "src/quality/pytest_marks.py", "src/quality/python_imports.py", "src/quality/python_scopes.py", "src/quality/report.py", "src/quality/rules.py", "tests"]
+scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/checkout.py", "src/quality/layout.py", "src/quality/private_names.py", "src/quality/pytest_marks.py", "src/quality/python_imports.py", "src/quality/python_scopes.py", "src/quality/report.py", "src/quality/rules.py", "tests"]
 opened_commit = "6162994c3544fbdbaa6d4c17cd381ac41ff16c06"
 whole_reason = "A new gate rule needs its module, its wiring, its finding word, its import layer, its tests and its spec lines in one landing, since a rule without its spec lines or wiring fails quality's own gate."
