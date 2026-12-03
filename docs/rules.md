@@ -842,7 +842,8 @@ It applies these rules:
   - `script-name`:
     - SCRIPT-8: a script's basename without its extension is snake_case with at least two words (`run_static_checks.sh`,
       `verify_release.py`; `check.sh` and `prove-x.py` are red), lower-case letters and digits only,
-    - SCRIPT-9: and the script lies under a `scripts/` folder.
+    - SCRIPT-9: and the script lies under a `scripts/` folder, or directly under the `bin/` of a plugin root (a directory
+      holding `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); a `bin/` elsewhere is misplaced.
     - SCRIPT-10: Tool-mandated basenames and dotfiles are exempt from both.
 
     There is no verb list: whether the verb fits stays a judgement for the structure audit.

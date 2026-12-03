@@ -3,6 +3,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import PurePosixPath
 
 from quality import checkout, python_imports, ratchet
@@ -16,6 +17,8 @@ LINK_MODES = frozenset({"120000", GITLINK_MODE})
 # Names a tool finds by this exact name; the list changes with a quality version, like the root base list.
 TOOL_MANDATED_NAMES = frozenset({"LICENSE", "Dockerfile", "Makefile", "CODEOWNERS"})
 SCRIPTS_DIRECTORY = "scripts"
+PLUGIN_BIN_DIRECTORY = "bin"
+PLUGIN_MANIFESTS = frozenset({".claude-plugin/plugin.json", ".codex-plugin/plugin.json"})
 TESTS_DIRECTORY = "tests"
 SCRIPT_SUFFIXES = frozenset({".sh", ".py", ".mjs"})
 SCRIPT_NAME_SHAPE = re.compile(r"[a-z0-9]+(_[a-z0-9]+)+")
@@ -86,8 +89,10 @@ def check_script_name(
     modes: Mapping[str, str], contents: Mapping[str, bytes], allowances: Sequence[LayoutAllowance]
 ) -> list[Finding]:
     """A script is named `<word>_<word>...` in lower-case letters and digits and lies under a `scripts/` folder, unless
-    its name is tool-mandated or a dotfile, or it is declared. `contents` holds the bytes of `script_candidates`."""
-    return _judged_scripts(Rule.SCRIPT_NAME, modes, contents, allowances, _name_problem)
+    its name is tool-mandated or a dotfile, or it is declared; an executable directly under a plugin root's `bin/` is
+    in place. `contents` holds the bytes of `script_candidates`."""
+    problem_of = partial(_name_problem, plugin_bins=_plugin_bin_directories(modes.keys()))
+    return _judged_scripts(Rule.SCRIPT_NAME, modes, contents, allowances, problem_of)
 
 
 def check_script_header(
@@ -126,13 +131,20 @@ def _is_script(path: str, mode: str, content: bytes) -> bool:
     return mode == EXECUTABLE_MODE or content.startswith(SHEBANG) or in_scripts_folder
 
 
-def _name_problem(path: str, _content: bytes) -> tuple[FindingEvent, str, str] | None:
+def _plugin_bin_directories(tracked: Iterable[str]) -> frozenset[PurePosixPath]:
+    """The `bin/` folder of each plugin root: a directory holding a tracked plugin manifest."""
+    manifest_tails = {PurePosixPath(name) for name in PLUGIN_MANIFESTS}
+    paths = (PurePosixPath(path) for path in tracked)
+    return frozenset(path.parents[1] / PLUGIN_BIN_DIRECTORY for path in paths if PurePosixPath(*path.parts[-2:]) in manifest_tails)
+
+
+def _name_problem(path: str, _content: bytes, plugin_bins: frozenset[PurePosixPath]) -> tuple[FindingEvent, str, str] | None:
     pure = PurePosixPath(path)
     if pure.name.startswith(".") or pure.name in TOOL_MANDATED_NAMES:
         return None
     badly_shaped = not SCRIPT_NAME_SHAPE.fullmatch(pure.stem)
     problems = ["not snake_case with at least two words"] if badly_shaped else []
-    if SCRIPTS_DIRECTORY not in pure.parent.parts:
+    if SCRIPTS_DIRECTORY not in pure.parent.parts and pure.parent not in plugin_bins:
         problems.append(f"outside a {SCRIPTS_DIRECTORY}/ folder")
     if not problems:
         return None
