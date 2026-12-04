@@ -659,8 +659,7 @@ def test_a_workflow_that_is_not_yaml_leaves_the_verdict_cell_its_value(capsys, m
     """FLEET-151: the cell needs no pin, so the unreadable workflow shows only in the cells that do."""
     files = {**GATED, ".github/workflows/x.yml": "jobs: [unclosed\n"}
     printed = report_rules(capsys, monkeypatch, tmp_path, public, files, WITHOUT_RULES)
-    cells = row(printed.out, "o/alpha", 1)
-    assert (cell(printed.out, "o/alpha", "Verdict"), cells[1]) == ("not required", "cannot read .github/workflows/x.yml")
+    assert (cell(printed.out, "o/alpha", "Verdict"), cell(printed.out, "o/alpha", "Gate")) == ("not required", "cannot read .github/workflows/x.yml")
 
 
 def test_an_ungated_repository_and_unread_release_tags_end_the_run_with_the_pair(capsys, monkeypatch, tmp_path, public):
