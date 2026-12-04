@@ -1,5 +1,7 @@
 # The gate
 
+Ruled by the operator.
+
 Reference for the engineer who calls the reusable `gate.yml` workflow or reads its verdict. The reasons behind its constraints stand in [ARCHITECTURE](ARCHITECTURE.md).
 
 ## `gate.yml`

@@ -1,5 +1,7 @@
 # Output
 
+Ruled by the operator.
+
 Reference for the engineer, operator or agent who reads or matches what a quality command prints, and for the test that
 proves it. What each command does stands in [commands](commands.md), `check`'s rules in [rules](rules.md), the verdict
 in [gate](gate.md), the three sonar steps in [sonar](sonar.md). Paths, repositories and ids in the examples are
@@ -183,7 +185,9 @@ rows, by area:
   ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); `spec-citation` gives findings only: `uncited` (at
   the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test`), `undefined` and `retired` (at the
   citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`) and `duplicate` (at the later definition,
-  `spec ID ST-01 is defined again, first at docs/spec.md:12`) (CITE-8, CITE-25, CITE-26); a declaration of `quality/config.toml`
+  `spec ID ST-01 is defined again, first at docs/spec.md:12`) (CITE-8, CITE-25, CITE-26); an ID in a form no rule is read from is `unread form` at its line (`LB1 stands in a form that defines nothing`,
+  CITE-37), a section whose live IDs stand under no authority line is `missing` at its heading's line or the file's first (`3 spec IDs under
+  no authority line, the first ST-01`, CITE-41) and an authority line over no live ID is `unused` at that line (CITE-42); a declaration of `quality/config.toml`
   that conflicts with the tree or matches nothing is `conflict` or `unused` at the config or the declared path, its fix deleting
   the entry (CITE-17, CITE-19, CITE-32). A
   `spec-length` finding is `too long` at the rule's definition, one row per rule, as in
