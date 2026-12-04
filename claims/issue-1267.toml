@@ -1,8 +1,0 @@
-claim_id = "6a899c9af14b4724acdea2d07a5653e5"
-agent = "Claude 25423665-01ee-4f0e-bacd-cd90ddad5b88"
-role = "builder"
-base = "e1c07a1a9fc3bec8c7b06276d99e9422dcff78bf"
-branch = "claude/issue-1267-head-authority-line"
-scope = ["docs/commands.md", "docs/output.md", "docs/rules.md", "src/quality/spec_citations.py", "src/quality/spec_definitions.py", "tests/support/specs.py", "tests/test_spec_citations_authority.py"]
-opened_commit = "0691aa0f5e4a4fe8df68f89585a789a767b0f4b6"
-whole_reason = "One accepted line set: its owner, the rule's sentences that name it, the documents that quote it and its test change together, or the docs name a form the rule does not read."
