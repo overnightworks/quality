@@ -18,13 +18,14 @@ class Import:
 @dataclass(frozen=True)
 class FromImport:
     """`from ..m import x as y, *`: the number of leading dots, the module (empty for `from . import x`), the imported
-    names, `*` included, and for each the alias it binds, None without one."""
+    names, `*` included, for each the alias it binds, None without one, and the line it stands on."""
 
     line: int
     level: int
     module: str
     names: tuple[str, ...]
     aliases: tuple[str | None, ...]
+    name_lines: tuple[int, ...]
 
 
 Statement = Import | FromImport
@@ -52,4 +53,4 @@ def _statement(node: ast.Import | ast.ImportFrom) -> Statement:
     aliases = tuple(alias.asname for alias in node.names)
     if isinstance(node, ast.Import):
         return Import(node.lineno, names, aliases)
-    return FromImport(node.lineno, node.level, node.module or "", names, aliases)
+    return FromImport(node.lineno, node.level, node.module or "", names, aliases, tuple(alias.lineno for alias in node.names))

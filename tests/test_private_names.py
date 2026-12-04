@@ -54,6 +54,8 @@ HELPER = "_helper from shop._runtime"
         reaches("from . import _flag", [], "scripts/tool.py"),
         reaches("from ... import _flag", []),
         reaches("from .. import _flag", []),
+        reaches("from shop.clients import (\n    _send,\n)", [(2, SEND)]),
+        reaches("from shop import (\n    clients,\n    _flag,\n    _other as other,\n)", [(3, "_flag from shop"), (4, "_other from shop")]),
     ],
 )
 def test_a_private_name_taken_by_a_from_import_counts(path, text, expected):
@@ -113,6 +115,7 @@ def test_a_private_name_inside_a_dotted_string_counts(path, text, expected):
         reaches('from shop import clients\nmonkeypatch.setattr(clients, "_send", f)', [(2, SEND)]),
         reaches('from shop import clients\ngetattr(clients, "_send")', [(2, SEND)]),
         reaches('from shop import clients\ndef f():\n    getattr(clients, "_send")', [(3, SEND)]),
+        reaches('from shop import clients\ngetattr(\n    clients,\n    "_send",\n)', [(4, SEND)]),
         reaches('import shop\ngetattr(shop, "_runtime")', []),
         reaches('def f(obj):\n    return getattr(obj, "_x")', []),
         reaches('from shop import clients\nsetattr(clients, name, 1)', []),

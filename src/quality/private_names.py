@@ -103,14 +103,14 @@ def _from_module(statement: python_imports.FromImport, package: list[str] | None
     return ".".join([*kept, *([statement.module] if statement.module else [])])
 
 
-def _from_targets(statement: python_imports.FromImport, package: list[str] | None) -> Iterable[tuple[str, str | None, str]]:
-    """Each imported name of a from-import with its alias and the dotted name it stands for."""
+def _from_targets(statement: python_imports.FromImport, package: list[str] | None) -> Iterable[tuple[str, str | None, str, int]]:
+    """Each imported name of a from-import with its alias, the dotted name it stands for and its line."""
     module = _from_module(statement, package)
     if module is None:
         return
-    for name, alias in zip(statement.names, statement.aliases, strict=True):
+    for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
         if name != STAR:
-            yield name, alias, f"{module}.{name}" if module else name
+            yield name, alias, f"{module}.{name}" if module else name, line
 
 
 def _bindings(statements: Sequence[python_imports.Statement], package: list[str] | None) -> dict[str, str]:
@@ -122,7 +122,7 @@ def _bindings(statements: Sequence[python_imports.Statement], package: list[str]
                 top = name.partition(".")[0]
                 bound[alias or top] = name if alias else top
         else:
-            bound.update({alias or name: target for name, alias, target in _from_targets(statement, package)})
+            bound.update({alias or name: target for name, alias, target, _ in _from_targets(statement, package)})
     return bound
 
 
@@ -131,9 +131,9 @@ def _import_reaches(
 ) -> Iterable[_Reach]:
     for statement in statements:
         if isinstance(statement, python_imports.FromImport):
-            for _, _, target in _from_targets(statement, package):
+            for _, _, target, line in _from_targets(statement, package):
                 if reach := _reach_of(modules, target):
-                    yield _Reach(statement.line, reach[1], reach[0])
+                    yield _Reach(line, reach[1], reach[0])
 
 
 def _resolved(node: ast.expr, modules: frozenset[str], bindings: Mapping[str, str]) -> str | None:
