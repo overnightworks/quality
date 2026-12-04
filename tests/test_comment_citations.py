@@ -7,7 +7,7 @@ import pytest
 from quality.rules import Rule
 from tests.support.check import check_output, refusals
 from tests.support.git_repositories import put
-from tests.support.specs import found, spec_with, uncited_ids
+from tests.support.specs import found, spec_with, spec_without_authority, uncited_ids
 from tests.support.workflow_scripts import BLOCK_LINE, WORKFLOW, block_run, folded_run, quoted_run, steps_of
 
 pytestmark = pytest.mark.integration
@@ -135,7 +135,7 @@ def test_nothing_but_the_first_comment_line_cites(build_repo, lines):
 def test_a_citation_is_a_finding_at_the_line_of_its_comment(build_repo):
     """CITE-43, CITE-25: the site of an undefined or a retired ID is the comment's line in its own file."""
     files = {
-        **spec_with("- X-9 (retired)."),
+        **spec_without_authority("- X-9 (retired)."),
         WORKFLOW: block_run(CELL, OTHER_CELL),
         CELL: cell("# Spec: X-1, XX-2"),
         OTHER_CELL: cell("# Spec: X-9"),
