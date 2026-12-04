@@ -27,8 +27,14 @@ def judged(build_repo, *lines: str):
         ("- Rules are refused. (GH-1)  ", "GH-1"),
         ("| a row | refused (GH-1)", "GH-1"),
         ("- **LB1** text (GH-1)", "LB1"),
+        ("- **X-3** text (GH-1)", "GH-1"),
+        ("### X-1: edge (GH-1)", "GH-1"),
     ],
-    ids=["bold", "bold with a full stop", "bold in a numbered item", "heading", "deeper heading", "trailing", "trailing in an item with spaces after", "trailing in a table row", "two forms in a line"],
+    ids=[
+        "bold", "bold with a full stop", "bold in a numbered item", "heading", "deeper heading", "trailing",
+        "trailing in an item with spaces after", "trailing in a table row", "two forms in a line",
+        "an undefined trailing token after a defined bold", "an undefined trailing token after a defined heading",
+    ],
 )
 def test_an_id_in_a_form_no_rule_reads_is_an_unread_form_at_its_line_and_the_run_is_red(build_repo, capsys, line, token):
     """CITE-37, CITE-38: one finding per line, whose fact names the token and whose fix asks for the rule form."""
@@ -74,12 +80,17 @@ def test_a_token_a_rule_of_the_tree_defines_is_a_mention_and_no_finding(build_re
         ["### E-ADOPT-05 -- text"],
         ["### E-ADOPT-05 text"],
         ["- **Label** text"],
+        ["Prose with a step - **LB1** in the middle"],
+        ["| a | - **AB2** |"],
+        ["See C# X-9: a note"],
+        ["    ## Z-9: indented code"],
         ["```", "- **LB1** text", "### REQ-A-01: b", "c. (GH-1)", "```"],
         ["~~~markdown", "- **LB1** text", "~~~"],
     ],
     ids=[
         "a full stop after the parentheses", "parentheses in the middle", "bold opening a paragraph", "a step label in a heading",
-        "an ID without a colon in a heading", "an ID and a word in a heading", "a bold word", "fenced forms", "tilde fenced forms",
+        "an ID without a colon in a heading", "an ID and a word in a heading", "a bold word", "a bold token in the middle of a line",
+        "a bold token in a table cell", "a hash in the middle of a line", "an indented heading", "fenced forms", "tilde fenced forms",
     ],
 )
 def test_a_near_miss_and_fenced_code_hold_no_unread_form(build_repo, lines):

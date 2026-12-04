@@ -32,10 +32,11 @@ DEFINING_ITEM = re.compile(rf"\s*{LIST_MARKER}\s+(?P<id>{ID})(?::|(?P<retired> \
 AUTHORITIES = ("the operator",)
 AUTHORITY_LINES = tuple(f"Ruled by {authority}." for authority in AUTHORITIES)
 AUTHORITY = re.compile("|".join(re.escape(line.removesuffix(".")) for line in AUTHORITY_LINES) + "[.:]")
-HEADING = re.compile(r" {0,3}(?P<hashes>#{1,6})(?:\s|\Z)")
+HEADING_OPENING = r" {0,3}(?P<hashes>#{1,6})"
+HEADING = re.compile(rf"{HEADING_OPENING}(?:\s|\Z)")
 UNREAD_FORMS = (
-    re.compile(rf" {{0,3}}#{{1,6}}\s+(?P<id>{ID}):"),
-    re.compile(rf"\s*{LIST_MARKER}\s+\*\*(?P<id>[A-Z0-9-]*(?a:\d))\.?\*\*"),
+    re.compile(rf"\A{HEADING_OPENING}\s+(?P<id>{ID}):"),
+    re.compile(rf"\A\s*{LIST_MARKER}\s+\*\*(?P<id>[A-Z0-9-]*(?a:\d))\.?\*\*"),
     re.compile(rf"\((?P<id>{ID})\)\s*\Z"),
 )
 
@@ -203,8 +204,10 @@ def _authority_line(lines: list[str], start: int) -> int | None:
     return first + 1 if first is not None and AUTHORITY.match(lines[first]) else None
 
 
-def _unread_token(line: str) -> str | None:
-    return next((found["id"] for form in UNREAD_FORMS if (found := form.search(line))), None)
+def _unread_token(line: str, definitions: dict[str, list[Definition]]) -> str | None:
+    """The first token of a form on `line` that no rule of the tree defines."""
+    tokens = (found["id"] for form in UNREAD_FORMS if (found := form.search(line)))
+    return next((token for token in tokens if token not in definitions), None)
 
 
 def _sections_and_forms(path: str, text: str, definitions: dict[str, list[Definition]]) -> tuple[list[_Section], list[UnreadForm]]:
@@ -220,7 +223,7 @@ def _sections_and_forms(path: str, text: str, definitions: dict[str, list[Defini
                 open_sections.pop()
             sections.append(_Section(index + 1, level, _authority_line(lines, index + 1), open_sections[-1]))
             open_sections.append(sections[-1])
-        if (token := _unread_token(lines[index])) and token not in definitions:
+        if token := _unread_token(lines[index], definitions):
             forms.append(UnreadForm(Site(path, index + 1), token))
     return sections, forms
 
