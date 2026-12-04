@@ -157,7 +157,7 @@ def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str
     a string that is a dotted name or the pair a call names, its module with the string beside it."""
     if isinstance(node, ast.Attribute):
         dotted = _resolved(node, modules, bindings)
-        reach = dotted and _reach_of(modules, dotted)
+        reach = _reach_of(modules, dotted) if dotted is not None else None
         if reach and dotted == f"{reach[0]}.{reach[1]}":
             return _Reach(node.end_lineno or node.lineno, reach[1], reach[0])
         return None

@@ -121,9 +121,8 @@ def test_every_occurrence_counts_at_the_line_of_its_name_once_per_name_module_an
     """PRIVATE-1, PRIVATE-4, PRIVATE-5, PRIVATE-6, PRIVATE-7, PRIVATE-8, PRIVATE-9, PRIVATE-10, PRIVATE-11, PRIVATE-12,
     PRIVATE-14, PRIVATE-17: a from-import (absolute or relative, not of a private module), an attribute of a bound
     module, a dotted string and a call beside a bound module count wherever a marker or a function or `TYPE_CHECKING`
-    puts them, at the line that holds the private name; two statements are two findings, one name on one line is one and two
-    owners' same name on one line are two; the
-    findings of a file come sorted by line."""
+    puts them, at the line that holds the private name; two statements are two findings, one name on one line is one and
+    two owners' same name on one line are two; the findings of a file come sorted by line."""
     assert places({**SHOP, path: text}) == expected
 
 
