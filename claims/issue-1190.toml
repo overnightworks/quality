@@ -1,8 +1,0 @@
-claim_id = "60cb3d63c6b44561b422b4c669f8a638"
-agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
-role = "builder"
-base = "bf92774f4c1448a15d88f6006edd0262842c66f6"
-branch = "claude/issue-1190-spec-unread-forms"
-scope = ["docs/commands.md", "docs/gate.md", "docs/output.md", "docs/release.md", "docs/rules.md", "docs/sonar.md", "src/quality/ratchet.py", "src/quality/report.py", "src/quality/spec_citations.py", "src/quality/spec_definitions.py", "tests/support/specs.py", "tests/test_baseline_file_retired_tables.py", "tests/test_comment_citations.py", "tests/test_spec_citations.py", "tests/test_spec_citations_authority.py", "tests/test_spec_citations_collected.py", "tests/test_spec_citations_forms.py", "tests/test_spec_length.py"]
-opened_commit = "8e99d726fa5eebd6bda552cb6c5c6653e0f5c03c"
-whole_reason = "The three findings share one Markdown reader, one rule and one release, and quality judges itself always on: the authority check cannot land without quality's own six lines and two markers, or quality's gate is red."
