@@ -1,8 +1,0 @@
-claim_id = "ee4e37daf1f849b18b506d801db53e27"
-agent = "Claude 25423665-01ee-4f0e-bacd-cd90ddad5b88"
-role = "builder"
-base = "8746031f243b168caaab61bff5961bb3349e5b62"
-branch = "claude/issue-1276-speclength-unread-conversion"
-scope = ["docs/rules.md", "src/quality/spec_definitions.py", "src/quality/spec_length.py", "tests/test_spec_length.py"]
-opened_commit = "c1ecb2a1066aee03776f971a5e2f174dee3c0f6f"
-whole_reason = "One rule's notion of untouched: its owner, the parser it reads, its spec line and its test change together."
