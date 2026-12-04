@@ -218,7 +218,7 @@ def test_the_check_help_stands_in_its_frame(capsys):
         "                vitest (config) and of node --test (workflow calls),\n"
         "                pytest's per-test durations (addopts) and coverage floors\n"
         "                (configurations, workflow calls)\n"
-        "  code          Python source: security findings, print calls and logging\n"
+        "  code          Python source: security findings, print calls, logging and private names\n"
         "\n"
         "Options:\n"
         "  --staged      secrets in exactly what the next commit records; the commit\n"

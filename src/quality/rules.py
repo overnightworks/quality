@@ -87,7 +87,7 @@ class Area(StrEnum):
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass, and the mandatory coverage join"
     DEPENDENCIES = "dependencies", "known advisories, fleet package sources, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), pytest's per-test durations (addopts) and coverage floors (configurations, workflow calls)"
-    CODE = "code", "Python source: security findings, print calls and logging"
+    CODE = "code", "Python source: security findings, print calls, logging and private names"
 
     def __new__(cls, word: str, help_line: str) -> Self:
         member = str.__new__(cls, word)
