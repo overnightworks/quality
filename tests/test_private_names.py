@@ -31,8 +31,13 @@ def places(files: dict[str, str]) -> list[tuple[str, int | None, str]]:
     return [(finding.path, finding.line, finding.fact) for finding in judge(files).findings]
 
 
-def reaches(text: str, expected: list[tuple[int, str]], path: str = APP) -> pytest.ParameterSet:
-    return pytest.param(path, text, [(path, line, fact) for line, fact in expected], id=text.replace("\n", " ; "))
+def reaches_by(behaviour: str):
+    """The builder of the cases of one behaviour, whose ids read `behaviour: the source`."""
+
+    def reaches(text: str, expected: list[tuple[int, str]], path: str = APP) -> pytest.ParameterSet:
+        return pytest.param(path, text, [(path, line, fact) for line, fact in expected], id=behaviour + ": " + " ; ".join(text.splitlines()))
+
+    return reaches
 
 
 SEND = "_send from shop.clients"
@@ -40,90 +45,84 @@ CLIENT = "_Client from shop.clients"
 HELPER = "_helper from shop._runtime"
 
 
-@pytest.mark.parametrize(
-    ("path", "text", "expected"),
-    [
-        reaches("from shop.clients import _send", [(1, SEND)]),
-        reaches("from .clients import _send", [(1, SEND)]),
-        reaches("from . import _flag", [(1, "_flag from shop")]),
-        reaches("from ..clients import _send", [(1, SEND)], "src/shop/pay/gateway.py"),
-        reaches("from shop.clients import _send as send", [(1, SEND)]),
-        reaches("from shop import _runtime", []),
-        reaches("from shop import clients, _flag", [(1, "_flag from shop")]),
-        reaches("from shop.clients import *", []),
-        reaches("from . import _flag", [], "scripts/tool.py"),
-        reaches("from ... import _flag", []),
-        reaches("from .. import _flag", []),
-        reaches("from shop.clients import (\n    _send,\n)", [(2, SEND)]),
-        reaches("from shop import (\n    clients,\n    _flag,\n    _other as other,\n)", [(3, "_flag from shop"), (4, "_other from shop")]),
-    ],
-)
-def test_a_private_name_taken_by_a_from_import_counts(path, text, expected):
-    """PRIVATE-4, PRIVATE-5, PRIVATE-9: a from-import counts, absolute or relative, but not of a private module."""
-    assert places({**SHOP, path: text}) == expected
+from_import = reaches_by("a from-import")
+attribute = reaches_by("an attribute of a bound module")
+dotted_string = reaches_by("a dotted string")
+call = reaches_by("a call beside a bound module")
+occurrence = reaches_by("a marked or repeated occurrence")
 
 
 @pytest.mark.parametrize(
     ("path", "text", "expected"),
     [
-        reaches("import shop._runtime\nshop._runtime.run()", []),
-        reaches("import shop._runtime\nshop._runtime._helper", [(2, HELPER)]),
-        reaches("import shop.pay.gateway\nshop.pay.gateway._token", [(2, "_token from shop.pay.gateway")]),
-        reaches("import shop.clients as c\nc._send", [(2, SEND)]),
-        reaches("from shop import clients\nclients._send", [(2, SEND)]),
-        reaches("from shop import clients as c\nc._send", [(2, SEND)]),
-        reaches("from shop.clients import _Client\n_Client.send()", [(1, CLIENT)]),
-        reaches("from shop.clients import _send as send\nsend.cache_clear()", [(1, SEND)]),
-        reaches("from shop import clients\ndef f():\n    return clients._send", [(3, SEND)]),
-        reaches("from shop import clients\nclients._Client.send", [(2, CLIENT)]),
-        reaches("from . import clients\nclients._send", [(2, SEND)]),
-        reaches("import shop\nshop._flag", [(2, "_flag from shop")]),
-        reaches("from shop import clients\nclients.Client._send", []),
-        reaches("def f(obj):\n    return obj._x", []),
-        reaches("import other\nother._x", []),
-        reaches("import shop\nshop.make()._x", []),
-    ],
+        from_import("from shop.clients import _send", [(1, SEND)]),
+        from_import("from .clients import _send", [(1, SEND)]),
+        from_import("from . import _flag", [(1, "_flag from shop")]),
+        from_import("from ..clients import _send", [(1, SEND)], "src/shop/pay/gateway.py"),
+        from_import("from shop.clients import _send as send", [(1, SEND)]),
+        from_import("from shop import _runtime", []),
+        from_import("from shop import clients, _flag", [(1, "_flag from shop")]),
+        from_import("from shop.clients import *", []),
+        from_import("from . import _flag", [], "scripts/tool.py"),
+        from_import("from ... import _flag", []),
+        from_import("from .. import _flag", []),
+        from_import("from shop.clients import (\n    _send,\n)", [(2, SEND)]),
+        from_import("from shop import (\n    clients,\n    _flag,\n    _other as other,\n)", [(3, "_flag from shop"), (4, "_other from shop")]),
+        attribute("import shop._runtime\nshop._runtime.run()", []),
+        attribute("import shop._runtime\nshop._runtime._helper", [(2, HELPER)]),
+        attribute("import shop.pay.gateway\nshop.pay.gateway._token", [(2, "_token from shop.pay.gateway")]),
+        attribute("import shop.clients as c\nc._send", [(2, SEND)]),
+        attribute("from shop import clients\nclients._send", [(2, SEND)]),
+        attribute("from shop import clients as c\nc._send", [(2, SEND)]),
+        attribute("from shop.clients import _Client\n_Client.send()", [(1, CLIENT)]),
+        attribute("from shop.clients import _send as send\nsend.cache_clear()", [(1, SEND)]),
+        attribute("from shop import clients\ndef f():\n    return clients._send", [(3, SEND)]),
+        attribute("from shop import clients\nclients._Client.send", [(2, CLIENT)]),
+        attribute("from shop import clients\nx = (clients\n    ._send)", [(3, SEND)]),
+        attribute("from shop import clients\nx = (\n    clients.\n    _send\n)", [(4, SEND)]),
+        attribute("from shop import clients\nx = (clients._Client\n    .send)", [(2, CLIENT)]),
+        attribute("from . import clients\nclients._send", [(2, SEND)]),
+        attribute("import shop\nshop._flag", [(2, "_flag from shop")]),
+        attribute("from shop import clients\nclients.Client._send", []),
+        attribute("def f(obj):\n    return obj._x", []),
+        attribute("import other\nother._x", []),
+        attribute("import shop\nshop.make()._x", []),
+        dotted_string('patch("shop._runtime")', []),
+        dotted_string('patch("shop._runtime._helper")', [(1, HELPER)]),
+        dotted_string('patch("shop.clients._send")', [(1, SEND)]),
+        dotted_string('def f():\n    patch("shop.clients._send")', [(2, SEND)]),
+        dotted_string('target = "shop.clients._Client.send"', [(1, CLIENT)]),
+        dotted_string('target = "shop.clients.Client._send"', []),
+        dotted_string('patch("other._x")', []),
+        dotted_string('message = "shop.clients._send is private"', []),
+        call('import shop.clients as m\npatch.object(m, "_send")', [(2, SEND)]),
+        call('from shop import clients\nmonkeypatch.setattr(clients, "_send", f)', [(2, SEND)]),
+        call('from shop import clients\ngetattr(clients, "_send")', [(2, SEND)]),
+        call('from shop import clients\ndef f():\n    getattr(clients, "_send")', [(3, SEND)]),
+        call('from shop import clients\ngetattr(\n    clients,\n    "_send",\n)', [(4, SEND)]),
+        call('import shop\ngetattr(shop, "_runtime")', []),
+        call('def f(obj):\n    return getattr(obj, "_x")', []),
+        call('from shop import clients\nsetattr(clients, name, 1)', []),
+        occurrence("def f():\n    from shop.clients import _send", [(2, SEND)]),
+        occurrence("if TYPE_CHECKING:\n    from shop.clients import _Client", [(2, CLIENT)]),
+        occurrence("from shop import clients\nif TYPE_CHECKING:\n    x = clients._send", [(3, SEND)]),
+        occurrence("from shop.clients import _send\nfrom shop.clients import _send", [(1, SEND), (2, SEND)]),
+        occurrence("from shop import clients\nx = clients._send + clients._send", [(2, SEND)]),
+        occurrence("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND)]),
+        occurrence("from .clients import _send", [(1, SEND)], "src/shop/__init__.py"),
+        occurrence("from shop.clients import _send\n__all__ = ['_send']", [(1, SEND)]),
+        occurrence("from shop.clients import _send  # noqa: SLF001", [(1, SEND)]),
+        occurrence("from shop.clients import _send  # pyright: ignore[reportPrivateUsage]", [(1, SEND)]),
+        occurrence("from shop import _flag\nfrom shop.clients import _send", [(1, "_flag from shop"), (2, SEND)]),
+        occurrence("x = 'shop.clients._send'\nfrom shop.clients import _Client", [(1, SEND), (2, CLIENT)]),
+    ]
 )
-def test_a_private_name_read_as_an_attribute_of_a_bound_module_counts(path, text, expected):
-    """PRIVATE-4, PRIVATE-6, PRIVATE-10: `m._x` counts where `m` or a chain names a module the file imports, with or
-    without more attributes; a class member and a local object do not."""
-    assert places({**SHOP, path: text}) == expected
-
-
-@pytest.mark.parametrize(
-    ("path", "text", "expected"),
-    [
-        reaches('patch("shop._runtime")', []),
-        reaches('patch("shop._runtime._helper")', [(1, HELPER)]),
-        reaches('patch("shop.clients._send")', [(1, SEND)]),
-        reaches('def f():\n    patch("shop.clients._send")', [(2, SEND)]),
-        reaches('target = "shop.clients._Client.send"', [(1, CLIENT)]),
-        reaches('target = "shop.clients.Client._send"', []),
-        reaches('patch("other._x")', []),
-        reaches('message = "shop.clients._send is private"', []),
-    ],
-)
-def test_a_private_name_inside_a_dotted_string_counts(path, text, expected):
-    """PRIVATE-4, PRIVATE-7, PRIVATE-10: a string that is a dotted name counts as the same name in code would."""
-    assert places({**SHOP, path: text}) == expected
-
-
-@pytest.mark.parametrize(
-    ("path", "text", "expected"),
-    [
-        reaches('import shop.clients as m\npatch.object(m, "_send")', [(2, SEND)]),
-        reaches('from shop import clients\nmonkeypatch.setattr(clients, "_send", f)', [(2, SEND)]),
-        reaches('from shop import clients\ngetattr(clients, "_send")', [(2, SEND)]),
-        reaches('from shop import clients\ndef f():\n    getattr(clients, "_send")', [(3, SEND)]),
-        reaches('from shop import clients\ngetattr(\n    clients,\n    "_send",\n)', [(4, SEND)]),
-        reaches('import shop\ngetattr(shop, "_runtime")', []),
-        reaches('def f(obj):\n    return getattr(obj, "_x")', []),
-        reaches('from shop import clients\nsetattr(clients, name, 1)', []),
-    ],
-)
-def test_a_private_name_given_to_a_call_beside_a_bound_module_counts(path, text, expected):
-    """PRIVATE-4, PRIVATE-8: a call counts when its first argument names a module the file imports and its second is a
-    string holding a private name, whoever the callee is."""
+def test_every_occurrence_counts_at_the_line_of_its_name_once_per_name_and_line(path, text, expected):
+    """PRIVATE-1, PRIVATE-4, PRIVATE-5, PRIVATE-6, PRIVATE-7, PRIVATE-8, PRIVATE-9, PRIVATE-10, PRIVATE-11, PRIVATE-12,
+    PRIVATE-14, PRIVATE-17: a from-import (absolute or relative, not of a private module), an attribute of a bound
+    module, a dotted string and a call beside a bound module count wherever a marker or a function or `TYPE_CHECKING`
+    puts them, at the line that holds the private name; two statements are two findings and one line is one; the
+    findings of a file come sorted by line."""
     assert places({**SHOP, path: text}) == expected
 
 
@@ -135,30 +134,6 @@ def test_a_private_name_given_to_a_call_beside_a_bound_module_counts(path, text,
 def test_a_private_name_starts_with_an_underscore_is_longer_than_one_and_is_no_dunder(name, counts):
     """PRIVATE-2: `_x` and `__x` are private, `_` and `__version__` are not."""
     assert bool(places({**SHOP, APP: f"from shop.clients import {name}"})) is counts
-
-
-@pytest.mark.parametrize(
-    ("path", "text", "expected"),
-    [
-        reaches("def f():\n    from shop.clients import _send", [(2, SEND)]),
-        reaches("if TYPE_CHECKING:\n    from shop.clients import _Client", [(2, CLIENT)]),
-        reaches("from shop import clients\nif TYPE_CHECKING:\n    x = clients._send", [(3, SEND)]),
-        reaches("from shop.clients import _send\nfrom shop.clients import _send", [(1, SEND), (2, SEND)]),
-        reaches("from shop import clients\nx = clients._send + clients._send", [(2, SEND)]),
-        reaches("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND)]),
-        reaches("from .clients import _send", [(1, SEND)], "src/shop/__init__.py"),
-        reaches("from shop.clients import _send\n__all__ = ['_send']", [(1, SEND)]),
-        reaches("from shop.clients import _send  # noqa: SLF001", [(1, SEND)]),
-        reaches("from shop.clients import _send  # pyright: ignore[reportPrivateUsage]", [(1, SEND)]),
-        reaches("from shop import _flag\nfrom shop.clients import _send", [(1, "_flag from shop"), (2, SEND)]),
-        reaches("x = 'shop.clients._send'\nfrom shop.clients import _Client", [(1, SEND), (2, CLIENT)]),
-    ],
-)
-def test_every_occurrence_counts_once_per_name_and_line_whatever_marks_it(path, text, expected):
-    """PRIVATE-1, PRIVATE-11, PRIVATE-12, PRIVATE-14, PRIVATE-17: an import in a function or under TYPE_CHECKING, a
-    re-export in an `__init__`, a name in `__all__` and a line with a marker all count; two statements are two
-    findings and one line is one; the findings of a file come sorted by line."""
-    assert places({**SHOP, path: text}) == expected
 
 
 @pytest.mark.parametrize(

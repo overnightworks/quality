@@ -148,22 +148,27 @@ def _is_dotted_name(text: str) -> bool:
     return "." in text and all(part.isidentifier() for part in text.split("."))
 
 
+def _ends_at_reach(modules: frozenset[str], dotted: str) -> bool:
+    """Whether the private component of a dotted name's reach is its last, so the attribute that spells it stands on the
+    line of the name."""
+    reach = _reach_of(modules, dotted)
+    return reach is not None and dotted == f"{reach[0]}.{reach[1]}"
+
+
 def _node_reaches(tree: ast.Module, modules: frozenset[str], bindings: Mapping[str, str]) -> Iterable[_Reach]:
     """The reaches an attribute chain, a dotted string or a call beside a module holds."""
-    nodes = list(ast.walk(tree))
-    inner = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
-    for node in nodes:
-        named = _named_by(node, modules, bindings, id(node) in inner)
+    for node in ast.walk(tree):
+        named = _named_by(node, modules, bindings)
         if named is not None and (reach := _reach_of(modules, named[1])):
             yield _Reach(named[0], reach[1], reach[0])
 
 
-def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str], inside_chain: bool) -> tuple[int, str] | None:
-    """The line and dotted name `node` reaches for: a whole attribute chain, a string that is a dotted name or the pair
-    a call names, its module with the string beside it."""
-    if isinstance(node, ast.Attribute) and not inside_chain:
+def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str]) -> tuple[int, str] | None:
+    """The line and dotted name `node` reaches for: the attribute that is the private component of a chain, a string
+    that is a dotted name or the pair a call names, its module with the string beside it."""
+    if isinstance(node, ast.Attribute):
         dotted = _resolved(node, modules, bindings)
-        return None if dotted is None else (node.lineno, dotted)
+        return (node.end_lineno or node.lineno, dotted) if dotted is not None and _ends_at_reach(modules, dotted) else None
     if isinstance(node, ast.Constant) and isinstance(node.value, str) and _is_dotted_name(node.value):
         return node.lineno, node.value
     if isinstance(node, ast.Call) and len(node.args) >= 2:
