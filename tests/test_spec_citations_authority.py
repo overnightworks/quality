@@ -4,6 +4,7 @@ from quality.rules import Rule
 from tests.support.check import check_output, rule_findings
 from tests.support.specs import (
     AUTHORITY_LINE,
+    HEAD_AUTHORITY_LINE,
     SPEC,
     declaring,
     found,
@@ -12,7 +13,12 @@ from tests.support.specs import (
     spec_without_authority,
 )
 
-BOTH_ENDINGS = [AUTHORITY_LINE, "Ruled by the operator: the reader line follows."]
+AUTHORITY_LINES = [
+    AUTHORITY_LINE,
+    "Ruled by the operator: the reader line follows.",
+    HEAD_AUTHORITY_LINE,
+    "Decided by the head: the reader line follows.",
+]
 
 
 def citing(*identifiers: str) -> dict[str, str]:
@@ -25,15 +31,17 @@ def test_a_live_id_under_no_authority_line_is_missing_at_its_section_and_the_run
     """CITE-41, CITE-40: the fact names the count and the first ID, the fix the line."""
     repo = build_repo({**spec_without_authority("# T", "- X-1: a rule."), **citing("X-1")})
     (finding,) = rule_findings(repo, Rule.SPEC_CITATION)
-    assert (finding.event.value, finding.path, finding.line, "1 spec ID" in finding.fact, "X-1" in finding.fact, AUTHORITY_LINE in finding.fix) == (
-        "missing", SPEC, 1, True, True, True
+    assert (finding.event.value, finding.path, finding.line, "1 spec ID" in finding.fact, "X-1" in finding.fact, AUTHORITY_LINE in finding.fix, HEAD_AUTHORITY_LINE in finding.fix, "subsections" in finding.fix) == (
+        "missing", SPEC, 1, True, True, True, True, True
     )
     assert check_output(capsys, repo)[0] == 1
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("line", BOTH_ENDINGS, ids=["a full stop", "a colon"])
-def test_an_authority_line_ends_in_a_full_stop_or_a_colon(build_repo, line):
+@pytest.mark.parametrize(
+    "line", AUTHORITY_LINES, ids=["the operator's, a full stop", "the operator's, a colon", "the head's, a full stop", "the head's, a colon"]
+)
+def test_an_authority_line_of_the_operator_or_the_head_ends_in_a_full_stop_or_a_colon(build_repo, line):
     """CITE-40."""
     assert found(build_repo({**spec_without_authority("# T", line, "- X-1: a rule."), **citing("X-1")})) == []
 
@@ -63,12 +71,19 @@ def test_the_authority_of_a_section_ends_at_the_next_heading_of_its_level(build_
         ["ruled by the operator."],
         ["Ruled by the operator"],
         ["Ruled by the operators."],
+        ["Decided by the head"],
+        ["Decided by the heads."],
+        ["Ruled by the head."],
+        ["decided by the head."],
+        ["Decided by the operator and the head."],
+        ["A reader line.", HEAD_AUTHORITY_LINE],
         ["```", AUTHORITY_LINE, "```"],
         ["```", "text", "```", AUTHORITY_LINE],
     ],
     ids=[
-        "after a reader line", "another verb", "another case", "no punctuation", "another word", "inside a fence",
-        "after a fence",
+        "after a reader line", "another verb", "another case", "no punctuation", "another word", "the head's without punctuation",
+        "the head's another word", "the head's another verb", "the head's another case", "both authorities in one line",
+        "the head's after a reader line", "inside a fence", "after a fence",
     ],
 )
 def test_only_the_first_line_of_a_section_names_its_authority_and_exactly(build_repo, lines):
@@ -144,9 +159,10 @@ def test_an_implemented_document_needs_an_authority_line_as_any_other(build_repo
 
 
 @pytest.mark.integration
-def test_an_authority_line_over_no_live_rule_is_unused_at_its_own_line(build_repo):
+@pytest.mark.parametrize("line", [AUTHORITY_LINE, HEAD_AUTHORITY_LINE], ids=["the operator's", "the head's"])
+def test_an_authority_line_over_no_live_rule_is_unused_at_its_own_line(build_repo, line):
     """CITE-42: the fix asks for IDs for the section's rules or their move out."""
-    repo = build_repo(spec_without_authority("## A", AUTHORITY_LINE, "Prose."))
+    repo = build_repo(spec_without_authority("## A", line, "Prose."))
     (finding,) = rule_findings(repo, Rule.SPEC_CITATION)
     assert (finding.event.value, finding.path, finding.line, "IDs" in finding.fix) == ("unused", SPEC, 2, True)
 

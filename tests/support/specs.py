@@ -11,6 +11,7 @@ from tests.support.config_refusals import entry_text
 
 SPEC = "docs/rules.md"
 AUTHORITY_LINE = "Ruled by the operator."
+HEAD_AUTHORITY_LINE = "Decided by the head."
 
 
 def found(repo: Path) -> list[tuple[str, str, int | None]]:
