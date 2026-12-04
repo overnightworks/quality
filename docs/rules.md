@@ -443,13 +443,14 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
-  - IMPORT-29: A contract that names a plain dotted submodule of an external package (one that is no root package) in its
+  - IMPORT-29: A contract that names a plain dotted submodule of an external package in its
     `ignore_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
     package keeps the submodules the contract names.
-  - IMPORT-37: Every other contract keeps grimp's squashed package, and a wildcard such as `-> agents.*` names no
-    submodule.
-  - IMPORT-38: Such a line is `skat.table.** -> agents.calling`. Stock import-linter reports it as unmatched, so an app
-    that uses it drops its own `lint-imports` run.
+  - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
+    `-> agents.*` name no submodule.
+
+  A line such as `skat.table.** -> agents.calling` is one stock import-linter reports as unmatched, so an app that uses
+  it drops its own `lint-imports` run.
 
   - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
     submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of

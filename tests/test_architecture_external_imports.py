@@ -118,7 +118,7 @@ def test_a_bare_package_line_still_covers_an_import_held_at_the_package(tmp_path
 
 
 def test_another_contracts_bare_package_line_matches_on_its_squashed_copy(tmp_path):
-    """IMPORT-29: a contract with no submodule line judges the squashed package, beside a refining contract."""
+    """IMPORT-37: a contract with no submodule line judges the squashed package, beside a refining contract."""
     web = {"type": "forbidden", "source_modules": ["skat.web"], "forbidden_modules": ["agents"],
            "ignore_imports": ["skat.web -> agents"]}
     files = skat_files("import agents.calling\nimport agents.member\n", web="import agents.turn\n")
@@ -126,7 +126,7 @@ def test_another_contracts_bare_package_line_matches_on_its_squashed_copy(tmp_pa
 
 
 def test_a_wildcard_line_names_no_submodule_so_the_package_stays_squashed(tmp_path):
-    """IMPORT-29: `-> agents.*` matches nothing of a squashed package and is unused, as in import-linter."""
+    """IMPORT-37: `-> agents.*` matches nothing of a squashed package and is unused, as in import-linter."""
     contract = core_keeps_to_two_of_agents(ignore_imports=["skat.table.** -> agents.*"])
     (finding,) = judged_core(tmp_path, "import agents.calling\n", contract).findings
     assert (finding.event, finding.fact) == (FindingEvent.UNUSED, "contract guarded ignores skat.table.** -> agents.*")
