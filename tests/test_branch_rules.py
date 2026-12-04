@@ -1,8 +1,8 @@
 """Whether a branch requires the verdict, read from the effective rules GitHub lists for it."""
 
 import pytest
-from quality.branch_rules import Requirement, read_requirements
 
+from quality.branch_rules import Requirement, read_requirements
 from quality.deadline import RunDeadline
 from quality.gate_calls import VERDICT_CHECK
 from tests.support.fleet import Answer, Listing, rules_answer, status_checks_rule, ticks

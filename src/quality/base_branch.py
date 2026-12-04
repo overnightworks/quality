@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from urllib.parse import quote
 
+from quality.branch_rules import is_rule, rules_path, rules_words
 from quality.checkout import COMMIT_SHA
 from quality.gh import GhFailed, GhRunner
 from quality.report import CannotJudge
@@ -44,10 +45,8 @@ def methods_the_settings_allow(repository_facts: Mapping[str, object]) -> frozen
 
 def methods_the_rule_allows(rule: object, base: str) -> frozenset[MergeMethod] | None:
     """The methods one branch rule leaves open, None where it restricts none."""
-    malformed = CannotJudge(f"the branch rules of {base} are malformed")
-    if not isinstance(rule, Mapping) or not isinstance(rule.get("type"), str):
-        raise malformed
-    if "parameters" in rule and not isinstance(rule["parameters"], Mapping):
+    malformed = CannotJudge(f"{rules_words(base)} are malformed")
+    if not is_rule(rule):
         raise malformed
     if rule["type"] == "required_linear_history":
         return frozenset(MergeMethod) - {MergeMethod.MERGE}
@@ -63,11 +62,11 @@ def methods_the_rule_allows(rule: object, base: str) -> frozenset[MergeMethod] |
 
 
 def read_branch_rules(gh: GhRunner, repository: str, base: str) -> list[object]:
-    malformed = CannotJudge(f"the branch rules of {base} are malformed")
+    malformed = CannotJudge(f"{rules_words(base)} are malformed")
     try:
-        listed = gh(["api", "--paginate", "--slurp", f"repos/{repository}/rules/branches/{quote(base, safe='/')}?per_page=100"], None)
+        listed = gh(["api", "--paginate", "--slurp", rules_path(repository, base)], None)
     except GhFailed as error:
-        raise CannotJudge(f"cannot read the branch rules of {base}: {error}") from error
+        raise CannotJudge(f"cannot read {rules_words(base)}: {error}") from error
     try:
         pages = json.loads(listed)
     except ValueError as error:

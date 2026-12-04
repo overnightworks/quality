@@ -93,6 +93,7 @@ layers = [
     "sonar_properties | sonar_scanner",
     "sonar | fleet",
     "fleet_clones | fleet_matrix | fleet_suites",
+    "branch_rules",
     "check | staged | handed_files",
     "baseline_fix",
     "pin",
