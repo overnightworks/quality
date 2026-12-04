@@ -78,6 +78,13 @@ def test_only_the_first_line_of_a_section_names_its_authority_and_exactly(build_
 
 
 @pytest.mark.integration
+def test_a_heading_inside_fenced_code_opens_no_section(build_repo):
+    """CITE-39: outside fenced code."""
+    lines = ["## A", AUTHORITY_LINE, "```sh", "# comment", "```", "- X-1: a."]
+    assert found(build_repo({**spec_without_authority(*lines), **citing("X-1")})) == []
+
+
+@pytest.mark.integration
 def test_a_blank_line_between_the_heading_and_the_authority_line_is_no_gap(build_repo):
     """CITE-40: the first non-blank line."""
     assert found(build_repo({**spec_without_authority("# T", "", AUTHORITY_LINE, "- X-1: a."), **citing("X-1")})) == []
