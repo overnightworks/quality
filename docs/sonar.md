@@ -89,8 +89,8 @@ caller hands over the report its checks job wrote, in four steps:
 - SONAR-49: The artifact may add a report but never change a file the commit
   tracks: not `quality/config.toml`, whose `[gate] legacy` the findings step reads and the verdict holds at the commit,
   not `sonar-project.properties`, not a source the scan reads.
-- SONAR-92: The install action works outside the workspace and neither runs nor reads as configuration a file there,
-  so a file the artifact adds can neither stand in for the pinned tool nor configure it.
+- SONAR-92: In release mode the install action works outside the workspace and neither runs nor reads as configuration
+  a file there, so a file the artifact adds can neither stand in for the pinned tool nor configure it.
 
 A planted `.git/` still reaches git; upload-artifact leaves hidden paths out unless the caller's own workflow sets
 `include-hidden-files`, which the caller's workflow could do anyway.
