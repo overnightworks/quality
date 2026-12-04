@@ -121,8 +121,10 @@ def test_a_comment_on_the_first_line_cites_when_no_shebang_stands_before_it(buil
         (SHEBANG, "", "# Spec: X-1"),
         (SHEBANG, "// Spec: X-1"),
         (SHEBANG, "# Spec: nothing", "# Spec: X-1"),
+        (SHEBANG,),
+        (),
     ],
-    ids=["third line", "trailing comment", "a mention", "a blank line", "a slash comment", "a second comment line"],
+    ids=["third line", "trailing comment", "a mention", "a blank line", "a slash comment", "a second comment line", "a shebang alone", "no line"],
 )
 def test_nothing_but_the_first_comment_line_cites(build_repo, lines):
     """CITE-43."""
