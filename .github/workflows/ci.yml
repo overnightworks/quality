@@ -102,8 +102,6 @@ jobs:
           printf 'aws.txt\0' | quality secrets --files0-from - 2>&1 | sed "s/$key/<key>/"
           echo "secrets exit: ${PIPESTATUS[1]}"
           set -e
-          mise_where=$(cd "$GITHUB_WORKSPACE" && mise which gitleaks 2>&1 || true)
-          echo "gitleaks through mise from the workspace: $mise_where"
 
       - name: Prove the pin rules through a real release address
         run: |
@@ -113,7 +111,7 @@ jobs:
           git config user.email proof@example.invalid
           git config user.name proof
           tag=$(grep -oE 'QUALITY_RELEASE: v[0-9.]+' "$GITHUB_WORKSPACE/.github/actions/install/action.yml" | cut -d' ' -f2)
-          sha=$(git ls-remote https://github.com/overnightworks/quality "refs/tags/$tag^{}" | cut -f1)
+          sha=$(git ls-remote https://github.com/overnightworks/quality "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)
           echo "the action names $tag at $sha"
           mkdir -p .github/workflows
           printf 'on: push\njobs:\n  quality:\n    uses: overnightworks/quality/.github/workflows/gate.yml@%s # %s\n' "$sha" "$tag" > .github/workflows/ci.yml
