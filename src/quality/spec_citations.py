@@ -1,7 +1,5 @@
-"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, and IDs defined twice. Without a
-`[spec_citations]` table in the baseline the rule only reports, as one `open` note under the debt area; with it, a new uncited
-ID, an undefined or retired citation and a duplicate definition are findings, and the table holds the uncited IDs of the day
-it was recorded.
+"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, and IDs defined twice, each a finding
+whatever the baseline holds.
 
 `quality.spec_definitions` reads the IDs the Markdown defines. A test cites the IDs at the head of its Python docstring or of
 its `it(` and `test(` title.
@@ -15,15 +13,14 @@ import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
-from quality import baseline_file, clones, suites
+from quality import clones, suites
 from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
-from quality.output import SEPARATOR, counted
-from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
+from quality.output import counted
+from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 from quality.spec_definitions import ID, ID_PATTERN, Definition, Markdown, Site
 
-NOTE_PATH = "."
 HEAD = re.compile(rf"\s*(?:Spec:\s*)?{ID}(?:\s*(?:,(?:\s*and\b)?|\band\b)\s*{ID})*")
 
 
@@ -101,24 +98,6 @@ class Tree:
         """The IDs defined more than once."""
         return sorted(identifier for identifier, defined in self.definitions.items() if len(defined) > 1)
 
-    def recordable(self) -> frozenset[str] | None:
-        """The IDs `--fix` records as the table: the uncited ones of a tree that defines a live ID, cites none undefined or
-        retired, defines none twice and has no unread file; None for any other tree."""
-        clean = bool(self.live) and not (self.undefined_or_retired or self.repeated or self.unread)
-        return self.uncited if clean else None
-
-    def fall_reason(self, identifier: str) -> str | None:
-        """Why a held ID no longer needs its entry, None while it does."""
-        if identifier in self.uncited:
-            return None
-        if identifier in self.citations and identifier in self.live:
-            return f"spec ID {identifier} is cited"
-        if identifier in self.definitions and identifier not in self.live:
-            return f"spec ID {identifier} is retired"
-        if identifier in self.left_to_implementers:
-            return f"spec ID {identifier} is left to its implementers"
-        return f"spec ID {identifier} is no longer defined"
-
 
 def _head_ids(text: str) -> list[str]:
     """The IDs at the start of a docstring or a title, after an optional `Spec:`."""
@@ -141,7 +120,7 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
+def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
@@ -155,24 +134,10 @@ def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes],
     )
 
 
-def _unread_fact(unread: list[str]) -> str:
-    return f"{counted(len(unread), 'file')} not read: {', '.join(sorted(unread))}"
-
-
-def require_read(tree: Tree) -> None:
-    """With the table every file can hide a definition or a citation, so an unread one is not judged around."""
+def _require_read(tree: Tree) -> None:
+    """Every file can hide a definition or a citation, so an unread one is not judged around."""
     if tree.unread:
-        raise CannotJudge(f"spec IDs cannot be judged, {_unread_fact(tree.unread)}")
-
-
-def _note(tree: Tree) -> tuple[Note, ...]:
-    facts = [
-        f"{counted(len(tree.uncited), 'spec ID')} uncited" if tree.uncited else "",
-        f"{counted(len(tree.undefined_or_retired), 'cited ID')} undefined or retired" if tree.undefined_or_retired else "",
-        f"{counted(len(tree.repeated), 'spec ID')} defined twice" if tree.repeated else "",
-        _unread_fact(tree.unread) if tree.unread else "",
-    ]
-    return (Note(NOTE_PATH, NoteEvent.OPEN, SEPARATOR.join(fact for fact in facts if fact)),) if any(facts) else ()
+        raise CannotJudge(f"spec IDs cannot be judged, {counted(len(tree.unread), 'file')} not read: {', '.join(sorted(tree.unread))}")
 
 
 def _finding(site: tuple[str, int | None], event: FindingEvent, fact: str, fix: str) -> Finding:
@@ -209,12 +174,12 @@ def _declaration_findings(tree: Tree) -> list[Finding]:
     return [*conflicts, *unused_prefixes, *unused_documents]
 
 
-def _findings(tree: Tree, held: frozenset[str]) -> list[Finding]:
-    """The new uncited IDs, the undefined and retired citations, the later definitions of an ID, the held IDs that can fall
-    and the declarations that conflict or match nothing."""
+def _findings(tree: Tree) -> list[Finding]:
+    """The uncited IDs, the undefined and retired citations, the later definitions of an ID and the declarations that
+    conflict or match nothing."""
     uncited = [
         _finding(tree.definitions[identifier][0].site, FindingEvent.UNCITED, f"spec ID {identifier} is cited by no test", "cite it at the head of a test")
-        for identifier in sorted(tree.uncited - held, key=lambda each: tree.definitions[each][0].site)
+        for identifier in sorted(tree.uncited, key=lambda each: tree.definitions[each][0].site)
     ]
     cited = [
         _citation_finding(identifier, site, tree.definitions.keys())
@@ -229,26 +194,13 @@ def _findings(tree: Tree, held: frozenset[str]) -> list[Finding]:
         for identifier in tree.repeated
         for later in tree.definitions[identifier][1:]
     ]
-    can_fall = [
-        _finding((baseline_file.BASELINE_PATH, None), FindingEvent.CAN_FALL, reason, baseline_file.FIX_COMMAND)
-        for identifier in sorted(held)
-        if (reason := tree.fall_reason(identifier))
-    ]
-    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *can_fall, *_declaration_findings(tree)]
+    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree)]
 
 
-def check_spec_citations(
-    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], baseline: baseline_file.Baseline | None, declared: SpecCitationDeclarations
-) -> RuleResult:
-    """Without a `[spec_citations]` table the note with the counts, a count of zero left out and no note when all are zero;
-    no finding, no extent. With it the findings, an extent of the held IDs and no note.
-
-    A tracked Markdown file that cannot be read or is not UTF-8 and a script test file the lexer refuses are named in the note,
-    so the report-only rule never changes an exit code; with the table they make the rule cannot judge. `sources` that cannot
+def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> RuleResult:
+    """The findings of the tree, whatever the baseline holds, no extent and never measured only. A tracked Markdown file that
+    cannot be read or is not UTF-8 and a script test file the lexer refuses make the rule cannot judge; `sources` that cannot
     be read refuse the area before this rule runs."""
-    tree = read_tree(markdown, tracked, sources, declared)
-    held = None if baseline is None else baseline.spec_citations
-    if held is None:
-        return RuleResult([], 0, False, _note(tree))
-    require_read(tree)
-    return RuleResult(_findings(tree, held), len(held), False)
+    tree = _read_tree(markdown, tracked, sources, declared)
+    _require_read(tree)
+    return RuleResult(_findings(tree), 0, False)

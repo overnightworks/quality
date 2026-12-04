@@ -13,11 +13,9 @@ from quality import (
     ratchet,
     ratchet_follow,
     repository,
-    spec_citations,
-    spec_definitions,
     twins,
 )
-from quality.config import GeneratedFile, SpecCitationDeclarations
+from quality.config import GeneratedFile
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Instruction, Note, NoteEvent
 from quality.rules import Rule
@@ -138,27 +136,6 @@ def _with_recorded_jobs(root: Path, tracked: list[str], made: ratchet.CeilingFix
     return _recording(root, tracked, made, baseline_file.JOB_MINUTES, counted(len(limits), baseline_file.JOB_LIMIT), replace(made.ceiling, job_minutes=limits))
 
 
-def _with_spec_citations(
-    root: Path, tracked: list[str], sources: dict[str, bytes], citations: SpecCitationDeclarations, made: ratchet.CeilingFix
-) -> ratchet.CeilingFix:
-    """The fix with the spec table made: a held table keeps only the IDs that are still defined and uncited, and never
-    gains one; a ceiling without it records the table where the tree is clean and git never held one, which a first
-    recording carries in the ceiling alone, as its row counts."""
-    tree = spec_citations.read_tree(spec_definitions.read_markdown(root, tracked), tracked, sources, citations)
-    held = made.ceiling.spec_citations
-    if held is not None:
-        spec_citations.require_read(tree)
-        dropped = {identifier: reason for identifier in sorted(held) if (reason := tree.fall_reason(identifier))}
-        changes = tuple(Note(baseline_file.BASELINE_PATH, NoteEvent.DROPPED, reason) for reason in dropped.values())
-        kept = held.difference(dropped)
-        return replace(made, ceiling=replace(made.ceiling, spec_citations=kept), changes=(*made.changes, *changes))
-    uncited = tree.recordable()
-    if uncited is None:
-        return made
-    fact = counted(len(uncited), baseline_file.UNCITED_SPEC_ID)
-    return _recording(root, tracked, made, baseline_file.SPEC_CITATIONS, fact, replace(made.ceiling, spec_citations=uncited))
-
-
 def _with_adapter_imports(
     root: Path, tracked: list[str], sources: dict[str, bytes], adapter_counts: AdapterCounts, lineage: _Lineage | None,
     made: ratchet.CeilingFix,
@@ -210,7 +187,6 @@ def fix_ceiling(
     sources: dict[str, bytes],
     held: baseline_file.Baseline | None,
     generated_files: Callable[[], tuple[GeneratedFile, ...]],
-    citations: Callable[[], SpecCitationDeclarations],
     adapter_counts: AdapterCounts,
     dry_run: bool,
     rerun_command: str,
@@ -219,14 +195,13 @@ def fix_ceiling(
     tree = ratchet.measure(sources)
     ratchet.complete(tree)
     # read after the tree is judged complete, so that refusal comes first
-    generated, declared = generated_files(), citations()
+    generated = generated_files()
     measurements = ratchet.without_generated(tree, generated).measurements
     pairs = clones.find_pairs(sources).pairs
     if held is None:
         _require_no_ceiling_in_git(root, tracked)
         first = ratchet.CeilingFix(baseline_file.Baseline(ratchet.debt(measurements), pairs), (), first=True)
-        recorded = _with_spec_citations(root, tracked, sources, declared, _with_recorded_jobs(root, tracked, first))
-        adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, None, recorded)
+        adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, None, _with_recorded_jobs(root, tracked, first))
         return _with_test_twins(root, tracked, sources, adapted)
     if held.clones is None:
         _require_no_table_in_git(root, tracked, baseline_file.CLONES)
@@ -239,8 +214,7 @@ def fix_ceiling(
     jobs = job_timeout.lower_job_entries(root, tracked, lowered.ceiling)
     changes = (*followed.changes, *lowered.changes, *jobs.changes)
     recorded_jobs = _with_recorded_jobs(root, tracked, replace(jobs, changes=changes))
-    cited = _with_spec_citations(root, tracked, sources, declared, recorded_jobs)
-    adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, lineage, cited)
+    adapted = _with_adapter_imports(root, tracked, sources, adapter_counts, lineage, recorded_jobs)
     return _with_test_twins(root, tracked, sources, adapted)
 
 

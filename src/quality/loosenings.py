@@ -196,7 +196,7 @@ def _baseline_loosenings(base: Baseline | None, head: Baseline | None, renames: 
     A head entry in a file git renamed is held against the base entry under the old path; it is still named, and
     declared, under its head path.
 
-    A base `[clones]`, `[job_minutes]`, `[spec_citations]`, `[adapter_imports]` or `[test_twins]` table is held the same way: the head keeps
+    A base `[clones]`, `[job_minutes]`, `[adapter_imports]` or `[test_twins]` table is held the same way: the head keeps
     it, and a base without one lets the head introduce it. The tables are judged apart, so a base without one never skips
     another. A renamed test module that carries the registered mark at the head moves one adapter import count with it.
     """
@@ -237,12 +237,6 @@ _HELD_TABLES: tuple[Callable[[Baseline, Baseline], list[str]], ...] = (
         "job limit baseline",
         lambda baseline: baseline.job_minutes,
         lambda base, head: [entry.describe() for entry in raised_job_limits(base, head)],
-    ),
-    partial(
-        _table_loosenings,
-        "spec citation baseline",
-        lambda baseline: baseline.spec_citations,
-        lambda base, head: [f"adds {identifier}" for identifier in sorted(head - base)],
     ),
     partial(
         _table_loosenings,
