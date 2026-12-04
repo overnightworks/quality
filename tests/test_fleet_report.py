@@ -8,13 +8,16 @@ import pytest
 
 from quality import __version__, fleet, fleet_ci_time
 from quality.fleet import ReleaseTagsError
+from quality.gate_calls import VERDICT_CHECK
 from tests.support.clones import function
 from tests.support.fleet import (
     NEWEST,
+    REQUIRES_NOTHING,
     RERUN_NEXT,
     Answer,
     Listing,
     Printed,
+    cell,
     listed,
     report_in,
     row,
@@ -573,3 +576,110 @@ def test_an_exception_inside_the_ci_time_read_reaches_the_report(capsys, monkeyp
 
     with pytest.raises(RuntimeError, match="the read broke"):
         report_in(fleet_file, capsys, monkeypatch, ticks_read, fetch_listing=broken)
+
+
+GATED = {"quality/config.toml": '[gate]\nmandatory_jobs = ["checks"]\n'}
+UNGATED_WORDS = f"main does not require {VERDICT_CHECK}"
+WITHOUT_RULES = {"o/alpha": REQUIRES_NOTHING}
+THE_RULES_ARE_REFUSED = {"o/alpha": Answer(failure=OSError("403"))}
+UNREAD_RULES = "cannot read the branch rules of main"
+
+
+def report_rules(capsys, monkeypatch, tmp_path, public, files, rules, *, tags=None) -> Printed:
+    """The report of one repository, `o/alpha`, holding `files`, whose rules for main GitHub answers as `rules` says."""
+    folder = write_fleet(tmp_path / "fleet", [public("alpha", files)])
+    return report_in(folder, capsys, monkeypatch, ticks(0, 1, 2, 3), fetch_listing=Listing({}, rules=rules), **({} if tags is None else {"tags": tags}))
+
+
+def test_a_repository_holding_the_config_whose_main_requires_no_verdict_is_ungated_and_the_run_ends_with_exit_1(capsys, monkeypatch, tmp_path, public, remotes):
+    """FLEET-146, FLEET-147, FLEET-150: the row is `!`, the cell says `not required` beside `required`, and the closing line counts."""
+    alpha, beta = public("alpha", {**gate_caller(NEWEST), **GATED}), public("beta", {**gate_caller(NEWEST), **GATED})
+    folder = write_fleet(tmp_path / "fleet", [alpha, beta])
+    printed = report_in(folder, capsys, monkeypatch, ticks(0, 1, 2, 2, 3, 10), fetch_listing=Listing({}, rules=WITHOUT_RULES))
+    assert (printed.code, printed.err) == (
+        1,
+        ("  · fleet         2 found        quality/fleet.toml\n"
+        f"  ! o/alpha       ungated        {UNGATED_WORDS}\n"
+        f"  ✓ o/beta        measured       {head_commit(remotes / beta)[:7]} · 1s\n"
+        "! 1 of 2 repositories ungated · 10s\n"),
+    )
+    assert (cell(printed.out, alpha, "Verdict"), cell(printed.out, beta, "Verdict")) == ("not required", "required")
+
+
+def test_a_repository_that_calls_the_gate_without_the_config_has_no_verdict_to_require(capsys, monkeypatch, tmp_path, public, remotes):
+    """FLEET-146, FLEET-147: a gate call alone is no ungated risk."""
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, gate_caller(NEWEST), WITHOUT_RULES)
+    assert (printed.code, cell(printed.out, "o/alpha", "Verdict")) == (0, "no config")
+    assert f"  ✓ o/alpha       measured       {head_commit(remotes / 'o/alpha')[:7]} · 1s\n" in printed.err
+
+
+def test_a_repository_holding_the_config_without_a_gate_call_is_ungated(capsys, monkeypatch, tmp_path, public):
+    """FLEET-146, FLEET-150: the config is the declaration, whatever workflows call."""
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, GATED, WITHOUT_RULES)
+    assert (printed.code, printed.err.splitlines()[1:]) == (
+        1,
+        [f"  ! o/alpha       ungated        {UNGATED_WORDS}", "! 1 of 1 repository ungated · 3s"],
+    )
+
+
+def test_rules_that_cannot_be_read_make_a_repository_holding_the_config_partly_read(capsys, monkeypatch, tmp_path, public):
+    """FLEET-148: the cell and the row say so, and the exit is 2."""
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, GATED, THE_RULES_ARE_REFUSED)
+    assert (printed.code, printed.err.splitlines()[1:]) == (
+        2,
+        [f"  ✗ o/alpha       partly read    {UNREAD_RULES}", "error: 1 partly read · the tables say so", "next: quality report"],
+    )
+    assert cell(printed.out, "o/alpha", "Verdict") == UNREAD_RULES
+
+
+def test_rules_that_cannot_be_read_leave_a_repository_without_the_config_measured(capsys, monkeypatch, tmp_path, public):
+    """FLEET-147: only a repository holding the config needs the rules."""
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, {"a.py": "a = 1\n"}, THE_RULES_ARE_REFUSED)
+    assert (printed.code, cell(printed.out, "o/alpha", "Verdict")) == (0, "no config")
+
+
+@pytest.mark.parametrize(
+    ("files", "unread"),
+    [
+        pytest.param({**GATED, "quality/baseline.toml": "[size\n"}, "quality/baseline.toml", id="a malformed size baseline"),
+        pytest.param({"quality/config.toml": "[gate\n"}, "quality/config.toml", id="a malformed config"),
+    ],
+)
+def test_an_ungated_repository_whose_row_is_partly_read_shows_that_row_and_the_pair_counts_it_ungated(capsys, monkeypatch, tmp_path, public, files, unread):
+    """FLEET-146, FLEET-149, FLEET-46: the `✗` row keeps its precedence, and a config that cannot be parsed is held."""
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, {**gate_caller(NEWEST), **files}, WITHOUT_RULES)
+    assert (printed.code, printed.err.splitlines()[1:]) == (
+        2,
+        [f"  ✗ o/alpha       partly read    cannot read {unread}", "error: 1 partly read · 1 ungated · the tables say so", "next: quality report"],
+    )
+    assert cell(printed.out, "o/alpha", "Verdict") == "not required"
+
+
+def test_a_workflow_that_is_not_yaml_leaves_the_verdict_cell_its_value(capsys, monkeypatch, tmp_path, public):
+    """FLEET-151: the cell needs no pin, so the unreadable workflow shows only in the cells that do."""
+    files = {**GATED, ".github/workflows/x.yml": "jobs: [unclosed\n"}
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, files, WITHOUT_RULES)
+    assert (cell(printed.out, "o/alpha", "Verdict"), cell(printed.out, "o/alpha", "Gate")) == ("not required", "cannot read .github/workflows/x.yml")
+
+
+def test_an_ungated_repository_and_unread_release_tags_end_the_run_with_the_pair(capsys, monkeypatch, tmp_path, public):
+    """FLEET-150, FLEET-46: an ungated repository ends the run with exit 1 only when nothing else is wrong."""
+
+    def unreadable() -> dict[str, str]:
+        raise ReleaseTagsError("git exited 128")
+
+    printed = report_rules(capsys, monkeypatch, tmp_path, public, GATED, WITHOUT_RULES, tags=unreadable)
+    assert (printed.code, printed.err.splitlines()[2:]) == (
+        2,
+        [f"  ! o/alpha       ungated        {UNGATED_WORDS}", "error: 1 ungated · the release tags not read · the tables say so", "next: quality report"],
+    )
+
+
+def test_the_branch_rules_of_every_repository_are_read_with_the_token_before_the_first_runs_request(capsys, monkeypatch, tmp_path, public):
+    """FLEET-145, FLEET-50: one request per repository, serial, before the CI time's first request."""
+    names = [public("alpha", {"a.py": "a = 1\n"}), public("beta", {"b.py": "b = 1\n"})]
+    listing = Listing({}, runs={name: Answer(failure=OSError("down")) for name in names})
+    report_in(write_fleet(tmp_path / "fleet", names), capsys, monkeypatch, ticks(*range(8)), environment={"GITHUB_TOKEN": "secret"}, fetch_listing=listing)
+    kinds = ["rules" if "/rules/branches/" in url else "runs" for url, _ in listing.ordered]
+    assert kinds == ["rules", "rules", "runs", "runs"]
+    assert all(headers["Authorization"] == "Bearer secret" for url, headers in listing.ordered if "/rules/branches/" in url)

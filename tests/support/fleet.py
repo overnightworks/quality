@@ -10,6 +10,8 @@ from pathlib import Path
 from quality import cli
 from quality.checkout import DatedReleases
 from quality.fleet import ListingFetch, TagReader
+from quality.fleet_matrix import MATRIX_COLUMNS
+from quality.gate_calls import VERDICT_CHECK
 from quality.report import CannotJudge
 from quality.rules import Rule
 
@@ -51,6 +53,14 @@ def row(output: str, name: str, table: int = 0) -> list[str]:
     """The cells of repository `name` in the size table (0) or the matrix (1)."""
     lines = [line for line in output.splitlines() if line.startswith(f"| {name} |")]
     return [cell.strip() for cell in re.split(r"(?<!\\)\|", lines[table].strip("|"))]
+
+
+def matrix_row(output: str, name: str) -> list[str]:
+    return row(output, name, table=1)
+
+
+def cell(output: str, name: str, column: str) -> str:
+    return matrix_row(output, name)[MATRIX_COLUMNS.index(column)]
 
 
 UNRELEASED = "c" * 40
@@ -123,18 +133,37 @@ JOB = {"name": "tests", "conclusion": "success", "created_at": "2026-11-05T10:00
 NO_RUNS = b'{"total_count": 0, "workflow_runs": []}'
 
 
+def status_checks_rule(*contexts: str) -> dict[str, object]:
+    """A branch rule of the type GitHub lists for required status checks, naming each of `contexts`."""
+    return {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": context} for context in contexts]}}
+
+
+def rules_answer(*rules: object) -> Answer:
+    """GitHub's answer for the effective rules of a branch."""
+    return Answer(json.dumps(list(rules)).encode())
+
+
+REQUIRES_THE_VERDICT = rules_answer({"type": "deletion"}, {"type": "pull_request", "parameters": {}}, status_checks_rule(VERDICT_CHECK))
+REQUIRES_NOTHING = rules_answer({"type": "deletion"}, status_checks_rule("quality / check"))
+
+
 @dataclass
 class Listing:
     """A fake listing fetch: one answer per organization, and the url and headers of every request it got."""
 
     answers: dict[str, Answer]
     runs: dict[str, Answer] = field(default_factory=dict)
+    rules: dict[str, Answer] = field(default_factory=dict)
     requests: list[tuple[str, dict[str, str]]] = field(default_factory=list)
     runs_requests: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+    ordered: list[tuple[str, dict[str, str]]] = field(default_factory=list)
 
     def __call__(self, url: str, headers: Mapping[str, str], unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
+        self.ordered.append((url, dict(headers)))
         if "/jobs?" in url:
             return json.dumps({"total_count": 1, "jobs": [JOB]}).encode(), Message()
+        if "/rules/branches/" in url:
+            return self._answered(self.rules.get(url.split("/repos/")[1].split("/rules/")[0], REQUIRES_THE_VERDICT), unreadable)
         if "/repos/" in url:
             self.runs_requests.append((url, dict(headers)))
             return self._runs_answer(url, unreadable)
@@ -148,7 +177,10 @@ class Listing:
         return answer.body, headers_answered
 
     def _runs_answer(self, url: str, unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
-        answer = self.runs.get(url.split("/repos/")[1].split("/actions")[0], Answer(NO_RUNS))
+        return self._answered(self.runs.get(url.split("/repos/")[1].split("/actions")[0], Answer(NO_RUNS)), unreadable)
+
+    @staticmethod
+    def _answered(answer: Answer, unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
         if answer.failure is not None:
             raise unreadable(answer.failure)
         return answer.body, Message()

@@ -16,6 +16,7 @@ from quality.baseline_file import BASELINE_PATH
 from quality.config import Declaration, GateSettings, LegacyMode
 from quality.config_allowances import ConfigSide
 from quality.config_entries import CONFIG_PATH
+from quality.gate_calls import CALLER_JOB, VERDICT_CHECK
 from quality.gate_switch import (
     GATE_PROPERTY,
     GateEvent,
@@ -68,7 +69,6 @@ from quality.sonar import (
     require_resolved,
 )
 from quality.verdict import (
-    CALLER_JOB,
     MERGE_COMMAND,
     SUCCESS,
     Job,
@@ -84,7 +84,6 @@ EXIT_REFUSED = 1
 EXIT_COULD_NOT_DO = 2
 
 SONAR_CHECK = f"{CALLER_JOB} / sonar"
-VERDICT_CHECK = f"{CALLER_JOB} / verdict"
 LEGACY_CHECKS = (SONAR_CHECK, VERDICT_CHECK)
 RED = "failure"
 COMPLETED = "completed"

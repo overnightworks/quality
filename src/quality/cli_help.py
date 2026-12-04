@@ -2,7 +2,7 @@
 
 import textwrap
 
-from quality import baseline_file, fleet, fleet_ci_time, sonar
+from quality import baseline_file, checkout, fleet, fleet_ci_time, gate_calls, sonar
 from quality.rules import Area
 
 QUALITY_HELP = """\
@@ -127,15 +127,17 @@ REPORT_HELP = f"""\
 usage: quality report [--ci-time-json] [-v]
 
 Measure every fleet repository {fleet.FLEET_PATH} selects: size, debt, the gate
-release it pins, the CI time of the last {fleet_ci_time.WINDOW_DAYS} days. A row per repository goes to
-stderr, the five markdown tables to stdout and to the step summary.
+release it pins, whether {checkout.DEFAULT_BRANCH} requires {gate_calls.VERDICT_CHECK}, the CI time of the
+last {fleet_ci_time.WINDOW_DAYS} days. A row per repository goes to stderr, the five markdown tables to
+stdout and to the step summary.
 
 Options:
   --ci-time-json  also write the weekly CI time to {fleet_ci_time.DOCUMENT_PATH}
   -v              show the raw scanner output; the report runs no scanner
   -h, --help      show this help
 
-Exit codes: 0 every repository measured, 2 could not answer, 130 interrupted.
+Exit codes: 0 every repository measured, 1 a repository ungated, 2 could not
+            answer, 130 interrupted.
 """
 
 
