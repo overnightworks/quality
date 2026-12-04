@@ -7,8 +7,8 @@ import subprocess
 import pytest
 
 from quality import baseline_file
-from quality.fleet import (
-    COLUMNS,
+from quality.fleet import COLUMNS
+from quality.fleet_matrix import (
     MATRIX_COLUMNS,
     Declared,
     Gate,

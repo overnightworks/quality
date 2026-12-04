@@ -8,10 +8,10 @@ from quality import baseline_file, checkout
 from quality.checkout import GATE_REPOSITORY, DatedReleases
 from quality.config import LegacyMode
 from quality.fleet import (
-    MATRIX_COLUMNS,
     ReleaseTagsError,
     read_release_tags,
 )
+from quality.fleet_matrix import MATRIX_COLUMNS
 from quality.rules import Rule
 from tests.support.architecture import FORBIDDEN, adapter_contract, contracts_toml, toml
 from tests.support.baselines import ceiling

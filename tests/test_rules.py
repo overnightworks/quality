@@ -1,6 +1,6 @@
 import pytest
 
-from quality import baseline_file, fleet
+from quality import baseline_file, fleet, fleet_matrix
 from quality.rules import Area, Rule
 from tests.support.door import ROOT
 
@@ -25,13 +25,13 @@ def test_quality_holds_no_table_whose_switch_no_release_names_yet():
     assert baseline_file.BASELINE_PATH not in declared.unreadable
     held = sorted(
         {
-            fleet.TABLE_OF_SWITCH[switch]
+            fleet_matrix.TABLE_OF_SWITCH[switch]
             for rule in Rule
             for switch in [
                 *([rule.release.switch] if rule.release.first_release is None else []),
                 *(change.switch for change in rule.release.switched if change.release is None),
             ]
-            if switch in fleet.TABLE_OF_SWITCH and fleet.switch_words(switch, declared) == fleet.ENFORCED
+            if switch in fleet_matrix.TABLE_OF_SWITCH and fleet_matrix.switch_words(switch, declared) == fleet_matrix.ENFORCED
         }
     )
     assert held == [], f"{baseline_file.BASELINE_PATH} holds [{', '.join(held)}], whose switch no release names yet: strip it before committing"
