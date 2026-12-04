@@ -4,7 +4,68 @@
     {
       "run": "744eae99c06b4d5b96b5f07732b16d27",
       "start_tip": null,
-      "follows": true
+      "follows": true,
+      "end_tip": "555960cddb90a327e1aaa98575c6e927868e4dfa",
+      "ran": [
+        "build",
+        "review",
+        "fix",
+        "gate"
+      ],
+      "record": {
+        "version": 1,
+        "stages": {
+          "build": "sonnet/high",
+          "fix": "sonnet/high",
+          "review": "opus/medium",
+          "test": "none",
+          "gate": "opus/high",
+          "land": "haiku/low"
+        },
+        "fix_rounds": {
+          "review": 1,
+          "gate": 0,
+          "ci": 0,
+          "test": 0
+        },
+        "blocking": {
+          "review": 3,
+          "gate": 0,
+          "ci": 0,
+          "test": 0
+        },
+        "misses": {
+          "review": 0,
+          "gate": 0,
+          "ci": 0,
+          "test": 0
+        },
+        "verdicts": [
+          {
+            "stage": "review",
+            "verdict": "revise",
+            "sha": "ca49d34d6462a0f6473cb49036bd10c30174efa0"
+          },
+          {
+            "stage": "gate",
+            "verdict": "approve",
+            "sha": "ca49d34d6462a0f6473cb49036bd10c30174efa0"
+          },
+          {
+            "stage": "review",
+            "verdict": "approve",
+            "sha": "555960cddb90a327e1aaa98575c6e927868e4dfa"
+          },
+          {
+            "stage": "gate",
+            "verdict": "approve",
+            "sha": "555960cddb90a327e1aaa98575c6e927868e4dfa"
+          }
+        ],
+        "risk": "material",
+        "sample": "none",
+        "recut": false
+      }
     }
   ]
 }
