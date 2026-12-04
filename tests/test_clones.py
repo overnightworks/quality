@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from quality import clones
-from quality.baseline_file import ClonePair, Place, read_baseline
+from quality.baseline_file import ClonePair, Place, read_baseline, twin_totals
 from quality.ratchet import Area
 from quality.rules import Rule
 from tests.support.check import area_fact, check_result, extent_counts, refusal_row, refusals
@@ -139,8 +139,8 @@ def test_a_file_python_cannot_parse_has_no_pair_and_leaves_the_clone_rule_clean_
 
 @pytest.mark.integration
 def test_quality_holds_its_own_clone_table_and_its_clean_debt_row_counts_the_ceiling_file(capsys):
-    """ROW-18: quality's own `[clones]` table is enforced, so its clean `debt` row counts what its ceiling file holds."""
+    """ROW-18: quality's own `[clones]` table is enforced, so its clean `debt` row counts the entries, pairs, test twins and copied test helpers its ceiling file holds."""
     code, output = run(capsys, QUALITY_ITSELF)
     held = read_baseline(QUALITY_ITSELF)
-    expected = [len(held.size), len(held.clones)]
+    expected = [len(held.size), len(held.clones), *twin_totals(held.test_twins).values()]
     assert (code, extent_counts(area_fact(output, "debt"))) == (0, expected), output
