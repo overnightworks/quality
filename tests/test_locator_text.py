@@ -539,13 +539,13 @@ def test_a_division_after_a_property_named_like_a_keyword_loses_no_site(build_re
 def test_the_work_of_reading_a_script_grows_with_its_nesting_in_proportion(build_repo, scenario, monkeypatch, nested):
     """LOCATOR-10: a call span is scanned once, so doubling the nesting at most about doubles the tokens looked at."""
     looked_at = []
-    original = locator_text._is_punctuation
+    original = locator_text.is_punctuation
 
     def counting(token, *values):
         looked_at[-1] += 1
         return original(token, *values)
 
-    monkeypatch.setattr(locator_text, "_is_punctuation", counting)
+    monkeypatch.setattr(locator_text, "is_punctuation", counting)
     closer = {"[": "]"}.get(nested, ")")
     for depth in (400, 800):
         looked_at.append(0)

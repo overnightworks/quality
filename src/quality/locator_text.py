@@ -202,7 +202,7 @@ DECLARATIONS = frozenset({"const", "let", "var", "function", "class"})
 SITE_KINDS = frozenset({Kind.STRING, Kind.REGEX, Kind.IDENTIFIER})
 
 
-def _is_punctuation(token: Token | None, *values: str) -> bool:
+def is_punctuation(token: Token | None, *values: str) -> bool:
     return token is not None and token.kind is Kind.PUNCTUATION and token.value in values
 
 
@@ -216,9 +216,9 @@ def _closings(tokens: Sequence[Token]) -> dict[int, int]:
     closings: dict[int, int] = {}
     open_indices: list[int] = []
     for index, token in enumerate(tokens):
-        if _is_punctuation(token, *OPENERS):
+        if is_punctuation(token, *OPENERS):
             open_indices.append(index)
-        elif _is_punctuation(token, *CLOSERS) and open_indices:
+        elif is_punctuation(token, *CLOSERS) and open_indices:
             closings[open_indices.pop()] = index
     closings.update(dict.fromkeys(open_indices, len(tokens)))
     return closings
@@ -229,9 +229,9 @@ def _extent(tokens: Sequence[Token], closings: dict[int, int], start: int) -> in
     A bracket is stepped over to its closer, so nothing inside it is read here."""
     index = start
     while index < len(tokens):
-        if _is_punctuation(tokens[index], *OPENERS):
+        if is_punctuation(tokens[index], *OPENERS):
             index = closings[index]
-        elif _is_punctuation(tokens[index], *CLOSERS, ","):
+        elif is_punctuation(tokens[index], *CLOSERS, ","):
             return index
         index += 1
     return len(tokens)
@@ -245,7 +245,7 @@ def _arguments(tokens: Sequence[Token], closings: dict[int, int], opening: int) 
     while True:
         end = _extent(tokens, closings, start)
         arguments.append(range(start, end))
-        if not _is_punctuation(_at(tokens, end), ","):
+        if not is_punctuation(_at(tokens, end), ","):
             return arguments
         start = end + 1
 
@@ -254,11 +254,11 @@ def _declarations(tokens: Sequence[Token]) -> Iterator[int]:
     """The index of each declaring keyword (`const`, `let`, `var`, `function`, `class`) that stands at the top level."""
     depth = 0
     for index, token in enumerate(tokens):
-        if _is_punctuation(token, *CLOSERS):
+        if is_punctuation(token, *CLOSERS):
             depth = max(depth - 1, 0)
         elif depth == 0 and token.kind is Kind.IDENTIFIER and token.value in DECLARATIONS:
             yield index
-        if _is_punctuation(token, *OPENERS):
+        if is_punctuation(token, *OPENERS):
             depth += 1
 
 
@@ -266,7 +266,7 @@ def _ends_declaration(tokens: Sequence[Token], index: int) -> bool:
     """Whether the statement whose value is at `index` ends there: at `;`, at `as const`, at the end of the file, or at a line
     that starts with an identifier."""
     following = _at(tokens, index + 1)
-    if following is None or _is_punctuation(following, ";"):
+    if following is None or is_punctuation(following, ";"):
         return True
     if following.kind is not Kind.IDENTIFIER:
         return False
@@ -277,7 +277,7 @@ def _ends_declaration(tokens: Sequence[Token], index: int) -> bool:
 def _constant_value(tokens: Sequence[Token], index: int) -> str | None:
     """The string the `const` at `index` is set to, when its statement ends right after it."""
     assignment, value = _at(tokens, index + 2), _at(tokens, index + 3)
-    if tokens[index].value != "const" or not _is_punctuation(assignment, "=") or value is None or value.kind is not Kind.STRING:
+    if tokens[index].value != "const" or not is_punctuation(assignment, "=") or value is None or value.kind is not Kind.STRING:
         return None
     return value.value if _ends_declaration(tokens, index + 3) else None
 
@@ -306,7 +306,7 @@ def _call_positions(tokens: Sequence[Token], closings: dict[int, int], index: in
     """The argument ranges of the call named at `index` that sit in a locator position."""
     name = tokens[index].value
     is_locator = bool(LOCATOR_CALL.fullmatch(name)) and name not in TEST_ID_CALLS or name in ASSERTION_CALLS
-    if not (is_locator or name in ATTRIBUTE_CALLS) or not _is_punctuation(_at(tokens, index + 1), "("):
+    if not (is_locator or name in ATTRIBUTE_CALLS) or not is_punctuation(_at(tokens, index + 1), "("):
         return []
     arguments = _arguments(tokens, closings, index + 1)
     if name in ATTRIBUTE_CALLS:
@@ -323,7 +323,7 @@ def _positions(tokens: Sequence[Token]) -> Iterator[int]:
         if token.kind is not Kind.IDENTIFIER:
             continue
         ranges.extend(_call_positions(tokens, closings, index))
-        if token.value in FILTER_KEYWORDS and _is_punctuation(_at(tokens, index + 1), ":"):
+        if token.value in FILTER_KEYWORDS and is_punctuation(_at(tokens, index + 1), ":"):
             ranges.append(range(index + 2, _extent(tokens, closings, index + 2)))
     reached = 0
     for span in sorted(ranges, key=lambda span: span.start):
@@ -334,25 +334,25 @@ def _positions(tokens: Sequence[Token]) -> Iterator[int]:
 def _opens_position(tokens: Sequence[Token], index: int) -> bool:
     """Whether the token follows `(`, `,`, the `[` of an array (never an index) or a `key:` of an object."""
     previous = _at(tokens, index - 1)
-    if _is_punctuation(previous, "(", ","):
+    if is_punctuation(previous, "(", ","):
         return True
     before = _at(tokens, index - 2)
-    if _is_punctuation(previous, "["):
-        indexes = before is not None and (before.kind is Kind.IDENTIFIER or _is_punctuation(before, ")", "]"))
+    if is_punctuation(previous, "["):
+        indexes = before is not None and (before.kind is Kind.IDENTIFIER or is_punctuation(before, ")", "]"))
         return not indexes
     key_start = _at(tokens, index - 3)
     is_key = before is not None and before.kind in {Kind.IDENTIFIER, Kind.STRING}
-    return _is_punctuation(previous, ":") and is_key and _is_punctuation(key_start, "{", ",")
+    return is_punctuation(previous, ":") and is_key and is_punctuation(key_start, "{", ",")
 
 
 def _stands_alone(tokens: Sequence[Token], index: int) -> bool:
-    return tokens[index].kind in SITE_KINDS and _is_punctuation(_at(tokens, index + 1), ")", ",", "]", "}") and _opens_position(tokens, index)
+    return tokens[index].kind in SITE_KINDS and is_punctuation(_at(tokens, index + 1), ")", ",", "]", "}") and _opens_position(tokens, index)
 
 
 def _script_reading(tokens: Sequence[Token], index: int, constants: dict[str, str]) -> Reading:
     token = tokens[index]
     constructor = _at(tokens, index - 2)
-    constructed = _is_punctuation(_at(tokens, index - 1), "(") and constructor is not None and constructor.value == REGEX_CONSTRUCTOR
+    constructed = is_punctuation(_at(tokens, index - 1), "(") and constructor is not None and constructor.value == REGEX_CONSTRUCTOR
     in_regex = token.kind is Kind.REGEX or constructed
     literal = constants.get(token.value) if token.kind is Kind.IDENTIFIER else token.value
     return Reading(token.line, literal, in_regex)

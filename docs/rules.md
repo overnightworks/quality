@@ -1208,10 +1208,10 @@ It applies these rules:
   - PRIVATE-13: A finding stands at `path:line` as `private name`, its fact `_send from shop.clients`; its fix: make it public at its owner, move the code that needs it into its owner, or test through the owner's public names.
   - PRIVATE-14: Findings print sorted by path and line.
   - PRIVATE-15: A file Python cannot decode or parse makes the `code` row `not checked` with its reason (exit 2).
-  - PRIVATE-16: The halves it judges are those of `private_names.JUDGED_HALVES`, read when the rule runs; a file's half is SIZE-3's. Production is judged from the release that names the rule, tests from a later one.
+  - PRIVATE-16: The halves it judges are those of `private_names.JUDGED_HALVES`, read when the rule runs; a file's half is SIZE-3's. Both halves are judged from v0.31.0.
   - PRIVATE-17: No table, marker or configuration switches the rule off or holds a count, and `noqa` and `pyright: ignore` change nothing. It reads neither allow list.
 
-  It first ships in the release that names it. Named gaps, waiting for usage evidence: `getattr` or `setattr` with a computed
+  It first ships in v0.31.0. Named gaps, waiting for usage evidence: `getattr` or `setattr` with a computed
   name and strings built by concatenation or f-strings; keyword forms of PRIVATE-8 (`patch.object(target=m, attribute="_x")`);
   `importlib` and `__import__`; a star import of a name listed in `__all__`; bindings are file-wide, not per scope, so a
   module name rebound locally can give a false alarm; a single module directly under `src/` is no package; owners outside
@@ -2422,10 +2422,10 @@ Named limits of CITE-43 to CITE-48:
   whatever it holds, malformed included: no exit `2`, no finding, and no loosening on a pull request, whatever either side holds.
 - CITE-29: **Its rewrite.** `quality check debt --fix` rewrites `quality/baseline.toml` without the table (`rewritten`, FIX-16),
   its dry run says `to rewrite`, the IDs it held stay `uncited`, and an unread `.md` file (CITE-9) never stops the rewrite.
-- FLEET-118: **The matrix cell under a tag.** From v0.26.0 until the release that names the always-on switch the cell reads
+- FLEET-118: **The matrix cell under a tag.** From v0.26.0 until v0.31.0 the cell reads
   `enforced` with a `[spec_citations]` table, `report-only` without it and `cannot read quality/baseline.toml` for a baseline
   that cannot be read.
-- FLEET-144: **The matrix cell on main.** On main, and under a tag from the release that names the always-on switch, the
+- FLEET-144: **The matrix cell on main.** On main, and under a tag from v0.31.0, the
   `spec-citation` cell reads `enforced` whatever `quality/baseline.toml` holds.
 - CITE-13 (retired).
 

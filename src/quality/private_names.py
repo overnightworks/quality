@@ -15,7 +15,7 @@ from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
 
 # The halves the rule judges, read when it runs.
-JUDGED_HALVES = frozenset({ratchet.Area.PRODUCTION})
+JUDGED_HALVES = frozenset({ratchet.Area.PRODUCTION, ratchet.Area.TESTS})
 FIX = "make it public at its owner, move the code that needs it into its owner, or test through the owner's public names"
 DUNDER_EDGE = "__"
 PRIVATE_EDGE = "_"

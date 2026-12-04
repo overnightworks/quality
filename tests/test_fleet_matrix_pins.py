@@ -158,6 +158,7 @@ def test_a_rule_judging_every_python_project_needs_no_applicability_cell(rule_id
         ("python-floor", "v0.7.0", "v0.8.0"),
         ("python-security", "v0.8.0", "v0.9.0"),
         ("python-print", "v0.8.0", "v0.9.0"),
+        ("private-name", "v0.30.0", "v0.31.0"),
     ],
 )
 def test_a_pinned_gate_has_a_rule_from_the_tag_that_first_ships_it(rule_id, before, first):
@@ -358,10 +359,14 @@ def test_literal_text_under_a_tag_reads_the_declaration_from_the_release_that_na
 SPEC_CITATION = Rule.SPEC_CITATION.release
 
 
+ALWAYS_ON_PIN = "f" * 40
+
+
 @pytest.mark.parametrize("held", [{"has_spec_table": True}, {"has_spec_table": False}, {"unreadable": frozenset({baseline_file.BASELINE_PATH})}], ids=["a table", "no table", "a baseline that cannot be read"])
-def test_spec_citation_on_main_reads_enforced_whatever_the_clone_holds(held):
-    """FLEET-144: on main no table switches the rule, and a baseline that cannot be read changes nothing."""
-    assert rule_cell(SPEC_CITATION, Gate.MAIN, declared(**held)) == "enforced"
+def test_spec_citation_under_its_always_on_release_reads_enforced_whatever_the_clone_holds(held):
+    """FLEET-144, FLEET-134: under a tag from the always-on release, where the report-only window ends, no table switches the rule, and a baseline that cannot be read changes nothing."""
+    release = gate_release((gate_call(ALWAYS_ON_PIN),), False, {**FIRST_RELEASES, SPEC_CITATION.switched[-1].release: ALWAYS_ON_PIN})
+    assert rule_cell(SPEC_CITATION, release, declared(**held)) == "enforced"
 
 
 def test_a_gate_pinned_at_the_spec_table_release_names_a_baseline_it_cannot_read():
