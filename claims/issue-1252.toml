@@ -1,8 +1,0 @@
-claim_id = "bef3e82fb8c645be803581f2d08e8ed3"
-agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
-role = "builder"
-base = "ae9840a84e750643d5d004872197d9410de77179"
-branch = "claude/issue-1252-a-protected-contract-can-guard-a-submodu"
-scope = ["docs/rules.md", "src/quality/architecture.py", "src/quality/external_imports.py", "tests/test_architecture_external_imports.py"]
-opened_commit = "ebd8ddb7a1292e64acea49ce6b974abba48c96ee"
-whole_reason = "four paths of one refinement: the helper, its caller, its rule text and its test module"
