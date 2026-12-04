@@ -1,8 +1,0 @@
-claim_id = "aaddff729dc64f4180c0ea0deae4a0a8"
-agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
-role = "builder"
-base = "2cadc6f59916cd585dbfb7e842824c77867fbf83"
-branch = "claude/issue-1187-spec-citation-always-on"
-scope = ["docs/commands.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "quality/baseline.toml", "src/quality/baseline_file.py", "src/quality/baseline_fix.py", "src/quality/check.py", "src/quality/cli.py", "src/quality/fleet.py", "src/quality/loosenings.py", "src/quality/rules.py", "src/quality/spec_citations.py", "tests/support/baselines.py", "tests/test_agent_guidance_agents_md.py", "tests/test_agent_guidance_claude_md.py", "tests/test_baseline_file.py", "tests/test_baseline_file_retired_tables.py", "tests/test_check.py", "tests/test_cli_fix_spec_citations.py", "tests/test_clones.py", "tests/test_config.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py", "tests/test_literal_text_baseline.py", "tests/test_ratchet_follow.py", "tests/test_spec_citations.py", "tests/test_spec_length.py", "tests/test_verdict_loosenings.py"]
-opened_commit = "7510fed6d0e558ed90a5b27922d2bf95fe794731"
-whole_reason = "One retired table needs its reader, fix, verdict line, debt row, measurement fact, matrix cell and documents gone in one landing, since a main that ignores the table while any of them still writes or describes it is the state that lies."
