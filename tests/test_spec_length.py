@@ -155,8 +155,93 @@ LONG = rule("X-1", OVER)
     ],
 )
 def test_a_rule_with_the_base_text_under_its_id_is_untouched_wherever_it_stands(branched, capsys, base, head, expected):
-    """SPECLENGTH-3: the same words under the same ID touch nothing, so a re-wrap, a move and a retirement are clean and a renumbering is a new rule."""
+    """SPECLENGTH-1, SPECLENGTH-3: the same words under the same ID touch nothing, so a re-wrap, a move and a retirement are clean and a renumbering is a new rule."""
     assert judged(branched(base, head), capsys)[2] == too_long(*expected)
+
+
+HELD = OVER + 2
+
+
+def numbered(count: int, first: int = 0) -> str:
+    """`count` words that differ from one another, from word number `first` on, so a changed, dropped or moved word shows in the text."""
+    return " ".join(f"w{number}" for number in range(first, first + count))
+
+
+def converted(text: str, identifier: str = "X-1") -> str:
+    return f"- {identifier}: {text}\n"
+
+
+def too_long_in(path: str, text: str, identifier: str = "X-1") -> tuple[str, str]:
+    return path, spec_length.too_long_fact(identifier, len(text.split()))
+
+
+UNREAD_FORM_LINES = {
+    "a heading": "# {id}: {text}",
+    "a bold ID at an item's start": "- **{id}** {text}",
+    "an ID in parentheses at a line's end": "{text} ({id})",
+}
+HELD_TEXT = numbered(HELD)
+NEIGHBOUR_TEXT = numbered(HELD, first=HELD)
+SWAPPED_TEXT = " ".join([*HELD_TEXT.split()[1::-1], *HELD_TEXT.split()[2:]])
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("form", UNREAD_FORM_LINES.values(), ids=list(UNREAD_FORM_LINES))
+@pytest.mark.parametrize(
+    ("head", "expected"),
+    [
+        pytest.param({"docs/a.md": converted(HELD_TEXT)}, [], id="converted with the same words is untouched"),
+        pytest.param({"docs/a.md": None, "docs/b.md": converted(HELD_TEXT)}, [], id="converted in another file than the base's form is untouched"),
+        pytest.param({"docs/b.md": converted(HELD_TEXT)}, [], id="converted in a file where the file with the form is left alone is untouched"),
+        pytest.param({"docs/a.md": converted(f"{HELD_TEXT.rsplit(' ', 1)[0]} changed")}, [too_long_in("docs/a.md", HELD_TEXT)], id="converted with one word changed is too long"),
+        pytest.param({"docs/a.md": converted(HELD_TEXT.rsplit(" ", 1)[0])}, [too_long_in("docs/a.md", HELD_TEXT.rsplit(" ", 1)[0])], id="converted with the last word dropped is too long"),
+        pytest.param({"docs/a.md": converted(HELD_TEXT.split(" ", 1)[1])}, [too_long_in("docs/a.md", HELD_TEXT.split(" ", 1)[1])], id="converted with the first word dropped is too long"),
+        pytest.param({"docs/a.md": converted(f"{HELD_TEXT} added")}, [too_long_in("docs/a.md", f"{HELD_TEXT} added")], id="converted with a word added is too long"),
+        pytest.param({"docs/a.md": converted(SWAPPED_TEXT)}, [too_long_in("docs/a.md", SWAPPED_TEXT)], id="converted with the same words in another order is too long"),
+        pytest.param({"docs/a.md": converted(NEIGHBOUR_TEXT)}, [too_long_in("docs/a.md", NEIGHBOUR_TEXT)], id="converted with another form's words is too long"),
+        pytest.param({"docs/a.md": converted(f"{HELD_TEXT} {NEIGHBOUR_TEXT}")}, [too_long_in("docs/a.md", f"{HELD_TEXT} {NEIGHBOUR_TEXT}")], id="converted with the next form's words taken in is too long"),
+        pytest.param({"docs/a.md": converted(HELD_TEXT, "X-3")}, [too_long_in("docs/a.md", HELD_TEXT, "X-3")], id="a new ID over the limit is too long"),
+        pytest.param({"docs/a.md": None, "docs/b.md": converted(f"{HELD_TEXT.rsplit(' ', 1)[0]} changed")}, [too_long_in("docs/b.md", HELD_TEXT)], id="no base file holding its words makes it too long"),
+    ],
+)
+def test_a_rule_converted_from_an_unread_form_is_untouched_only_with_the_words_of_that_form_in_order(branched, capsys, form, head, expected):
+    """SPECLENGTH-3: the base's unread form holds the ID, and a conversion with exactly its text adds and edits nothing."""
+    base = form.format(id="X-1", text=HELD_TEXT) + "\n\n" + form.format(id="X-2", text=NEIGHBOUR_TEXT) + "\n"
+    repo = branched({"docs/a.md": base, "docs/b.md": "# B\n"}, head)
+    assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == expected
+
+
+PLAIN_NEIGHBOURS = {
+    "a heading before a heading without an ID": (f"# X-1: {HELD_TEXT}\n\n# Plain\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
+    "a bold item before a paragraph at its indent": (f"- **X-1** {HELD_TEXT}\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
+    "an ID in parentheses after a paragraph and a blank line": (f"{NEIGHBOUR_TEXT}\n\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
+    "an ID in parentheses closing a paragraph of several lines": (f"{NEIGHBOUR_TEXT}\n\n{HELD_TEXT.replace(' ', chr(10), 1)} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
+    "an ID in parentheses after a fenced block": (f"{NEIGHBOUR_TEXT}\n```\ncode\n```\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("base", "with_neighbour"), PLAIN_NEIGHBOURS.values(), ids=list(PLAIN_NEIGHBOURS))
+@pytest.mark.parametrize("taken_in", [False, True], ids=["converted with its own words is untouched", "converted with a plain neighbour's words taken in is too long"])
+def test_an_unread_form_holds_only_its_own_text_not_that_of_a_plain_neighbour(branched, capsys, base, with_neighbour, taken_in):
+    """SPECLENGTH-3: the form's text ends where a heading, a rule, a line at its indent, a blank line or a fenced block ends it, so a
+    neighbour's words that a conversion takes in are an added edit."""
+    text = with_neighbour if taken_in else HELD_TEXT
+    repo = branched({"docs/a.md": base, "docs/b.md": "# B\n"}, {"docs/a.md": converted(text)})
+    assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == ([too_long_in("docs/a.md", text)] if taken_in else [])
+
+
+@pytest.mark.integration
+def test_a_long_rule_over_an_unchanged_markdown_symlink_that_leaves_the_repository_is_judged_not_refused(build_repo, elsewhere, capsys):
+    """SPECLENGTH-3: a tracked Markdown file the tree cannot read is named unread and holds no form, so the changed long rule is `too long`."""
+    repo = build_repo(spec_with(SHORT))
+    (elsewhere / "outside.md").write_text("# Outside\n")
+    (repo / "docs/link.md").symlink_to(elsewhere / "outside.md")
+    git(repo, "add", "-A", "-f")
+    git(repo, "commit", "-q", "-m", "link")
+    git(repo, "update-ref", ORIGIN_MAIN, "HEAD")
+    change(repo, spec_with(SHORT, rule("X-1", OVER)))
+    assert judged(repo, capsys)[2] == too_long(("X-1", OVER), line=3)
 
 
 @pytest.mark.integration

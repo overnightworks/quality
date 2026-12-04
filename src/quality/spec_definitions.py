@@ -15,7 +15,10 @@ too.
 
 import re
 from bisect import bisect_right
+from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -34,11 +37,6 @@ AUTHORITY_LINES = ("Ruled by the operator.", "Decided by the head.")
 AUTHORITY = re.compile("(?:" + "|".join(re.escape(line.removesuffix(".")) for line in AUTHORITY_LINES) + ")[.:]")
 HEADING_OPENING = r" {0,3}(?P<hashes>#{1,6})"
 HEADING = re.compile(rf"{HEADING_OPENING}(?:\s|\Z)")
-UNREAD_FORMS = (
-    re.compile(rf"\A{HEADING_OPENING}\s+(?P<id>{ID}):"),
-    re.compile(rf"\A\s*{LIST_MARKER}\s+\*\*(?P<id>[A-Z0-9-]*(?a:\d))\.?\*\*"),
-    re.compile(rf"\((?P<id>{ID})\)\s*\Z"),
-)
 
 
 class Site(NamedTuple):
@@ -102,9 +100,10 @@ class _Section:
 
 @dataclass(frozen=True)
 class Markdown:
-    """What a repository's tracked Markdown files define, in file and line order, the files that could not be read, and what
-    their sections and forms leave for `spec-citation` to find."""
+    """The text of each tracked Markdown file the tree holds as text, what they define in file and line order, the files that
+    could not be read, and what their sections and forms leave for `spec-citation` to find."""
 
+    texts: dict[str, str]
     definitions: dict[str, list[Definition]]
     unread: list[str]
     unread_forms: list[UnreadForm]
@@ -204,10 +203,80 @@ def _authority_line(lines: list[str], start: int) -> int | None:
     return first + 1 if first is not None and AUTHORITY.match(lines[first]) else None
 
 
+def _opens_a_span(line: str) -> bool:
+    """Whether `line` starts something of its own: a heading, a rule or an unread form."""
+    return bool(HEADING.match(line) or DEFINING_ITEM.match(line) or _forms_on(line))
+
+
+def _until_the_next_span(texts: list[str], at: int, ends: Callable[[str], bool]) -> int:
+    return next((index for index in range(at + 1, len(texts)) if _opens_a_span(texts[index]) or ends(texts[index])), len(texts))
+
+
+def _heading_span(texts: list[str], at: int) -> range:
+    """The heading and everything under it up to the next heading, rule or unread form."""
+    return range(at, _until_the_next_span(texts, at, lambda line: False))
+
+
+def _item_span(texts: list[str], at: int) -> range:
+    """The item and each later line indented deeper than its marker, a blank line included."""
+    return range(at, _until_the_next_span(texts, at, lambda line: bool(line.strip()) and _indent(line) <= _indent(texts[at])))
+
+
+def _paragraph_span(texts: list[str], at: int) -> range:
+    """The paragraph, or the list item, that the line closes, from where it opens up to the line."""
+    start = at
+    while start > 0 and not LEADING_MARKER.match(texts[start].lstrip()) and texts[start - 1].strip() and not _opens_a_span(texts[start - 1]):
+        start -= 1
+    return range(start, at + 1)
+
+
+class _FormKind(NamedTuple):
+    """How an unread form is written and which lines are its own text."""
+
+    pattern: re.Pattern[str]
+    span: Callable[[list[str], int], range]
+
+
+UNREAD_FORMS = (
+    _FormKind(re.compile(rf"\A{HEADING_OPENING}\s+(?P<id>{ID}):"), _heading_span),
+    _FormKind(re.compile(rf"\A\s*{LIST_MARKER}\s+\*\*(?P<id>[A-Z0-9-]*(?a:\d))\.?\*\*"), _item_span),
+    _FormKind(re.compile(rf"\((?P<id>{ID})\)\s*\Z"), _paragraph_span),
+)
+
+
+def _kinds_on(line: str) -> list[tuple[_FormKind, re.Match[str]]]:
+    return [(kind, found) for kind in UNREAD_FORMS if (found := kind.pattern.search(line))]
+
+
+def _forms_on(line: str) -> list[re.Match[str]]:
+    return [found for _, found in _kinds_on(line)]
+
+
 def _unread_token(line: str, definitions: dict[str, list[Definition]]) -> str | None:
     """The first token of a form on `line` that no rule of the tree defines."""
-    tokens = (found["id"] for form in UNREAD_FORMS if (found := form.search(line)))
-    return next((token for token in tokens if token not in definitions), None)
+    return next((found["id"] for found in _forms_on(line) if found["id"] not in definitions), None)
+
+
+def _without_ids(line: str) -> str:
+    for found in sorted(_forms_on(line), key=lambda each: each.start("id"), reverse=True):
+        line = line[:found.start("id")] + line[found.end("id"):]
+    return line
+
+
+def unread_form_words(text: str) -> dict[str, list[tuple[str, ...]]]:
+    """The words of each unread form's own text by its ID, one run per form: a heading's up to the next heading, rule or form, a
+    bold item's with its deeper lines, a parenthesised form's from where its paragraph or item opens. List markers and the IDs of
+    the forms count none, so `**GH-1** text` and `- GH-1: text` yield the same words. A fenced block reads as blank lines, so it
+    ends the paragraph before it."""
+    lines = _lines(text)
+    live = set(live_line_indexes(lines))
+    texts = [line if index in live else "" for index, line in enumerate(lines)]
+    words: defaultdict[str, list[tuple[str, ...]]] = defaultdict(list)
+    for at, line in enumerate(texts):
+        for kind, found in _kinds_on(line):
+            span = kind.span(texts, at)
+            words[found["id"]].append(tuple(chain.from_iterable(_words(LEADING_MARKER.sub("", _without_ids(texts[index]).strip(), count=1)) for index in span)))
+    return dict(words)
 
 
 def _sections_and_forms(path: str, text: str, definitions: dict[str, list[Definition]]) -> tuple[list[_Section], list[UnreadForm]]:
@@ -283,4 +352,4 @@ def read_markdown(root: Path, tracked: list[str]) -> Markdown:
         forms += found
         unauthorised += [Unauthorised(Site(path, each.line), len(each.identifiers), each.identifiers[0]) for each in sections if each.identifiers and not each.under_authority]
         idle += [Site(path, each.authority_line) for each in sections if each.authority_line is not None and not each.holds_a_rule]
-    return Markdown(definitions, unread, forms, unauthorised, idle)
+    return Markdown(texts, definitions, unread, forms, unauthorised, idle)
