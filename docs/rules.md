@@ -2381,14 +2381,18 @@ does not read, and a section whose authority is missing or heads no rule are red
 - CITE-39: **Sections.** A section runs from a heading (`#` to `######`) outside fenced code to the next heading of its level or
   above, holding its subsections; a whole file is a section too, opening at its first line.
 - CITE-40: **The authority line.** A section names its authority where the first non-blank line after its heading, or a file's
-  first, opens with `Ruled by the operator.` or `Ruled by the operator:`. A `missing` fix names it, saying it covers subsections.
+  first, opens with `Ruled by the operator.`, `Ruled by the operator:`, `Decided by the head.` or `Decided by the head:`.
 - CITE-41: **No authority.** A live ID in no section that names its authority is `missing`: one finding per innermost section
   holding such IDs, at its heading's line or the file's first, naming their count and the first.
 - CITE-42: **An authority over no rule.** A section that names its authority and holds no live ID's definition, subsections
   included, is `unused` at its authority line; the fix asks for IDs for its rules or their move out.
 
-The rule reads no grant in `AGENTS.md` and accepts the operator alone. It judges neither whether the named authority decided a
-section's rules nor a ruled sentence without an ID inside a section that holds one; review judges both.
+- CITE-49: **The missing fix.** A `missing` fix names both authority lines and says each covers subsections.
+
+The rule reads no grant in `AGENTS.md`; it accepts the operator's line and the head's line. It judges neither which authority
+decided a section's rules nor a ruled sentence without an ID inside a section that holds one; review judges both, as the Document
+set standard says: the head's line covers only sentences a head decides under HEAD.md Role, never one an expectation list holds
+for the operator's spoken ruling, and a sentence he ruled stands only under his line.
 
 - CITE-27: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured.
 - CITE-9: **Unread files.** A tracked `.md` or script test file that is unreadable, non-UTF-8, missing from the tree or refused

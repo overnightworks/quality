@@ -214,7 +214,7 @@ def _section_findings(tree: Tree) -> list[Finding]:
     unauthorised = [
         _finding(
             section.site, FindingEvent.MISSING, f"{counted(section.count, 'spec ID')} under no authority line, the first {section.first}",
-            f"put {_authority_lines_fix(AUTHORITY_LINES)} first under the heading, or the file's first line; an enclosing heading's line covers its subsections",
+            f"put {_authority_lines_fix(AUTHORITY_LINES)} first under the heading, or the file's first line; either line, on an enclosing heading, covers its subsections",
         )
         for section in tree.unauthorised
     ]
