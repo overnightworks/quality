@@ -29,7 +29,6 @@
 "tests/test_pytest_durations.py" = { helpers = 3 }
 "tests/test_pytest_random.py" = { helpers = 2 }
 "tests/test_pytest_workers.py" = { twins = 6 }
-"tests/test_python_lint.py" = { twins = 1 }
 "tests/test_ratchet_follow.py" = { helpers = 3 }
 "tests/test_ratchet_follow_renames.py" = { helpers = 3 }
 "tests/test_run_script_rule.py" = { helpers = 1 }
