@@ -100,9 +100,10 @@ class _Section:
 
 @dataclass(frozen=True)
 class Markdown:
-    """What a repository's tracked Markdown files define, in file and line order, the files that could not be read, and what
-    their sections and forms leave for `spec-citation` to find."""
+    """The text of each tracked Markdown file the tree holds as text, what they define in file and line order, the files that
+    could not be read, and what their sections and forms leave for `spec-citation` to find."""
 
+    texts: dict[str, str]
     definitions: dict[str, list[Definition]]
     unread: list[str]
     unread_forms: list[UnreadForm]
@@ -349,4 +350,4 @@ def read_markdown(root: Path, tracked: list[str]) -> Markdown:
         forms += found
         unauthorised += [Unauthorised(Site(path, each.line), len(each.identifiers), each.identifiers[0]) for each in sections if each.identifiers and not each.under_authority]
         idle += [Site(path, each.authority_line) for each in sections if each.authority_line is not None and not each.holds_a_rule]
-    return Markdown(definitions, unread, forms, unauthorised, idle)
+    return Markdown(texts, definitions, unread, forms, unauthorised, idle)

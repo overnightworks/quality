@@ -212,6 +212,19 @@ def test_a_rule_converted_from_an_unread_form_is_untouched_only_with_the_words_o
 
 
 @pytest.mark.integration
+def test_a_long_rule_over_an_unchanged_markdown_symlink_that_leaves_the_repository_is_judged_not_refused(build_repo, elsewhere, capsys):
+    """SPECLENGTH-3: a tracked Markdown file the tree cannot read is named unread and holds no form, so the changed long rule is `too long`."""
+    repo = build_repo(spec_with(SHORT))
+    (elsewhere / "outside.md").write_text("# Outside\n")
+    (repo / "docs/link.md").symlink_to(elsewhere / "outside.md")
+    git(repo, "add", "-A", "-f")
+    git(repo, "commit", "-q", "-m", "link")
+    git(repo, "update-ref", ORIGIN_MAIN, "HEAD")
+    change(repo, spec_with(SHORT, rule("X-1", OVER)))
+    assert judged(repo, capsys)[2] == too_long(("X-1", OVER), line=3)
+
+
+@pytest.mark.integration
 def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_place_is_new(branched, capsys):
     """SPECLENGTH-3: a base file that is not text holds no rule of the base's, so the head's long rule is added."""
     repo = branched({"README.md": "x\n"}, {"docs/a.md": b"\xff\xfe\n"})

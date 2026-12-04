@@ -41,13 +41,6 @@ def _base_texts(root: Path, base: str, differences: list[checkout.Difference]) -
     return texts
 
 
-def _unchanged_texts(root: Path, changed: set[str]) -> dict[str, str]:
-    """The text of each tracked Markdown file the change leaves alone, which is its text at the base too."""
-    names = [name for name in checkout.tracked_files(root) if spec_definitions.is_spec_file(name) and name not in changed]
-    texts = ((name, spec_definitions.spec_text(content)) for name, content in checkout.read_bytes_on_disk(root, names).items())
-    return {name: text for name, text in texts if text is not None}
-
-
 def _unread_forms(base_texts: dict[str, str], defined: set[str]) -> defaultdict[str, set[tuple[str, ...]]]:
     """The words of each unread form of the base files, by its ID, for each ID that no rule defines."""
     unread: defaultdict[str, set[tuple[str, ...]]] = defaultdict(set)
@@ -67,11 +60,12 @@ def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
     differences = checkout.differences_from(root, base)
     changed = {difference.path for difference in differences}
     unchanged = ((identifier, definition) for identifier, definition in _live(markdown.definitions) if definition.site.path not in changed)
+    unchanged_texts = {name: text for name, text in markdown.texts.items() if name not in changed}
     held: defaultdict[str, set[tuple[str, ...]]] = defaultdict(set)
     base_texts = _base_texts(root, base, differences)
     for identifier, definition in chain(_live(spec_definitions.define(base_texts)), unchanged):
         held[identifier].add(definition.words)
-    for identifier, runs in _unread_forms({**_unchanged_texts(root, changed), **base_texts}, set(held)).items():
+    for identifier, runs in _unread_forms({**unchanged_texts, **base_texts}, set(held)).items():
         held[identifier].update(runs)
     findings = [
         Finding(Rule.SPEC_LENGTH, definition.site.path, definition.site.line, too_long_fact(identifier, len(definition.words)), FIX, event=FindingEvent.TOO_LONG)
