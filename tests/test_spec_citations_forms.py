@@ -61,18 +61,6 @@ def test_each_line_with_a_form_is_its_own_finding(build_repo):
         ["- **X-3**: text"],
         ["- **X-3.** text"],
         ["### X-1: the heading of a rule defined above"],
-    ],
-    ids=["trailing", "heading of a retired rule", "bold", "bold with a full stop", "heading of a live rule"],
-)
-def test_a_token_a_rule_of_the_tree_defines_is_a_mention_and_no_finding(build_repo, lines):
-    """CITE-38: live or retired."""
-    assert found(judged(build_repo, *lines)) == []
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(
-    "lines",
-    [
         ["Hard-wrapped text that ends in a mention (Y-1)."],
         ["A mention (GH-1) in the middle of a line."],
         ["**LB1** opens a paragraph."],
@@ -88,11 +76,13 @@ def test_a_token_a_rule_of_the_tree_defines_is_a_mention_and_no_finding(build_re
         ["~~~markdown", "- **LB1** text", "~~~"],
     ],
     ids=[
+        "a defined rule trailing a line", "a defined rule heading a retired rule", "a defined token in bold", "a defined token in bold with a full stop",
+        "a defined rule heading a live rule",
         "a full stop after the parentheses", "parentheses in the middle", "bold opening a paragraph", "a step label in a heading",
         "an ID without a colon in a heading", "an ID and a word in a heading", "a bold word", "a bold token in the middle of a line",
         "a bold token in a table cell", "a hash in the middle of a line", "an indented heading", "fenced forms", "tilde fenced forms",
     ],
 )
-def test_a_near_miss_and_fenced_code_hold_no_unread_form(build_repo, lines):
-    """CITE-37, CITE-38: the token wider than an ID is read in a list item only, and a form needs its place and its colon."""
+def test_a_mention_a_near_miss_and_fenced_code_hold_no_unread_form(build_repo, lines):
+    """CITE-37, CITE-38: a token the tree defines is a mention, the token wider than an ID is read in a list item only, and a form needs its place and its colon."""
     assert found(judged(build_repo, *lines)) == []
