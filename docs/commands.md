@@ -448,8 +448,10 @@ window's edge.
   opens no HTML comment, link or new cell; a bare URL still renders as a link to its own address.
 - FLEET-45: The run ends
   on stderr with `✓ N of N repositories measured · <time>` (`repository` for one, exit `0`)
+- FLEET-150: or, with every repository measured, none partly read, the release tags read and one or more ungated,
+  with `! K of N repositories ungated · <time>` (`repository` for one, exit `1`);
 - FLEET-46: or with `error: `
-  and what applies of `K of N repositories not measured`, `J partly read` and `the release tags not read`, then `the
+  and what applies of `K of N repositories not measured`, `J partly read`, `U ungated` and `the release tags not read`, then `the
   tables say so`, and `next: quality report` (exit `2`);
 - FLEET-47: an unwritable summary is
   `error: GITHUB_STEP_SUMMARY is not writable · <reason>` (exit `2`, with
@@ -458,8 +460,8 @@ window's edge.
   no scanner.
 - FLEET-49: The fleet's selection lives once, in `quality/fleet.toml`; `.github/workflows/report.yml` runs it every Monday at 05:17 UTC and on dispatch; the tables stand in that run's
   summary.
-- FLEET-50: The report writes to no repository and lists with its own read-only job token (`GITHUB_TOKEN`,
-  sent to `api.github.com` only, never to git); a local run lists anonymously.
+- FLEET-50: The report writes to no repository and lists and reads branch rules with its own read-only job token (`GITHUB_TOKEN`,
+  sent to `api.github.com` only, never to git); a local run reads anonymously.
 
 `quality report --ci-time-json` also writes the CI time as one JSON document to the fixed relative path
 `site/fleet-ci-time.json`, creating `site/` when it is missing, after the step summary, in UTF-8 with a trailing newline,
@@ -670,7 +672,28 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-26: and each makes the exit
   `2`.
 - FLEET-131: The settings cells read the `[gate]` table alone, so an entry that a newer release requires elsewhere in `quality/config.toml` leaves the row readable; a malformed `[gate]` table stays `cannot read`.
-- FLEET-27: No value, `behind`, `no gate` or `report-only` included, makes the run red.
+- FLEET-27: No matrix value but `not required` (FLEET-146) makes the run red; `behind`, `no gate` and `report-only` do not.
+- FLEET-145: Before the first clone the report reads each repository's active rules for `main`
+  (`repos/<owner>/<name>/rules/branches/main`, one page of 100), one request at a time with the listing's token, within the
+  report's deadline and outside the CI time's call cap.
+- FLEET-146: A repository holds the config when its measured tip tracks `quality/config.toml`; one holding it whose rules
+  hold no `required_status_checks` rule naming the context `quality / verdict` is `! <owner/name>  ungated  main does
+  not require quality / verdict`.
+- FLEET-147: The matrix's `Verdict` column, after `Sonar legacy`, reads `required` or `not required` for a repository
+  holding the config and `no config` for any other, whatever its rules say.
+- FLEET-148: A repository holding the config whose rules cannot be read (an HTTP error, a timeout, an
+  answer that is no list of rules) shows `cannot read the branch rules of main` there and is `partly read`.
+- FLEET-149: A repository holding the config whose `main` does not require the verdict but whose row is `partly read`
+  shows that row, and the pair (FLEET-46) counts it among the ungated too.
+- FLEET-151: The `Verdict` cell keeps its value in a row whose workflow files cannot be read, since it needs no pin.
+
+Named gaps, each erring toward red except G9: G4, the integration is not judged, so a requirement of `quality / verdict`
+from any app counts (platform's GH-2 pins it); G5, bypass actors are not judged (GH-1: the verdict ruleset has none); G6,
+classic branch protection is not read, so a requirement held only there shows `not required`; G7, `main` is assumed, so a
+repository whose default branch has another name shows `not required`; G8, one page of 100 rules is read; G9, the report
+runs weekly, so a shorter ungated window is unseen and a door merge in flight during a run shows its repository ungated
+in that run.
+
 - FLEET-92: Found rows are named by GitHub's own `owner/name`,
 - FLEET-93: named rows by the entry as written; all are
   [sorted by it, case-insensitively](#quality-report).

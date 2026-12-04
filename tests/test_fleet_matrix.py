@@ -8,10 +8,10 @@ from quality import baseline_file, checkout
 from quality.checkout import GATE_REPOSITORY, DatedReleases
 from quality.config import LegacyMode
 from quality.fleet import (
-    MATRIX_COLUMNS,
     ReleaseTagsError,
     read_release_tags,
 )
+from quality.fleet_matrix import FIXED_MATRIX_COLUMNS, MATRIX_COLUMNS
 from quality.rules import Rule
 from tests.support.architecture import FORBIDDEN, adapter_contract, contracts_toml, toml
 from tests.support.baselines import ceiling
@@ -24,8 +24,9 @@ from tests.support.fleet import (
     RELEASE_AGE,
     REPORT_NOW,
     UNRELEASED,
+    cell,
     dated,
-    row,
+    matrix_row,
 )
 from tests.support.git_repositories import tag_release
 from tests.support.layout import declaring, root_declaring
@@ -36,13 +37,10 @@ GATE = "overnightworks/quality/.github/workflows/gate.yml"
 CODEQL = "overnightworks/quality/.github/workflows/codeql.yml"
 CONFIG = "quality/config.toml"
 TWO_IMPORT_CONFIGS = {"pyproject.toml": toml(FORBIDDEN), ".importlinter": "[importlinter]\nroot_package = shop\n"}
+UNREAD_WORKFLOW = "cannot read .github/workflows/x.yml"
 TWO_JOBS = '[gate]\nmandatory_jobs = ["checks", "tests"]\n'
 
 
-
-
-def matrix_row(output: str, name: str) -> list[str]:
-    return row(output, name, table=1)
 
 
 def pinned_gate(ref: str | None) -> dict[str, str]:
@@ -99,6 +97,11 @@ def test_two_callers_with_two_pins_are_both_named_and_joined(fleet_report, publi
     assert matrix_row(output, "o/both")[1] == f"v0.10.0 · v0.9.0 (behind {RELEASE_AGE.days} days)"
 
 
+def unread_but_the_verdict(verdict: str) -> list[str]:
+    """The cells after the name of a row whose workflow cannot be read: the `Verdict` cell needs no pin."""
+    return [verdict if column == "Verdict" else UNREAD_WORKFLOW for column in MATRIX_COLUMNS[1:]]
+
+
 @pytest.mark.parametrize(
     "content",
     [
@@ -114,7 +117,7 @@ def test_a_workflow_that_is_not_yaml_is_named_in_its_cells_and_the_other_rows_st
     broken = {".github/workflows/x.yml": content}
     code, output = fleet_report(public("broken", broken), public("fine", caller(f"{GATE}@{NEWEST}")))
     assert code == 2, output
-    assert matrix_row(output, "o/broken")[1:] == ["cannot read .github/workflows/x.yml"] * (len(MATRIX_COLUMNS) - 1)
+    assert matrix_row(output, "o/broken")[1:] == unread_but_the_verdict("no config")
     assert matrix_row(output, "o/fine")[1] == "v0.10.0"
 
 
@@ -227,10 +230,6 @@ def test_only_the_owner_and_repository_of_a_reusable_call_ignore_case(fleet_repo
     """FLEET-11."""
     _, output = fleet_report(public("cased", caller(uses)))
     assert matrix_row(output, "o/cased")[1] == cell
-
-
-def cell(output: str, name: str, column: str) -> str:
-    return matrix_row(output, name)[MATRIX_COLUMNS.index(column)]
 
 
 def first_releases(tags: dict[str, str] = FIRST_RELEASES):
@@ -502,8 +501,8 @@ def test_without_a_gate_every_cell_that_needs_one_is_a_dash_and_an_unreadable_wo
     broken = {".github/workflows/x.yml": "jobs: [unclosed\n"}
     code, output = fleet_report(public("bare", {CONFIG: TWO_JOBS}), public("broken", broken), tags=first_releases())
     assert code == 2, output
-    assert matrix_row(output, "o/bare")[3:] == ["—"] * (len(MATRIX_COLUMNS) - 3)
-    assert matrix_row(output, "o/broken")[1:] == ["cannot read .github/workflows/x.yml"] * (len(MATRIX_COLUMNS) - 1)
+    assert matrix_row(output, "o/bare")[3:] == ["required" if column == "Verdict" else "—" for column in MATRIX_COLUMNS[3:]]
+    assert matrix_row(output, "o/broken")[1:] == unread_but_the_verdict("no config")
 
 
 @pytest.mark.parametrize(
@@ -573,4 +572,4 @@ def test_the_heading_sentence_names_the_rules_the_oldest_release_always_enforces
     _, output = fleet_report(public("any", {}), tags=first_releases())
     assert "Every gate release enforces env-file, compose-port, secret, workflow-lint and workflow-security." in output
     every_release = {Rule.ENV_FILE, Rule.COMPOSE_PORT, Rule.LEAK, Rule.WORKFLOW_LINT, Rule.WORKFLOW_SECURITY}
-    assert MATRIX_COLUMNS[5:] == tuple(rule.value for rule in Rule if rule not in every_release)
+    assert MATRIX_COLUMNS[len(FIXED_MATRIX_COLUMNS):] == tuple(rule.value for rule in Rule if rule not in every_release)

@@ -23,6 +23,9 @@ from quality.checkout import (
 from quality.report import Instruction, Reason
 from quality.workflow_document import BLOCK_STYLES, LOCAL_PREFIXES, UnreadableWorkflow, composed_document, job_calls
 
+# The caller contract's job id (gate.yml's first lines): GitHub names each gate job's check `quality / <job>`.
+CALLER_JOB = "quality"
+VERDICT_CHECK = f"{CALLER_JOB} / verdict"
 GATE_FILE = "gate.yml"
 CODEQL_FILE = "codeql.yml"
 RELEASE_COMMENT = re.compile(rf"\s+# ?(?P<release>{RELEASE_TAG.pattern})\s*")
