@@ -217,6 +217,7 @@ class FindingEvent(StrEnum):
     UNDEFINED = "undefined"
     RETIRED = "retired"
     DUPLICATE = "duplicate"
+    UNREAD_FORM = "unread form"
     BROKEN = "broken"
     INVALID = "invalid"
     INSECURE = "insecure"

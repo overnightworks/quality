@@ -1,5 +1,7 @@
 # Rules
 
+Ruled by the operator.
+
 Reference for the engineer or operator who needs the exact behaviour of `quality check`.
 
 - CHECK-1: `quality check` reads git's view of the repository it is started in, from its top level, so a run from `src` judges
@@ -2311,8 +2313,8 @@ removed twin and an added one cancel out. A copy that differs by one literal, an
 (TWIN-3).
 
 The `spec-citation` rule, in the `debt` area, reads the spec IDs of a repository's Markdown files and the IDs its tests cite.
-A live ID no test cites, a citation of an ID no spec defines or one that is retired, and a duplicate definition are red, whatever
-`quality/baseline.toml` holds.
+A live ID no test cites, a citation of an ID no spec defines or one that is retired, a duplicate definition, an ID in a form it
+does not read, and a section whose authority is missing or heads no rule are red, whatever `quality/baseline.toml` holds.
 
 - CITE-1: **Definitions.** Every tracked `.md` file the tree holds is read. A list item (`-`, `*`, `+`, `1.`, `1)`, at any
   indent; a number is ASCII digits only) that opens with `ID:` defines a live ID, and `ID (retired).` a retired one, which needs
@@ -2320,10 +2322,12 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
   as its exact first cell, wherever the table stands, or the table follows a rule's list item with no heading or
   unindented prose between them. A fenced code block, prose, `(ID)` and a list item without the colon define nothing.
   An ID is `[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]+`, and IDs compare as exact tokens: `CSRF-01` is not `CSRF-1`.
-- CITE-2: **Python citations.** The docstring of a function whose name starts with `test` in a Python test file (TWIN-1)
-  cites. Its head is the run of IDs at the docstring's start, after an optional `Spec:`, joined by `,`, `and` or `, and`, and every
-  ID-shaped token in the head counts, so a mistyped prefix is caught. A module or class docstring, a helper, a comment and a
-  later mention do not cite.
+- CITE-2: **Python citations.** The docstring of a function whose name starts with `test`, in a collected Python file (CITE-36),
+  cites by its head: the run of IDs at its start, after an optional `Spec:`, joined by `,`, `and` or `, and`.
+- CITE-35: **What a head counts.** Every ID-shaped token in a citation's head counts, so a mistyped prefix is caught. In a Python
+  file a module or class docstring, a helper, a comment and a later mention do not cite.
+- CITE-36: **Collected files.** A Python file cites only where pytest collects it by its name, `test_*.py` or `*_test.py`, in any
+  folder. A `conftest.py` or any other Python file cites nothing, so an ID only it cites is `uncited`.
 - CITE-3: **TypeScript and JavaScript citations.** In a file `Language.is_test_file` accepts, a bare `it(` or `test(` whose
   first token is a string, or a template without a hole, cites by its head as in CITE-2. `describe`, `.each`, `.skip` and other
   modifiers are not read (a named gap).
@@ -2346,6 +2350,22 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
   the citing test's path and line, one finding per citing test.
 - CITE-26: **Duplicates.** Every definition after an ID's first is `duplicate` at its own path and line, naming the first (`spec
   ID ST-01 is defined again, first at docs/spec.md:12`).
+- CITE-37: **Unread forms.** An `ID:` opening a heading, an ID closing a line in parentheses, and a bold token of capitals, digits
+  and hyphens ending in a digit that opens a list item (`**LB1**`, `**CF2.**`), is `unread form` at its line.
+- CITE-38: **A mention.** Such a token is a mention, and no finding, where a rule of the tree defines it, live or retired. Fenced
+  code holds none. The fix asks for the rule form (CITE-1).
+- CITE-39: **Sections.** A section runs from a heading (`#` to `######`) outside fenced code to the next heading of its level or
+  above, holding its subsections; a whole file is a section too, opening at its first line.
+- CITE-40: **The authority line.** A section names its authority where the first non-blank line after its heading, or a file's
+  first, opens with `Ruled by the operator.` or `Ruled by the operator:`. A `missing` fix names it, saying it covers subsections.
+- CITE-41: **No authority.** A live ID in no section that names its authority is `missing`: one finding per innermost section
+  holding such IDs, at its heading's line or the file's first, naming their count and the first.
+- CITE-42: **An authority over no rule.** A section that names its authority and holds no live ID's definition, subsections
+  included, is `unused` at its authority line; the fix asks for IDs for its rules or their move out.
+
+The rule reads no grant in `AGENTS.md` and accepts the operator alone. It judges neither whether the named authority decided a
+section's rules nor a ruled sentence without an ID inside a section that holds one; review judges both.
+
 - CITE-27: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured.
 - CITE-9: **Unread files.** A tracked `.md` or script test file that is unreadable, non-UTF-8, missing from the tree or refused
   by the lexer makes the rule `cannot judge`, exit `2`: `spec IDs cannot be judged, 1 file not read: docs/x.md`.
@@ -2397,7 +2417,7 @@ Named limits of CITE-43 to CITE-48:
   A citation of an ID the tree defines nowhere whose prefix is declared is not judged.
 
 A foreign citation is not resolved against its owner, so a mistyped foreign ID or a typo onto a declared prefix is not caught;
-CITE-2's caught typo holds for undeclared prefixes only.
+CITE-35's caught typo holds for undeclared prefixes only.
 
 - CITE-30: **A prefix.** A prefix is an ID's part before its last `-<number>`, compared exactly (`REQ` does not cover
   `REQ-AUTH-3`); where the tree defines the prefix, live or retired, its declaration exempts nothing (CITE-19).
