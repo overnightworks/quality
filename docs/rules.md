@@ -2327,6 +2327,14 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
 - CITE-3: **TypeScript and JavaScript citations.** In a file `Language.is_test_file` accepts, a bare `it(` or `test(` whose
   first token is a string, or a template without a hole, cites by its head as in CITE-2. `describe`, `.each`, `.skip` and other
   modifiers are not read (a named gap).
+- CITE-43: **Comment citations.** In a file or script that CITE-44 to CITE-46 read, the first line after an optional `#!` line
+  cites by its head as in CITE-2 where it is a comment: `# Spec: OPS-1, OPS-2`, in HCL also `//`.
+- CITE-44: **Shell scripts.** A tracked `.sh` file cites where a `run:` step of a tracked workflow names its path as a word, read
+  as PYTEST-2 reads a step, with a leading `./` dropped; any other `.sh` file cites nothing.
+- CITE-45: **OpenTofu tests.** A tracked `.tftest.hcl` file cites where `tofu test` collects it by default: in a directory that
+  holds a tracked `.tf` file, or in that directory's `tests/`.
+- CITE-46: **A CI job's script.** A `run:` step of a tracked workflow written as a literal block (`run: |`) is a script that
+  cites as CITE-43 says; a plain, quoted or folded `run:` cites nothing.
 - CITE-4 (retired).
 - CITE-5 (retired).
 - CITE-6: **Report only under a tag.** It first ships in v0.25.0, so a gate pinned below that release shows `not in <tag>`
@@ -2343,6 +2351,26 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
   by the lexer makes the rule `cannot judge`, exit `2`: `spec IDs cannot be judged, 1 file not read: docs/x.md`.
 - CITE-24: **A Python file that does not parse.** A Python test file that does not parse cites nothing: with a ceiling file
   `size` refuses the area, without one it names the file in a `not measured` note (ROW-43).
+- CITE-47: **Unread test files.** A file CITE-44 or CITE-45 reads that is unreadable, not UTF-8 or missing from the tree joins
+  CITE-9's unread files: the rule is `cannot judge`, exit `2`, naming it.
+- CITE-48: **Unread workflows.** A tracked workflow the workflow rules refuse (PYTEST-9) makes this rule `cannot judge` too, exit
+  `2`, naming the workflow and the reason.
+
+Named limits of CITE-43 to CITE-48:
+
+- A script that only a task runner, another script or a composite action runs cites nothing, so its repository cites at the
+  `run:` step that runs them (CITE-46).
+- A word that names a `.sh` file without running it, such as a linter's argument, counts as a run.
+- A step's `if:`, `continue-on-error` and `working-directory` are not read, and neither is `shell:`.
+- A path built by a glob, a variable, an `env:` value or a `${{ }}` expression names no file (`tests/${{ matrix.area }}/cell.sh`
+  holds one dynamic word, PYTEST-2). A redirect target counts as named (`echo x > tests/a/cell.sh`).
+- A `run:` line the reader cannot split names no file.
+- A tracked workflow gone from the tree is skipped, as the workflow rules skip it, so an ID only its script cites reads `uncited`.
+- Whether CI runs `tofu test` at all is not read, and neither are `-test-directory`, `.tofutest.hcl` and `.tofu` roots, just as
+  pytest's names do not show that CI runs pytest. A `.tftest.hcl` beside a `.tofutest.hcl` of the same base name is ignored by
+  `tofu test`, and CITE-45 still counts it.
+- An OpenTofu file's citation names no `run` block.
+
 - CITE-10 (retired).
 - CITE-11 (retired).
 - CITE-12 (retired).
