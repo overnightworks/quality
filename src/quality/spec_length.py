@@ -52,7 +52,8 @@ def _unread_forms(base_texts: dict[str, str], defined: set[str]) -> defaultdict[
 
 
 def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
-    """The live rules over the limit that the base does not define with the same words; no finding and no git where none is over."""
+    """The live rules over the limit that the base neither defines with the same words nor holds in an unread form whose own text
+    has them; no finding and no git where none is over."""
     over = sorted((definition, identifier) for identifier, definition in _live(markdown.definitions) if len(definition.words) > WORD_LIMIT)
     if not over:
         return RuleResult([], 0, False)

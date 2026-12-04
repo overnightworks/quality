@@ -211,6 +211,25 @@ def test_a_rule_converted_from_an_unread_form_is_untouched_only_with_the_words_o
     assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == expected
 
 
+PLAIN_NEIGHBOURS = {
+    "a heading before a heading without an ID": (f"# X-1: {HELD_TEXT}\n\n# Plain\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
+    "a bold item before a paragraph at its indent": (f"- **X-1** {HELD_TEXT}\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
+    "an ID in parentheses after a paragraph and a blank line": (f"{NEIGHBOUR_TEXT}\n\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
+    "an ID in parentheses after a fenced block": (f"{NEIGHBOUR_TEXT}\n```\ncode\n```\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("base", "with_neighbour"), PLAIN_NEIGHBOURS.values(), ids=list(PLAIN_NEIGHBOURS))
+@pytest.mark.parametrize("taken_in", [False, True], ids=["converted with its own words is untouched", "converted with a plain neighbour's words taken in is too long"])
+def test_an_unread_form_holds_only_its_own_text_not_that_of_a_plain_neighbour(branched, capsys, base, with_neighbour, taken_in):
+    """SPECLENGTH-3: the form's text ends where a heading, a rule, a line at its indent, a blank line or a fenced block ends it, so a
+    neighbour's words that a conversion takes in are an added edit."""
+    text = with_neighbour if taken_in else HELD_TEXT
+    repo = branched({"docs/a.md": base, "docs/b.md": "# B\n"}, {"docs/a.md": converted(text)})
+    assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == ([too_long_in("docs/a.md", text)] if taken_in else [])
+
+
 @pytest.mark.integration
 def test_a_long_rule_over_an_unchanged_markdown_symlink_that_leaves_the_repository_is_judged_not_refused(build_repo, elsewhere, capsys):
     """SPECLENGTH-3: a tracked Markdown file the tree cannot read is named unread and holds no form, so the changed long rule is `too long`."""

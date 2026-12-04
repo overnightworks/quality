@@ -266,9 +266,11 @@ def _without_ids(line: str) -> str:
 def unread_form_words(text: str) -> dict[str, list[tuple[str, ...]]]:
     """The words of each unread form's own text by its ID, one run per form: a heading's up to the next heading, rule or form, a
     bold item's with its deeper lines, a parenthesised form's from where its paragraph or item opens. List markers and the IDs of
-    the forms count none, so `**GH-1** text` and `- GH-1: text` yield the same words."""
+    the forms count none, so `**GH-1** text` and `- GH-1: text` yield the same words. A fenced block reads as blank lines, so it
+    ends the paragraph before it."""
     lines = _lines(text)
-    texts = [lines[index] for index in live_line_indexes(lines)]
+    live = set(live_line_indexes(lines))
+    texts = [line if index in live else "" for index, line in enumerate(lines)]
     words: defaultdict[str, list[tuple[str, ...]]] = defaultdict(list)
     for at, line in enumerate(texts):
         for kind, found in _kinds_on(line):
