@@ -215,7 +215,7 @@ PLAIN_NEIGHBOURS = {
     "a heading before a heading without an ID": (f"# X-1: {HELD_TEXT}\n\n# Plain\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
     "a bold item before a paragraph at its indent": (f"- **X-1** {HELD_TEXT}\n\n{NEIGHBOUR_TEXT}\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
     "an ID in parentheses after a paragraph and a blank line": (f"{NEIGHBOUR_TEXT}\n\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
-    "an ID in parentheses closing a paragraph of several lines": (f"{HELD_TEXT.replace(' ', chr(10), 1)} (X-1)\n", f"{HELD_TEXT} {NEIGHBOUR_TEXT}"),
+    "an ID in parentheses closing a paragraph of several lines": (f"{NEIGHBOUR_TEXT}\n\n{HELD_TEXT.replace(' ', chr(10), 1)} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
     "an ID in parentheses after a fenced block": (f"{NEIGHBOUR_TEXT}\n```\ncode\n```\n{HELD_TEXT} (X-1)\n", f"{NEIGHBOUR_TEXT} {HELD_TEXT}"),
 }
 
