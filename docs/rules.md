@@ -1192,6 +1192,30 @@ It applies these rules:
   does not report as T201.
 
   Ruled by the operator: a program's one output owner declares itself in its code (PRINT-7), never in a path list.
+- `private-name` judges:
+  - PRIVATE-1: every tracked regular `.py` file. In each, every import statement Python's parser finds, in a function or under `if TYPE_CHECKING:` too, and every attribute chain, string and call named below.
+  - PRIVATE-2: A private name begins with an underscore, is longer than `_` and is no dunder. `_send` and `__cache` are private; `_`, `__all__` and `__version__` are not.
+  - PRIVATE-3: A module of the repository is a module or package inside a package of a Python project, found as `test-layout` finds projects and packages, a package without `__init__.py` included.
+  - PRIVATE-4: A reach is a dotted name. Its module part is its longest prefix that names a module of the repository. It counts when the component right after is a private name that is no module.
+  - PRIVATE-5: `from M import _x` counts, absolute or relative; a relative import resolves against the file's own module name.
+  - PRIVATE-6: `m._x` counts where `m`, or a chain like `a.b`, names a module the file binds by `import a.b`, `import a.b as m` or `from a import b`, with or without more attributes.
+  - PRIVATE-7: A string whose whole text is a dotted name counts by PRIVATE-4, with or without components after the private name: `patch("shop.clients._send")`.
+  - PRIVATE-8: A call counts when its first positional argument names a bound module of the repository and its second is a string holding a private name: `patch.object(clients, "_send")`, `getattr`, with no list of callees.
+  - PRIVATE-9: An import of a private module (`from shop import _runtime`), a private name of an outside package and a file's reach into its own module do not count.
+  - PRIVATE-10: A class member does not count: `obj._x` on anything but a bound module, or a private component after a non-module (`clients.Client._send`). Ruff's `SLF001` decides that.
+  - PRIVATE-11: These count like any name: a re-export in an `__init__.py`, a name taken from a private module, a name listed in `__all__`, an import under `TYPE_CHECKING`, a `testing.py` module and `scripts/vulture_whitelist.py`.
+  - PRIVATE-12: Every occurrence counts at the line of its name, one finding per name per module and line: two statements are two findings, `m._x + m._x` on one line is one, and two owners' same name on one line are two.
+  - PRIVATE-13: A finding stands at `path:line` as `private name`, its fact `_send from shop.clients`; its fix: make it public at its owner, move the code that needs it into its owner, or test through the owner's public names.
+  - PRIVATE-14: Findings print sorted by path and line.
+  - PRIVATE-15: A file Python cannot decode or parse makes the `code` row `not checked` with its reason (exit 2).
+  - PRIVATE-16: The halves it judges are those of `private_names.JUDGED_HALVES`, read when the rule runs; a file's half is SIZE-3's. Production is judged from the release that names the rule, tests from a later one.
+  - PRIVATE-17: No table, marker or configuration switches the rule off or holds a count, and `noqa` and `pyright: ignore` change nothing. It reads neither allow list.
+
+  It first ships in the release that names it. Named gaps, waiting for usage evidence: `getattr` or `setattr` with a computed
+  name and strings built by concatenation or f-strings; keyword forms of PRIVATE-8 (`patch.object(target=m, attribute="_x")`);
+  `importlib` and `__import__`; a star import of a name listed in `__all__`; bindings are file-wide, not per scope, so a
+  module name rebound locally can give a false alarm; a single module directly under `src/` is no package; owners outside
+  packages (`tests/support/`, `scripts/`) are judged as importers, never as owners.
 - The baseline only falls:
   - BASELINE-1: on a pull request `quality verdict` holds the head's `quality/baseline.toml` against the base commit's,
     so growing a function and rewriting the baseline stays red.

@@ -16,6 +16,15 @@ def bound_names(node: ast.AST) -> Iterator[str]:
         yield node.name
 
 
+def dotted_name(node: ast.expr) -> str:
+    """`a.b.c` for a chain of attributes on a name, else an empty string; walks the chain, so its depth costs no recursion."""
+    names: list[str] = []
+    while isinstance(node, ast.Attribute):
+        names.append(node.attr)
+        node = node.value
+    return ".".join([node.id, *reversed(names)]) if isinstance(node, ast.Name) else ""
+
+
 def _inner_scope_children(node: ast.AST) -> list[ast.AST]:
     """The children of `node` that belong to a scope of its own: the body of a definition or a lambda."""
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):

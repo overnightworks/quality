@@ -125,12 +125,13 @@ def test_without_a_baseline_the_size_rule_notes_a_file_python_cannot_read_and_py
     build_repo, capsys, source, refusal_reason
 ):
     """SIZE-9, SECURITY-20, SECURITY-28: with no baseline the size rule notes a file Python cannot read and refuses
-    nothing; python-security and python-print alone turn the run to exit 2."""
+    nothing; the code area's rules turn the run to exit 2."""
     repo = build_repo_with_source(build_repo, {"src/ok.py": "x = 1\n"}, SOURCE_NAME, source)
     code, output = run(capsys, repo)
     assert code == 2, output
-    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT]
-    assert all(re.search(refusal_reason, reason) for reason in refusals(repo).values())
+    reasons = refusals(repo)
+    assert list(reasons) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME]
+    assert all(re.search(refusal_reason, reason) for rule, reason in reasons.items() if rule is not Rule.PRIVATE_NAME)
     (note,) = rule_notes(repo, Rule.SIZE)
     assert (note.path, note.event) == (SOURCE_NAME, NoteEvent.NOT_MEASURED)
     assert [(row.event, row.fact) for row in note_rows(output, SOURCE_NAME)] == [(note.event, note.fact)], output

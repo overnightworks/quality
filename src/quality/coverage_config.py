@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from yaml.nodes import Node, ScalarNode
 
-from quality import checkout, repository
+from quality import checkout
 from quality.pytest_options import (
     COVERAGE_CONFIG_NAMES,
     MEASURE_NAMES,
@@ -263,8 +263,7 @@ def configurations(root: Path, tracked: Collection[str], pyprojects: Mapping[str
 
 
 def _tracked_content(root: Path, tracked: Collection[str], name: str) -> bytes | None:
-    present = checkout.on_disk(root, [name]) if name in tracked else []
-    return checkout.read_existing(repository.read_bytes, root, present).get(name)
+    return checkout.read_bytes_on_disk(root, [name] if name in tracked else []).get(name)
 
 
 def pyproject_configuration(name: str, content: bytes) -> Configuration | None:

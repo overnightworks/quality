@@ -228,6 +228,7 @@ class FindingEvent(StrEnum):
     UNSEEDED = "unseeded"
     SECRET = "secret"  # noqa: S105 - the event word of a secret finding and no password
     PRINT_CALL = "print call"
+    PRIVATE_NAME = "private name"
     OPEN = "open"
     BEHIND = "behind"
 

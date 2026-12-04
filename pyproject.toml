@@ -100,6 +100,7 @@ layers = [
     "advisories",
     "pin_lag",
     "python_lint",
+    "private_names",
     "literal_text | locator_text | logging_rule",
     "render_pass",
     "catalog_rules",

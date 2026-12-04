@@ -34,6 +34,7 @@ from quality import (
     pin_lag,
     pr_concurrency,
     pr_workflows,
+    private_names,
     process,
     pytest_durations,
     pytest_random,
@@ -101,8 +102,7 @@ def _naming_findings(root: Path, modes: dict[str, str] | CannotJudge) -> list[Fi
 
 
 def _tracked_contents(root: Path, modes: dict[str, str], names: list[str]) -> dict[str, bytes]:
-    present = checkout.on_disk(root, [name for name in names if modes[name] != layout.GITLINK_MODE])
-    return checkout.read_existing(repository.read_bytes, root, present)
+    return checkout.read_bytes_on_disk(root, [name for name in names if modes[name] != layout.GITLINK_MODE])
 
 
 def _read_document(root: Path) -> ConfigDocument:
@@ -447,7 +447,7 @@ def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
 
     def judge() -> T:
         indexed = _required(modes)
-        contents = checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, candidates(indexed)))
+        contents = checkout.read_bytes_on_disk(root, candidates(indexed))
         try:
             return check(indexed, contents, _from_config(document, ConfigDocument.layout))
         except layout.UnparsableTestModule as error:
@@ -723,6 +723,12 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         Rule.PYTHON_SECURITY: _judge_lint(lint, python_lint.judge_security),
         Rule.PYTHON_PRINT: _judge_lint(lint, python_lint.judge_print),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
+        Rule.PRIVATE_NAME: _attempt(
+            lambda: private_names.check_private_names(
+                _required(inputs.modes),
+                checkout.read_bytes_on_disk(inputs.root, python_lint.candidates(_required(inputs.modes))),
+            )
+        ),
     }
     return _area_verdict(Area.CODE, judged, runs)
 

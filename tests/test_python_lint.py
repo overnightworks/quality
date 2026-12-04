@@ -430,8 +430,9 @@ def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build
     repo = build_repo({".env": "A=1\n", "src/p/bad.py": "def broken(:\n"})
     code, output = run(capsys, repo)
     assert code == 2
-    assert f"{refusal_row('code')}ruff cannot parse src/p/bad.py" in output
-    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT]
+    assert f"{refusal_row('code')}2 reasons" in output
+    assert "✗ ruff cannot parse src/p/bad.py" in output
+    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME]
     assert env_row_stands(output)
 
 
@@ -499,14 +500,15 @@ def test_a_ruff_quality_cannot_find_or_trust_names_the_reinstall_command(build_r
 @pytest.mark.integration
 def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_repo, capsys, elsewhere):
     """PRINT-16, SECURITY-26, SECURITY-28: a print finding in a file whose comments tokenize cannot read makes
-    python-print `cannot judge`, naming the file, while python-security is still judged."""
+    python-print `cannot judge`, naming the file, while python-security is still judged; private-name refuses the file
+    for its own reason, since Python cannot parse it either."""
     repo = build_repo({"src/p/a.py": "print(argv)\nx = '''open\n"})
     entry = {**ruff_entry(code="T201", filename=os.path.realpath(repo / "src" / "p" / "a.py")), "message": "`print` found"}
     (elsewhere / "report.json").write_text(json.dumps([entry]))
     binary = fake_ruff(elsewhere, f"cat {elsewhere / 'report.json'}")
     code, output = run(capsys, repo, lambda: str(binary))
-    assert (code, f"{refusal_row('code')}cannot read the comments of src/p/a.py" in output) == (2, True), output
-    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT], output
+    assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read the comments of src/p/a.py" in output) == (2, True, True), output
+    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME], output
 
 
 @pytest.mark.integration
@@ -523,7 +525,7 @@ def test_a_python_file_that_is_not_utf8_cannot_be_judged(build_repo, capsys):
     repo = build_repo({"src/p/a.py": "x = 1\n"})
     (repo / "src" / "p" / "a.py").write_bytes(b"x = '\xff'\n")
     code, output = run(capsys, repo)
-    assert (code, f"{refusal_row('code')}cannot read src/p/a.py" in output) == (2, True), output
+    assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read src/p/a.py" in output) == (2, True, True), output
 
 
 @pytest.mark.integration

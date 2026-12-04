@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 
 import lizard
 
-from quality import checkout, ratchet_scripts, repository
+from quality import checkout, ratchet_scripts
 from quality.baseline_file import (
     BASELINE_PATH,
     FIX_COMMAND,
@@ -148,8 +148,7 @@ def language_of(name: str) -> Language | None:
 def read_sources(root: Path, tracked: list[str]) -> dict[str, bytes]:
     """The tracked files of a table language on disk: a tracked file absent from it (deleted, sparse, a dangling link)
     is not read."""
-    on_disk = checkout.on_disk(root, [name for name in tracked if language_of(name)])
-    return checkout.read_existing(repository.read_bytes, root, on_disk)
+    return checkout.read_bytes_on_disk(root, [name for name in tracked if language_of(name)])
 
 
 def area_of(path: str) -> Area:

@@ -127,14 +127,15 @@ def test_methods_and_repeated_names_get_the_size_rules_symbols():
 
 @pytest.mark.integration
 def test_a_file_python_cannot_parse_has_no_pair_and_leaves_the_clone_rule_clean_while_the_python_rules_exit_2(build_repo, capsys):
-    """CLONE-5, SECURITY-18: with no baseline the clone rule skips a file Python cannot parse and is not refused, while
-    the `code` row refuses with `ruff cannot parse` and the run exits 2."""
+    """CLONE-5, SECURITY-18, PRIVATE-15: with no baseline the clone rule skips a file Python cannot parse and is not refused, while
+    the `code` row refuses with `ruff cannot parse` and the private-name rule's parse reason and the run exits 2."""
     files = {"src/a.py": function("first", "a", "b"), "src/broken.py": "def broken(:\n"}
     repo = build_repo(files)
     code, output = run(capsys, repo)
     (clone,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is Rule.CLONE)
     assert (code, Rule.CLONE in refusals(repo), clone.extent) == (2, False, 0), output
-    assert f"{refusal_row('code')}ruff cannot parse src/broken.py" in output
+    reasons = [f"{refusal_row('code')}2 reasons", "✗ ruff cannot parse src/broken.py", "✗ src/broken.py is not valid Python"]
+    assert [reason for reason in reasons if reason in output] == reasons, output
 
 
 @pytest.mark.integration

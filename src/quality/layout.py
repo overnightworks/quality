@@ -208,6 +208,22 @@ def python_projects(paths: Iterable[str]) -> list[PythonProject]:
     return [PythonProject(str(directory), _packages(directory, tracked)) for directory in _project_directories(tracked, PROJECT_FILE)]
 
 
+def dotted_module(package: Sequence[str], name: str) -> str:
+    """The dotted name of the module `name` in the folders `package` below a project's `src/`; the package itself for
+    `__init__` or the own name."""
+    return ".".join(package if name in (OWN_NAME, INIT_MODULE) else (*package, name))
+
+
+def module_names(paths: Iterable[str]) -> dict[str, str]:
+    """The dotted name of each tracked `.py` file that lies in a package of a Python project, by its path."""
+    tracked = [PurePosixPath(path) for path in paths]
+    names = {}
+    for project in python_projects(str(path) for path in tracked):
+        for path, parts in _package_files(PurePosixPath(project.directory) / SOURCE_DIRECTORY, tracked):
+            names[str(path)] = dotted_module(parts[:-1], PurePosixPath(parts[-1]).stem)
+    return names
+
+
 def frontend_projects(paths: Iterable[str]) -> list[str]:
     """The directory of each tracked `package.json` that lies in no project's `tests/`, of either kind. The file's
     content is never read. Sorted."""
@@ -241,10 +257,17 @@ def _inside_tests(directory: PurePosixPath, other: PurePosixPath) -> bool:
     return directory == tests or tests in directory.parents
 
 
+def _package_files(source: PurePosixPath, tracked: Sequence[PurePosixPath]) -> Iterator[tuple[PurePosixPath, tuple[str, ...]]]:
+    """Each tracked `.py` file in a package below `source`, with its parts relative to `source`."""
+    for path in tracked:
+        if path.suffix == ".py" and source in path.parents:
+            parts = path.relative_to(source).parts
+            if len(parts) > 1:
+                yield path, parts
+
+
 def _packages(directory: PurePosixPath, tracked: Sequence[PurePosixPath]) -> tuple[str, ...]:
-    source = directory / SOURCE_DIRECTORY
-    below = [path.relative_to(source).parts for path in tracked if path.suffix == ".py" and source in path.parents]
-    return tuple(sorted({parts[0] for parts in below if len(parts) > 1}))
+    return tuple(sorted({parts[0] for _, parts in _package_files(directory / SOURCE_DIRECTORY, tracked)}))
 
 
 def check_test_layout(modes: Mapping[str, str], allowances: Sequence[LayoutAllowance]) -> list[Finding]:
@@ -333,9 +356,8 @@ class _ProjectMirror:
         key = None if destination is None else _longest_key(test_name, destination.keys)
         if destination is None or key is None:
             return None
-        name = destination.keys[key]
         package = PurePosixPath(destination.folder).relative_to(self.directory / SOURCE_DIRECTORY).parts
-        return ".".join(package if name in (OWN_NAME, INIT_MODULE) else (*package, name))
+        return dotted_module(package, destination.keys[key])
 
     def destination(self, folders: tuple[str, ...]) -> tuple[list[_Problem], _Destination | None]:
         if folders[:1] == (SCRIPTS_DIRECTORY,):
