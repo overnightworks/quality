@@ -1,0 +1,7 @@
+claim_id = "780b01b3279a4b04a814998293ec3884"
+agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
+role = "builder"
+base = "bf92774f4c1448a15d88f6006edd0262842c66f6"
+branch = "claude/issue-1195-record-test-twins"
+scope = ["quality/baseline.toml"]
+opened_commit = "9a77f3e08e83ddcff1765e79cb3c27ace25614eb"
