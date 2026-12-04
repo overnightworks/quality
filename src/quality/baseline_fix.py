@@ -15,7 +15,7 @@ from quality import (
     repository,
     twins,
 )
-from quality.config import AllowLists
+from quality.config import GeneratedFile
 from quality.output import SEPARATOR, counted
 from quality.report import CannotJudge, Instruction, Note, NoteEvent
 from quality.rules import Rule
@@ -186,7 +186,7 @@ def fix_ceiling(
     tracked: list[str],
     sources: dict[str, bytes],
     held: baseline_file.Baseline | None,
-    allow_lists: Callable[[], AllowLists],
+    generated_files: Callable[[], tuple[GeneratedFile, ...]],
     adapter_counts: AdapterCounts,
     dry_run: bool,
     rerun_command: str,
@@ -194,8 +194,8 @@ def fix_ceiling(
     """The ceiling lowered, or recorded where git never held one; the caller writes it."""
     tree = ratchet.measure(sources)
     ratchet.complete(tree)
-    declared = allow_lists()  # read after the tree is judged complete, so that refusal comes first
-    generated = declared.generated
+    # read after the tree is judged complete, so that refusal comes first
+    generated = generated_files()
     measurements = ratchet.without_generated(tree, generated).measurements
     pairs = clones.find_pairs(sources).pairs
     if held is None:

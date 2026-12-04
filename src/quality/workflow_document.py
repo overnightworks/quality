@@ -322,28 +322,35 @@ def steps(name: str, document: Document, job: Job) -> list[yaml.Node]:
     return [guarded(name, document, step) for step in listed.value] if isinstance(listed, yaml.SequenceNode) else []
 
 
+def listed_name(name: str, document: Document, job: Job) -> str | None:
+    """The name the run lists for the job: its `name:` when it is a plain string, else its id. A `name:` that holds an expression is no name the run lists, so it gives None."""
+    label = guarded(name, document, mapping_values(job.mapping).get("name"))
+    if label is None:
+        return job.id
+    return label.value if isinstance(label, yaml.ScalarNode) and label.value and "${{" not in label.value else None
+
+
 def job_names(root: Path, tracked: list[str]) -> frozenset[str]:
-    """The names the run lists for the jobs of every tracked workflow: a job's `name:` when it is a plain string, else its id.
-    A `name:` that holds an expression is no name the run lists, so it adds none."""
+    """The names the run lists for the jobs of every tracked workflow, as `listed_name` gives them."""
     names: set[str] = set()
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
-        for job in jobs(name, document):
-            label = guarded(name, document, mapping_values(job.mapping).get("name"))
-            if label is None:
-                names.add(job.id)
-            elif isinstance(label, yaml.ScalarNode) and label.value and "${{" not in label.value:
-                names.add(label.value)
+        names.update(listed for job in jobs(name, document) if (listed := listed_name(name, document, job)) is not None)
     return frozenset(names)
 
 
 def run_steps(name: str, document: Document) -> Iterator[tuple[yaml.Node, yaml.ScalarNode]]:
     """Every step of every job that has a `run:`, with that `run:`."""
     for job in jobs(name, document):
-        for step in steps(name, document, job):
-            run = mapping_values(step).get("run")
-            if run is not None:
-                yield step, _script(name, document, run)
+        yield from job_run_steps(name, document, job)
+
+
+def job_run_steps(name: str, document: Document, job: Job) -> Iterator[tuple[yaml.Node, yaml.ScalarNode]]:
+    """Every step of the job that has a `run:`, with that `run:`, in step order."""
+    for step in steps(name, document, job):
+        run = mapping_values(step).get("run")
+        if run is not None:
+            yield step, _script(name, document, run)
 
 
 def _script(name: str, document: Document, run: yaml.Node) -> yaml.ScalarNode:

@@ -2,7 +2,6 @@ import http.server
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -14,7 +13,6 @@ import pytest
 
 from quality import advisories, checkout, cli
 from quality import fleet as fleet_module
-from quality.baseline_file import BASELINE_PATH
 
 pytest.register_assert_rewrite("tests.support")  # before the first import of a support module, so its asserts are rewritten
 
@@ -28,12 +26,12 @@ from tests.support.fleet import (
     dated,
     write_fleet,
 )
-from tests.support.git_repositories import GIT_IDENTITY, head_commit, make_repo, put
+from tests.support.git_repositories import make_repo
 from tests.support.github_remote import with_github_remote
 from tests.support.scanners import CLEAN_SCANS, OUTPUTS, fake_scanner, serving, write_mise
 from tests.support.secrets import FAKE_KEY
 from tests.support.terminal import PseudoTerminal
-from tests.support.verdict import set_gate_variables
+from tests.support.verdict import BaseCommitter, set_gate_variables
 from tests.support.workflow_scripts import BLOCK_LINE, QUOTED_LINE, block_run, quoted_run
 
 REAL_DATABASE_ROOT = advisories.DATABASE_ROOT
@@ -154,6 +152,12 @@ def scalar(request) -> tuple[Callable[[str], str], int]:
 def local_door(monkeypatch):
     """Under GitHub Actions the door stops workflow commands; tests that expect the local door must not inherit that."""
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_runner_event(monkeypatch):
+    """Under GitHub Actions the runner names the event; a test that judges a run names its own."""
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
 
 
 @pytest.fixture
@@ -302,21 +306,10 @@ def run_env(monkeypatch, build_repo, tmp_path):
 
 @pytest.fixture
 def pull_request(monkeypatch, run_env):
-    """Commits `base` as the pull request's base baseline and points GATE_BASE_SHA at that commit."""
+    """The repository and the step that commits `base` as the pull request's base baseline; `commit_base.merge()` makes
+    the checkout the merge a verdict job checks out."""
     repo, _ = run_env
-
-    def commit_base(base: str | bytes | None, config: str | None = None) -> str:
-        put(repo / BASELINE_PATH, base)
-        if config is not None:
-            put(repo / "quality" / "config.toml", config)
-        git = ["git", "-C", str(repo), *GIT_IDENTITY]
-        subprocess.run([*git, "add", "-A"], check=True)
-        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
-        sha = head_commit(repo)
-        monkeypatch.setenv("GATE_BASE_SHA", sha)
-        return sha
-
-    return repo, commit_base
+    return repo, BaseCommitter(monkeypatch, repo)
 
 
 @pytest.fixture

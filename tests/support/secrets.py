@@ -10,12 +10,10 @@ from tests.support.door import check_door
 FAKE_KEY = "AKIA" + "QYLPMTYX3QZ5ABCD"  # assembled so quality's own scan stays green
 OTHER_KEY = "AKIA" + "QYLPMTYX3QZ5WXYZ"  # a second assembled key, to prove another value stays red
 HOSTILE_FILE = 'k\x1b"\u202e.txt'  # a file name with an escape, a quote and a bidi override
+UNKNOWN_TABLE_CONFIG = '[gate]\nmandatory_jobs = ["checks"]\n[future]\nkey = 1\n'
 UNKNOWN_KEY_CONFIGS = pytest.mark.parametrize(
     "config",
-    [
-        '[gate]\nmandatory_jobs = ["checks"]\nwhatever = 1\n',
-        '[gate]\nmandatory_jobs = ["checks"]\n[future]\nkey = 1\n',
-    ],
+    ['[gate]\nmandatory_jobs = ["checks"]\nwhatever = 1\n', UNKNOWN_TABLE_CONFIG],
     ids=["unknown gate key", "unknown table"],
 )
 

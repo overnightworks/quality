@@ -9,9 +9,9 @@ from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
-from quality import __version__, ci_time, output, pin, web
+from quality import __version__, ci_time, output, pin, sonar, web
 from quality.architecture import PullTree
-from quality.checkout import COMMIT_SHA
+from quality.checkout import COMMIT_SHA, commit_parents
 from quality.config import Declaration
 from quality.config_entries import REPOSITORY_NAME
 from quality.loosenings import Loosening, collect_loosenings, removal, renames_can_change
@@ -39,6 +39,7 @@ from quality.sides import (
     read_pull_tree,
     read_renames,
 )
+from quality.workflow_document import PullRequestEvent
 
 JOBS_PAGE_SIZE = 20
 MAX_JOBS = 1000
@@ -55,6 +56,11 @@ PERMISSION_REFUSALS = frozenset({403, 404})
 NEEDS_STEP = Instruction("a mandatory job missing from the caller job's needs: add it there")
 PERMISSION_STEP = Instruction("grant actions: read in the caller job's permissions")
 SET_BY_THE_GATE = Instruction("quality verdict runs as gate.yml's verdict step, which sets it")
+OFF_THE_DEFAULT_BRANCH = "a run without a pull request is judged only on the default branch"
+ON_THE_DEFAULT_BRANCH = Instruction("run it on the default branch, or let the pull request's own run judge it")
+# A merge group's sha is the queue's merge commit, never a pull request's head, so its green stands on no head sha.
+MERGE_GROUP_EVENT = "merge_group"
+CHECKS_OUT_THE_MERGE = Instruction("quality verdict runs in gate.yml's verdict job, which checks out the pull request's merge")
 WHOLE_NUMBER = re.compile(r"[1-9]\d{0,17}", re.ASCII)
 EXIT_GREEN, EXIT_RED, EXIT_CANNOT_JUDGE = 0, 1, 2
 
@@ -237,7 +243,7 @@ def judge(
     *,
     pull_tree: PullTree | None = None,
 ) -> Verdict:
-    """Without a base (a push, a merge group) no loosening and no declaration is judged; a declared removal of a
+    """Without a base (no pull request) no loosening and no declaration is judged; a declared removal of a
     mandatory job leaves that job unjudged. `renames` are the files git renamed from the base to the head; a
     `pull_tree` brings its own and replaces them."""
     loosenings, stale = ((), ()) if base is None else collect_loosenings(head, base, renames, pull_tree)
@@ -431,7 +437,7 @@ def _stale(unsettled: tuple[Unsettled, ...], reads: int) -> Reason:
 @dataclass(frozen=True)
 class PullRequest:
     """The pull request a gate run judges: its number, the branch it merges into, the commit the gate compares
-    against and the pull request's head."""
+    against (the first parent of the merge it checked out) and the pull request's head."""
 
     number: int
     base_ref: str
@@ -451,22 +457,45 @@ class GateRun:
     pull_request: PullRequest | None
 
 
-def read_gate_run(environment: Mapping[str, str]) -> GateRun:
+def read_gate_run(environment: Mapping[str, str], parents: Callable[[], tuple[str, ...]]) -> GateRun:
     """The step's variables, each in its accepted form; a missing or malformed one is the refusal that names it, never
-    its value."""
+    its value. `parents` reads the checked-out commit's parents, asked only once every variable is valid."""
     repository_name = _variable(environment, "GITHUB_REPOSITORY", REPOSITORY_NAME.fullmatch, "an owner/name")
     run_id = _variable(environment, "GITHUB_RUN_ID", WHOLE_NUMBER.fullmatch, "a run id")
     attempt = int(_variable(environment, "GITHUB_RUN_ATTEMPT", WHOLE_NUMBER.fullmatch, "a run attempt"))
     token = _variable(environment, "GITHUB_TOKEN")
     gate_results = _gate_results(_variable(environment, "GATE_NEEDS"))
     pull_request = None
-    if environment.get("GATE_BASE_SHA"):
-        sha = _variable(environment, "GATE_BASE_SHA", COMMIT_SHA.fullmatch, "a commit sha")
+    event = _variable(environment, sonar.EVENT_VARIABLE)
+    if event == PullRequestEvent.PULL_REQUEST:
         ref = _variable(environment, "GITHUB_BASE_REF", is_git_ref_name, "a branch name")
         number = int(_variable(environment, "GATE_PULL_REQUEST", WHOLE_NUMBER.fullmatch, "a pull request number"))
         head_sha = _variable(environment, "GATE_HEAD_SHA", COMMIT_SHA.fullmatch, "a commit sha")
-        pull_request = PullRequest(number, ref, sha, head_sha)
+        pull_request = PullRequest(number, ref, merged_base(parents(), head_sha), head_sha)
+    elif event != MERGE_GROUP_EVENT:
+        _require_default_branch(environment, event)
     return GateRun(repository_name, run_id, attempt, token, gate_results, pull_request)
+
+
+def _require_default_branch(environment: Mapping[str, str], event: str) -> None:
+    """A run without a pull request base cannot be judged off the default branch: its green would stand on a pull
+    request's head sha with no loosening judged."""
+    ref = _variable(environment, sonar.REF_VARIABLE)
+    default_branch = _variable(environment, sonar.DEFAULT_BRANCH_VARIABLE)
+    if sonar.Run(event, ref, default_branch).kind is sonar.RunKind.UNSERVED:
+        raise CannotJudge(OFF_THE_DEFAULT_BRANCH, (ON_THE_DEFAULT_BRANCH,))
+
+
+def merged_base(parents: tuple[str, ...], head_sha: str) -> str:
+    """The base the checked-out merge was built on, its first parent. GitHub builds the merge onto the base branch as it
+    stands when GitHub builds it, while the event can still name the base of the pull request's last update."""
+    if len(parents) != 2 or parents[1] != head_sha:
+        shown = ", ".join(parent[:7] for parent in parents) or "none"
+        raise CannotJudge(
+            f"the checked-out commit is not the merge of the pull request's head {head_sha[:7]}{SEPARATOR}its parents: {shown}",
+            (CHECKS_OUT_THE_MERGE,),
+        )
+    return parents[0]
 
 
 def _variable(environment: Mapping[str, str], name: str, accepted: Callable[[str], object] = bool, form: str = "") -> str:
@@ -516,7 +545,7 @@ def run_verdict(
     started = clock()
     release = pin.gate_run_release(__version__).row()
     try:
-        run = read_gate_run(environment)
+        run = read_gate_run(environment, partial(commit_parents, Path(".")))
         base, head = read_sides(run)
         pull_tree, renames = pull_files(
             base, head,
@@ -558,7 +587,7 @@ def verdict_rows(verdict: Verdict | None, run: GateRun, reads: int, first: str |
         return tuple(rows)
     pull = run.pull_request
     if pull is None:
-        rows.append(Row(Glyph.NOTE, "base", VerdictEvent.NONE, "a push or merge group: no loosening judged"))
+        rows.append(Row(Glyph.NOTE, "base", VerdictEvent.NONE, "no pull request: no loosening judged"))
     else:
         compared = f"{pull.base_ref} {pull.base_sha[:7]}{SEPARATOR}head {pull.head_sha[:7]}"
         rows.append(Row(Glyph.NOTE, "base", VerdictEvent.COMPARED, compared))

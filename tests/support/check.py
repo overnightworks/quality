@@ -350,9 +350,9 @@ def note_rows(printed: str, location: str) -> list[NoteRow]:
     return [line.row for line in decode_block(printed.splitlines(), [location]) if isinstance(line, NoteLine) and line.location == location]
 
 
-def rule_notes(repo: Path, rule: Rule) -> list[Note]:
-    """The notes `rule` returns over `repo` before the door prints them."""
-    return [note for verdict in check_result(repo).verdicts if verdict.rule is rule for note in verdict.notes]
+def rule_notes(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> list[Note]:
+    """The notes `rule` returns over `repo` before the door prints them, over its own area and the areas `named`."""
+    return [note for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule for note in verdict.notes]
 
 
 def recorded_entries(repo: Path) -> int:
@@ -366,9 +366,15 @@ def rows_of(printed: str, finding: Finding) -> list[FindingRow]:
     return [row for row in finding_rows(printed, finding.location) if row.event is finding.event]
 
 
+def rule_verdict(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> check.RuleVerdict:
+    """The verdict `rule` returns over `repo` before the door prints it, over its own area and the areas `named`."""
+    (verdict,) = (verdict for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule)
+    return verdict
+
+
 def rule_findings(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> list[Finding]:
-    """The findings `rule` returns over `repo` (over the areas `named`, every one without) before the door prints them."""
-    return [finding for verdict in check_result(repo, named=named).verdicts if verdict.rule is rule for finding in verdict.findings]
+    """The findings `rule` returns over `repo` before the door prints them, over its own area and the areas `named`."""
+    return list(rule_verdict(repo, rule, named).findings)
 
 
 def judge_workflow(rule: Rule) -> Callable[..., list[Finding]]:

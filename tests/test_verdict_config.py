@@ -34,6 +34,7 @@ def refused_at_the_head(repo, commit_base, config):
 def refused_at_the_base_commit(repo, commit_base, config):
     commit_base(None, config)
     (repo / CONFIG_PATH).write_text(READABLE)
+    commit_base.merge()
     return BASE_STEP
 
 

@@ -207,7 +207,8 @@ The secret's name is illustrative.
   `ENV SERVICE_VERSION=$SERVICE_VERSION` in its final stage; an image that declares no such argument builds unchanged.
   A `build-args` line named `SERVICE_VERSION`, double-quoted or not, is refused before anything is built:
   `Refused: build-args sets SERVICE_VERSION, which image.yml sets from version.`
-- IMAGE-7: The image is built for `linux/amd64` on a GitHub-hosted runner,
+- IMAGE-7 (retired).
+- The image is built for `linux/amd64` on a GitHub-hosted runner,
 - IMAGE-8: from the dispatched commit, the one the gate judged.
 - IMAGE-18: `runner` (default `ubuntu-latest`) names the GitHub-hosted runner the image job runs on: a larger one for an image a
   standard runner's disk cannot hold.
@@ -312,6 +313,9 @@ that offline run fails on a git tag even with a warm cache. One exception is rul
 its content hash. Never from an index: the bare names are not the fleet's, so an unpinned
 host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that in every tracked `uv.lock`; the
 library's declaration form is left to review.
+A distribution built from the same repository and tag as the package it depends on (a member of that repository's uv
+workspace) gets its version match from that repository's release check, which compares the built wheel's `Requires-Dist`
+with the root's version, and not from the range, since uv does not hold a workspace member's range against its root.
 
 Covered are every fleet repository that depends on a fleet package, library or host. The trigger is now for a new
 dependency, and an existing pin converts at its repository's next release. A deviation is asked as marketplace
@@ -319,12 +323,30 @@ dependency, and an existing pin converts at its repository's next release. A dev
 
 ## quality's own release
 
-- RELEASE-21: A dispatch of quality's `release.yml` gates, builds, tags and publishes a release without files, with GitHub's generated
-  notes. An agent dispatches it once the release pull request's review and CI are green on `main`:
+- RELEASE-21: A dispatch of quality's `release.yml` gates, builds, tags and publishes a release with its wheel set (RELEASE-26)
+  and GitHub's generated notes. An agent dispatches it once the release pull request's review and CI are green on `main`:
 
 ```sh
 gh workflow run release.yml -R overnightworks/quality -f version=X.Y.Z
 ```
+
+- RELEASE-26: quality's release carries its wheel set: a wheel of quality, one of each fleet package its `uv.lock` takes from
+  git, and a `requirements.txt` that pins every runtime dependency by its hashes.
+- RELEASE-27: The build fetches no build requirement but the backends `uv.lock` pins by hash, as wheels, and refuses a package
+  whose `build-system` requirement they do not satisfy.
+- RELEASE-28: The build refuses unless its wheel set, read from the built files, installs with
+  `uv pip install --no-deps --no-build --require-hashes --no-config` and the installed quality's version is the tag's.
+- RELEASE-29: quality's CI builds the wheel set from each pull request's commit and installs it as RELEASE-28 does, so a build
+  that would fail fails before a release.
+
+`scripts/build_wheel_set.py` builds the set and installs it from the built files; the release's build job and CI's `tests` job
+run it alike, as `uv run --isolated --no-project python scripts/build_wheel_set.py`. That command builds nothing before the
+set: it never syncs the project, whose editable install, with design and logline from git, would build with backends fetched
+without a hash, and it runs the script, which uses only the standard library, in an empty environment. `requirements.txt`
+names the three fleet wheels by their release download address and sha256, and the build installs the same lines with each
+address replaced by its file. Once the set is installed, the quality in that environment answers what only its code knows,
+its wheel's file name and the release address, and `requirements.txt` is written with the answers. The build backends come
+from the `build` dependency group, which `uv.lock` pins by hash.
 
 ## The standard
 

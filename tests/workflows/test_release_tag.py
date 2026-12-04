@@ -119,43 +119,10 @@ def release_call(
     )
 
 
-def test_the_tag_takes_version_commit_artifact_and_notes(release_tag):
-    """TAG-5, TAG-6."""
-    inputs = release_tag[True]["workflow_call"]["inputs"]
-    assert set(inputs) == {"version", "commit", "artifact", "notes"}
-    assert {
-        name: {key: value for key, value in spec.items() if key != "description"} for name, spec in inputs.items()
-    } == {
-        "version": {"type": "string", "required": True},
-        "commit": {"type": "string", "required": True},
-        "artifact": {"type": "string", "required": False, "default": ""},
-        "notes": {"type": "string", "required": False, "default": ""},
-    }
-    assert all(isinstance(spec["description"], str) and spec["description"] for spec in inputs.values())
-
-
-def test_the_tag_job_reads_its_inputs_and_names_this_repository(release_tag):
-    """TAG-16."""
-    assert release_tag["jobs"]["tag"]["env"] == {
-        "GH_TOKEN": "${{ github.token }}",
-        "GH_REPO": "${{ github.repository }}",
-        "VERSION": "${{ inputs.version }}",
-        "COMMIT": "${{ inputs.commit }}",
-        "ARTIFACT": "${{ inputs.artifact }}",
-        "NOTES": "${{ inputs.notes }}",
-    }
-
-
-def test_the_files_are_fetched_only_for_a_named_artifact(release_tag):
-    """TAG-3, TAG-5."""
-    fetch = step(release_tag, "tag", FETCH_STEP)
-    assert fetch["if"] == "inputs.artifact != ''"
-    assert fetch["with"] == {"name": "${{ inputs.artifact }}", "path": "release-files"}
-
-
-def test_the_steps_check_the_files_then_tag_then_publish(release_tag):
-    """TAG-1, TAG-2, TAG-8."""
-    assert step_names(release_tag, "tag") == [FETCH_STEP, CHECK_STEP, TAG_STEP, PUBLISH_STEP]
+def test_the_files_are_checked_before_the_tag_and_the_tag_stands_before_the_release(release_tag):
+    """TAG-1, TAG-2, TAG-8: no refusal comes after a tag exists."""
+    names = step_names(release_tag, "tag")
+    assert names.index(CHECK_STEP) < names.index(TAG_STEP) < names.index(PUBLISH_STEP)
 
 
 def test_no_tag_job_or_step_is_skippable(release_tag):

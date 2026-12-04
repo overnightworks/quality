@@ -24,6 +24,8 @@ quality = "quality.cli:run"
 
 [dependency-groups]
 dev = ["pytest", "pytest-cov", "pytest-randomly", "pytest-xdist"]
+# the build backends of the release: each wheel of its set is built in isolation, held to these by hash
+build = ["hatchling==1.33.0", "hatch-vcs==0.5.0", "setuptools-scm==10.3.4", "vcs-versioning==2.6.0", "uv-build>=0.10,<0.14", "setuptools>=77"]
 
 [build-system]
 requires = ["hatchling==1.33.0", "hatch-vcs==0.5.0", "setuptools-scm==10.3.4", "vcs-versioning==2.6.0"]
@@ -84,7 +86,7 @@ layers = [
     "cli",
     "cli_help",
     "merge",
-    "landing | base_branch",
+    "landing | base_branch | gate_switch",
     "verdict",
     "loosenings",
     "sides | gh",
@@ -100,7 +102,7 @@ layers = [
     "literal_text | locator_text | logging_rule",
     "render_pass",
     "catalog_rules",
-    "live_layer | node_test_random | pr_workflows | pytest_durations | pytest_random | spec_citations | spec_length | vitest_random",
+    "coverage_floor | coverage_join | live_layer | node_test_random | pr_workflows | pytest_durations | pytest_random | spec_citations | spec_length | vitest_random",
     "suites",
     "read_attributes | typescript_tokens",
     "twins",
@@ -109,13 +111,13 @@ layers = [
     "pytest_marks",
     "root_layout",
     "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency",
-    "gate_calls | run_script_rule",
+    "coverage_config | gate_calls | run_script_rule",
     "makefile | marker_expression | pytest_options | workflow_document",
     "spec_definitions",
     "markdown_fences",
     "run_script",
     "external_imports | contract_results",
-    "python_imports",
+    "python_imports | python_scopes",
     "ratchet_follow",
     "ratchet",
     "ratchet_scripts",

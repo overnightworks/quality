@@ -36,6 +36,7 @@ def moved_in_head(
     for path, text in (head_files or {}).items():
         put(repo / path, text)
     commit_all(repo, "head moves the file")
+    commit_base.merge()
 
 
 def file_text(name):
@@ -57,6 +58,7 @@ def moves_in_head(pull_request, base, head, moves, appended="", head_files=None,
     for path, contents in (head_files or {}).items():
         put(repo / path, contents)
     commit_all(repo, "head moves the files")
+    commit_base.merge()
 
 
 def pulled(directory, base_baseline, merge_baseline, moves=(), *, base_files=None, merge_files=None, **options):

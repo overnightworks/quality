@@ -136,6 +136,7 @@ rows, by area:
   naming the routes (the lockfile, the runner image, an image pinned by digest) and the marker ([rules](rules.md));
   a `pin-lag` finding is `behind` at the first workflow that pins the gate, with no line (`pins <release> · lacks <release> of
   <date> UTC`), its fix naming the newest release and the form of the pin ([rules](rules.md));
+  a `coverage-join` finding is `missing` at a job that combines coverage data and reports it without being a mandatory job (`job <id> joins coverage data and is not a mandatory job`), its fix naming the job's name and `[gate] mandatory_jobs` ([rules](rules.md));
   - ROW-28: an actionlint finding names the scanner and holds its message whole as its one detail line;
   - ROW-29: a row with a finding or
     a refusal does not say `offline audits only`;
@@ -171,7 +172,7 @@ rows, by area:
   `# pytest-random: <reason>` marker ([rules](rules.md)). A pytest line `pytest-workers` reports as `invalid` carries no
   `pytest-random` row, so it is red once. A `vitest-random` finding is `unshuffled` at the config of a vitest project that does
   not shuffle both orders under its root `test.sequence` or fixes its seed, and at its `package.json` where it has no config; its fix
-  names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)).
+  names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)). A `coverage-floor` finding is `no floor` at a coverage configuration (`coverage sets no fail_under`, `fail_under is not a number above zero`) or at a workflow's first measuring call (`no pyproject.toml or named file configures coverage`), `floor flag` at a call or at `addopts` (`coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line`, `addopts passes --cov-fail-under`), or `invalid` (`command cannot be read to its end`, `command is built at run time, coverage cannot be read`, `coverage configuration <name> is not tracked`); its fix names `fail_under` and no marker ([rules](rules.md)).
 - `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, and an owner that names no code
   found in its file is `unused` ([rules](rules.md)). A `logging` finding is no finding row but an `open` note at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
@@ -426,9 +427,8 @@ next: fix what the ✗ rows name, then run quality check again
   stands bare when it is a non-empty name of ASCII letters, digits, `_` and `-`, else as a TOML string.
 
 ```text
-  ✗ files         not checked    quality/config.toml [[size.generated]] entry 1 needs exactly a path, a job, an item, a date and a reason
   ✗ debt          not checked    quality/config.toml [[size.generated]] entry 1 needs exactly a path, a job, an item, a date and a reason
-error: 2 of 2 areas could not check
+error: 1 of 1 area could not check
 next: write it in quality/config.toml like this:
     [[size.generated]]
     path = "frontend/src/lib/api/types.ts"

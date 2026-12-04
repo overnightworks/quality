@@ -204,45 +204,37 @@ def test_the_coverage_the_tests_upload_is_the_report_the_scan_reads():
     assert f"sonar.python.coverage.reportPaths={uploads[0]['with']['path']}" in (ROOT / "sonar-project.properties").read_text().splitlines()
 
 
-def test_only_the_preflight_and_the_findings_step_bind_the_default_branch_from_the_event(gate):
-    """SONAR-30, SONAR-31, SONAR-129: the properties step and the findings step read the default branch name from the event, never assume main, and no other step sees it"""
+def test_only_the_verdict_step_and_the_sonar_steps_bind_the_default_branch_from_the_event(gate):
+    """SONAR-30, SONAR-31, SONAR-129, VERDICT-95: the properties step, the findings step and the verdict step read the default branch name from the event, never assume main, and no other step sees it"""
     binders = [
         (job_name, step["name"])
         for job_name, job in gate["jobs"].items()
         for step in job["steps"]
         if "DEFAULT_BRANCH" in step.get("env", {})
     ]
-    deciders = [step_named(gate["jobs"]["sonar"]["steps"], name) for name in ("Refuse a token", "Findings")]
-    assert binders == [("sonar", step["name"]) for step in deciders]
-    for step in deciders:
-        assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
-        assert "main" not in str(step)
+    deciders = [
+        (job_name, step_named(gate["jobs"][job_name]["steps"], name))
+        for job_name, name in (("sonar", "Refuse a token"), ("sonar", "Findings"), ("verdict", "Verdict"))
+    ]
+    assert binders == [(job_name, step["name"]) for job_name, step in deciders]
+    bound = {step["env"]["DEFAULT_BRANCH"] for _, step in deciders}
+    assert len(bound) == 1
+    assert bound.pop().startswith("${{ github.event.")
+    assert all("main" not in str(step) for _, step in deciders)
 
 
-BASE_SHA_EXPRESSION = re.compile(r"\$\{\{ github\.event_name == '(?P<event>\w+)' && (?P<value>[\w.]+) \|\| '' \}\}")
-
-
-@pytest.mark.parametrize(
-    ("event", "expected"),
-    [
-        ("pull_request", "github.event.pull_request.base.sha"),
-        ("push", ""),
-        ("merge_group", ""),
-        ("workflow_dispatch", ""),
-    ],
-)
-def test_the_verdict_sees_a_base_only_on_a_pull_request(gate, event, expected):
-    """BASELINE-27: GATE_BASE_SHA yields '' outside pull_request, so gate.yml passes no base."""
-    verdict_step = step_named(gate["jobs"]["verdict"]["steps"], "Verdict")
-    expression = BASE_SHA_EXPRESSION.fullmatch(verdict_step["env"]["GATE_BASE_SHA"])
-    assert expression is not None
-    assert (expression["value"] if event == expression["event"] else "") == expected
+GUARDED_EXPRESSION = re.compile(r"\$\{\{ github\.event_name == '(?P<event>\w+)' && (?P<value>[\w.]+) \|\| '' \}\}")
 
 
 @pytest.mark.parametrize("variable", ["GATE_PULL_REQUEST", "GATE_HEAD_SHA"])
-def test_the_pull_requests_number_and_head_share_the_base_shas_guard(gate, variable):
-    """CALLER-10: the verdict reads the pull request's number and head only beside a base, so each is guarded by the same event
-    as GATE_BASE_SHA and names a field of that pull request."""
+def test_the_pull_requests_number_and_head_are_set_only_on_a_pull_request(gate, variable):
+    """CALLER-10: on a pull request the step sets its number and head, each guarded by the pull_request event and naming a field
+    of that pull request."""
+    guarded = GUARDED_EXPRESSION.fullmatch(step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"][variable])
+    assert (guarded["event"], guarded["value"].startswith("github.event.pull_request.")) == ("pull_request", True)
+
+
+def test_the_verdict_step_never_reads_the_events_base_sha(gate):
+    """VERDICT-87: no variable of the verdict step names the event's base sha, which can still name the base of the pull request's last update."""
     env = step_named(gate["jobs"]["verdict"]["steps"], "Verdict")["env"]
-    base, guarded = BASE_SHA_EXPRESSION.fullmatch(env["GATE_BASE_SHA"]), BASE_SHA_EXPRESSION.fullmatch(env[variable])
-    assert (guarded["event"], guarded["value"].startswith("github.event.pull_request.")) == (base["event"], True)
+    assert [name for name, value in env.items() if "pull_request.base.sha" in str(value)] == []

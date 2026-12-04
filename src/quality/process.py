@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
+from types import FrameType, MappingProxyType
 from typing import NoReturn, Protocol, overload
 
 from quality import DISTRIBUTION
@@ -17,6 +17,8 @@ VERSION_TIMEOUT_SECONDS = 30
 STDERR_TAIL_LINES = 5
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 EXIT_INTERRUPTED = 128 + signal.SIGINT
+# A hook runner or `timeout` sends SIGTERM; a closed terminal or a dropped SSH connection sends SIGHUP; SIGQUIT is Ctrl-backslash.
+UNWOUND_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 # The token GitHub's API gets from the job; git that reaches the network anonymously never holds it.
 JOB_TOKEN_VARIABLE = "GITHUB_TOKEN"  # noqa: S105 - names an environment variable and holds no secret
 NEVER_PROMPT = MappingProxyType({"GIT_TERMINAL_PROMPT": "0"})
@@ -36,21 +38,89 @@ def exit_as_interrupted(send_signal: Callable[[int, int], None]) -> NoReturn:
     raise SystemExit(EXIT_INTERRUPTED)
 
 
-@contextmanager
-def scratch_directory() -> Iterator[Path]:
-    """A 0700 directory removed on every exit path, SIGTERM included (a hook runner or `timeout` sends it).
+class ScratchUnwinder:
+    """The handler a scratch directory installs for the `UNWOUND_SIGNALS`: the first signal raises SystemExit, and any
+    later one is harmless, for this scratch directory and the ones around it."""
 
-    The signal raises, so subprocess.run kills its child and the directory goes with the unredacted report in it.
-    """
-    def unwind(signal_number: int, _frame: object) -> None:
+    def __init__(self, enclosing: ScratchUnwinder | None) -> None:
+        self.enclosing = enclosing
+        self.unwinding = False
+
+    def __call__(self, signal_number: int, _frame: FrameType | None) -> None:
+        if self.unwinding:
+            return
+        unwinder: ScratchUnwinder | None = self
+        while unwinder is not None:
+            unwinder.unwinding = True
+            unwinder = unwinder.enclosing
         raise SystemExit(128 + signal_number)
 
-    previous = signal.signal(signal.SIGTERM, unwind)
+
+@contextmanager
+def _handlers_installed(handler: Callable[[int, FrameType | None], object], caught: Sequence[signal.Signals]) -> Iterator[None]:
+    """`handler` for each of `caught` that is not ignored at start; every exit restores what it replaced."""
+    previous: dict[int, Callable[[int, FrameType | None], object] | int | signal.Handlers | None] = {}
     try:
-        with tempfile.TemporaryDirectory() as scratch:
-            yield Path(scratch)
+        for number in caught:
+            if signal.getsignal(number) != signal.SIG_IGN:
+                previous[number] = signal.signal(number, handler)
+        yield
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for number, replaced in previous.items():
+            signal.signal(number, replaced)
+
+
+@contextmanager
+def scratch_directory() -> Iterator[Path]:
+    """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
+
+    Each of those signals raises, so subprocess.run kills its child and the directory goes with the unredacted report in
+    it. A signal ignored at start stays ignored. SIGKILL and the out-of-memory kill cannot be caught and leave the
+    directory.
+
+    The first of them to arrive makes the others harmless, so a second one pending (systemd sends SIGHUP right after
+    SIGTERM) cannot abort a removal; that holds for the scratch directories around this one too, whose handlers stay
+    installed until each of them leaves. Every exit restores the handlers the context replaced.
+    """
+    enclosing = next(
+        (handler for caught in UNWOUND_SIGNALS if isinstance(handler := signal.getsignal(caught), ScratchUnwinder)), None
+    )
+    with _handlers_installed(ScratchUnwinder(enclosing), UNWOUND_SIGNALS), tempfile.TemporaryDirectory() as scratch:
+        yield Path(scratch)
+
+
+class SignalHold:
+    """The handler `held_signals` installs: it records a signal and acts on none."""
+
+    def __init__(self) -> None:
+        self.first_signal: signal.Signals | None = None
+        self._interrupt_unasked = False
+
+    def __call__(self, signal_number: int, _frame: FrameType | None) -> None:
+        caught = signal.Signals(signal_number)
+        if self.first_signal is None:
+            self.first_signal = caught
+        if caught is signal.SIGINT:
+            self._interrupt_unasked = True
+
+    def interrupted_since_asked(self) -> bool:
+        """Whether a SIGINT arrived since this was last asked."""
+        asked, self._interrupt_unasked = self._interrupt_unasked, False
+        return asked
+
+
+@contextmanager
+def held_signals() -> Iterator[SignalHold]:
+    """SIGINT and the `UNWOUND_SIGNALS` are recorded and acted on by nothing while the context is open; the first one is
+    the hold's `first_signal`.
+
+    The handler returns, so Python retries the wait a signal interrupted (PEP 475) and a running call ends with its own
+    answer or its deadline. A signal ignored at start stays ignored, and every exit restores the handlers the context
+    replaced. Nothing inside it opens a `scratch_directory`, whose handlers would replace the hold's.
+    """
+    hold = SignalHold()
+    with _handlers_installed(hold, (signal.SIGINT, *UNWOUND_SIGNALS)):
+        yield hold
 
 
 def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
@@ -252,19 +322,20 @@ class Run(Protocol):
 
 def run_bounded_in_own_group(
     command: list[str], timeout: float, env: Mapping[str, str] | None = None, encoding: str | None = "utf-8", *,
-    cwd: Path | None = None, every_second: Callable[[int], None] | None = None,
+    cwd: Path | None = None, every_second: Callable[[int], None] | None = None, input_text: str | None = None,
 ) -> subprocess.CompletedProcess:
     """`run` for a command that must not outlive its bound or an interruption: it leads its own process group, which
-    is killed when the bound passes or an exception (the SIGTERM of `scratch_directory`) unwinds the caller.
-    `every_second` hears the whole seconds passed, once a second while the command runs.
-
-    Only inside `scratch_directory`: outside it a SIGTERM ends quality without unwinding, and the group would outlive it.
+    is killed when the bound passes or an exception (the signals of `scratch_directory`) unwinds the caller. Where a
+    signal ends quality without unwinding, the group finishes alone.
+    `every_second` hears the whole seconds passed, once a second while the command runs. `input_text` is written to its
+    stdin, which is the caller's own where there is none.
     """
     with _failures_as_process_errors(command), subprocess.Popen(  # noqa: S603 - callers pass an argv list and never a shell
-        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding=encoding, env=env, cwd=cwd, start_new_session=True
+        command, stdin=None if input_text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        encoding=encoding, env=env, cwd=cwd, start_new_session=True,
     ) as process:
         try:
-            stdout, stderr = _communicate(process, timeout, every_second)
+            stdout, stderr = _communicate(process, timeout, every_second, input_text)
         except subprocess.TimeoutExpired:
             _kill_group(process)
             process.wait()  # not communicate(): a descendant that left the group would hold the pipes open
@@ -275,18 +346,20 @@ def run_bounded_in_own_group(
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def _communicate(process: subprocess.Popen, timeout: float, every_second: Callable[[int], None] | None) -> tuple:
-    """`communicate` in steps of at most a second where `every_second` listens; a retried `communicate` loses no output."""
+def _communicate(process: subprocess.Popen, timeout: float, every_second: Callable[[int], None] | None, input_text: str | None) -> tuple:
+    """`communicate` in steps of at most a second where `every_second` listens; a retried `communicate` loses no output
+    and takes no input again."""
     if every_second is None:
-        return process.communicate(timeout=timeout)
+        return process.communicate(input_text, timeout=timeout)
     started = time.monotonic()
     while True:
         left = timeout - (time.monotonic() - started)
         try:
-            return process.communicate(timeout=max(0.0, min(1.0, left)))
+            return process.communicate(input_text, timeout=max(0.0, min(1.0, left)))
         except subprocess.TimeoutExpired:
             if left <= 1.0:
                 raise
+            input_text = None
             every_second(round(time.monotonic() - started))
 
 

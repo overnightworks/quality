@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 from quality import clones, suites
-from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, AllowLists
+from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.output import counted
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
@@ -120,7 +120,7 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: AllowLists) -> Tree:
+def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
@@ -197,7 +197,7 @@ def _findings(tree: Tree) -> list[Finding]:
     return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree)]
 
 
-def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: AllowLists) -> RuleResult:
+def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> RuleResult:
     """The findings of the tree, whatever the baseline holds, no extent and never measured only. A tracked Markdown file that
     cannot be read or is not UTF-8 and a script test file the lexer refuses make the rule cannot judge; `sources` that cannot
     be read refuse the area before this rule runs."""

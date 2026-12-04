@@ -16,7 +16,7 @@ Flow and probe tests that share one running app turn flaky when more workers hit
 
 ## The limits
 
-No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
+No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, nobody, as Where the standard bends says; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
 
 ## The rules a machine checks
 
@@ -32,6 +32,8 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R6 | the unit and integration layers run in random order with the seed printed | `pytest-random` (RANDOM-1 and on), `vitest-random` (VITEST-1 and on), `node-test-random` (NODETEST-1 and on) |
 | R7 | no workflow runs the live layer | `live-layer` (LIVE-1 and on): a pytest call that can select a test marked `live` is a finding. No coverage check stands beside it, since coverage is measured only inside CI runs and no workflow runs the live layer; a call behind a script is left to the live layer's own boundary (LIVE-8) |
 | R8 | every pytest configuration lists each test phase slower than the unit layer's limit in the CI log: `--durations=0` and a `--durations-min` of at most that limit in `addopts` | `pytest-durations` (DURATIONS-1 and on) |
+| R9 | every coverage.py configuration holds its floor as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
+| R10 | a job that joins coverage data and reports it is a mandatory job (Joined coverage, rule 3) | `coverage-join` (COVJOIN-1 and on); its other clauses and rule 2 are judged by the `tests` lens |
 
 ## The rules only judgement sees
 
@@ -43,13 +45,27 @@ The audit skill's `tests` lens judges them per repository on the standing audit'
 - The slowest tests of each layer are known: a unit test over one second or a flow test over thirty is examined.
 - An integration test over five seconds is examined as well. pytest's figure is its list of each setup, call and teardown phase above the unit limit, which R8 holds in every pytest configuration; a listed test's layer is the one `Tests per layer` counts it in (FLEET-120, FLEET-121). vitest's default reporter prints each test above `slowTestThreshold` (300 ms unless set), and Playwright's `list` and node's `spec` and `tap` reporters print each test's duration, so a TypeScript project sets nothing; a reporter that drops them, or a threshold above the unit limit, is not machine-read.
 
+## Joined coverage
+
+1. Each coverage configuration holds its one floor as `fail_under` in its own configuration. No workflow or script passes `--fail-under` or `--cov-fail-under`.
+   - Scope: every coverage.py configuration; the ban covers a flag of zero too.
+2. A run that holds only part of a configuration's data judges no floor of that configuration: it collects with `coverage run`, never with pytest-cov over that configuration, since pytest-cov judges the configuration's `fail_under` on every run it measures. Under `-n` the configuration carries `patch = ["subprocess"]`, or the xdist workers go unmeasured.
+3. One mandatory job joins the data. It names each run's data by path or glob, never by directory. Where one glob stands for several shards, the job fails unless data of every shard arrived, counted against the number of shards the workflow starts. It fails when a named input is missing or cannot be read; its report judges the floor.
+4. The joined total of unchanged code is the same on every run. A measured process ends in a way coverage.py saves its data: on its own, or by an end its settings cover (SIGTERM with `[run] sigterm = true`, `os._exit` with `patch = ["_exit"]`, `exec` with `patch = ["execv"]`; coverage.py's "Ending processes" page owns that list). A process that a scenario ends by SIGKILL, sent by the test or by the code under test, runs without coverage measurement from its start, so it writes no data file a kill could tear. Any other measured process is killed only after a bounded wait for its own end.
+
+Scope: coverage.py only; JavaScript coverage joins are not covered.
+
+Order inside a repository: a join that fails on an unreadable input turns red whenever a killed process tears its file, so a repository makes rule 4 hold first.
+
+A rule or clause of this section that no row of [the rules a machine checks](#the-rules-a-machine-checks) names is judged by the audit skill's `tests` lens on the standing audit's cadence.
+
 ## The numbers
 
 The weekly report prints them in the run summary of `report.yml`, for the heads and the audit; no weekly list goes to the operator.
 
 | Number | What it counts | Where it stands |
 |---|---|---|
-| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, red share, queue p90 and the jobs over 12 minutes at p90 | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104) |
+| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, the `Breach` cell, red share, the `Chain` and `Waiting` medians, queue p90 and the jobs over 12 minutes at p90 | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104) |
 | M2 | jobs that failed and then passed on a re-run | the `Re-runs` and `Green on re-run` columns (FLEET-104); by test id: open on quality#720 |
 | M3 | the share of red push runs on main | the `Red on main` column (FLEET-104) |
 | M4 | test lines against source lines and tests per layer | the size table's `Lines prod / test` and `test:prod` (FLEET-77, FLEET-84); the `Tests per layer` table (FLEET-119 to FLEET-121) |
@@ -64,7 +80,7 @@ A breach reaches the operator only as a mail through the platform's alert route,
 
 ## Where the standard bends
 
-Only the operator rules a deviation. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; a workflow outside the gate's caller is declared with its reason (R4).
+Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4).
 
 ## Covered repositories
 

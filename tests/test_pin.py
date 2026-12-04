@@ -1,3 +1,4 @@
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -6,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from quality import checkout, pin, process
-from quality.installation import DirectoryOrigin, VcsOrigin
+from quality.gate_calls import GatePin
+from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.pin import JudgingRelease, ReleaseAtPin, ReleaseEvent, RunningQuality, ThisCheckout
 from quality.report import CannotJudge, Command, Instruction, Release
 from tests.support.git_repositories import git, head_commit, make_repo
@@ -521,3 +523,160 @@ def test_a_record_names_one_commit_and_one_release(tmp_path):
         pin.is_recorded(None, pinned_commit(), "v0.10.1"),
         pin.is_recorded(locked / "records", pinned_commit(), "v0.10.1"),
     ) == (True, False, False, False)
+
+
+WHEEL_RELEASE = "v0.31.0"
+WHEEL_VERSION = WHEEL_RELEASE.removeprefix("v")
+CI_WORKFLOW = ".github/workflows/ci.yml"
+
+
+def release_wheel(version: str) -> ArchiveOrigin:
+    return ArchiveOrigin(checkout.release_download_address(f"v{version}", checkout.quality_wheel_name(version)))
+
+
+def running_wheel(version: str, origin: ArchiveOrigin) -> RunningQuality:
+    return RunningQuality(version, Path(pin.__file__).parent, origin)
+
+
+@dataclass(frozen=True)
+class WheelScene:
+    """A judged repository whose gate pins `commit` as v0.31.0, and quality's remote as a local repository whose commits
+    are `commit` and the `elsewhere` after it, with no tag yet."""
+
+    judged: Path
+    commit: str
+    elsewhere: str
+    tags: Path
+    cache: Path
+
+    def environment(self, *, reachable: bool = True) -> dict[str, str]:
+        remote = self.tags if reachable else self.tags / "gone"
+        return {
+            "PATH": os.environ["PATH"], "XDG_CACHE_HOME": str(self.cache), "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{remote}.insteadOf", "GIT_CONFIG_VALUE_0": checkout.GATE_URL,
+        }
+
+    def tag_at(self, commit: str) -> None:
+        git(self.tags, "tag", WHEEL_RELEASE, commit)
+
+    def is_recorded(self) -> bool:
+        return pin.is_recorded(pin.release_records(self.environment()), self.commit, WHEEL_RELEASE)
+
+
+class Reexecuted(Exception):
+    def __init__(self, release: ReleaseAtPin) -> None:
+        super().__init__(release)
+        self.release = release
+
+
+def reexecute_by_raising(release: ReleaseAtPin, command: str):
+    raise Reexecuted(release)
+
+
+def judged_by_the_check(scene: WheelScene, running: RunningQuality, environment: dict[str, str]) -> JudgingRelease | ReleaseAtPin:
+    return pin.judging_release(scene.judged, CHECK, False, environment, running=running)
+
+
+def judged_by_the_door(scene: WheelScene, running: RunningQuality, environment: dict[str, str]) -> JudgingRelease | ReleaseAtPin:
+    state = GatePin(scene.commit, WHEEL_RELEASE, (CI_WORKFLOW,))
+    try:
+        return pin.judging_of(state, "acme/shop", CHECK, environment, door=CHECK, running=running, reexecute=reexecute_by_raising)
+    except Reexecuted as reexecuted:
+        return reexecuted.release
+
+
+EVERY_ENTRY = pytest.mark.parametrize("judge", [judged_by_the_check, judged_by_the_door], ids=["the check", "the door"])
+
+
+@pytest.fixture
+def wheel_scene(tmp_path_factory, build_repo) -> WheelScene:
+    tags = make_repo(tmp_path_factory.mktemp("tags"), {"src/quality/__init__.py": "VERSION = 1\n"})
+    commit = head_commit(tags)
+    git(tags, "commit", "-q", "--allow-empty", "-m", "later")
+    return WheelScene(build_repo(gate_call(commit, WHEEL_RELEASE)), commit, head_commit(tags), tags, tmp_path_factory.mktemp("cache"))
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_runs_as_the_commit_the_remote_shows_its_tag_at_and_keeps_a_record(wheel_scene, judge):
+    """PIN-51, PIN-22: a quality wheel from its own version's release address judges as the pinned release once quality's
+    remote showed that release at the pinned commit, and the ask is remembered."""
+    wheel_scene.tag_at(wheel_scene.commit)
+    judging = judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment())
+    assert (judging, wheel_scene.is_recorded()) == (JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"), True)
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_with_a_record_runs_without_asking_the_remote(wheel_scene, judge):
+    """PIN-51, PIN-21: where a record stands for the pinned commit and release, the wheel runs with no ask, offline too."""
+    pin.keep_record(pin.release_records(wheel_scene.environment()), wheel_scene.commit, WHEEL_RELEASE)
+    judging = judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment(reachable=False))
+    assert judging == JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}")
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_whose_tag_stands_at_another_commit_is_the_misnamed_pin(wheel_scene, judge):
+    """PIN-52, PIN-10: where the remote shows the release at another commit than the pin, the run is the pair of a
+    misnamed pin, and no record is kept."""
+    wheel_scene.tag_at(wheel_scene.elsewhere)
+    running, environment = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment()
+    with pytest.raises(CannotJudge) as refused:
+        judge(wheel_scene, running, environment)
+    assert (refused.value.reason.fact, refused.value.reason.next_steps, wheel_scene.is_recorded()) == (
+        f"the gate pins {wheel_scene.commit[:7]} as {WHEEL_RELEASE}, but quality's {WHEEL_RELEASE} is {wheel_scene.elsewhere[:7]}",
+        (pin.COMMENT_STEP,), False,
+    )
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_without_an_answer_from_the_remote_is_the_offline_pair(wheel_scene, judge):
+    """PIN-52, PIN-27: where the ask fails and no record stands, the run is the pair of an unreachable remote."""
+    running, environment = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment(reachable=False)
+    with pytest.raises(CannotJudge) as refused:
+        judge(wheel_scene, running, environment)
+    assert (refused.value.reason.fact, refused.value.reason.next_steps) == (
+        f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer", (Instruction(f"{CHECK}, once online"),),
+    )
+
+
+def the_address_with(old: str, new: str) -> ArchiveOrigin:
+    return ArchiveOrigin(release_wheel(WHEEL_VERSION).url.replace(old, new, 1))
+
+
+OTHER_WHEEL = checkout.quality_wheel_name("0.31.1")
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+@pytest.mark.parametrize(
+    ("version", "origin"),
+    [
+        pytest.param(WHEEL_VERSION, ArchiveOrigin(f"https://files.pythonhosted.org/packages/ab/cd/{checkout.quality_wheel_name(WHEEL_VERSION)}"), id="PyPI"),
+        pytest.param(WHEEL_VERSION, ArchiveOrigin(f"file:///srv/dist/{checkout.quality_wheel_name(WHEEL_VERSION)}"), id="a local file"),
+        pytest.param(WHEEL_VERSION, the_address_with(checkout.GATE_REPOSITORY, "overnightworks/design"), id="another repository's release"),
+        pytest.param(WHEEL_VERSION, the_address_with(f"/download/{WHEEL_RELEASE}/", "/download/latest/"), id="a download tagged latest"),
+        pytest.param(WHEEL_VERSION, the_address_with(f"/download/{WHEEL_RELEASE}/", "/latest/download/"), id="the latest release's download"),
+        pytest.param(WHEEL_VERSION, the_address_with("overnightworks", "OvernightWorks"), id="the owner in another case"),
+        pytest.param(WHEEL_VERSION, the_address_with(checkout.quality_wheel_name(WHEEL_VERSION), OTHER_WHEEL), id="another file name"),
+        pytest.param(WHEEL_VERSION, ArchiveOrigin(release_wheel(WHEEL_VERSION).url + "?download=1"), id="a query"),
+        pytest.param(WHEEL_VERSION, the_address_with("https://", "http://"), id="http"),
+        pytest.param("0.30.0", release_wheel(WHEEL_VERSION), id="a metadata version that is not its address's tag"),
+    ],
+)
+def test_a_wheel_from_any_other_address_is_prepared_as_the_pinned_release(wheel_scene, judge, version, origin):
+    """PIN-53: a wheel from any address but its own version's release address never runs as a pinned commit, so the run
+    prepares the pinned release and asks no remote."""
+    wheel_scene.tag_at(wheel_scene.commit)
+    prepared = judge(wheel_scene, running_wheel(version, origin), wheel_scene.environment(reachable=False))
+    assert (prepared, wheel_scene.is_recorded()) == (ReleaseAtPin(Release(WHEEL_RELEASE), wheel_scene.commit), False)
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_of_another_release_than_the_pin_prepares_the_pinned_release(wheel_scene, judge):
+    """PIN-13, PIN-51: a release wheel of v0.30.0 under a pin of v0.31.0 prepares v0.31.0, with no ask."""
+    prepared = judge(wheel_scene, running_wheel("0.30.0", release_wheel("0.30.0")), wheel_scene.environment(reachable=False))
+    assert prepared == ReleaseAtPin(Release(WHEEL_RELEASE), wheel_scene.commit)

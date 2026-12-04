@@ -258,6 +258,7 @@ def test_an_added_declaration_is_a_loosening_at_the_verdict(pull_request, capsys
     put(repo / CONFIG, ONE_JOB + root_declaring("frontend/", ruling=RULING if ruled else None))
     what = "root allowance adds frontend/ until #2"
     expected = [declared(what, RULED), ONLY_DECLARED] if ruled else [f"    ! {what}", "! red"]
+    commit_base.merge()
     assert viewed(repo, capsys) == (1, expected)
 
 

@@ -59,13 +59,24 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false
 
       # This tag never leaves the runner: the job's token only reads.
+      - name: Tag the gated commit in this checkout
+        run: git tag "v$VERSION" "$COMMIT"
+
+      - name: Build the wheel set and install it from its files
+        run: uv run --isolated --no-project python scripts/build_wheel_set.py dist --venv "$RUNNER_TEMP/wheel-set"
+
       - name: Refuse unless the commit, tagged here, is the release its version names
-        run: |
-          git tag "v$VERSION" "$COMMIT"
-          uv sync --locked --reinstall-package overnightworks-quality
-          uv run --locked python scripts/verify_release.py
+        run: '"$RUNNER_TEMP/wheel-set/bin/python" scripts/verify_release.py'
+
+      - name: Keep the wheel set for the tag job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-set
+          path: dist
+          if-no-files-found: error
 
   tag:
     needs: [gate, build]
@@ -75,3 +86,4 @@ jobs:
     with:
       version: ${{ inputs.version }}
       commit: ${{ needs.gate.outputs.commit }}
+      artifact: wheel-set

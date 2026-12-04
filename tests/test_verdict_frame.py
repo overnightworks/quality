@@ -3,14 +3,20 @@ closing line with its duration, and `next:` on stderr only after a red of declar
 
 import json
 import shlex
-import subprocess
 
 import pytest
 
 from quality import cli
 from quality.config_entries import CONFIG_PATH
-from tests.support.git_repositories import GIT_IDENTITY, head_commit, put
-from tests.support.verdict import CHECKS_GREEN, declaration, gate_config, jobs_page, without_standing_rows
+from tests.support.git_repositories import head_commit, put
+from tests.support.verdict import (
+    CHECKS_GREEN,
+    declaration,
+    gate_config,
+    jobs_page,
+    join_pull_request,
+    without_standing_rows,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -55,7 +61,7 @@ def based(pull_request):
     def arrange(base_config, head_config=None):
         sha = commit_base(None, base_config)
         put(repo / CONFIG_PATH, base_config if head_config is None else head_config)
-        return f"  · base          compared       main {sha[:7]} · head 5d1e0b7"
+        return f"  · base          compared       main {sha[:7]} · head {commit_base.merge()[:7]}"
 
     return arrange
 
@@ -95,8 +101,9 @@ def test_a_job_that_is_not_green_puts_every_job_on_its_row(frame, pull_request, 
     """VERDICT-6, VERDICT-7, VERDICT-8, VERDICT-28, VERDICT-29, VERDICT-33."""
     _, commit_base = pull_request
     sha = commit_base(None, gate_config("checks", "lint"))
+    head = commit_base.merge()
     out = lines(
-        f"  · base             compared       main {sha[:7]} · head 5d1e0b7",
+        f"  · base             compared       main {sha[:7]} · head {head[:7]}",
         "  ✓ checks           success",
         row,
         "  ✓ quality / check  success",
@@ -110,9 +117,10 @@ def test_a_gate_job_stands_as_its_check_name(frame, pull_request, monkeypatch):
     """VERDICT-14, VERDICT-28, VERDICT-33."""
     _, commit_base = pull_request
     sha = commit_base(None, gate_config("check"))
+    head = commit_base.merge()
     monkeypatch.setenv("GATE_NEEDS", needs(check="success", sonar="failure"))
     out = lines(
-        f"  · base             compared       main {sha[:7]} · head 5d1e0b7",
+        f"  · base             compared       main {sha[:7]} · head {head[:7]}",
         "  ✓ check            success",
         "  ✓ quality / check  success",
         "  ! quality / sonar  failure",
@@ -122,25 +130,21 @@ def test_a_gate_job_stands_as_its_check_name(frame, pull_request, monkeypatch):
     assert frame(jobs_page(("check", "completed", "success"))) == (1, out, "", block(out))
 
 
-def test_the_base_row_names_the_base_and_the_pull_requests_head(frame, pull_request, monkeypatch):
-    """VERDICT-25."""
+def test_the_base_row_names_the_base_and_the_pull_requests_head(frame, pull_request):
+    """VERDICT-25, VERDICT-85: the merge's first parent and the pull request's head, never the merge itself."""
     repo, commit_base = pull_request
     base = commit_base(None, gate_config("checks"))
-    subprocess.run(["git", "-C", str(repo), *GIT_IDENTITY, "commit", "-q", "--allow-empty", "-m", "merge"], check=True)
-    merge = head_commit(repo)
-    head = "9f3c2a1" + "e" * 33
-    monkeypatch.setenv("GATE_HEAD_SHA", head)
-    monkeypatch.setenv("GITHUB_SHA", merge)
+    head = commit_base.merge()
     _, out, _, _ = frame()
-    assert (out.splitlines()[0], merge[:7] in out) == (f"  · base          compared       main {base[:7]} · head 9f3c2a1", False)
+    assert (out.splitlines()[0], head_commit(repo)[:7] in out) == (f"  · base          compared       main {base[:7]} · head {head[:7]}", False)
 
 
-def test_a_push_has_no_base_and_no_loosenings_row(frame, monkeypatch):
+def test_a_run_without_a_pull_request_has_no_base_and_no_loosenings_row(frame, monkeypatch):
     """VERDICT-26, VERDICT-27, VERDICT-30, VERDICT-32."""
     monkeypatch.setenv("GATE_PULL_REQUEST", "")
     monkeypatch.setenv("GATE_HEAD_SHA", "")
     out = lines(
-        "  · base          none           a push or merge group: no loosening judged",
+        "  · base          none           no pull request: no loosening judged",
         GREEN_JOBS,
         "✓ green · 1 mandatory job · <1s",
     )
@@ -215,9 +219,10 @@ def test_a_refusal_after_judged_reads_shows_their_rows_before_the_pair(frame, pu
     """READ-4, VERDICT-1, VERDICT-21, VERDICT-35."""
     _, commit_base = pull_request
     sha = commit_base(None, gate_config("checks", "lint"))
+    head = commit_base.merge()
     out = lines(
         '  · run              13 reads       GitHub first listed "checks" (attempt 1) as in_progress',
-        f"  · base             compared       main {sha[:7]} · head 5d1e0b7",
+        f"  · base             compared       main {sha[:7]} · head {head[:7]}",
         "  ! checks           running        attempt 1 · in_progress",
         "  ! lint             failure        attempt 1",
         "  ✓ quality / check  success",
@@ -239,8 +244,9 @@ def test_rows_share_the_widest_subject(frame, pull_request):
     _, commit_base = pull_request
     long = "Acceptance evidence (integration)"
     sha = commit_base(None, gate_config("checks", long))
+    head = commit_base.merge()
     out = lines(
-        f"  · base                               compared       main {sha[:7]} · head 5d1e0b7",
+        f"  · base                               compared       main {sha[:7]} · head {head[:7]}",
         "  ✓ checks                             success",
         "  ! Acceptance evidence (integration)  failure        attempt 1",
         "  ✓ quality / check                    success",
@@ -256,7 +262,7 @@ def test_a_job_name_with_a_line_feed_prints_as_one_escaped_row_in_log_and_summar
     repo, _ = run_env
     put(repo / CONFIG_PATH, gate_config("checks", "a\n::error::b"))
     out = lines(
-        "  · base             none           a push or merge group: no loosening judged",
+        "  · base             none           no pull request: no loosening judged",
         "  ✓ checks           success",
         "  ! a\\x0a::error::b  missing        not in the run",
         "  ✓ quality / check  success",
@@ -297,7 +303,7 @@ def test_a_malformed_pull_request_variable_is_its_pair(frame, run_env, monkeypat
     repo, _ = run_env
     token = "hunter2-token"
     monkeypatch.setenv("GITHUB_TOKEN", token)
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    join_pull_request(monkeypatch, repo, head_commit(repo))
     monkeypatch.setenv(name, value)
     pair = lines(f"error: {fact}", SET_BY_THE_GATE)
     code, out, err, summary = frame()

@@ -112,6 +112,7 @@ def test_a_commit_that_renames_the_baseline_file_removes_it(capsys, pull_request
     commit_base(OLD_ENTRY)
     subprocess.run(["git", "-C", str(repo), "mv", BASELINE_PATH, "quality/baseline-moved.toml"], check=True)
     commit_all(repo, "renames the baseline")
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert (code, f"    ! {BASELINE_PATH} removed" in output) == (1, True)
 
@@ -170,14 +171,15 @@ def test_the_door_refuses_a_rename_from_a_path_that_is_not_utf8_as_the_verdict_d
 
 
 @pytest.mark.integration
-def test_a_moved_allowance_is_not_copied_into_a_later_pull_request(capsys, pull_request, monkeypatch):
+def test_a_moved_allowance_is_not_copied_into_a_later_pull_request(capsys, pull_request):
     """BASELINE-3: after the move the base holds no entry under the old path, so recreating it adds it."""
-    repo, _ = pull_request
+    repo, commit_base = pull_request
     moved_in_head(pull_request, OLD_ENTRY, NEW_ENTRY)
-    monkeypatch.setenv("GATE_BASE_SHA", head_commit(repo))
+    moved = head_commit(repo)
     put(repo / "src/old.py", OTHER_FILE)
     put(repo / BASELINE_PATH, NEW_ENTRY + OLD_ENTRY)
     commit_all(repo, "recreates old")
+    commit_base.merge(moved)
     code, output = verdict_of(repo, capsys)
     assert (code, "size baseline adds function_lines src/old.py f 70" in output) == (1, True)
 
@@ -201,6 +203,7 @@ def test_a_swap_in_place_is_two_edits_under_their_own_paths(capsys, pull_request
     put(repo / "src/two.py", MOVABLE_FILE)
     put(repo / BASELINE_PATH, entry("src/one.py", 50) + entry("src/two.py", 70))
     commit_all(repo, "swap")
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert (code, "raises function_lines src/two.py f 50 -> 70" in output, "src/one.py" in output) == (1, True, False)
 
@@ -216,6 +219,7 @@ def test_a_path_with_a_carriage_return_and_one_with_a_newline_each_meet_their_ow
         subprocess.run(["git", "-C", str(repo), "mv", old, new], check=True)
     put(repo / BASELINE_PATH, entry("src/n\rew.py", 70) + entry("src/n\new.py", 40))
     commit_all(repo, "moves both")
+    commit_base.merge()
     assert viewed(repo, capsys) == (0, ["✓ green"])
 
 
@@ -248,14 +252,15 @@ def test_a_user_git_config_does_not_change_the_rename_map(
         put(repo / f"src/{new}.py", text + "an edit\n")
     put(repo / BASELINE_PATH, entry("src/uno.py", 70) + entry("src/dos.py", 40))
     commit_all(repo, "moves and edits both")
+    commit_base.merge()
     assert verdict_of(repo, capsys)[0] == code
 
 
 @pytest.mark.integration
 def test_without_a_base_commit_no_renames_are_read(capsys, pull_request, monkeypatch, fake_git, tmp_path):
-    """BASELINE-18: a push has no GATE_BASE_SHA, so git is never asked for a diff."""
+    """BASELINE-18: a push has no base, so git is never asked for a diff."""
     moved_in_head(pull_request, OLD_ENTRY, NEW_ENTRY)
-    monkeypatch.delenv("GATE_BASE_SHA")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     calls = tmp_path / "git-calls"
     fake_git(f'echo "$@" >> "{calls}"')
     assert viewed(pull_request[0], capsys) == (0, ["✓ green"])
@@ -551,6 +556,7 @@ def test_an_edited_path_that_is_not_utf8_is_never_decoded(capsys, pull_request, 
     commit_base(baseline)
     put(repo / NON_UTF8_PATH, "two\n")
     commit_all(repo, "edits the file")
+    commit_base.merge()
     assert viewed(repo, capsys) == (0, ["✓ green"])
 
 
@@ -565,6 +571,7 @@ def test_the_diff_is_asked_for_only_when_both_sides_hold_a_baseline(capsys, pull
     commit_base(base)
     put(repo / BASELINE_PATH, head)
     commit_all(repo, "head")
+    commit_base.merge()
     calls = tmp_path / "git-calls"
     fake_git(f'echo "$@" >> "{calls}"')
     verdict_of(repo, capsys)
@@ -658,6 +665,7 @@ def test_a_job_id_renamed_inside_a_file_is_an_added_entry(capsys, pull_request):
     commit_base(limits(CI, 40))
     put(repo / BASELINE_PATH, limits(CI, 40, "e2e-long"))
     commit_all(repo, "renames the job")
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert (code, f"job limit baseline adds {CI} e2e-long 40" in output) == (1, True)
 
@@ -674,6 +682,7 @@ def test_a_job_limit_and_its_workflow_changed_together_in_one_commit_is_judged_f
     put(repo / CI, pull_request_workflow(head))
     put(repo / BASELINE_PATH, limits(CI, head))
     commit_all(repo, "moves the limit")
+    commit_base.merge()
     expected = [f"    ! {raise_line(CI, base, head)}", "! red"] if code else ["✓ green"]
     assert viewed(repo, capsys) == (code, expected)
 
@@ -686,6 +695,7 @@ def test_a_job_raised_over_its_entry_with_no_baseline_change_has_no_loosening_li
     commit_base(limits(CI, 40))
     put(repo / CI, pull_request_workflow(45))
     commit_all(repo, "raises the job only")
+    commit_base.merge()
     assert viewed(repo, capsys) == (0, ["✓ green"])
 
 
@@ -696,6 +706,7 @@ def test_a_baseline_file_deleted_in_the_head_removes_the_job_table_with_the_file
     commit_base(limits(CI, 40))
     (repo / BASELINE_PATH).unlink()
     commit_all(repo, "deletes the baseline")
+    commit_base.merge()
     code, output = verdict_of(repo, capsys)
     assert (code, f"    ! {BASELINE_PATH} removed" in output, "job limit baseline removed" in output) == (1, True, False)
 
@@ -718,9 +729,11 @@ def test_a_declared_job_limit_loosening_is_the_declared_red_of_the_verdict_and_a
     commit_base(base, gate_config("checks"))
     put(repo / BASELINE_PATH, head)
     commit_all(repo, "loosens the job limits")
+    commit_base.merge()
     assert viewed(repo, capsys) == (1, [f"    ! {what}", "! red"])
     put(repo / CONFIG_PATH, gate_config("checks", declared=(declaration(what),)))
     commit_all(repo, "declares it")
+    commit_base.merge()
     assert viewed(repo, capsys) == (1, [declared(what), ONLY_DECLARED])
 
 

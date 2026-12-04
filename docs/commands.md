@@ -1,7 +1,7 @@
 # Commands
 
 Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
-`quality report`, installs the scanners, runs `quality merge`, or reads `quality --help` or a wrong invocation's pair.
+`quality report`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
 
 ## Help and wrong invocations
 
@@ -47,11 +47,9 @@ Reference for the engineer or operator who runs `quality check --fix`, `quality 
 
 Ruled by the operator:
 
-- Seven areas, `files`, `debt`, `imports`, `secrets`, `workflows`, `dependencies` and `code`; the `code` line of
-  `quality check --help`, `code  Python source: security findings and print calls`; and the `secrets` line
-  `secrets in the committed history` (HELP-3).
+- Seven areas, `files`, `debt`, `imports`, `secrets`, `workflows`, `dependencies` and `code`; and the `secrets` line of
+  `quality check --help`, `secrets in the committed history` (HELP-3).
 - The areas replace the rule names in the verdict (CLOSING-6); `quality check --help` says which rules an area holds.
-  `code` holds `python-security` and `python-print`.
 
 What a run that names areas judges and prints is in [rules](rules.md).
 
@@ -122,6 +120,13 @@ What a run that names areas judges and prints is in [rules](rules.md).
   runs another, PIN-18) is `error: this is quality <version>, not this checkout's code` with `next: uv run quality check`;
 - PIN-35: a preparation that fails there is
   `error: cannot prepare this checkout · uv exited 2` with `next: uv run quality check`.
+
+- PIN-51: A quality wheel whose installer recorded exactly its own version's download address on quality's release runs as the
+  commit quality's remote shows that release's tag at, asked and remembered as PIN-21 and PIN-22 say.
+- PIN-52: Where that ask fails, the run is the pair of PIN-27; where the tag stands at another commit than the pin, the
+  pair of a misnamed pin (PIN-10).
+- PIN-53: A wheel from any other address, a local file included, never runs as a pinned commit, so the run prepares the pinned
+  release as PIN-24 says.
 
 - PIN-36: `quality merge` judges at the release its target's gate pins at the pull request's merge commit,
 - PIN-37: read through
@@ -236,7 +241,7 @@ repository inside a 0700 scratch directory.
   list is the staged tree's own `quality/config.toml` (none staged: no allowances).
 - STAGED-8: The staged run validates
   only the `[secrets]` table of that config and ignores other tables and keys ([gate](gate.md#declared-loosenings)),
-  while `check` (when a selected area needs the config, validating the whole of it) and `verdict` stay strict, so schema
+  while `check` (when a selected area needs the config) and `verdict` stay strict, so schema
   growth never blocks a commit.
 
 - STAGED-9: The output is [`check`'s frame](output.md#rows): the `secrets` row with `staged change · N files` (the paths the staged
@@ -290,7 +295,7 @@ changes after the check cannot make a file pass as clean.
 - HANDED-21: A batch holds at most 64 MiB of copies, each counted as its size rounded up to whole 4 KiB and as at least 4 KiB; its copies are deleted before the next batch is copied.
 
 The output is [`check`'s row form](output.md#rows) with files in place of areas: rows and the closing line go to stdout, `error:` and
-`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`) and SIGTERM with `143`.
+`next:` to stderr. The exit is `0`, `1` or `2`; Ctrl-C ends it as `check` does (`130`), and SIGTERM, SIGHUP or SIGQUIT with `128` plus the signal (SECRET-30).
 
 - HANDED-13: Exit `0` ends with `✓ clean · N files · <duration>`, exit `1` with `! F findings in K files · M files clean · <duration>`, the clean part left out when M is 0, both on stdout.
 - HANDED-14: A `✗` row makes the run exit `2` with `error: K of N files could not be checked`, followed by `· F findings in the others` where any stand.
@@ -320,7 +325,7 @@ A run with a file it could not check, `3` here, which was gone:
 - HANDED-19: `-v` adds each gitleaks run's exit and its stderr once gitleaks cleared it, as `check -v` does; that stderr may name a copy by its file's name.
 - HANDED-23: The scratch directory is made by `tempfile`, which takes `$TMPDIR` first where it is writable, so a caller can point `TMPDIR` at a folder it owns.
 
-The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL, SIGHUP, SIGQUIT or the out-of-memory killer leaves it
+The scratch directory lies in the first of `$TMPDIR`, `$TEMP` and `$TMP` that is a writable folder, else a system folder such as `/tmp`. A kill by SIGKILL or the out-of-memory killer leaves it
 as it is, at most one batch of copies and the redacted report, so a caller that wants none left points `TMPDIR` at a folder
 it owns and empties that folder at its start.
 
@@ -361,22 +366,32 @@ What the command does not do:
   of every repository under a heading with the date and the quality version,
 - FLEET-42: then the same rows as a repo × rule matrix,
 - FLEET-104: then under the heading
-  `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Red`, `Red on main`,
-  `Re-runs`, `Green on re-run`, `Jobs sampled`, `Queue p90` and `Over 12 min`, then the pairs between repositories (FLEET-113), then the tests per layer (FLEET-119).
+  `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Breach`, `Red`,
+  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90` and `Over 12 min`.
 
 A commit is the unit, except in `Re-runs` and `Green on re-run`, which count runs. One commit fans out into several
 runs: the runs created in the 7 days before the report's day over the events `pull_request` and `push`, grouped by head
 commit; its wall is its latest `updated_at` minus its earliest `created_at`, so a re-run counts from its first attempt. A
-commit with a run still in progress and a commit whose runs are all `cancelled` are left out. `Commits`, `Median` and `p90`
+commit with a run still in progress and a commit whose runs are all `cancelled` are left out, as FLEET-141 adds. `Commits`, `Median` and `p90`
 are over every counted commit, median and p90 nearest-rank over the walls. `Red` is the share of the counted commits
 with a `pull_request` run that have one concluded `failure` or `timed_out`, `Red on main` the same over the commits with a
 `push` run on the default branch; each cell reads `N % (K of M)` over its own population, a push run on another branch, or on none (a null `head_branch`), is in
 neither, and a commit red only through a verdict of declared loosenings counts as red. After every repository's runs are
-read, the jobs listing reads a sample of its runs spread evenly over the window (at most 10, an even share of the calls the
-report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the sample's size, `Queue p90` the nearest-rank 90th percentile of the time
+read, the jobs listing reads, for a sample of its counted commits, the jobs of one run each (FLEET-137, at most 10, an even share of the calls the
+report's cap of 600 leaves, and only while the report's deadline allows (FLEET-126)): `Jobs sampled` is the number of sampled commits whose jobs listing was read, `Queue p90` the nearest-rank 90th percentile of the time
 the sampled jobs waited between creation and start (a skipped or cancelled job is left out), counted apart from their
 running time, and `Over 12 min` each job name with at least 5 samples whose running time is above 12 minutes at its 90th
-percentile, the slowest first, or `none`; a repository whose jobs cannot be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all three cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
+percentile, the slowest first, or `none`.
+
+- FLEET-137: The jobs sample reads, for counted commits spread evenly over the window, the jobs of the run that ended last, and only commits whose runs are all first attempts.
+- FLEET-138: `Chain` is the median over the sampled commits of the most running time along jobs that waited on each other in that run, wherever that chain ends and a lone job included, by VERDICT-74's link rule.
+- FLEET-139: `Waiting` is the median over the sampled commits of the commit's wall less its chain; `Chain` and `Waiting` need not add up to `Median`.
+- FLEET-140: `Breach` reads `chain` when `Median` and `Chain` both exceed 10 minutes, `waiting` when only `Median` does, `none` when `Median` does not, and a dash when `Median` does but no chain was sampled.
+- FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
+- FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
+- FLEET-143: A sampled commit whose jobs listing cannot be read is left out of the jobs sample, and `Jobs sampled` counts the commits whose listing was read.
+
+A repository none of whose jobs listings can be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
 runs without a page cap per repository, within its 600 calls; a repository the cap stops shows `partly read` and the pages
 read, or `cannot read CI time` where its runs cannot be read, in place of its numbers, and the table raises no finding and
 changes no exit (FLEET-105, FLEET-130). One large repository can use up the cap and leave those read after it `partly read`, in the
@@ -849,7 +864,7 @@ removed, and the few seconds between the gate request and the merge request stay
   one read with the head.
 - MERGE-87: **Sonar green: declared loosenings.** The re-derived verdict must hold at least one declared loosening (otherwise
   `re-run the verdict`).
-- MERGE-88: SonarCloud is not asked and `SONAR_TOKEN` is not needed.
+- MERGE-88: SonarCloud is not asked and `SONAR_TOKEN` is not needed, since a failed gate fails the Sonar job (SONAR-10).
 - MERGE-71: **Sonar failed: legacy findings,** with or without a declared loosening:
 - MERGE-72: `[gate] legacy` is `fail` at the
   merge commit
@@ -858,6 +873,12 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-74: SonarCloud's analysis of the pull request is of the head being merged
 - MERGE-75: and adds no
   finding (the findings are named otherwise),
+- MERGE-139: and SonarCloud's quality gate for the pull request has not failed: a failed gate is refused at the `! sonar` row,
+  each failed condition [whole](output.md#length) below it as the Sonar job prints it,
+- MERGE-140: read from `api/qualitygates/project_status` by the project key and the pull request's number, after the analysed
+  commit matched the head and no finding was named;
+- MERGE-141: a gate answer other than `OK` or a readable `ERROR`, or a gate read that fails or times out, never counts as passed:
+  it is the `✗ sonar` row (exit `2`) unless `legacy = report` refuses first,
 - MERGE-76: and the default branch has legacy findings.
 - MERGE-77: `SONAR_TOKEN` is read from the environment and sent when set,
 - MERGE-78: never shown in a row:
@@ -933,8 +954,7 @@ removed, and the few seconds between the gate request and the merge request stay
   `commit_title`, so a squash takes its headline from the repository's squash title setting).
 - MERGE-30: The request merges or
   fails and has no merge queue or auto-merge path; `#<pr> merged` is shown only on an answer with `merged: true`, and
-  anything else (a refused or failed request, no answer, Ctrl-C, an answer without `merged: true`) is read back as
-  below
+  anything else is read back as below
 - MERGE-31: (`merge_method` is `squash` where the repository settings or a rule on the pull request's base
   branch exclude a merge commit but allow a squash, else `merge`;
 - MERGE-32: when neither is allowed, or the settings or rules cannot be read
@@ -956,7 +976,8 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-40: A gate not switched on is its row before any further request.
 - MERGE-41: After Ctrl-C the next line starts on a line of its own.
 - MERGE-42: A merge whose outcome GitHub does not
-  confirm (Ctrl-C, a lost answer) is read back after the gate is on, its row below the gate's;
+  confirm (a refused, failed or cut request, no answer, an answer without `merged: true`) is read back after the gate is
+  on, its row below the gate's;
 - MERGE-43: if that does
   not settle it, the row is `state unknown` and the pair says `#<pr> may be merged` with `gh pr view`.
 - MERGE-44: Before
@@ -971,14 +992,42 @@ removed, and the few seconds between the gate request and the merge request stay
 - MERGE-49 (retired).
 - MERGE-123 (retired).
 - MERGE-50: `quality_gate off → <outcome> → on`
-  (`<outcome>` is `merge`, `merge failed` or `merge state unknown`),
+  (`<outcome>` is `merge`, `merge failed`, `merge state unknown`, or `no merge` where a held signal skipped the merge),
 - MERGE-51: or
   `quality_gate not switched off → no merge → on` when switching off failed),
 - MERGE-52: also when the restore failed,
   the comment then ending `NOT restored, it may still be off` in place of `on`. A comment not posted is its
   `✗` row, its command under `next:`.
 
-A terminal that hangs up between the switch-off and the restore leaves the property off without a word.
+A SIGKILL, the out-of-memory kill among them, between the switch-off request and the switch-on's answer leaves the
+property off without a word; `quality restore-gate <owner/repo>` switches it on, as the runbook's Rollback says.
+
+**Restore.**
+
+- MERGE-142: **Every `gh` call ends within 20 seconds:** one still running then is stopped and fails as `gh did not finish
+  within 20 seconds`, so a hung call is a step not done, before the switch-off and after it alike.
+- MERGE-143: Each `gh` call runs in a process group of its own and reads nothing but a request's body from stdin, so
+  Ctrl-C at the terminal or a signal to the door's process group reaches the door, never `gh`.
+- MERGE-144: **Once the door has sent the switch-off, it switches the gate on:** a SIGINT, SIGTERM, SIGHUP or SIGQUIT from
+  the switch-off request until the switch-on's answer is held, and the running request ends with GitHub's answer or its
+  deadline.
+- MERGE-145: A signal held once the switch-off has answered skips the merge request: `✗ #<pr>  not merged  interrupted`
+  stands below the gate's `on` row, the log comment reads `quality_gate off → no merge → on`, and `next:` names the door
+  again.
+- MERGE-146: A held signal stops nothing after the switch-on: the read back where it is needed and the log comment follow,
+  a Ctrl-C during either stops only that step, and the exit is the outcome's.
+- MERGE-147: A signal ignored when the door starts stays ignored, and once the switch-on has answered, the handlers the hold
+  replaced are back.
+- MERGE-148: **`quality restore-gate <owner/repo>`** sends the door's switch-on request for that repository under the `gh`
+  login, whatever the property holds, within the same deadline and with the same signals held; it reads no pull request.
+- MERGE-149: It prints `✓ quality_gate  on  <owner/repo>` (exit `0`); a request that fails is
+  `✗ quality_gate  not restored  <reason>` and `error: quality_gate MAY STILL BE OFF on <owner/repo>`, its `next:` the
+  same command alone on its line (exit `2`).
+- MERGE-150: A word that is no `<owner>/<repo>`, or none, is a usage refusal before any request,
+  `no repository <word> · a repository reads OWNER/REPO` (`no repository · …` for none), `next:` naming
+  `quality restore-gate --help`, exit `2`.
+- MERGE-151: Where the door could not switch the gate on, the gate's step under `next:` is `quality restore-gate
+  <owner/repo>`, alone on its line.
 
 - MERGE-108 (retired).
 - MERGE-109 (retired).

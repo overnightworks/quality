@@ -12,7 +12,7 @@ from enum import Enum, auto
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from quality import process, repository
+from quality import DISTRIBUTION, process, repository
 from quality.report import CannotJudge, Command, Finding, RuleResult, Step, shell_word
 
 UNSHALLOW_STEP = Command("git fetch --unshallow")
@@ -147,6 +147,12 @@ def last_change(root: Path, name: str) -> Change | None:
     command = ["rev-list", "-1", "--no-commit-header", "--format=%H %P", "--ignore-missing", "HEAD", "--", name]
     fields = _git_listing(root, command).stdout.split()
     return Change(fields[0].decode(), len(fields) > 1) if fields else None
+
+
+def commit_parents(root: Path, revision: str = "HEAD") -> tuple[str, ...]:
+    """The parents of a commit in git's order: none for a root commit, two or more for a merge."""
+    listing = _git_listing(root, ["rev-list", "--parents", "-n", "1", revision, "--"]).stdout.split()
+    return tuple(field.decode() for field in listing[1:])
 
 
 def renamed_since(root: Path, commit: str) -> bytes:
@@ -286,6 +292,16 @@ def read_dated_release_tags(access: process.GitAccess) -> DatedReleases:
     """`read_release_tags` and `read_release_dates` of every release tag it lists, which fail as they do."""
     tags = read_release_tags(access)
     return DatedReleases(tags, read_release_dates(access, tags))
+
+
+def release_download_address(tag: str, file_name: str) -> str:
+    """Where GitHub serves `file_name` of the gate repository's release `tag`."""
+    return f"{GATE_URL}/releases/download/{tag}/{file_name}"
+
+
+def quality_wheel_name(version: str) -> str:
+    """The file name of quality's wheel of `version`, which is pure Python for every platform."""
+    return f"{DISTRIBUTION.replace('-', '_')}-{version}-py3-none-any.whl"
 
 
 def release_order(tag: str) -> tuple[int, ...]:

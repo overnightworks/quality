@@ -216,3 +216,73 @@ def test_the_bounded_run_reports_each_second(tmp_path):
     with process.scratch_directory():
         done = process.run_bounded_in_own_group(["cat", str(fifo)], 30, every_second=release)
     assert (done.returncode, done.stdout, seconds) == (0, "go\n", [1])
+
+
+NESTED_SCRATCHES_UNWOUND_TWICE = """
+import os, shutil, signal
+from quality import process
+
+real_rmtree = shutil.rmtree
+outer = []
+
+def rmtree_hit_by_a_hangup(path, *args, **kwargs):
+    if outer and os.fspath(path) == outer[0]:
+        os.kill(os.getpid(), signal.SIGHUP)
+    return real_rmtree(path, *args, **kwargs)
+
+shutil.rmtree = rmtree_hit_by_a_hangup
+handlers_before = [signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS]
+try:
+    with process.scratch_directory():
+        os.kill(os.getpid(), signal.SIGTERM)
+except SystemExit:
+    print([signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS] == handlers_before)
+try:
+    with process.scratch_directory() as outermost:
+        outer.append(str(outermost))
+        (outermost / "report.json").write_text("unredacted")
+        with process.scratch_directory():
+            os.kill(os.getpid(), signal.SIGTERM)
+except SystemExit:
+    print([signal.getsignal(caught) for caught in process.UNWOUND_SIGNALS] == handlers_before)
+    raise
+"""
+
+
+@pytest.mark.integration
+def test_nested_scratch_directories_survive_a_second_unwound_signal_and_give_the_handlers_back(tmp_path):
+    """SECRET-30: a nested scratch directory that unwound leaves the enclosing one's removal safe from a second unwound
+    signal, and every outermost one gives the original handlers back, one that unwound included."""
+    parent = tmp_path / "scratch-parent"
+    parent.mkdir()
+    ended = subprocess.run(
+        [sys.executable, "-I", "-c", NESTED_SCRATCHES_UNWOUND_TWICE],
+        env={**os.environ, "TMPDIR": str(parent)}, capture_output=True, text=True, check=False,
+    )
+    assert (ended.returncode, ended.stdout.split(), list(parent.iterdir())) == (128 + signal.SIGTERM, ["True", "True"], [])
+
+
+HELD_BY_THE_PARENT = """
+from quality import process
+
+with process.held_signals() as hold:
+    done = process.run_bounded_in_own_group(["sh", "-c", {command!r}], 10)
+    print(done.stdout.strip(), hold.first_signal.name)
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("command", "held"),
+    [("kill -s TERM $PPID; echo finished", "SIGTERM"), ("kill -s INT -- -$PPID; echo finished", "SIGINT")],
+    ids=["a SIGTERM to the parent", "a SIGINT to the parent's group"],
+)
+def test_a_signal_to_the_door_is_held_while_a_bounded_command_runs_and_its_output_comes_back(command, held):
+    """MERGE-144: inside the hold a SIGTERM, or a SIGINT sent to the door's process group, ends neither the door nor the
+    command it waits for, and the hold names the signal. The parent leads a session of its own, so the group signal
+    reaches only it."""
+    ended = subprocess.run(
+        [sys.executable, "-I", "-c", HELD_BY_THE_PARENT.format(command=command)],
+        capture_output=True, text=True, check=False, start_new_session=True,
+    )
+    assert (ended.returncode, ended.stdout) == (0, f"finished {held}\n")

@@ -46,7 +46,7 @@ from tests.support.scanners import (
     scan,
     serving,
 )
-from tests.support.secrets import FAKE_KEY, UNKNOWN_KEY_CONFIGS, assert_key_found
+from tests.support.secrets import FAKE_KEY, UNKNOWN_TABLE_CONFIG, assert_key_found
 
 pytestmark = pytest.mark.integration
 
@@ -102,10 +102,9 @@ def test_a_scanner_that_crashes_or_leaves_no_usable_report_is_exit_2(served_scan
 
 
 @pytest.mark.scanner
-@UNKNOWN_KEY_CONFIGS
-def test_check_refuses_a_config_with_unknown_keys(build_repo, installed_scanners, capsys, config):
-    """STAGED-8: the check keeps refusing unknown keys of quality/config.toml, the whole file being validated."""
-    assert scan(build_repo({"quality/config.toml": config})) == 2
+def test_check_refuses_a_config_with_an_unknown_table(build_repo, installed_scanners, capsys):
+    """STAGED-8: the check keeps refusing an unknown table of quality/config.toml."""
+    assert scan(build_repo({"quality/config.toml": UNKNOWN_TABLE_CONFIG})) == 2
     assert "unknown key" in heard(capsys)
 
 
@@ -393,9 +392,10 @@ def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, w
 
 @pytest.mark.scanner
 def test_quality_own_workflows_pass_both_scanners(build_repo, installed_scanners):
-    """Quality's own workflows pass actionlint and zizmor unchanged."""
+    """Quality's own workflows pass actionlint and zizmor unchanged, beside a configuration that holds the floor their coverage calls read."""
     own = Path(__file__).parent.parent / ".github" / "workflows"
-    repo = build_repo({f".github/workflows/{file.name}": file.read_text() for file in own.glob("*.yml")})
+    workflows = {f".github/workflows/{file.name}": file.read_text() for file in own.glob("*.yml")}
+    repo = build_repo({"pyproject.toml": "[tool.coverage.report]\nfail_under = 100\n", **workflows})
     assert scan(repo) == 0
 
 

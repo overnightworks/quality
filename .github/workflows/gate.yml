@@ -2,7 +2,7 @@
 # `[gate] mandatory_jobs`, `if: always()`, `permissions: contents: read, actions: read` (without `actions: read` the run
 # fails at startup and no verdict exists) and, unless `quality/config.toml` sets `[gate] sonar = false`,
 # `secrets: SONAR_TOKEN`. See docs/gate.md.
-# SonarCloud scan transport (SonarSource/sonarqube-scan-action v8.4.0 with sonar-scanner-cli 8.3.1.16491, which
+# SonarCloud scan transport (SonarSource/sonarqube-scan-action with sonar-scanner-cli 8.3.1.16491, which
 # bundles sonar-scanner-java-library 4.2.1.1698). What is verified and what is trusted:
 #  - The scanner CLI is installed by `quality sonar scanner` before the scan: it downloads the zip and its signature
 #    from binaries.sonarsource.com and installs the zip only when the signature, checked by gpg against the key file
@@ -80,6 +80,7 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Install the pinned scanners
         timeout-minutes: 2
@@ -135,6 +136,7 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Refuse a token or properties file that could steer the scan
         id: preflight
@@ -153,7 +155,7 @@ jobs:
       - name: Scan
         timeout-minutes: 3
         if: steps.preflight.outputs.sonar != 'off'
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
@@ -198,13 +200,14 @@ jobs:
         with:
           version: '0.12.4'
           python-version: '3.14'
+          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
 
       - name: Verdict
         env:
           TOOL_DIR: ${{ github.repository == 'overnightworks/quality' && '.' || '.gate-tool' }}
           GITHUB_TOKEN: ${{ github.token }}
           GATE_NEEDS: ${{ toJSON(needs) }}
-          GATE_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GATE_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
           GATE_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
         run: uv run --locked --project "$TOOL_DIR" quality verdict

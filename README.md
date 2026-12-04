@@ -12,6 +12,7 @@ repository and for the agent that lands a pull request past it.
     quality verdict [-v]
     quality report
     quality merge OWNER/REPO#N --head SHA [--dry-run]
+    quality restore-gate OWNER/REPO
 
 [Exit codes](docs/output.md#exit-codes): `0` clean, `1` findings, `2` cannot judge (never clean), `130` interrupted
 (Ctrl-C).

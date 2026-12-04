@@ -1,4 +1,4 @@
-"""Keeps the submodules of an external package that a contract's `ignore_imports` name, which grimp squashes.
+"""Keeps the submodules of an external package that a contract names, which grimp squashes.
 
 grimp reduces an external package to its top-level name, so an import of `agents.calling` and one of `agents.turn`
 are the same edge into `agents`. The tracked import statements say which submodule each edge reached; this module
@@ -8,30 +8,60 @@ puts the edges back at the longest name the contract names, and at the package f
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 import grimp
-from importlinter.domain.imports import ImportExpression
+from importlinter.contracts.forbidden import ForbiddenContract
+from importlinter.contracts.protected import ProtectedContract
+from importlinter.domain.contract import Contract
+from importlinter.domain.imports import Module
 
 from quality.python_imports import Import, Statement
 
 
-def named_submodules(ignores: Iterable[ImportExpression], roots: Iterable[str]) -> dict[str, frozenset[str]]:
-    """The plain dotted submodules each external package is named with on the imported side of an ignore line; a
-    package that is a root package, a bare package name and a wildcard name none."""
+class SubmoduleForbiddenContract(ForbiddenContract):
+    """A forbidden contract that may forbid a submodule of an external package: import-linter refuses one, and the
+    copy of the graph that `refine` makes holds it as a node."""
+
+    def _validate_external_forbidden_modules(self, external_forbidden_modules: Iterable[Module]) -> None:
+        if self._graph_was_built_with_externals():
+            external_forbidden_modules = [module for module in external_forbidden_modules if module.root_package_name == module.name]
+        super()._validate_external_forbidden_modules(external_forbidden_modules)
+
+
+def named_submodules(contract: Contract, roots: Iterable[str]) -> dict[str, frozenset[str]]:
+    """The plain dotted submodules each external package is named with by a forbidden or protected contract: on the
+    imported side of an ignore line, in `forbidden_modules` and in `protected_modules`; a package that is a root
+    package, a bare package name and a wildcard name none."""
     internal = frozenset(roots)
     named: dict[str, set[str]] = {}
-    for ignore in ignores:
-        name = ignore.imported.expression
+    for name in _named_expressions(contract):
         package = name.partition(".")[0]
         if "." in name and "*" not in name and package not in internal:
             named.setdefault(package, set()).add(name)
     return {package: frozenset(names) for package, names in named.items()}
 
 
+def _named_expressions(contract: Contract) -> Iterator[str]:
+    if isinstance(contract, ForbiddenContract):
+        modules = contract.forbidden_modules
+    elif isinstance(contract, ProtectedContract):
+        modules = contract.protected_modules
+    else:
+        return
+    for ignore in contract.ignore_imports or ():
+        yield ignore.imported.expression
+    for module in modules:
+        yield module.expression
+
+
 def refine(graph: grimp.ImportGraph, package: str, names: frozenset[str], statements: Mapping[str, Sequence[Statement]]) -> None:
-    """Replaces the squashed `package` of this graph copy by one whose imports are held at a name of `names`, or at
-    the package; `statements` holds the tracked statements of every module that imports the package."""
+    """Replaces the squashed `package` of this graph copy, absent when nothing imports it, by one whose imports are
+    held at a name of `names`, or at the package, and which holds every name of `names` as a node; `statements` holds
+    the tracked statements of every module that imports the package."""
     reported = {importer: graph.get_import_details(importer=importer, imported=package) for importer in statements}
-    graph.remove_module(package)
+    if package in graph.modules:
+        graph.remove_module(package)
     graph.add_module(package)
+    for name in names:
+        graph.add_module(name)
     for importer, details in reported.items():
         for detail in details:
             for held in _held_names(statements[importer], detail["line_number"], package, names):

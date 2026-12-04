@@ -18,11 +18,12 @@ Reference for the engineer or operator who needs the exact behaviour of `quality
 
 The gate runs all seven ([gate](gate.md#gateyml)).
 
+- CHECK-9: An error in one table of `quality/config.toml` refuses only the rules that read that table; a file that cannot be read, is not TOML or holds an unknown table refuses every rule that reads it.
+- CHECK-10: `quality check` reads `[gate]` only for `mandatory_jobs`, leniently; every other `[gate]` value is the verdict's to judge.
+
 Two statements hold for each of six declaration tables of `quality/config.toml` and the rule that reads it:
 `[[compose.allow]]`, `[[root.allow]]`, `[[layout.allow]]`, `[[python.allow]]`, `[[workflow.allow]]` and
-`[[spec_citations.foreign]]`. A malformed
-table other than the rule's own is forwarded with its validation error; the values of `[gate]` stay the verdict's to
-judge. A config reader older than the rule refuses its table as an unknown key. In the four tables other than
+`[[spec_citations.foreign]]`. A config reader older than the rule refuses its table as an unknown key. In the four tables other than
 `[[root.allow]]` and `[[layout.allow]]` a declaration is no loosening, so `quality verdict` asks for no `[[gate.loosened]]`
 entry; an added `[[root.allow]]` or `[[layout.allow]]` entry is one, which [the verdict](gate.md#declared-loosenings)
 judges (VERDICT-76).
@@ -442,13 +443,23 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
-  - IMPORT-29: A `forbidden` contract whose own `ignore_imports` name a plain dotted submodule of an external package (one that is
-    no root package), such as `skat.table.** -> agents.calling`, is checked on its own copy of the graph in which that
-    package keeps the submodules the contract names; every other contract keeps grimp's squashed package, and a wildcard
-    such as `-> agents.*` names no submodule.
+  - IMPORT-29: A contract that names a plain dotted submodule of an external package in its
+    `ignore_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
+    package keeps the submodules the contract names.
+  - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
+    `-> agents.*` name no submodule.
 
-  Stock import-linter reports such a line as unmatched, so an app
-  that uses it drops its own `lint-imports` run.
+  A line such as `skat.table.** -> agents.calling` is one stock import-linter reports as unmatched, so an app that uses
+  it drops its own `lint-imports` run.
+
+  - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
+    submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of
+    `ignore_imports` does.
+  - IMPORT-35: Each submodule such a contract names is a node of its copy even when no module imports it or the
+    package, so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as
+    grimp reads them.
+  - IMPORT-36: IMPORT-13 does not cover a contract that names an external submodule in `ignore_imports`,
+    `forbidden_modules` or `protected_modules`, which import-linter alone refuses.
 
   - IMPORT-30: Every import statement at a line grimp reports for an import of that
     package is read from the importer's tracked file, an import inside a function included and one under `TYPE_CHECKING`
@@ -459,7 +470,7 @@ It applies these rules:
   - IMPORT-31: On that
     copy an `ignore_imports` line naming the bare package matches only imports held at the package itself, and a line no
     import matches follows IMPORT-6.
-  - IMPORT-32: A refining contract with `as_packages = false`, and a module grimp read
+  - IMPORT-32: Every refining contract with `as_packages = false`, and a module grimp read
     that Python cannot parse, git does not track or whose tracked file the checkout does not hold, cannot be judged (exit `2`).
 
   On a pull request `quality verdict` and the door also hold the head's import contracts against the base's (see
@@ -841,7 +852,8 @@ It applies these rules:
   - `script-name`:
     - SCRIPT-8: a script's basename without its extension is snake_case with at least two words (`run_static_checks.sh`,
       `verify_release.py`; `check.sh` and `prove-x.py` are red), lower-case letters and digits only,
-    - SCRIPT-9: and the script lies under a `scripts/` folder.
+    - SCRIPT-9: and the script lies under a `scripts/` folder, or directly under the `bin/` of a plugin root (a directory
+      holding `.claude-plugin/plugin.json`); a `bin/` elsewhere is misplaced.
     - SCRIPT-10: Tool-mandated basenames and dotfiles are exempt from both.
 
     There is no verb list: whether the verb fits stays a judgement for the structure audit.
@@ -1247,7 +1259,7 @@ It applies these rules:
     commit <sha>: ...`, `quality/baseline.toml at the head: ...`).
   - BASELINE-21: So is a head baseline that links out of the repository,
   - BASELINE-22: a base file that is not a regular file (`... : not a regular file`),
-  - BASELINE-23: and a base that git refuses to read, a base commit the clone lacks included (`... : git exited <n>`),
+  - BASELINE-23: and a base that git refuses to read (`... : git exited <n>`),
   - BASELINE-24: git's own words never printed.
 
   A `quality/config.toml` the verdict cannot read is told in [gate](gate.md): the side shows in its step, not in its
@@ -1255,9 +1267,8 @@ It applies these rules:
 
   - BASELINE-25: Only the head's malformed baseline adds `restore quality/baseline.toml from git, or repair it by hand`
     (an unknown table adds `run the quality release your gate pins` instead): a pull request cannot rewrite its base.
-  - BASELINE-26: The base is a commit sha, as [gate](gate.md) tells of the verdict's variables: `HEAD~1` or `-x` is exit
-    `2` (`GATE_BASE_SHA is not a commit sha`) before git runs.
-  - BASELINE-27: Outside a pull request (push, `merge_group`, `workflow_dispatch`) `gate.yml` passes no base,
+  - BASELINE-26 (retired).
+  - BASELINE-27: Without a pull request the verdict has no base,
   - BASELINE-28: so the base is never read and only `check` holds the tree.
 
   A lizard update that measures a function higher therefore turns the pull request that takes it red; a ruled raise is
@@ -1410,6 +1421,9 @@ staged change without the commit). Under it stands
 - SECRET-8: Secret handling: the secret scan runs gitleaks without `--redact` so the report carries each `Secret` to be hashed.
 - SECRET-9: gitleaks writes that report to a `tempfile` scratch directory (mode 0700); quality reads it, keeps only the
   hash, and deletes the directory on every exit path (success, gitleaks failure, parse error).
+- SECRET-30: A SIGTERM, SIGHUP or SIGQUIT during the scan is an exit path too: gitleaks dies with its group, the
+  directory goes, and the exit is `128` plus the signal. SIGKILL and the out-of-memory kill cannot be caught and leave it.
+- SECRET-31: A signal ignored at the start, as SIGHUP is under `nohup`, stays ignored during the scan.
 - SECRET-10: The value
   reaches no stdout, stderr, log, exception text or retained file;
 
@@ -1776,7 +1790,7 @@ the pin as the door does (`docs/gate.md`) and the releases from quality's remote
 - PINLAG-2: The clock starts at the oldest release the pin lacks and no later release restarts it; a pin at the newest release older than 3 days, or at any later one, is clean.
 - PINLAG-3: A run that judges the `workflows` area reads the releases and their tagged commits' dates from quality's remote, never from the running code.
 - PINLAG-4: A failed read is tried again after 3, 9 and 27 seconds while the run's time allows; a read that still fails is exit `2`.
-- PINLAG-5: Of several gate pins the oldest counts; quality's own checkout, which pins no release, is not judged.
+- PINLAG-5: Workflows pinning one commit and release are judged once; where they pin different releases, the gate pin is unknown (`pin one release in every workflow`) and pin-lag judges nothing; quality's own checkout, which pins no release, is not judged.
 - PINLAG-6: N is one number in quality, the same for every repository, and no configuration changes it; a longer time for one repository is a deviation of the standard, which only the operator rules.
 - PINLAG-7: A day is a 24-hour period from the commit's timestamp; exactly 3 × 24 hours behind is clean, one second more red.
 
@@ -1916,6 +1930,18 @@ be green, since the file names the job `render` and the run lists its legs as `r
 listed as `caller / job`; pointing `render_pass` at any other mandatory job passes; a nested project's catalogs do not count
 (CATALOG-6). No configuration switches the rule off. It first ships in v0.17.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column, and from
 v0.17.0 on, and on main, the cell reads `enforced` where the clone declares the catalogs and `no catalogs declaration` where it does not (FLEET-99).
+
+`coverage-join`, in the `workflows` area beside `render-pass`, holds the part of rule 3 of Joined coverage a machine can read (R10): the job that joins coverage data and reports it is a mandatory job, so its floor gates the merge ([proof](proof.md#joined-coverage)).
+
+- COVJOIN-1: **The joining job.** A job of a tracked workflow a pull request triggers whose `run:` steps hold a coverage call `combine` and, after it, a coverage call `report`, `xml`, `json`, `lcov` or `html`, read as COVFLOOR-11 and COVFLOOR-12 read them.
+- COVJOIN-2: A job that combines and reports nothing after it, as one that joins the fragments of its own run, is no joining job. The row's extent is the joining jobs.
+- COVJOIN-3: **Mandatory.** A joining job whose name as the run lists it, its plain `name:` else its id (as `render-pass` reads it), is not one of `[gate] mandatory_jobs` is one `missing` finding at the job's line.
+- COVJOIN-4: **Its words.** The fact is `job <id> joins coverage data and is not a mandatory job`, the fix `add "<name>" to [gate] mandatory_jobs`; for a `name:` that holds `${{ }}`, `give job <id> a plain name and add it to [gate] mandatory_jobs`.
+- COVJOIN-5: **Reading.** A coverage line the reader cannot finish or finds built at run time is `invalid` under `coverage-floor` (COVFLOOR-13), never under `coverage-join`; a workflow that cannot be read is exit `2` naming the file (PYTEST-9).
+- COVJOIN-6: `quality/config.toml` is read only where a joining job stands; one that cannot be read refuses the rule, and a `[gate]` without a list of job names lists none, as for `render-pass`.
+- COVJOIN-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.md#joined-coverage)): a join through pytest-cov's `--cov-append` or behind a script; whether the joining job needs every job that writes data; inputs named by directory; the shard count; an input that is missing or cannot be read; pytest-cov in a run that holds part of a configuration's data (rule 2); a join in a workflow a pull request reaches only through `workflow_call`; a combine and its report in different jobs; JavaScript joins.
 
 - LITERAL-15: The `literal-text` rule, in the `files` area, turns every literal text of a covered repository's pages into a finding: the
   texts a person reads that the markup holds itself instead of taking them from a catalog.
@@ -2497,7 +2523,7 @@ reason = "gradio caps pillow<13; no image input"
 - ALLOW-15: an `until` or `date` that is text or carries a time,
 - ALLOW-16: two entries for one `id` and `lock`,
 - ALLOW-17: or an unknown key in `[advisories]`)
-- ALLOW-18: is exit `2` in every rule that reads the config and in `verdict`, [naming the entry by its
+- ALLOW-18: is exit `2` in the `advisory` rule and in `verdict`, [naming the entry by its
   position](output.md#refusals) (`[[advisories.allow]] entry 2`), except the last two, which name the `id` and `lock` and the
   key; [`check secrets --staged` reads only `[secrets]`](gate.md#declared-loosenings).
 - A new allowance, and one whose `until` moves later, is a [declared loosening](gate.md#declared-loosenings) the allowance
@@ -2819,6 +2845,27 @@ spec, tap and junit reporters.
 - DURATIONS-7: **No release, no switch.** No configuration switches the rule off and no declaration table exists. It first ships in v0.29.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
 Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own `--durations` or `--durations-min`; a configuration in `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini` or `setup.cfg`; `-p no:terminal`.
+
+`coverage-floor`, in the `dependencies` area beside `pytest-durations`, holds coverage.py to rule 1 of Joined coverage (R9): each configuration holds its one floor as `fail_under`, and no call passes a floor on its command line ([proof](proof.md#joined-coverage)).
+
+- COVFLOOR-1: **The configurations.** Each `pyproject.toml` the `python-floor` rule reads that holds a `[tool.coverage.*]` table, and each file that a coverage call names with `--rcfile` or a pytest call with `--cov-config`, each counted once.
+- COVFLOOR-2: **A named file.** It is read in the step's `working-directory`, else its job's `defaults.run.working-directory`, else the root, which a directory written with `${{ }}` stands for; a name not tracked there is `invalid` (`coverage configuration <name> is not tracked`).
+- COVFLOOR-3: **Its format.** A name ending in `.toml` is read as TOML, its floor in `[tool.coverage.report]`; any other as INI, its floor in `[report]` or `[coverage:report]`, as coverage.py reads a file named to it.
+- COVFLOOR-4: **The floor.** A configuration whose `fail_under` is missing or no number above zero is one `no floor` finding at the key's line, else its report table's or section's line, else its first coverage table's line.
+- COVFLOOR-5: **Its words.** The fact is `coverage sets no fail_under` or `fail_under is not a number above zero`; the fix is `set fail_under to the measured total in <table>`, the table or section the file uses.
+- COVFLOOR-6: **No configuration.** A repository without a configuration whose workflows hold a measuring call, a pytest call with `--cov` or a coverage call, is one `no floor` finding at the first such call: `no pyproject.toml or named file configures coverage`.
+- COVFLOOR-7: Its fix is `add fail_under to [tool.coverage.report] in pyproject.toml`.
+- COVFLOOR-8: **The flag.** A coverage call that passes `--fail-under` and a pytest call that passes `--cov-fail-under`, whatever the value, zero included, are each one `floor flag` finding at the call's first line.
+- COVFLOOR-9: So is `--cov-fail-under` in the `addopts` of a `pyproject.toml` the `python-floor` rule reads (RANDOM-4), at the key's line.
+- COVFLOOR-10: **Its words.** The facts are `coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line` and `addopts passes --cov-fail-under`; the fix is `move the floor into fail_under of the configuration and drop the flag`.
+- COVFLOOR-11: **The calls.** Every `run:` step of every tracked workflow is read as PYTEST-1 to PYTEST-3 read it. A coverage call is `coverage`, `python -m coverage` or a runner's call of either; its first word names its command.
+- COVFLOOR-12: A coverage call's options run to the first word neither an option nor a value, its value-taking options held against coverage.py's parser; a pytest call's are read as PYTEST-5 reads them, behind `coverage run -m pytest` too.
+- COVFLOOR-13: **Reading.** A line holding the word `coverage` that the reader cannot finish is `invalid` (`command cannot be read to its end`), as is a run-time command in such a script (`command is built at run time, coverage cannot be read`).
+- COVFLOOR-14: A pytest line the reader cannot finish or finds built at run time is `invalid` under `pytest-workers` (PYTEST-6), and under `coverage-floor` too only where COVFLOOR-13 reads it.
+- COVFLOOR-15: **What cannot be read.** A workflow, a `pyproject.toml` or a named configuration that cannot be read or parsed is exit `2` naming the file (PYTEST-9, DURATIONS-6).
+- COVFLOOR-16: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+Not covered, named: a flag in a script file, a Makefile, a mise task, `package.json` or `PYTEST_ADDOPTS`; a configuration named by `COVERAGE_RCFILE`; `.coveragerc`, `.coveragerc.toml`, `setup.cfg` and `tox.ini`, which coverage.py reads before `pyproject.toml` and no covered repository holds; a repository that configures coverage only in these files or through `COVERAGE_RCFILE` gets COVFLOOR-6's finding until it moves its configuration; a top-level `[report]` in a named `.toml` file, which coverage.py also reads; `--cov-config` in `addopts`; a pytest call behind `python -m coverage run -m pytest`, which the runner path does not read; the tool's own name as an option value of a runner (`uv run --with coverage coverage report`), a property of the shared reader that CATALOG-31 names: the reader takes that value as the call's first word, so a floor flag or a named configuration behind it is not read and `uv run --with coverage pytest` reads as a coverage call; a `cd` or `uv run --directory` before the call; a workflow-level `defaults.run.working-directory`; an abbreviation of `--fail-under` that coverage.py's option parser accepts; `--precision` and `--cov-precision`; separate line and branch floors, which `fail_under` cannot hold.
 
 The `logging` rule, in the `code` area, judges a repository against the machine rules of the fleet standard "Logging" with
 logline's own checker, `logline.check.check` of the logline release quality pins. quality holds no copy of the standard's

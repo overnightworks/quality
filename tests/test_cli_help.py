@@ -52,7 +52,7 @@ def entries_under(lines: list[str], heading: str) -> list[str]:
 def path_of(entry: str) -> tuple[str, ...]:
     words: list[str] = []
     for word in entry.split():
-        if not (word.isalpha() and word.islower()):
+        if not (word.replace("-", "").isalpha() and word.islower()):
             break
         words.append(word)
     return tuple(words)
@@ -80,6 +80,9 @@ def test_the_help_stands_in_its_frame(capsys):
         "  merge OWNER/REPO#N --head SHA [--dry-run]\n"
         "      Merge a pull request whose gate is red only for legacy findings or\n"
         "      loosenings, at the head its reviewers judged.\n"
+        "  restore-gate OWNER/REPO\n"
+        "      Switch a repository's quality_gate on again after a merge that was killed\n"
+        "      or could not switch it back.\n"
         "  report\n"
         "      Measure every fleet repository: size, debt, the gate release it pins.\n"
         "\n"
@@ -208,12 +211,14 @@ def test_the_check_help_stands_in_its_frame(capsys):
         "                a pull request triggers, pytest -n, pytest calls that can\n"
         "                run the live layer, run-time installs, the lag of the gate\n"
         "                pin behind quality's releases, the languages standard's\n"
-        "                catalog-check and render-pass\n"
+        "                catalog-check and render-pass, and the mandatory coverage\n"
+        "                join\n"
         "  dependencies  known advisories, fleet package sources, the shuffling of\n"
         "                pytest (plugin in lockfiles, addopts, workflow calls), of\n"
-        "                vitest (config) and of node --test (workflow calls), and\n"
-        "                pytest's per-test durations (addopts)\n"
-        "  code          Python source: security findings and print calls\n"
+        "                vitest (config) and of node --test (workflow calls),\n"
+        "                pytest's per-test durations (addopts) and coverage floors\n"
+        "                (configurations, workflow calls)\n"
+        "  code          Python source: security findings, print calls and logging\n"
         "\n"
         "Options:\n"
         "  --staged      secrets in exactly what the next commit records; the commit\n"
@@ -469,20 +474,8 @@ def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
         pytest.param(["verdict", "."], (), "unknown argument{sep}.", "quality verdict", id="a path to verdict"),
         pytest.param(["verdict", "--verbose"], (), "unknown argument{sep}--verbose", "quality verdict", id="the long form of the verdict flag"),
         pytest.param(["verdict", "--he"], (), "unknown argument{sep}--he", "quality verdict", id="an abbreviated help of the verdict"),
-        pytest.param(
-            ["scan-staged"],
-            (),
-            "no command scan-staged{sep}commands: {commands}",
-            "quality",
-            id="the word scan-staged",
-        ),
-        pytest.param(
-            ["scan-staged", "--engines", "x"],
-            (),
-            "no command scan-staged{sep}commands: {commands}",
-            "quality",
-            id="the word scan-staged with an option",
-        ),
+        pytest.param(["scan-staged"], (), "no command scan-staged{sep}commands: {commands}", "quality", id="the word scan-staged"),
+        pytest.param(["scan-staged", "--engines", "x"], (), "no command scan-staged{sep}commands: {commands}", "quality", id="the word scan-staged with an option"),
         pytest.param(["check", "--stag"], (), "unknown argument{sep}--stag", "quality check", id="check --stag"),
         pytest.param(["check", "secrets", "--staged", "--nonsense"], (), "unknown argument{sep}--nonsense", "quality check", id="a stray option beside the staged flag"),
         pytest.param(["check", "docs", "--staged"], (), "no area docs{sep}areas: {areas}", "quality check", id="a wrong area beside the staged flag"),
@@ -753,13 +746,8 @@ def test_a_fix_beside_what_it_cannot_change_is_the_pair_and_runs_nothing(capsys,
 
 @pytest.mark.parametrize(
     ("words", "pair"),
-    [
-        pytest.param(
-            ["baseline", "write", "."],
-            "error: no command baseline · commands: {commands}\nnext: quality --help\n",
-            id="the word baseline",
-        ),
-    ],
+    [(["baseline", "write", "."], "error: no command baseline · commands: {commands}\nnext: quality --help\n")],
+    ids=["the word baseline"],
 )
 def test_the_words_that_are_not_the_fix_are_refused(capsys, words, pair):
     """HELP-13: baseline is no command, so its words are refused as any unknown command."""

@@ -11,15 +11,17 @@ from quality import cli, config, config_allowances
 from quality.config import (
     AdvisoryAllowance,
     Allowance,
+    ConfigDocument,
     Declaration,
     ForeignPrefix,
     GeneratedFile,
     ImplementedDocument,
     LegacyMode,
-    load_declarations,
+    SpecCitationDeclarations,
+    load_document,
     load_gate_settings,
     load_staged_secret_allowances,
-    read_declarations,
+    read_document,
     read_gate_settings,
 )
 from quality.config_allowances import ConfigSide, LayoutAllowance
@@ -45,6 +47,17 @@ from tests.support.generated_files import TYPES_FILE, generated_config
 from tests.support.specs import declaring, foreign_entry, implemented_entry
 
 load_head_settings = functools.partial(load_gate_settings, side=ConfigSide.HEAD)
+TABLE_READERS = {
+    "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
+    "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
+    "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
+}
+
+
+def read_tables(source: str | None | ConfigDocument) -> dict[str, object]:
+    """What every table holds, read one table at a time."""
+    document = source if isinstance(source, ConfigDocument) else load_document(source)
+    return {table: read(document) for table, read in TABLE_READERS.items()}
 
 
 def test_reads_the_mandatory_job_names():
@@ -142,14 +155,14 @@ ENTRY = secret_entry()
 def test_reads_every_allowed_value_with_its_reason():
     """SECRET-16: [secrets] allow maps each rule, file and value hash to its reason, beside the gate keys."""
     text = f'[gate]\nmandatory_jobs = ["checks"]\n[secrets]\nallow = [{ENTRY}]'
-    assert load_declarations(text).allow_lists.secrets == {Allowance("aws-access-token", "tests/fixture.py", HASH): "fixture value"}
+    assert read_tables(text)["secrets"] == {Allowance("aws-access-token", "tests/fixture.py", HASH): "fixture value"}
     assert load_head_settings(text).mandatory_jobs == ("checks",)
 
 
 @pytest.mark.parametrize("text", [None, '[gate]\nmandatory_jobs = ["checks"]'])
 def test_a_config_without_allowances_allows_nothing(text):
     """SECRET-4: an absent config, or one without an allow list, allows nothing."""
-    assert load_declarations(text).allow_lists.secrets == {}
+    assert read_tables(text)["secrets"] == {}
 
 
 @pytest.mark.parametrize(
@@ -184,13 +197,13 @@ def test_refuses_an_allowance_that_is_not_a_rule_file_hash_and_reason(text):
     hex, a duplicate of another entry or in the fingerprint form is refused; so is any other entry that is not rule,
     file, hash and reason."""
     with pytest.raises(ConfigError, match="quality/config.toml"):
-        load_declarations(text)
+        read_tables(text)
 
 
 def test_a_fingerprint_entry_is_refused_naming_secret_sha256():
     """SECRET-24: the message of a fingerprint entry names secret_sha256."""
     with pytest.raises(ConfigError, match="secret_sha256"):
-        load_declarations('[secrets]\nallow = [{ fingerprint = "a:b:c:1", reason = "a reason" }]')
+        read_tables('[secrets]\nallow = [{ fingerprint = "a:b:c:1", reason = "a reason" }]')
 
 
 @pytest.mark.parametrize(
@@ -200,14 +213,12 @@ def test_a_fingerprint_entry_is_refused_naming_secret_sha256():
 )
 def test_the_staged_allow_list_ignores_everything_outside_secrets(extra):
     """VERDICT-58: a newer gate schema cannot stop the staged scan of an older quality."""
-    assert load_staged_secret_allowances(f"{extra}\n[secrets]\nallow = [{ENTRY}]") == load_declarations(
-        f"[secrets]\nallow = [{ENTRY}]"
-    ).allow_lists.secrets
+    assert load_staged_secret_allowances(f"{extra}\n[secrets]\nallow = [{ENTRY}]") == read_tables(f"[secrets]\nallow = [{ENTRY}]")["secrets"]
 
 
 def test_a_repository_without_the_file_allows_nothing(tmp_path):
     """SECRET-4: a missing quality/config.toml allows nothing."""
-    assert read_declarations(tmp_path).allow_lists.secrets == {}
+    assert read_tables(read_document(tmp_path))["secrets"] == {}
 
 
 @pytest.mark.parametrize(
@@ -266,14 +277,14 @@ def test_an_advisory_allowance_is_read_by_every_loader_that_reads_the_whole_conf
     (tmp_path / "quality").mkdir()
     (tmp_path / CONFIG_PATH).write_text(text)
     assert load_head_settings(text).advisory_allowances == (QWEN_ALLOWANCE,)
-    assert read_declarations(tmp_path).allow_lists.advisories == load_declarations(text).allow_lists.advisories == (QWEN_ALLOWANCE,)
-    assert load_declarations(text).allow_lists.secrets == {}
+    assert read_tables(read_document(tmp_path))["advisories"] == read_tables(text)["advisories"] == (QWEN_ALLOWANCE,)
+    assert read_tables(text)["secrets"] == {}
 
 
 @pytest.mark.parametrize("text", [None, '[gate]\nmandatory_jobs = ["checks"]'], ids=["no config", "no allowance"])
 def test_a_config_without_advisory_allowances_allows_no_advisory(text):
     """ALLOW-1: no config or no [[advisories.allow]] entry allows nothing."""
-    assert load_declarations(text).allow_lists.advisories == ()
+    assert read_tables(text)["advisories"] == ()
 
 
 SONGMAKER_DECLARATION = (
@@ -314,7 +325,7 @@ TEXT_DATE_DECLARATION = SONGMAKER_DECLARATION.replace("2026-10-20", '"20.10.2026
     [
         (CHECK, SONGMAKER_DECLARATION, 0, CLEAN_VERDICT),
         (STAGED, SONGMAKER_DECLARATION, 0, "✓ clean · 1 area"),
-        (CHECK, TEXT_DATE_DECLARATION, 2, f"{refusal_row('secrets')}quality/config.toml [[gate.loosened]] entry"),
+        (CHECK, TEXT_DATE_DECLARATION, 0, CLEAN_VERDICT),
         (STAGED, TEXT_DATE_DECLARATION, 0, "✓ clean · 1 area"),
         (STAGED, allowance_config(), 0, "✓ clean · 1 area"),
         (STAGED, "[advisories]\nextra = 1\n" + allowance_config(until="2027-01-31"), 0, "✓ clean · 1 area"),
@@ -324,11 +335,10 @@ TEXT_DATE_DECLARATION = SONGMAKER_DECLARATION.replace("2026-10-20", '"20.10.2026
         "staged, an allowance", "staged, a malformed allowance",
     ],
 )
-def test_check_judges_a_declaration_as_the_verdict_does_and_the_commit_hook_reads_only_secrets(
+def test_the_check_and_the_commit_hook_leave_a_malformed_loosening_to_the_verdict(
     build_repo, capsys, command, config, code, line
 ):
-    """VERDICT-57, VERDICT-58: a [[gate.loosened]] entry is no unknown key for the check or the commit hook; a malformed
-    one is exit 2 under the check, as in the verdict, and the commit hook never reads it."""
+    """VERDICT-57, VERDICT-58, CHECK-10: a malformed [[gate.loosened]] entry is the verdict's to refuse; neither the check nor the commit hook reads it."""
     repo = build_repo({CONFIG_PATH: config})
     assert door_in(repo, *command) == code
     captured = capsys.readouterr()
@@ -379,11 +389,10 @@ ADVISORY_KEYS = f"{ADVISORY} entry 1 needs exactly an id, a lock, an until, a da
         "advisories not a table",
     ],
 )
-def test_a_malformed_advisory_allowance_cannot_be_judged_where_the_whole_config_is_read(
+def test_a_malformed_advisory_allowance_cannot_be_judged_by_the_verdict_and_the_advisory_rule(
     capsys, run_env, entry, named
 ):
-    """ALLOW-12, ALLOW-13, ALLOW-14, ALLOW-15, ALLOW-16, ALLOW-17, ALLOW-18: a malformed [advisories] entry is exit 2 in
-    the verdict and in every rule of the check that reads the config, each naming the entry on its first line."""
+    """ALLOW-12, ALLOW-13, ALLOW-14, ALLOW-15, ALLOW-16, ALLOW-17, ALLOW-18: a malformed [advisories] entry is exit 2 in the verdict and the advisory rule alone."""
     repo, _ = run_env
     (repo / CONFIG_PATH).write_text(entry + '[gate]\nmandatory_jobs = ["checks"]\n')
     assert cli.main(["verdict"], fetcher_for=lambda token: lambda url: ("{}", None)) == 2
@@ -391,18 +400,14 @@ def test_a_malformed_advisory_allowance_cannot_be_judged_where_the_whole_config_
     assert (verdict[0].startswith("error: "), named in verdict[0]) == (True, True), verdict
     assert check_door(repo) == 2
     capsys.readouterr()
-    assert {rule for rule, reason in refusals(repo).items() if named in reason} == {
-        Rule.COMPOSE_PORT, Rule.SIZE, Rule.ROOT_LAYOUT, Rule.AGENTS_MD, Rule.FILE_SUFFIX, Rule.SCRIPT_NAME,
-        Rule.SCRIPT_HEADER, Rule.TEST_LAYOUT, Rule.TEST_IMPORT, Rule.SPEC_CITATION,
-        Rule.PYTHON_FLOOR, Rule.LEAK, Rule.ADVISORY, Rule.PR_WORKFLOWS,
-    }
+    assert {rule for rule, reason in refusals(repo).items() if named in reason} == {Rule.ADVISORY}
 
 
 @pytest.mark.parametrize("entry", [allowance_config(reason=None), allowance_config(until="2027-01-31")])
 def test_a_malformed_advisory_allowance_shows_the_example(entry):
     """REFUSAL-24: the refusal of an [[advisories.allow]] entry carries the example of how to write one."""
     with pytest.raises(ConfigError) as refused:
-        load_declarations(entry)
+        read_tables(entry)
     assert refused.value.example == config.ADVISORY_ALLOWANCE_EXAMPLE
 
 
@@ -443,21 +448,21 @@ LAYOUT_RULE_IDS = "agents-md, file-suffix, script-header, script-name, test-impo
 def test_a_layout_allowance_refusal_names_the_rules_in_plain_words(entries, message):
     """REFUSAL-23, NAMING-17: the refusal of a [[layout.allow]] entry prints rule ids as plain words, never an enum's or a list's repr."""
     with pytest.raises(ConfigError) as refused:
-        load_declarations(entries)
+        read_tables(entries)
     assert refused.value.fact == message
 
 
 def test_no_config_table_declares_a_naming_deviation():
     """NAMING-17: the deviations are quality's own file, so a `[[naming.allow]]` table is an unknown key."""
     with pytest.raises(ConfigError) as refused:
-        load_declarations('[[naming.allow]]\nname = "x"\n')
+        read_tables('[[naming.allow]]\nname = "x"\n')
     assert refused.value.fact.startswith(f"{CONFIG_PATH} has unknown key naming")
 
 
 def test_a_layout_declaration_for_agents_md_is_read_as_written():
     """AGENTS-20: `agents-md` is a layout rule, so its entry is accepted by the one reader of `[[layout.allow]]`."""
     entry = '[[layout.allow]]\npath = "docs/AGENTS.md"\nrule = "agents-md"\nreason = "r"\nends = "#2"\n'
-    assert load_declarations(entry).allow_lists.layout == (LayoutAllowance("docs/AGENTS.md", Rule.AGENTS_MD, "r", "#2"),)
+    assert read_tables(entry)["layout"] == (LayoutAllowance("docs/AGENTS.md", Rule.AGENTS_MD, "r", "#2"),)
 
 
 BAD_LAYOUT_ENTRY = '[[layout.allow]]\npath = "dir/"\nrule = "agents-md"\nreason = "r"\nends = "#2"\n'
@@ -468,7 +473,7 @@ BAD_LAYOUT_ENTRY = '[[layout.allow]]\npath = "dir/"\nrule = "agents-md"\nreason 
 @pytest.mark.parametrize("malformed", ["layout = 1\n", BAD_LAYOUT_ENTRY], ids=["layout not a table", "a bad entry"])
 def test_a_malformed_layout_config_refuses_the_agents_md_row(build_repo, tracked, malformed):
     """AGENTS-20: the row cannot judge, with or without a tracked AGENTS.md, as for each other layout rule."""
-    repo = build_repo({**tracked, CONFIG_PATH: GATE_WITH_CHECKS + malformed})
+    repo = build_repo({**tracked, CONFIG_PATH: malformed + GATE_WITH_CHECKS})
     assert {Rule.AGENTS_MD, Rule.FILE_SUFFIX} <= refusals(repo).keys()
 
 
@@ -485,14 +490,14 @@ def test_a_generated_file_is_read_by_every_loader_that_reads_the_whole_config(tm
     (tmp_path / "quality").mkdir()
     (tmp_path / CONFIG_PATH).write_text(text)
     assert load_head_settings(text).generated_files == (TYPES_DECLARATION,)
-    assert read_declarations(tmp_path).allow_lists.generated == load_declarations(text).allow_lists.generated == (TYPES_DECLARATION,)
+    assert read_tables(read_document(tmp_path))["size"] == read_tables(text)["size"] == (TYPES_DECLARATION,)
 
 
 @pytest.mark.parametrize("text", [None, GATE_WITH_CHECKS], ids=["no config", "no declaration"])
 def test_a_config_without_generated_files_declares_none(text):
     """A config without the file, or without a `[[size.generated]]` entry, declares no file: nothing is left out of the
     size rule."""
-    assert load_declarations(text).allow_lists.generated == ()
+    assert read_tables(text)["size"] == ()
 
 
 GENERATED = f"{CONFIG_PATH} [[size.generated]]"
@@ -527,7 +532,7 @@ MALFORMED_GENERATED_IDS = [
 def test_a_malformed_generated_file_is_refused_with_the_entry_and_the_example(entry, named):
     """GENERATED-6: each malformed declaration is refused by both loaders, naming the entry and carrying the example."""
     text = entry + GATE_WITH_CHECKS
-    for load in (load_declarations, load_head_settings):
+    for load in (read_tables, load_head_settings):
         with pytest.raises(ConfigError) as refused:
             load(text)
         assert (refused.value.fact, refused.value.example) == (named, config.GENERATED_FILE_EXAMPLE)
@@ -537,7 +542,7 @@ def test_a_generated_file_naming_a_job_needs_the_config_to_list_mandatory_jobs()
     """GENERATED-6: a config without `[gate] mandatory_jobs` lists no job, so a declaration is refused."""
     text = generated_config()
     with pytest.raises(ConfigError, match="job as one of") as refused:
-        load_declarations(text)
+        read_tables(text)
     assert "[[size.generated]] entry" in str(refused.value)
 
 
@@ -550,7 +555,7 @@ def test_a_generated_file_needs_mandatory_jobs_that_are_non_empty_names(jobs, jo
     """GENERATED-6: a job is compared only with valid job names, so an unusable `mandatory_jobs` refuses a declaration
     in every loader."""
     text = f"[gate]\nmandatory_jobs = {jobs}\n" + generated_config(job=None) + f"job = {job}\n"
-    for load in (load_declarations, load_head_settings):
+    for load in (read_tables, load_head_settings):
         with pytest.raises(ConfigError, match="job as one of") as refused:
             load(text)
         assert "[[size.generated]] entry" in str(refused.value)
@@ -594,16 +599,16 @@ def test_spec_citation_declarations_are_read_as_written_by_every_loader_that_rea
     (tmp_path / CONFIG_PATH).write_text(text)
     documents = (ImplementedDocument("docs/calling.md", "#974", datetime.date(2026, 11, 23), "its implementers' tests cite its rules"),)
     prefixes = (ForeignPrefix("LANG", "overnightworks/design"), ForeignPrefix("REQ-AUTH", "overnightworks/design"))
-    allow_lists = read_declarations(tmp_path).allow_lists
-    assert (allow_lists.foreign_prefixes, allow_lists.implemented_documents) == (prefixes, documents)
+    declared = read_document(tmp_path).spec_citations()
+    assert (declared.foreign_prefixes, declared.implemented_documents) == (prefixes, documents)
     assert load_head_settings(text).implemented_documents == documents
 
 
 @pytest.mark.parametrize("text", [None, GATE_WITH_CHECKS], ids=["no config", "no declaration"])
 def test_a_config_without_spec_citation_declarations_declares_none(text):
     """CITE-14, CITE-15."""
-    allow_lists = load_declarations(text).allow_lists
-    assert (allow_lists.foreign_prefixes, allow_lists.implemented_documents) == ((), ())
+    declared = load_document(text).spec_citations()
+    assert (declared.foreign_prefixes, declared.implemented_documents) == ((), ())
 
 
 def test_the_commit_hook_ignores_a_malformed_spec_citation_table():
@@ -616,14 +621,19 @@ def test_the_commit_hook_ignores_a_malformed_size_table():
     assert load_staged_secret_allowances(generated_config(job="other") + "[size]\nextra = 1\n") == {}
 
 
+def read_one_table(table: str | None):
+    """The reader of `table` over a config text: the table's own method, or the parse alone where the document is refused."""
+    return lambda text: load_document(text) if table is None else TABLE_READERS[table](load_document(text))
+
+
 def refused_by(refusal: Refusal, loader: str, tmp_path) -> ConfigError:
     """The error `loader` raises for `refusal`; a directory where the file should be is read from disk."""
     if refusal.directory:
         (tmp_path / "quality" / "config.toml").mkdir(parents=True)
-        read = {"allow_lists": read_declarations, "gate": read_gate_settings}[loader]
+        read = {"tables": read_document, "gate": read_gate_settings}[loader]
         argument = tmp_path
     else:
-        read = {"allow_lists": load_declarations, "gate": load_head_settings, "staged": load_staged_secret_allowances}[loader]
+        read = {"tables": read_one_table(refusal.table), "gate": load_head_settings, "staged": load_staged_secret_allowances}[loader]
         argument = refusal.text
     with pytest.raises(ConfigError) as refused:
         read(argument)
@@ -684,7 +694,10 @@ def test_an_example_entry_is_accepted_beside_a_gate_that_lists_its_job(table):
     job = document.get("size", {}).get("generated", [{}])[0].get("job", "checks")
     text = f"[gate]\nmandatory_jobs = [{json.dumps(job)}]\n" + "\n".join(lines)
     assert load_head_settings(text).mandatory_jobs == (job,)
-    entries_read = len(load_head_settings(text).loosened) + sum(len(read) for read in vars(load_declarations(text).allow_lists).values())
+    entries_read = len(load_head_settings(text).loosened) + sum(
+        len(part) for read in read_tables(text).values() if read is not None
+        for part in (read if isinstance(read, SpecCitationDeclarations) else (read,))
+    )
     assert entries_read == 1
 
 
@@ -699,7 +712,7 @@ def test_the_secrets_example_holds_a_placeholder_hash_a_person_fills():
     text = "\n".join(config.ALLOWANCE_EXAMPLE)
     assert tomllib.loads(text)["secrets"]["allow"][0]["rule"]
     with pytest.raises(ConfigError, match="secret_sha256 as 64 lowercase hex digits"):
-        load_declarations(text)
+        read_tables(text)
 
 
 def test_the_array_of_tables_form_and_the_inline_form_of_the_same_entries_read_equal_allowances():
@@ -710,7 +723,7 @@ def test_the_array_of_tables_form_and_the_inline_form_of_the_same_entries_read_e
         f'{config.SECRETS_ALLOWANCE_HEADING}\nrule = "{rule}"\nfile = "{file}"\nsecret_sha256 = "{HASH}"\nreason = "{reason}"\n'
         for rule, file, reason in fields
     )
-    assert load_declarations(blocks).allow_lists.secrets == load_declarations(inline).allow_lists.secrets
+    assert read_tables(blocks)["secrets"] == read_tables(inline)["secrets"]
 
 
 def toml_escaped(value: str) -> str:
@@ -729,7 +742,7 @@ def test_a_repeated_value_is_quoted_so_that_its_printed_form_reads_back_as_the_v
     value = f"a{character}b"
     entries = f'[[root.allow]]\nentry = "{toml_escaped(value)}"\nreason = "r"\nends = "#2"\n' * 2
     with pytest.raises(ConfigError) as refused:
-        load_declarations(entries)
+        read_tables(entries)
     printed = printable(refused.value.fact)
     quoted = re.search(rf"entry = ({QUOTED}) twice", printed)
     assert quoted, printed
@@ -743,7 +756,7 @@ def test_an_unknown_key_that_is_no_bare_key_is_quoted_so_that_it_reads_back_as_t
     key = f"a{character}b"
     text = f'[root]\n"{toml_escaped(key)}" = 1\n'
     with pytest.raises(ConfigError) as refused:
-        load_declarations(text)
+        read_tables(text)
     printed = printable(refused.value.fact)
     quoted = re.search(rf"unknown key ({QUOTED}) - ", printed)
     assert quoted, printed
@@ -753,20 +766,20 @@ def test_an_unknown_key_that_is_no_bare_key_is_quoted_so_that_it_reads_back_as_t
 def test_a_bare_unknown_key_stands_unquoted_and_any_other_stands_as_a_toml_string():
     """REFUSAL-21: a non-empty key of A-Z, a-z, 0-9, `_` and `-` is bare."""
     with pytest.raises(ConfigError) as refused:
-        load_declarations('[root]\nAb_9-z = 1\n"" = 2\n')
+        read_tables('[root]\nAb_9-z = 1\n"" = 2\n')
     assert refused.value.fact.startswith(f'{CONFIG_PATH} has unknown keys "", Ab_9-z - ')
 
 
 def test_the_languages_table_names_the_render_pass_job_beside_the_mandatory_jobs():
     """RENDER-3: the one validated document hands the check the declared job and the gate's mandatory jobs."""
-    render_pass = load_declarations(f'{GATE_WITH_CHECKS}\n[languages]\nrender_pass = "render"\n').render_pass
-    assert (render_pass.job, render_pass.mandatory_jobs) == ("render", ("checks",))
+    document = load_document(f'{GATE_WITH_CHECKS}\n[languages]\nrender_pass = "render"\n')
+    assert (document.render_pass_job(), document.mandatory_jobs()) == ("render", ("checks",))
 
 
 @pytest.mark.parametrize("text", [None, GATE_WITH_CHECKS], ids=["no config", "no table"])
 def test_a_config_without_the_languages_table_declares_no_render_pass(text):
     """RENDER-3."""
-    assert load_declarations(text).render_pass.job is None
+    assert load_document(text).render_pass_job() is None
 
 
 @pytest.mark.parametrize(
@@ -777,10 +790,10 @@ def test_a_config_without_the_languages_table_declares_no_render_pass(text):
 def test_the_languages_table_refuses_another_key_and_a_value_that_is_no_job_name(languages):
     """RENDER-3: exit 2 the way other config errors are."""
     with pytest.raises(ConfigError, match=r"quality/config.toml .*render_pass"):
-        load_declarations(f"{GATE_WITH_CHECKS}\n[languages]\n{languages}\n")
+        read_tables(f"{GATE_WITH_CHECKS}\n[languages]\n{languages}\n")
 
 
 def test_a_languages_entry_that_is_no_table_is_refused():
     """RENDER-3."""
     with pytest.raises(ConfigError, match=r"\[languages\] as a value, not a table"):
-        load_declarations('languages = "x"\n')
+        read_tables('languages = "x"\n')

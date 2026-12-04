@@ -63,6 +63,25 @@ def step(loaded: dict, job: str, name: str) -> dict:
     return next(candidate for candidate in loaded["jobs"][job]["steps"] if candidate["name"] == name)
 
 
+def the_step_using(workflow_name: str, job: str, action: str) -> dict:
+    """The one step of `job` that runs `action`; a job with none or several fails."""
+    steps = [candidate for candidate in workflow(workflow_name)["jobs"][job]["steps"] if str(candidate.get("uses", "")).startswith(f"{action}@")]
+    assert len(steps) == 1, f"{workflow_name} {job} must run {action} in exactly one step, it has {len(steps)}"
+    return steps[0]
+
+
+def the_workflow_the_call_fits(call: dict) -> dict:
+    """The workflow a `$/` call runs; fails unless the call passes every input it requires and only inputs it declares.
+    GitHub reads an input without `required` as optional."""
+    path = call["uses"].removeprefix("$/")
+    assert path != call["uses"], f"{call['uses']} is not a call of this repository's own workflow"
+    called = yaml.safe_load((WORKFLOWS.parents[1] / path).read_text(encoding="utf-8"))
+    declared = called[True]["workflow_call"]["inputs"]
+    required = {name for name, spec in declared.items() if spec.get("required", False)}
+    assert required <= set(call["with"]) <= set(declared)
+    return called
+
+
 def step_script(loaded: dict, job: str, name: str) -> str:
     candidate = step(loaded, job, name)
     shell = (

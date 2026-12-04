@@ -1,6 +1,6 @@
 import datetime
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Literal, NamedTuple, overload
@@ -52,6 +52,7 @@ GENERATED_FILE_HEADING = "[[size.generated]]"
 FOREIGN_PREFIX_HEADING = "[[spec_citations.foreign]]"
 IMPLEMENTED_DOCUMENT_HEADING = "[[spec_citations.implemented]]"
 LANGUAGES_HEADING = "[languages]"
+MANDATORY_JOBS_KEY = f"{GATE_HEADING} mandatory_jobs"
 EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'mandatory_jobs = ["checks"]')
 LEGACY_EXAMPLE: config_entries.ExampleLines = (GATE_HEADING, 'legacy = "fail"')
 LANGUAGES_EXAMPLE: config_entries.ExampleLines = (LANGUAGES_HEADING, 'render_pass = "render"')
@@ -244,47 +245,91 @@ class Allowance(NamedTuple):
     secret_sha256: str
 
 
-@dataclass(frozen=True)
-class AllowLists[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry = LayoutAllowance]:
-    """What the repository allows or declares, one list per table; the default allows nothing, as a missing config does."""
+class SpecCitationDeclarations(NamedTuple):
+    """What `[spec_citations]` declares: the prefixes another repository defines and the documents others implement."""
 
-    secrets: dict[Allowance, str] = field(default_factory=dict)
-    advisories: tuple[AdvisoryAllowance, ...] = ()
-    root: tuple[RootRecord, ...] = ()
-    layout: tuple[LayoutRecord, ...] = ()
-    python: tuple[PythonAllowance, ...] = ()
-    compose: tuple[ComposeAllowance, ...] = ()
-    workflow: tuple[WorkflowAllowance, ...] = ()
-    generated: tuple[GeneratedFile, ...] = ()
-    foreign_prefixes: tuple[ForeignPrefix, ...] = ()
-    implemented_documents: tuple[ImplementedDocument, ...] = ()
-
-
-@dataclass(frozen=True)
-class RenderPass:
-    """The job `[languages] render_pass` names (None where the key is absent) and the gate's mandatory jobs, read
-    leniently: a malformed `mandatory_jobs` lists none."""
-
-    job: str | None = None
-    mandatory_jobs: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Declarations:
-    """What the check reads from one validated config of the head: the allow lists and the render-pass declaration."""
-
-    allow_lists: AllowLists = field(default_factory=AllowLists)
-    render_pass: RenderPass = field(default_factory=RenderPass)
+    foreign_prefixes: tuple[ForeignPrefix, ...]
+    implemented_documents: tuple[ImplementedDocument, ...]
 
 
 @dataclass(frozen=True)
 class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry = LayoutAllowance]:
-    """The whole config, validated once: the [gate] table, its declarations, and every allow list."""
+    """What the gate reads of the whole config, validated: the [gate] table, its declarations, and the lists the verdict judges."""
 
     gate: dict
     declarations: tuple[Declaration, ...]
-    allow_lists: AllowLists[RootRecord, LayoutRecord]
-    render_pass: RenderPass
+    secrets: dict[Allowance, str]
+    advisories: tuple[AdvisoryAllowance, ...]
+    generated: tuple[GeneratedFile, ...]
+    implemented_documents: tuple[ImplementedDocument, ...]
+    root: tuple[RootRecord, ...]
+    layout: tuple[LayoutRecord, ...]
+
+
+@dataclass(frozen=True)
+class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry = LayoutAllowance]:
+    """The config parsed once and free of unknown tables; each method reads one table, so an error in a table refuses only
+    what reads it. A missing config is the empty document, which declares nothing."""
+
+    parsed: dict
+    side: ConfigSide = ConfigSide.HEAD
+
+    def _table(self, name: str) -> dict:
+        shape = TABLE_SHAPES[name]
+        table = config_entries.table_named(self.parsed, name, shape.example_on(self.side))
+        extra = set(table) - shape.keys
+        if extra and not shape.own_reader:
+            example = None if name in UNKNOWN_KEY_WITHOUT_EXAMPLE else shape.example_on(self.side)
+            raise config_entries.ConfigError(f"{config_entries.CONFIG_PATH} has {config_entries.unknown_keys(extra)} - {KNOWN_KEYS}", example)
+        return table
+
+    def gate(self) -> dict:
+        return self._table("gate")
+
+    def declarations(self) -> tuple[Declaration, ...]:
+        return _declarations(self.gate())
+
+    def mandatory_jobs(self) -> tuple[str, ...]:
+        """The gate's mandatory jobs, read leniently: a malformed `mandatory_jobs`, or a [gate] that is no table, lists none."""
+        gate = self.parsed.get("gate")
+        return _job_names(gate if isinstance(gate, dict) else {})
+
+    def secrets(self) -> dict[Allowance, str]:
+        return _parse_allowances(self._table("secrets"))
+
+    def advisories(self) -> tuple[AdvisoryAllowance, ...]:
+        return _advisory_allowances(self._table("advisories"))
+
+    def root(self) -> tuple[RootRecord, ...]:
+        return (base_root_entries if self.side is ConfigSide.BASE else root_allowances)(self._table("root"))
+
+    def layout(self) -> tuple[LayoutRecord, ...]:
+        return (base_layout_entries if self.side is ConfigSide.BASE else layout_allowances)(self._table("layout"))
+
+    def python(self) -> tuple[PythonAllowance, ...]:
+        return python_allowances(self._table("python"))
+
+    def compose(self) -> tuple[ComposeAllowance, ...]:
+        return compose_allowances(self._table("compose"))
+
+    def workflow(self) -> tuple[WorkflowAllowance, ...]:
+        return workflow_allowances(self._table("workflow"))
+
+    def generated(self) -> tuple[GeneratedFile, ...]:
+        return _generated_files(self._table("size"), self.mandatory_jobs())
+
+    def spec_citations(self) -> SpecCitationDeclarations:
+        table = self._table("spec_citations")
+        return SpecCitationDeclarations(_foreign_prefixes(table), _implemented_documents(table))
+
+    def render_pass_job(self) -> str | None:
+        """The job `[languages] render_pass` names, None where the key is absent."""
+        return _render_pass_job(self._table("languages"))
+
+
+def add_to_mandatory_jobs(job: str) -> str:
+    """The fix that lists a job in the gate's mandatory jobs: `job` is the quoted name, or a word for a job the fix already named."""
+    return f"add {job} to {MANDATORY_JOBS_KEY}"
 
 
 def secret_allowance_entry(allowance: Allowance) -> config_entries.ExampleLines:
@@ -303,18 +348,33 @@ def _refuse_unknown_secrets_keys(secrets: dict) -> None:
         raise config_entries.ConfigError(f"{config_entries.CONFIG_PATH} has {config_entries.unknown_keys(unknown)} in [secrets] - only allow exists")
 
 
-def _refuse_unknown_keys(document: dict, tables: dict[str, dict], examples: dict[str, config_entries.ExampleLines]) -> None:
-    unknown = set(document) - TABLE_SHAPES.keys()
-    example = None
-    for name, shape in TABLE_SHAPES.items():
-        if shape.own_reader:
-            continue
-        extra = set(tables[name]) - shape.keys
-        unknown |= extra
-        if extra and name not in UNKNOWN_KEY_WITHOUT_EXAMPLE:
-            example = examples[name]
+@overload
+def parse_document(text: str, side: Literal[ConfigSide.HEAD] = ConfigSide.HEAD) -> ConfigDocument: ...
+@overload
+def parse_document(text: str, side: ConfigSide) -> ConfigDocument[RootEntry, LayoutEntry]: ...
+def parse_document(text: str, side: ConfigSide = ConfigSide.HEAD) -> ConfigDocument[RootEntry, LayoutEntry]:
+    """The one parse of the config: TOML that holds only the tables that exist."""
+    parsed = config_entries.parse(text, EXAMPLE)
+    unknown = set(parsed) - TABLE_SHAPES.keys()
     if unknown:
-        raise config_entries.ConfigError(f"{config_entries.CONFIG_PATH} has {config_entries.unknown_keys(unknown)} - {KNOWN_KEYS}", example)
+        raise config_entries.ConfigError(f"{config_entries.CONFIG_PATH} has {config_entries.unknown_keys(unknown)} - {KNOWN_KEYS}")
+    return ConfigDocument(parsed, side)
+
+
+def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: ConfigDocument[RootRecord, LayoutRecord]) -> _Document[RootRecord, LayoutRecord]:
+    """Every table of the document, read in turn: the verdict and the door refuse the whole config for any one of them."""
+    gate = document.gate()
+    declarations = document.declarations()
+    secrets = document.secrets()
+    advisories = document.advisories()
+    root = document.root()
+    layout = document.layout()
+    for unread in (document.python, document.compose, document.workflow):
+        unread()
+    generated = document.generated()
+    implemented = document.spec_citations().implemented_documents
+    document.render_pass_job()
+    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout)
 
 
 @overload
@@ -322,38 +382,8 @@ def _validated_document(text: str, side: Literal[ConfigSide.HEAD]) -> _Document:
 @overload
 def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]: ...
 def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]:
-    """The one validation of the whole config: one parse, one unknown-key check, and every entry of every table; the base
-    side reads a root and a layout entry by its identity only."""
-    return _validated_parse(config_entries.parse(text, EXAMPLE), side)
-
-
-@overload
-def _validated_parse(document: dict, side: Literal[ConfigSide.HEAD]) -> _Document: ...
-@overload
-def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]: ...
-def _validated_parse(document: dict, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]:
-    base = side is ConfigSide.BASE
-    examples = {name: shape.example_on(side) for name, shape in TABLE_SHAPES.items()}
-    tables = {name: config_entries.table_named(document, name, examples[name]) for name in TABLE_SHAPES}
-    _refuse_unknown_keys(document, tables, examples)
-    gate = tables["gate"]
-    return _Document(
-        gate,
-        _declarations(gate),
-        AllowLists(
-            _parse_allowances(tables["secrets"]),
-            _advisory_allowances(tables["advisories"]),
-            (base_root_entries if base else root_allowances)(tables["root"]),
-            (base_layout_entries if base else layout_allowances)(tables["layout"]),
-            python_allowances(tables["python"]),
-            compose_allowances(tables["compose"]),
-            workflow_allowances(tables["workflow"]),
-            _generated_files(tables["size"], gate),
-            _foreign_prefixes(tables["spec_citations"]),
-            _implemented_documents(tables["spec_citations"]),
-        ),
-        RenderPass(_render_pass_job(tables["languages"]), _job_names(gate)),
-    )
+    """The one validation of the whole config; the base side reads a root and a layout entry by its identity only."""
+    return _validated(parse_document(text, side))
 
 
 def _render_pass_job(languages: dict) -> str | None:
@@ -433,8 +463,7 @@ def _read_advisory_allowance(entry: object, position: int) -> AdvisoryAllowance:
     return AdvisoryAllowance(identifier, lock, until, date, item, reason)
 
 
-def _generated_files(size: dict, gate: dict) -> tuple[GeneratedFile, ...]:
-    jobs = _job_names(gate)
+def _generated_files(size: dict, jobs: tuple[str, ...]) -> tuple[GeneratedFile, ...]:
     return config_entries.unique_entries(
         size, "generated", GENERATED_FILE_HEADING, GENERATED_FILE_EXAMPLE,
         lambda entry, position: _read_generated_file(entry, position, jobs), lambda generated: generated.path,
@@ -526,10 +555,8 @@ def _gate_settings[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: _
     jobs = _mandatory_jobs(document.gate)
     legacy = _legacy_mode(document.gate)
     return GateSettings(
-        jobs, legacy, document.declarations,
-        document.allow_lists.advisories, document.allow_lists.generated, document.allow_lists.implemented_documents,
-        _sonar(document.gate, legacy), tuple(document.allow_lists.secrets),
-        document.allow_lists.root, document.allow_lists.layout,
+        jobs, legacy, document.declarations, document.advisories, document.generated, document.implemented_documents,
+        _sonar(document.gate, legacy), tuple(document.secrets), document.root, document.layout,
     )
 
 
@@ -549,7 +576,7 @@ def read_gate_table(repo: Path) -> GateSettings:
     """The `[gate]` table alone, judged as the gate judges it; every other table belongs to the release a repository
     pins, which may require entries a newer quality refuses or the reverse. The allow lists stay empty."""
     document = config_entries.parse(_present(_read_config_text(repo)), EXAMPLE)
-    return _gate_settings(_validated_parse({"gate": document["gate"]} if "gate" in document else {}, ConfigSide.HEAD))
+    return _gate_settings(_validated(ConfigDocument({"gate": document["gate"]} if "gate" in document else {})))
 
 
 def runs_sonar(repo: Path) -> bool:
@@ -558,20 +585,13 @@ def runs_sonar(repo: Path) -> bool:
     return True if text is None else load_gate_settings(text, side=ConfigSide.HEAD).sonar
 
 
-def load_declarations(text: str | None) -> Declarations:
-    """Every list the repository allows or declares and its render-pass declaration; a missing config declares nothing.
-
-    The whole document is validated, as the gate does: the check and the verdict refuse an unknown key and a malformed
-    entry alike.
-    """
-    if text is None:
-        return Declarations()
-    document = _validated_document(text, ConfigSide.HEAD)
-    return Declarations(document.allow_lists, document.render_pass)
+def load_document(text: str | None) -> ConfigDocument:
+    """The head's config as the check reads it, table by table; a missing config declares nothing."""
+    return ConfigDocument({}) if text is None else parse_document(text)
 
 
-def read_declarations(repo: Path) -> Declarations:
-    return load_declarations(_read_config_text(repo))
+def read_document(repo: Path) -> ConfigDocument:
+    return load_document(_read_config_text(repo))
 
 
 def load_staged_secret_allowances(text: str | None) -> dict[Allowance, str]:
@@ -582,7 +602,7 @@ def load_staged_secret_allowances(text: str | None) -> dict[Allowance, str]:
     """
     if text is None:
         return {}
-    return _parse_allowances(config_entries.table_named(config_entries.parse(text, ALLOWANCE_EXAMPLE), "secrets", ALLOWANCE_EXAMPLE))
+    return ConfigDocument(config_entries.parse(text, ALLOWANCE_EXAMPLE)).secrets()
 
 
 def _parse_allowances(secrets: dict) -> dict[Allowance, str]:

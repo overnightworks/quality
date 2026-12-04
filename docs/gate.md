@@ -74,6 +74,8 @@ Each line has a reason:
   - CALLER-7: In quality's own repository each job skips that checkout and runs the tool from the commit under test.
   - CALLER-8: The tool is its own uv workspace root, so a caller's checkout above it can neither take it in nor
     configure it.
+  - CALLER-15: Each job sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
+  - CALLER-16: A caller's run without a pull request on any branch but the default cannot be judged; filter `push` to the default branch.
 
 - VERDICT-2: The verdict judges the jobs named in `quality/config.toml`:
 
@@ -130,8 +132,8 @@ mandatory_jobs = ["checks"]
   on stdout, all sharing one subject column:
   - VERDICT-23: the release that judges, first in every frame, a refusal's included: `· release  <tag>  this gate run`,
   - VERDICT-24: and in quality's own run `· release  this checkout  <version> · quality judges itself`;
-  - VERDICT-25: the base, `· base  compared  <branch> <base sha> · head <head sha>` with the pull request's head,
-  - VERDICT-26: or `· base  none  a push or merge group: no loosening judged`;
+  - VERDICT-25: the base, `· base  compared  <branch> <base sha> · head <head sha>` with the pull request's head, where `<base sha>` is that first parent (VERDICT-85),
+  - VERDICT-26: or `· base  none  no pull request: no loosening judged`;
   - VERDICT-27: the jobs, as one `✓ jobs  success  N mandatory jobs · M gate jobs` row when all are green,
   - VERDICT-28: else one row
     each, its event the job's conclusion in words,
@@ -151,6 +153,9 @@ mandatory_jobs = ["checks"]
   - VERDICT-30: on a pull request the loosenings, `✓ loosenings  none` or `! loosenings  N undeclared  M declared` (a count of none
     left out) with each loosening below it;
   - VERDICT-31: `! declarations  N unmatched` where a new entry (below) matches nothing.
+
+- VERDICT-85: On a pull request (`GITHUB_EVENT_NAME` is `pull_request`) the base is the first parent of the checked-out commit, the merge GitHub built of the pull request's head onto its base branch as it stood then.
+- VERDICT-87: Its configs, baselines, files and renames are compared against that base; the event's `pull_request.base.sha` is never read, since the event can still name the base of the pull request's last update.
 
 - VERDICT-32: One closing line follows, ending with the run's duration (its form: [the closing line](output.md#the-closing-line)):
   `✓ green · N mandatory jobs · 4s` (exit `0`)
@@ -174,8 +179,15 @@ mandatory_jobs = ["checks"]
     form `<NAME> is not …`,
   - VERDICT-45: each with the step
     `quality verdict runs as gate.yml's verdict step, which sets it` and its value never printed;
-  - CALLER-10: beside a
-    base the step also sets the pull request's number and head;
+  - CALLER-10: on a pull request the step sets its number and head;
+  - VERDICT-86: on a pull request, a checked-out commit that is not a merge of exactly two parents whose second is the pull request's head cannot be judged, before either side is read:
+  - VERDICT-88: its fact is `the checked-out commit is not the merge of the pull request's head <head, 7 characters> · its parents: <each, 7 characters, or none>`,
+  - VERDICT-89: and its step `quality verdict runs in gate.yml's verdict job, which checks out the pull request's merge`;
+  - VERDICT-91: a run without a pull request base whose ref is not the repository's default branch cannot be judged (exit `2`): its green would stand on a pull request's head sha with no loosening judged;
+  - VERDICT-92: that refusal's fact is `error: a run without a pull request is judged only on the default branch`; it prints no variable value (VERDICT-45);
+  - VERDICT-93: its step is `next: run it on the default branch, or let the pull request's own run judge it`;
+  - VERDICT-94: a `merge_group` run is exempt from VERDICT-91, and a run on the default branch is judged like a push;
+  - VERDICT-95: the default branch is `DEFAULT_BRANCH`, set by gate.yml's verdict step, and the ref is `GITHUB_REF_NAME`; either unset or empty is VERDICT-43's refusal, except on a pull request's or a merge group's run;
   - VERDICT-46: a jobs page that is not GitHub's jobs answer (not JSON, no `total_count`, a job whose `id`, `name` or `run_attempt`
     has the wrong type) cannot be judged;
   - VERDICT-47: a GitHub answer a re-run may clear names `re-run this run's failed jobs`.
@@ -238,10 +250,10 @@ reason = "the operator ruled the requirement shelf machinery out"
   example, fits only a `what` the verdict printed without an escape.
 - VERDICT-56: Any other text, another number included, declares
   nothing.
-- VERDICT-57: `item` is `#<n>` or `<owner>/<repo>#<n>` (ASCII letters, digits, `_`, `.` and `-`), `date` a TOML date without a
-  time, `reason` one non-empty line. A missing or extra key, a text date, two entries with one `what` or any other
-  malformed entry is exit `2` in `verdict` and in `check` (the `secret` and `advisory` rules), naming the entry and
-  showing this example;
+- VERDICT-90: `item` is `#<n>` or `<owner>/<repo>#<n>` (ASCII letters, digits, `_`, `.` and `-`), `date` a TOML date without a
+  time, `reason` one non-empty line.
+- VERDICT-57: A missing or extra key, a text date, two entries with one `what` or any other
+  malformed entry is exit `2` in `verdict`, naming the entry and showing this example;
 - VERDICT-58: `check secrets --staged` reads only `[secrets]`.
 - VERDICT-59: Only new entries declare: those the head holds and the base does not, compared as a whole entry. An inherited entry
   is never red and declares nothing, so a later pull request that loosens the same way again needs its own entry with
@@ -249,7 +261,7 @@ reason = "the operator ruled the requirement shelf machinery out"
 - VERDICT-60: A new entry that matches no
   loosening of the pull request is red: it stands under `! declarations  1 unmatched` as the door shows it. A base
   without `quality/config.toml` (the adoption) holds no entry, so every entry there is new and matches nothing.
-- VERDICT-61: Without a base (push, `merge_group`) no entry, allowance, root or layout entry, generated-file or
+- VERDICT-61: Without a base (no pull request) no entry, allowance, root or layout entry, generated-file or
   implemented-document declaration is judged.
 - VERDICT-62: A declared loosening stays red (exit `1`) and says so: below its row it stands as
   `! mandatory job "…" removed · overnightworks/songmaker#1345 of 2026-10-20`, with `reason: …` beneath.

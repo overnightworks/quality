@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -283,17 +284,22 @@ def leak_scan_words(words: tuple[str, ...], repo: Path) -> list[str]:
 SECRET_COMMANDS = [pytest.param((CHECK_WORD,), id="check"), pytest.param(STAGED_WORDS, id="staged")]
 
 
+@pytest.fixture
+def scratch_parent(tmp_path):
+    parent = tmp_path / "scratch-parent"
+    parent.mkdir()
+    return parent
+
+
 @pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("words", SECRET_COMMANDS)
 @pytest.mark.parametrize("failure", ["none", *FAILING_REPORTS])
 def test_the_key_reaches_no_output_and_no_file_and_the_scratch_directory_is_gone(
-    keyed_repo, installed_scanners, use_mise, tmp_path, monkeypatch, capsys, failure, words
+    keyed_repo, installed_scanners, use_mise, tmp_path, scratch_parent, monkeypatch, capsys, failure, words
 ):
     """SECRET-9, SECRET-10: after a normal run, a gitleaks failure, a stall and a parse error nothing holds the key and
     the scratch directory is gone."""
-    scratch_parent = tmp_path / "scratch-parent"
-    scratch_parent.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(scratch_parent))
     if failure == "gitleaks-stalls":
         monkeypatch.setattr(deadline, "RUN_DEADLINE_SECONDS", 1)
@@ -309,25 +315,75 @@ def test_the_key_reaches_no_output_and_no_file_and_the_scratch_directory_is_gone
     assert list(scratch_parent.iterdir()) == []
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize("words", SECRET_COMMANDS)
-def test_a_sigterm_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scanners, tmp_path, words):
-    """SECRET-9: a SIGTERM while gitleaks holds the unredacted report deletes the scratch directory."""
-    scratch_parent = tmp_path / "scratch-parent"
-    scratch_parent.mkdir()
-    fake_gitleaks(served_scanners, on_scan=FAILING_REPORTS["gitleaks-stalls"])
-    argv = [*MODULE_DOOR, *leak_scan_words(words, keyed_repo)]
-    scanner = subprocess.Popen(argv, cwd=keyed_repo, env=os.environ | {"TMPDIR": str(scratch_parent)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+@contextmanager
+def scan_holding_report(repo, scanners, scratch_parent, words, launcher=()):
+    """A scan of `repo` stopped while gitleaks holds its report in a scratch directory below `scratch_parent`, ended
+    with the process on exit."""
+    fake_gitleaks(scanners, on_scan=FAILING_REPORTS["gitleaks-stalls"])
+    argv = [*launcher, *MODULE_DOOR, *leak_scan_words(words, repo)]
+    scanner = subprocess.Popen(argv, cwd=repo, env=os.environ | {"TMPDIR": str(scratch_parent)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         deadline = time.monotonic() + 30
         while not list(scratch_parent.glob("*/report.json")):
             assert time.monotonic() < deadline, "gitleaks never wrote its report"
             time.sleep(0.05)
-        scanner.terminate()
-        assert scanner.wait(timeout=30) == 128 + signal.SIGTERM
+        yield scanner
     finally:
         scanner.kill()
         scanner.communicate()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("words", SECRET_COMMANDS)
+@pytest.mark.parametrize("caught", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT], ids=lambda caught: caught.name)
+def test_a_catchable_termination_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scanners, scratch_parent, words, caught):
+    """SECRET-9, SECRET-30: a SIGTERM, SIGHUP or SIGQUIT while gitleaks holds the unredacted report deletes the scratch
+    directory and ends the scan with 128 plus the signal."""
+    with scan_holding_report(keyed_repo, served_scanners, scratch_parent, words) as scanner:
+        scanner.send_signal(caught)
+        assert scanner.wait(timeout=30) == 128 + caught
+    assert list(scratch_parent.iterdir()) == []
+
+
+def children_of(parent_pid: int) -> list[int]:
+    listed = subprocess.run(["pgrep", "-P", str(parent_pid)], capture_output=True, text=True, check=False)
+    return [int(pid) for pid in listed.stdout.split()]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("words", SECRET_COMMANDS)
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [(signal.SIGTERM, signal.SIGHUP), (signal.SIGHUP, signal.SIGTERM), (signal.SIGQUIT, signal.SIGHUP)],
+    ids=lambda caught: caught.name,
+)
+def test_two_catchable_terminations_in_a_burst_leave_no_scratch_directory_and_no_gitleaks(
+    keyed_repo, served_scanners, scratch_parent, words, first, second
+):
+    """SECRET-30: a second unwound signal arriving while the first unwinds does not abort the removal of the scratch
+    directory or the kill of gitleaks' process group. The exit is 128 plus a signal handled, or the second signal's own
+    default action when it lands after the unwind finished and the handlers are back."""
+    with scan_holding_report(keyed_repo, served_scanners, scratch_parent, words) as scanner:
+        gitleaks_groups = children_of(scanner.pid)
+        assert gitleaks_groups
+        scanner.send_signal(first)
+        scanner.send_signal(second)
+        assert scanner.wait(timeout=30) in {128 + first, 128 + second, -second}
+    assert list(scratch_parent.iterdir()) == []
+    for group in gitleaks_groups:
+        with pytest.raises(ProcessLookupError):
+            os.killpg(group, 0)
+
+
+@pytest.mark.integration
+def test_a_hangup_ignored_at_start_does_not_end_the_scan(keyed_repo, served_scanners, scratch_parent):
+    """SECRET-31: a scan started with SIGHUP ignored, as under `nohup`, outlives a hangup; its SIGTERM still unwinds."""
+    with scan_holding_report(keyed_repo, served_scanners, scratch_parent, (CHECK_WORD,), launcher=["nohup"]) as scanner:
+        scanner.send_signal(signal.SIGHUP)
+        with pytest.raises(subprocess.TimeoutExpired):
+            scanner.wait(timeout=1)
+        scanner.send_signal(signal.SIGTERM)
+        assert scanner.wait(timeout=30) == 128 + signal.SIGTERM
     assert list(scratch_parent.iterdir()) == []
 
 

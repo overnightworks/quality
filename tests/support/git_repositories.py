@@ -57,6 +57,20 @@ def head_commit(repo: Path) -> str:
     ).stdout.strip()
 
 
+def merge_onto(repo: Path, base: str) -> str:
+    """Makes HEAD the merge GitHub builds of the pull request's head, the commit HEAD names, onto `base`: parents
+    `[base, head]`, never a fast-forward even where the head holds the base, the index and work tree as they were.
+    A head that is the base itself gets an empty commit of its own, since a commit is no parent of itself. Returns
+    the head's sha."""
+    head = head_commit(repo)
+    if head == base:
+        head = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "head").stdout.strip()
+    tree = git(repo, "merge-tree", "--write-tree", base, head).stdout.splitlines()[0]
+    merge = git(repo, "commit-tree", tree, "-p", base, "-p", head, "-m", "merge").stdout.strip()
+    git(repo, "reset", "-q", "--soft", merge)
+    return head
+
+
 def put(path: Path, content: str | bytes | None) -> None:
     """Writes `content` to `path`, or removes the file when `content` is None."""
     if content is None:

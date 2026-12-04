@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import checkout, pin_lag
+from quality import checkout, pin, pin_lag
 from quality.deadline import RunDeadline
 from quality.report import CannotJudge, Finding, FindingEvent
 from quality.rules import Area, Rule
@@ -123,6 +123,15 @@ def test_a_repository_pinning_its_gate_in_two_workflows_at_one_release_is_judged
     assert len(findings_of(repo)) == 1
 
 
+def test_workflows_pinning_two_releases_give_no_lag_finding_and_the_unknown_pin_is_refused(caller, released, capsys):
+    """PINLAG-5."""
+    released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
+    other = gate_call("v0.10.0")[WORKFLOW_FILE]
+    repo = caller({**gate_call("v0.9.0"), ".github/workflows/other.yml": other})
+    code, _, err = fixed(capsys, repo, *CHECK_WORKFLOWS, judging=pin.judge_here)
+    assert (code, findings_of(repo), "pin one release in every workflow" in err) == (2, [], True), err
+
+
 def test_quality_s_own_checkout_is_not_judged_and_reads_nothing(caller, monkeypatch, capsys):
     """PINLAG-5: a read of the unserved gate repository would refuse the area."""
     monkeypatch.setattr(pin_lag, "RETRY_DELAYS_SECONDS", (0, 0, 0))
@@ -175,9 +184,9 @@ def test_a_run_that_does_not_judge_the_workflows_area_reads_no_remote(caller, pu
     assert (code, is_clean(out)) == (0, True), out
 
 
-def test_a_configuration_key_for_the_bound_is_unknown_and_the_bound_stays(caller, released, capsys):
+def test_a_configuration_key_for_the_bound_moves_nothing(caller, released, capsys):
     """PINLAG-6."""
     released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
     config = {"quality/config.toml": '[gate]\nmandatory_jobs = ["checks"]\npin_lag_days = 30\n'}
     code, out, _ = fixed(capsys, caller({**gate_call("v0.9.0"), **config}), *CHECK_WORKFLOWS)
-    assert (code, "unknown key pin_lag_days" in out, "behind" in out) == (2, True, True), out
+    assert (code, "behind" in out) == (1, True), out

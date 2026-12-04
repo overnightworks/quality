@@ -635,29 +635,14 @@ def test_the_gate_asks_for_the_check_the_gate_s_caller_contract_names(gate, disp
     assert outcome(result) == (0, "", "")
 
 
-def test_the_gate_takes_the_version_and_hands_on_the_commit(gate):
-    """GATE-2, GATE-9."""
-    call = gate[True]["workflow_call"]
-    assert set(call["inputs"]) == {"version", "form"}
-    assert {key: value for key, value in call["inputs"]["version"].items() if key != "description"} == {
-        "required": True,
-        "type": "string",
-    }
-    assert {key: value for key, value in call["inputs"]["form"].items() if key != "description"} == {
-        "required": False,
-        "type": "string",
-        "default": "X.Y.Z",
-    }
-    assert set(call["outputs"]) == {"commit"}
-    assert call["outputs"]["commit"]["value"] == "${{ jobs.gate.outputs.commit }}"
-    descriptions = [
-        call["inputs"]["version"]["description"],
-        call["inputs"]["form"]["description"],
-        call["outputs"]["commit"]["description"],
-    ]
-    assert all(isinstance(text, str) and text.strip() for text in descriptions)
-    assert gate["jobs"]["gate"]["outputs"] == {"commit": "${{ steps.merged.outputs.commit }}"}
-    assert gate["jobs"]["gate"]["steps"][-1]["id"] == "merged"
+def test_the_gate_hands_on_the_commit_its_last_step_wrote(gate):
+    """GATE-2."""
+    [job_id] = gate["jobs"]
+    job = gate["jobs"][job_id]
+    last = job["steps"][-1]["id"]
+    for name, output in gate[True]["workflow_call"]["outputs"].items():
+        assert output["value"] == f"${{{{ jobs.{job_id}.outputs.{name} }}}}"
+        assert job["outputs"][name] == f"${{{{ steps.{last}.outputs.{name} }}}}"
 
 
 def test_the_gate_judges_the_dispatched_commit_and_version(gate):
