@@ -1,0 +1,7 @@
+claim_id = "a3eaa701f0774c118f71e39ff235ab7e"
+agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
+role = "builder"
+base = "56d8dc9d5f9601078e882222a1a8af0034c0af68"
+branch = "fix/spec-forms-test-twin"
+scope = ["tests/test_spec_citations_forms.py"]
+opened_commit = "b8527fb61294293fb2fca85428d653e50351a4d2"
