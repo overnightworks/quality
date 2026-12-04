@@ -16,6 +16,7 @@ from tests.support.specs import (
     foreign_entry,
     found,
     implemented_entry,
+    ruled,
     spec_with,
     spec_without_authority,
 )
@@ -154,9 +155,9 @@ def test_only_tracked_markdown_files_define(build_repo):
 @pytest.mark.parametrize(
     "files",
     [
-        {"a.md": "- X-1: a rule.\n", "b.md": "- X-1: a rule.\n"},
-        {"a.md": "- X-1: a rule.\n\n  | X-1 | row |\n"},
-        {"a.md": "- X-1: a rule.\n\n# Table\n\n| ID | Text |\n| --- | --- |\n| X-1 | row |\n"},
+        {"a.md": ruled("- X-1: a rule.\n"), "b.md": ruled("- X-1: a rule.\n")},
+        {"a.md": ruled("- X-1: a rule.\n\n  | X-1 | row |\n")},
+        {"a.md": ruled("- X-1: a rule.\n\n# Table\n\n| ID | Text |\n| --- | --- |\n| X-1 | row |\n")},
     ],
     ids=["two files", "an item and a row", "an item and a row of an ID table"],
 )
@@ -321,7 +322,9 @@ def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("spec", "event"), [(["- X-2: b."], "undefined"), (["- X-1 (retired)."], "retired")], ids=["defined nowhere", "retired"]
+    ("spec", "event"),
+    [(spec_with("- X-2: b."), "undefined"), (spec_without_authority("- X-1 (retired)."), "retired")],
+    ids=["defined nowhere", "retired"],
 )
 @pytest.mark.parametrize(
     ("citing", "path", "line"),
@@ -333,7 +336,7 @@ def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_
 )
 def test_a_citation_of_an_undefined_or_retired_id_is_a_finding_at_the_citing_test(build_repo, spec, event, citing, path, line):
     """CITE-25: `undefined` for an ID defined nowhere and `retired` for a retired one, at the test that cites it, without a table."""
-    repo = build_repo({**spec_with(*spec), **citing})
+    repo = build_repo({**spec, **citing})
     assert [row for row in found(repo) if row[0] != "uncited"] == [(event, path, line)]
 
 
@@ -341,7 +344,7 @@ def test_a_citation_of_an_undefined_or_retired_id_is_a_finding_at_the_citing_tes
 def test_every_test_that_cites_an_undefined_id_is_a_finding(build_repo):
     """CITE-25."""
     tests = {"tests/test_a.py": 'def test_one():\n    """Z-1: it."""\n\n\ndef test_two():\n    """Z-1: it."""\n'}
-    assert found(build_repo({**spec_with("- X-1 (retired)."), **tests})) == [
+    assert found(build_repo({**spec_without_authority("- X-1 (retired)."), **tests})) == [
         ("undefined", "tests/test_a.py", 1),
         ("undefined", "tests/test_a.py", 5),
     ]
@@ -433,7 +436,7 @@ def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refus
 
 
 CALLING = "docs/calling.md"
-OWNED = {CALLING: "- CALLING-1: a rule.\n- CALLING-2: another.\n"}
+OWNED = {CALLING: ruled("- CALLING-1: a rule.\n- CALLING-2: another.\n")}
 
 
 @pytest.mark.integration
@@ -460,9 +463,9 @@ def test_a_prefix_is_compared_exactly_to_the_part_before_the_last_number(build_r
 
 
 CONFLICTS = {
-    "a live ID of the prefix defined here": (["- LANG-7: a."], "", [("uncited", SPEC, 2), ("conflict", CONFIG_PATH, None)]),
+    "a live ID of the prefix defined here": (spec_with("- LANG-7: a."), "", [("uncited", SPEC, 2), ("conflict", CONFIG_PATH, None)]),
     "a retired ID of the prefix defined here and cited": (
-        ["- LANG-7 (retired)."], "LANG-7: it.", [("conflict", CONFIG_PATH, None), ("retired", "tests/test_a.py", 1)]
+        spec_without_authority("- LANG-7 (retired)."), "LANG-7: it.", [("conflict", CONFIG_PATH, None), ("retired", "tests/test_a.py", 1)]
     ),
 }
 
@@ -471,7 +474,7 @@ CONFLICTS = {
 @pytest.mark.parametrize(("spec", "docstring", "expected"), CONFLICTS.values(), ids=CONFLICTS.keys())
 def test_a_declared_prefix_the_tree_defines_is_a_conflict_and_its_ids_are_judged_as_any_other(build_repo, spec, docstring, expected):
     """CITE-19, CITE-30: the declaration is `conflict` at the config, and the local ID is judged locally."""
-    files = {**spec_with(*spec), **(cited_by_python(docstring) if docstring else {}), **declaring(foreign_entry("LANG"))}
+    files = {**spec, **(cited_by_python(docstring) if docstring else {}), **declaring(foreign_entry("LANG"))}
     assert found(build_repo(files)) == expected
 
 
@@ -507,7 +510,7 @@ def test_a_declared_prefix_no_foreign_citation_matches_is_unused(build_repo):
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("declared", "findings"),
-    [(True, []), (False, [("uncited", CALLING, 1), ("uncited", CALLING, 2)])],
+    [(True, []), (False, [("uncited", CALLING, 2), ("uncited", CALLING, 3)])],
     ids=["declared", "undeclared"],
 )
 def test_an_id_of_a_declared_document_is_not_uncited(build_repo, declared, findings):
@@ -524,10 +527,10 @@ def test_an_id_of_a_declared_document_that_the_repositorys_own_test_cites_counts
 
 
 JUDGED_IN_A_DECLARED_DOCUMENT = {
-    "a second definition": ({"docs/a.md": "- CALLING-1: first.\n", CALLING: "- CALLING-1: again.\n- CALLING-2: b.\n"}, {}, [("uncited", "docs/a.md", 1), ("duplicate", CALLING, 1)]),
-    "a duplicate inside it": ({CALLING: "- CALLING-1: a.\n- CALLING-1: b.\n"}, {}, [("duplicate", CALLING, 2)]),
-    "a retired citation": ({CALLING: "- CALLING-1 (retired).\n- CALLING-2: b.\n"}, cited_by_python("CALLING-1: it."), [("retired", "tests/test_a.py", 1)]),
-    "an undefined citation": ({CALLING: "- CALLING-1: a.\n"}, cited_by_python("CALLING-9: it."), [("undefined", "tests/test_a.py", 1)]),
+    "a second definition": ({"docs/a.md": ruled("- CALLING-1: first.\n"), CALLING: ruled("- CALLING-1: again.\n- CALLING-2: b.\n")}, {}, [("uncited", "docs/a.md", 2), ("duplicate", CALLING, 2)]),
+    "a duplicate inside it": ({CALLING: ruled("- CALLING-1: a.\n- CALLING-1: b.\n")}, {}, [("duplicate", CALLING, 3)]),
+    "a retired citation": ({CALLING: ruled("- CALLING-1 (retired).\n- CALLING-2: b.\n")}, cited_by_python("CALLING-1: it."), [("retired", "tests/test_a.py", 1)]),
+    "an undefined citation": ({CALLING: ruled("- CALLING-1: a.\n")}, cited_by_python("CALLING-9: it."), [("undefined", "tests/test_a.py", 1)]),
 }
 
 
