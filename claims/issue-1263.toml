@@ -1,0 +1,8 @@
+claim_id = "86161289bbcc4059a949a51a1646c3be"
+agent = "Claude 25423665-01ee-4f0e-bacd-cd90ddad5b88"
+role = "builder"
+base = "4ea10d27893828a6d0c474763f26f8d9feecb68d"
+branch = "claude/issue-1263-release-v0-31-0-private-name-in-both-hal"
+scope = [".github/workflows/gate.yml", "docs/commands.md", "docs/gate.md", "docs/rules.md", "src/quality/private_names.py", "src/quality/rules.py", "tests"]
+opened_commit = "b4f153299447c46ec9a6baf752f3f7aba5441a60"
+whole_reason = "One release pull request: the release constants, the halves flip with quality's own test places, the gate pins, the sentences that name the release and the matrix cases that prove it change together, since any part alone tags a release that lies about itself."
