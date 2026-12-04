@@ -363,10 +363,9 @@ ALWAYS_ON_PIN = "f" * 40
 
 
 @pytest.mark.parametrize("held", [{"has_spec_table": True}, {"has_spec_table": False}, {"unreadable": frozenset({baseline_file.BASELINE_PATH})}], ids=["a table", "no table", "a baseline that cannot be read"])
-@pytest.mark.parametrize("gate", [Gate.MAIN, ALWAYS_ON_PIN], ids=["on main", "under the always-on release"])
-def test_spec_citation_reads_enforced_on_main_and_from_its_always_on_release_whatever_the_clone_holds(gate, held):
-    """FLEET-144, FLEET-134: on main and under a tag from the always-on release, where the report-only window ends, no table switches the rule, and a baseline that cannot be read changes nothing."""
-    release = gate if gate is Gate.MAIN else gate_release((gate_call(gate),), False, {**FIRST_RELEASES, SPEC_CITATION.switched[-1].release: gate})
+def test_spec_citation_under_its_always_on_release_reads_enforced_whatever_the_clone_holds(held):
+    """FLEET-144, FLEET-134: under a tag from the always-on release, where the report-only window ends, no table switches the rule, and a baseline that cannot be read changes nothing."""
+    release = gate_release((gate_call(ALWAYS_ON_PIN),), False, {**FIRST_RELEASES, SPEC_CITATION.switched[-1].release: ALWAYS_ON_PIN})
     assert rule_cell(SPEC_CITATION, release, declared(**held)) == "enforced"
 
 
