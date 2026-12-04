@@ -1,0 +1,8 @@
+claim_id = "40130343e1e84348bb2b9667ddf241fd"
+agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
+role = "builder"
+base = "bf92774f4c1448a15d88f6006edd0262842c66f6"
+branch = "claude/issue-882-gated-repo-verdict-required"
+scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "docs/gate.md", "pyproject.toml", "src/quality/base_branch.py", "src/quality/branch_rules.py", "src/quality/cli_help.py", "src/quality/fleet.py", "src/quality/fleet_matrix.py", "src/quality/gate_calls.py", "src/quality/merge.py", "src/quality/verdict.py", "tests/conftest.py", "tests/support/fleet.py", "tests/test_branch_rules.py", "tests/test_cli_help.py", "tests/test_fleet.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py", "tests/test_fleet_report.py", "tests/test_rules.py"]
+opened_commit = "2130e3fed5ad1d2bddd04369865bb72e61f26125"
+whole_reason = "The read, the row, the matrix cell and the exit are one decision, what the report calls gated and required; the matrix move is what keeps fleet.py below the size ratchet once they land, the check name's move down to gate_calls is the only way fleet can share it, and branch_rules is the one owner of the endpoint the door already reads. Nine production files, about 315 lines added and 180 removed, most of them the verbatim move."
