@@ -8,26 +8,34 @@ from tests.support.git_repositories import git
 from tests.support.workflow_calls import calling
 
 
-@pytest.mark.parametrize("workflow_file", ["gate.yml", "codeql.yml"])
+@pytest.mark.parametrize("target", [gate_calls.GATE_PATH, gate_calls.CODEQL_PATH, gate_calls.INSTALL_PATH])
 @pytest.mark.parametrize("prefix", ["./", "$/"])
-def test_a_local_reference_to_the_gates_own_file_is_a_call_without_a_ref(prefix, workflow_file):
-    """HELP-7, FLEET-8: `./` and `$/` both name the repository's own copy."""
-    uses = f"{prefix}.github/workflows/{workflow_file}"
-    assert gate_calls.calls_of(uses, workflow_file, ".github/workflows/ci.yml", None) == [gate_calls.Call(None, ".github/workflows/ci.yml", None)]
+def test_a_local_reference_to_the_gates_own_file_is_a_call_without_a_ref(prefix, target):
+    """HELP-7, FLEET-8, INSTALL-9: `./` and `$/` both name the repository's own copy of a workflow or of the install action."""
+    assert gate_calls.calls_of(f"{prefix}{target}", target, ".github/workflows/ci.yml", None) == [gate_calls.Call(None, ".github/workflows/ci.yml", None)]
 
 
 def test_the_gates_owner_and_repository_names_are_read_whatever_their_case():
     """FLEET-11: GitHub reads `uses:` owner and repository case-insensitively."""
     uses = "OvernightWorks/Quality/.github/workflows/gate.yml@v1"
-    assert gate_calls.calls_of(uses, "gate.yml", ".github/workflows/ci.yml", "v1.0.0") == [gate_calls.Call("v1", ".github/workflows/ci.yml", "v1.0.0")]
+    assert gate_calls.calls_of(uses, gate_calls.GATE_PATH, ".github/workflows/ci.yml", "v1.0.0") == [gate_calls.Call("v1", ".github/workflows/ci.yml", "v1.0.0")]
 
 
 def gate_uses(ref: str) -> str:
     return f"{checkout.GATE_REPOSITORY}/.github/workflows/gate.yml@{ref}"
 
 
+def install_uses(ref: str) -> str:
+    return f"{checkout.GATE_REPOSITORY}/{gate_calls.INSTALL_PATH}@{ref}"
+
+
 def jobs(*uses_lines: str) -> str:
     return calling(*uses_lines, on="on: push\n")
+
+
+def jobs_and_install_step(install_line: str, *gate_lines: str) -> str:
+    """Workflow text with a gate call per line of `gate_lines` and a job whose one step uses the install action."""
+    return jobs(*gate_lines) + f"  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {install_line}\n"
 
 
 def gate_calls_of(repo: Path, name: str) -> tuple[gate_calls.Call, ...]:
@@ -140,6 +148,29 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
             ),
             id="two pins",
         ),
+        pytest.param(
+            {"ci.yml": "{pinned_with_action}"}, (), (), (), lambda commit: gate_calls.GatePin(commit, "v0.10.0", (".github/workflows/ci.yml",)),
+            id="the install action at the gate's commit and release",
+        ),
+        pytest.param(
+            {"ci.yml": "{pinned_with_older_action}"}, (), (), (),
+            lambda commit: unknown(
+                "the workflows pin v0.9.2 in .github/workflows/ci.yml and v0.10.0 in .github/workflows/ci.yml", "pin one release in every workflow"
+            ),
+            id="the install action at another release than the gate",
+        ),
+        pytest.param({"ci.yml": "{action_only}"}, (), (), (), lambda commit: gate_calls.NoGatePin(), id="the install action pinned and no gate call"),
+        pytest.param(
+            {"ci.yml": "{own_with_own_action}"}, ("https://github.com/{gate}",), (), (), lambda commit: gate_calls.OwnGate(),
+            id="quality's own gate.yml and install action",
+        ),
+        pytest.param(
+            {"ci.yml": "{pinned_with_tagged_action}"}, (), (), (), lambda commit: not_pinned(".github/workflows/ci.yml"), id="the install action pinned by tag",
+        ),
+        pytest.param(
+            {"ci.yml": "{pinned_with_bare_action}"}, (), (), (), lambda commit: not_pinned(".github/workflows/ci.yml"),
+            id="the install action pinned without its comment",
+        ),
         pytest.param({"ci.yml": "{branch}"}, (), (), (), lambda commit: not_pinned(".github/workflows/ci.yml"), id="a branch ref"),
         pytest.param({"ci.yml": "{bare}"}, (), (), (), lambda commit: not_pinned(".github/workflows/ci.yml"), id="no comment"),
         pytest.param(
@@ -164,8 +195,8 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
     ],
 )
 def test_the_gate_pin_of_a_checkout_is_one_state(build_repo, files, remotes, settings, deleted, expected):
-    """PIN-8, PIN-9, HELP-5, HELP-7: the tracked workflows pin no gate, quality's own, one release, or an unknown pin
-    with its reason."""
+    """PIN-8, PIN-9, HELP-5, HELP-7, INSTALL-8, INSTALL-9: the tracked workflows pin no gate, quality's own, one release
+    (the gate's and the install action's), or an unknown pin with its reason."""
     commit, older = "5e" * 20, "4d" * 20
     words = {
         "gate": checkout.GATE_REPOSITORY,
@@ -173,6 +204,12 @@ def test_the_gate_pin_of_a_checkout_is_one_state(build_repo, files, remotes, set
         "own": jobs("./.github/workflows/gate.yml"),
         "own_and_pin": jobs("$/.github/workflows/gate.yml", f"{gate_uses(commit)} # v0.10.0"),
         "pinned": jobs(f"{gate_uses(commit)} # v0.10.0"),
+        "pinned_with_action": jobs_and_install_step(f"{install_uses(commit)} # v0.10.0", f"{gate_uses(commit)} # v0.10.0"),
+        "pinned_with_older_action": jobs_and_install_step(f"{install_uses(older)} # v0.9.2", f"{gate_uses(commit)} # v0.10.0"),
+        "pinned_with_tagged_action": jobs_and_install_step(f"{install_uses('v0.10.0')} # v0.10.0", f"{gate_uses(commit)} # v0.10.0"),
+        "pinned_with_bare_action": jobs_and_install_step(install_uses(commit), f"{gate_uses(commit)} # v0.10.0"),
+        "action_only": jobs_and_install_step(f"{install_uses(commit)} # v0.10.0"),
+        "own_with_own_action": jobs_and_install_step(f"$/{gate_calls.INSTALL_PATH}", f"$/{gate_calls.GATE_PATH}"),
         "upper_pinned": jobs(f"{gate_uses(commit.upper())} # v0.10.0"),
         "aliased": jobs(f"&pin {gate_uses(commit)} # v0.10.0", "*pin # v0.9.2"),
         "block_aliased": f"on: push\nx-pin: &pin |-\n  {gate_uses(commit)}\njobs:\n  job0:\n    uses: *pin # v0.9.2\n",

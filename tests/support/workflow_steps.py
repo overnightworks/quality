@@ -7,7 +7,11 @@ from pathlib import Path
 
 import yaml
 
+from quality import gate_calls
+
 WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
+INSTALL_ACTION = WORKFLOWS.parents[1] / gate_calls.INSTALL_PATH / "action.yml"
+INSTALL_ACTION_JOB = "install"
 FORMAT_STEP = "Refuse a malformed version"
 GITHUB_SHELL = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
 FAKE_GH = """\
@@ -59,14 +63,32 @@ def workflow(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
+def install_action() -> dict:
+    """The install action read as a workflow of one job, `install`, whose steps are the action's, so its steps are read
+    with the helpers below as the steps of any workflow."""
+    action = yaml.safe_load(INSTALL_ACTION.read_text(encoding="utf-8"))
+    return {**action, "jobs": {INSTALL_ACTION_JOB: {"steps": action["runs"]["steps"]}}}
+
+
 def step(loaded: dict, job: str, name: str) -> dict:
     return next(candidate for candidate in loaded["jobs"][job]["steps"] if candidate["name"] == name)
 
 
+def steps_using(loaded: dict, job: str, action: str) -> list[dict]:
+    return [candidate for candidate in loaded["jobs"][job]["steps"] if str(candidate.get("uses", "")).startswith(f"{action}@")]
+
+
 def the_step_using(workflow_name: str, job: str, action: str) -> dict:
     """The one step of `job` that runs `action`; a job with none or several fails."""
-    steps = [candidate for candidate in workflow(workflow_name)["jobs"][job]["steps"] if str(candidate.get("uses", "")).startswith(f"{action}@")]
+    steps = steps_using(workflow(workflow_name), job, action)
     assert len(steps) == 1, f"{workflow_name} {job} must run {action} in exactly one step, it has {len(steps)}"
+    return steps[0]
+
+
+def the_install_action_step_using(action: str) -> dict:
+    """The one step of the install action that runs `action`."""
+    steps = steps_using(install_action(), INSTALL_ACTION_JOB, action)
+    assert len(steps) == 1, f"the install action must run {action} in exactly one step, it has {len(steps)}"
     return steps[0]
 
 

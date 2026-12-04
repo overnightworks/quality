@@ -1,69 +1,23 @@
-import posixpath
 import re
 
-import pytest
-
-from tests.support.workflow_steps import the_step_using, workflow
+from tests.support.workflow_steps import the_install_action_step_using
 
 MISE_ACTION_NAME = "jdx/mise-action"
 MISE_ACTION = re.compile(rf"{re.escape(MISE_ACTION_NAME)}@[0-9a-f]{{40}}")
 GIVEN_FALSE = ("cache", "env", "export_path", "add_shims_to_path")
 
 
-def test_the_check_job_installs_the_scanners_through_one_pinned_mise_step():
+def test_the_install_action_installs_the_scanners_through_one_pinned_mise_step():
     """CALLER-1, CALLER-2: one mise-action pinned by commit, a release and its binary's checksum, installing from the lock."""
-    gate_step = the_step_using("gate.yml", "check", MISE_ACTION_NAME)
-    given = gate_step["with"]
-    assert MISE_ACTION.fullmatch(gate_step["uses"].split(" ")[0]), gate_step["uses"]
+    mise_step = the_install_action_step_using(MISE_ACTION_NAME)
+    given = mise_step["with"]
+    assert MISE_ACTION.fullmatch(mise_step["uses"].split(" ")[0]), mise_step["uses"]
     assert re.fullmatch(r"[0-9a-f]{64}", given["sha256"])
     assert given["version"]
-    assert given["working_directory"].endswith("src/quality/mise")
     assert given["install_args"] == "--locked"
     assert [given[name] for name in GIVEN_FALSE] == [False] * len(GIVEN_FALSE)
 
 
-OPTIONAL_SUBDIRECTORY = re.compile(r"env\.TOOL_DIR != '(?P<root>[^']*)' && format\('(?P<template>[^']*)', env\.TOOL_DIR\) \|\| '(?P<otherwise>[^']*)'")
-
-
-def rendered(expression: str, tool_dir: str) -> str:
-    """The workflow `expression` with `github.workspace` as `/work` and `env.TOOL_DIR` as `tool_dir`; only the forms the workflows use are understood."""
-
-    def evaluate(match: re.Match) -> str:
-        text = match[1]
-        if text == "github.workspace":
-            return "/work"
-        optional = OPTIONAL_SUBDIRECTORY.fullmatch(text)
-        assert optional, f"the test does not understand the expression {text!r}"
-        # GitHub compares strings without regard to case.
-        if tool_dir.casefold() == optional["root"].casefold():
-            return optional["otherwise"]
-        return optional["template"].replace("{0}", tool_dir)
-
-    return re.sub(r"\$\{\{ (.*?) \}\}", evaluate, expression)
-
-
-@pytest.mark.parametrize(("workflow", "job", "tool_dir"), [("gate.yml", "check", "."), ("gate.yml", "check", ".gate-tool"), ("ci.yml", "tests", ".")])
-def test_the_ceiling_of_mise_is_the_normalised_parent_of_the_manifest_directory(workflow, job, tool_dir):
-    """CALLER-3, CALLER-4: trust protects nothing in CI, so mise must never read above the manifest's parent, whatever spelling of the path it compares."""
-    step = the_step_using(workflow, job, MISE_ACTION_NAME)
-    manifest_directory = step["with"]["working_directory"].replace("${{ env.TOOL_DIR }}", tool_dir)
-    expected = posixpath.normpath("/work/" + manifest_directory.rsplit("/", 1)[0])
-    assert rendered(step["env"]["MISE_CEILING_PATHS"], tool_dir) == expected
-
-
-def test_the_tests_job_installs_the_same_scanners_as_the_gate_and_runs_no_check():
-    """CALLER-4: the pin stands twice and is held equal; the gate's check job is quality's own check."""
-    gate_step, tests_step = the_step_using("gate.yml", "check", MISE_ACTION_NAME), the_step_using("ci.yml", "tests", MISE_ACTION_NAME)
-    assert {key: value for key, value in tests_step["with"].items() if key != "working_directory"} == {
-        key: value for key, value in gate_step["with"].items() if key != "working_directory"
-    }
-    assert tests_step["uses"] == gate_step["uses"]
-    assert [step for step in workflow("ci.yml")["jobs"]["tests"]["steps"] if "quality check" in step.get("run", "")] == []
-
-
-def test_both_install_steps_let_mise_retry_a_download_the_same_whole_number_of_times():
-    """CALLER-11: the gate's and quality's own install step carry one `MISE_HTTP_RETRIES`, a count of at least 1."""
-    steps = (the_step_using(workflow, job, MISE_ACTION_NAME) for workflow, job in (("gate.yml", "check"), ("ci.yml", "tests")))
-    retries = [step["env"]["MISE_HTTP_RETRIES"] for step in steps]
-    assert retries[0] == retries[1]
-    assert int(retries[0]) >= 1
+def test_the_install_step_lets_mise_retry_a_download_a_whole_number_of_times():
+    """CALLER-11: the step carries a `MISE_HTTP_RETRIES` of at least 1."""
+    assert int(the_install_action_step_using(MISE_ACTION_NAME)["env"]["MISE_HTTP_RETRIES"]) >= 1

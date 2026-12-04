@@ -1,0 +1,111 @@
+# Installs quality and the scanners it pins on a GitHub-hosted ubuntu x64 runner (the mise lock is linux-x64 only).
+# Contract and the variables the action exports: docs/gate.md, "The install action".
+name: Install quality
+description: Puts quality and mise on PATH and installs the scanners the installed quality pins; uv stays off PATH.
+
+inputs:
+  from:
+    description: >-
+      `release` installs the quality release this action's commit names from that release's hash-locked wheel set;
+      `checkout` installs the workspace's quality checkout from its uv.lock, for quality's own gate and CI.
+    default: release
+
+runs:
+  using: composite
+  steps:
+    - name: Refuse a source other than release or checkout
+      shell: bash
+      env:
+        FROM: ${{ inputs.from }}
+      run: |
+        case "$FROM" in
+          release | checkout) ;;
+          *)
+            echo "Refused: from is $FROM, not release or checkout." >&2
+            exit 1
+            ;;
+        esac
+
+    - name: Create the empty directory uv is set up in
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: mkdir -p quality-install/empty
+
+    - name: Set up uv outside the workspace
+      id: uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      env:
+        UV_NO_MODIFY_PATH: '1'
+      with:
+        version: '0.12.4'
+        working-directory: ${{ runner.temp }}/quality-install/empty
+        ignore-empty-workdir: true
+        enable-cache: false
+
+    - name: Install the wheels of the release
+      id: release
+      if: inputs.from == 'release'
+      shell: bash
+      working-directory: ${{ runner.temp }}/quality-install
+      env:
+        UV: ${{ steps.uv.outputs.uv-path }}
+        UV_CACHE_DIR: ${{ runner.temp }}/quality-install/uv-cache
+        QUALITY_RELEASE: v0.33.0
+        PYTHON: '3.14'
+      run: |
+        curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output requirements.txt \
+          "https://github.com/overnightworks/quality/releases/download/$QUALITY_RELEASE/requirements.txt"
+        "$UV" --no-config venv --python "$PYTHON" venv
+        "$UV" --no-config pip install --python venv/bin/python --no-deps --no-build --require-hashes --requirement requirements.txt
+        echo "venv=$PWD/venv" >> "$GITHUB_OUTPUT"
+
+    - name: Install the workspace's checkout of quality from its lock
+      id: checkout
+      if: inputs.from == 'checkout'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        UV: ${{ steps.uv.outputs.uv-path }}
+        UV_CACHE_DIR: ${{ runner.temp }}/quality-install/uv-cache
+        PYTHON: '3.14'
+      run: |
+        "$UV" sync --locked --python "$PYTHON"
+        echo "venv=$PWD/.venv" >> "$GITHUB_OUTPUT"
+
+    - name: Find the scanner manifest of the installed quality
+      id: installed
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        VENV: ${{ steps.release.outputs.venv || steps.checkout.outputs.venv }}
+      run: |
+        "$VENV/bin/python" -I -c '
+        import os
+        from quality.scanners import MANIFEST_DIRECTORY
+        manifest = os.path.realpath(MANIFEST_DIRECTORY)
+        print(f"manifest={manifest}")
+        print(f"ceiling={os.path.dirname(manifest)}")
+        ' >> "$GITHUB_OUTPUT"
+
+    - name: Install the pinned scanners
+      uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      env:
+        MISE_HTTP_RETRIES: 4
+        MISE_CEILING_PATHS: ${{ steps.installed.outputs.ceiling }}
+      with:
+        version: v2026.10.23
+        sha256: a6ac620e73fb58cefbdfef8fb154856fbd8ae08d75ae88103e4b81daef3a836e
+        working_directory: ${{ steps.installed.outputs.manifest }}
+        install_args: --locked
+        cache: false
+        env: false
+        export_path: false
+        add_shims_to_path: false
+
+    - name: Link quality into the directory of mise on PATH
+      shell: bash
+      env:
+        VENV: ${{ steps.release.outputs.venv || steps.checkout.outputs.venv }}
+      run: |
+        mise=$(command -v mise)
+        ln -sfn "$VENV/bin/quality" "$(dirname "$mise")/quality"

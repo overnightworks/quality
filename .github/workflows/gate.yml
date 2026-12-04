@@ -16,7 +16,8 @@
 #    accepted (its allowlist keeps the endpoint, region, proxy, token and sonar.scanner.httpExtraHeaders keys out and
 #    refuses any ${...} substitution) and a job environment that sets none of SONAR_HOST_URL, SONAR_REGION,
 #    SONAR_SCANNER_*, SONAR_SCANNER_JSON_PARAMS and SONARQUBE_SCANNER_PARAMS, which the library reads as properties:
-#    only the steps below set environment variables, and none of those.
+#    only the install action and the steps below set environment variables, and none of those; the action's own
+#    variables are listed in docs/gate.md.
 #  - Residual limit: ScannerHttpClient follows redirects by hand with the token attached, so a redirect issued by
 #    SonarCloud itself would carry the token to the host it names. SonarCloud already receives the token.
 #  - The scanner engine is downloaded from SonarCloud and is not pinned by the CLI pin. SonarSource's server-side
@@ -57,8 +58,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
-      TOOL_DIR: ${{ github.repository == 'overnightworks/quality' && '.' || '.gate-tool' }}
     steps:
       - name: Check out the caller with its full history for the secret scan
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,40 +65,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check out the gate's own tool
-        if: github.repository != 'overnightworks/quality'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: overnightworks/quality
-          ref: v0.33.0
-          path: .gate-tool
-          persist-credentials: false
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.12.4'
-          python-version: '3.14'
-          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
-
-      - name: Install the pinned scanners
+      - name: Install quality and the pinned scanners
         timeout-minutes: 2
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: $/.github/actions/install
         with:
-          version: v2026.10.23
-          sha256: a6ac620e73fb58cefbdfef8fb154856fbd8ae08d75ae88103e4b81daef3a836e
-          working_directory: ${{ env.TOOL_DIR }}/src/quality/mise
-          install_args: --locked
-          cache: false
-          env: false
-          export_path: false
-          add_shims_to_path: false
-        env:
-          MISE_HTTP_RETRIES: 4
-          MISE_CEILING_PATHS: ${{ github.workspace }}${{ env.TOOL_DIR != '.' && format('/{0}', env.TOOL_DIR) || '' }}/src/quality
+          from: ${{ github.repository == 'overnightworks/quality' && 'checkout' || 'release' }}
 
       - name: Check
-        run: uv run --locked --project "$TOOL_DIR" quality check
+        run: quality check
 
   sonar:
     runs-on: ubuntu-latest
@@ -107,7 +80,6 @@ jobs:
     permissions:
       contents: read
     env:
-      TOOL_DIR: ${{ github.repository == 'overnightworks/quality' && '.' || '.gate-tool' }}
       SCANNER_VERSION: 8.3.1.16491
     steps:
       - name: Check out the caller with its full history for the scan
@@ -122,35 +94,26 @@ jobs:
         with:
           name: ${{ inputs.coverage-artifact }}
 
-      - name: Check out the gate's own tool
-        if: github.repository != 'overnightworks/quality'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install quality and the pinned scanners
+        # the job's 15 minutes leave this step no more than one
+        timeout-minutes: 1
+        uses: $/.github/actions/install
         with:
-          repository: overnightworks/quality
-          ref: v0.33.0
-          path: .gate-tool
-          persist-credentials: false
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.12.4'
-          python-version: '3.14'
-          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
+          from: ${{ github.repository == 'overnightworks/quality' && 'checkout' || 'release' }}
 
       - name: Refuse a token or properties file that could steer the scan
         id: preflight
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: uv run --locked --project "$TOOL_DIR" quality sonar properties
+        run: quality sonar properties
 
       - name: Install the pinned scanner
         timeout-minutes: 2
         if: steps.preflight.outputs.sonar != 'off'
         env:
           SCANNER_SIGNER_FINGERPRINT: 679F1EE92B19609DE816FDE81DB198F93525EC1A
-        run: uv run --locked --project "$TOOL_DIR" quality sonar scanner
+        run: quality sonar scanner
 
       - name: Scan
         timeout-minutes: 3
@@ -169,7 +132,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: uv run --locked --project "$TOOL_DIR" quality sonar findings
+        run: quality sonar findings
 
   verdict:
     needs: [check, sonar]
@@ -186,28 +149,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check out the gate's own tool
-        if: github.repository != 'overnightworks/quality'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install quality and the pinned scanners
+        timeout-minutes: 2
+        uses: $/.github/actions/install
         with:
-          repository: overnightworks/quality
-          ref: v0.33.0
-          path: .gate-tool
-          persist-credentials: false
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.12.4'
-          python-version: '3.14'
-          enable-cache: false # an entry an earlier job or run saved would restore before the steps that run quality
+          from: ${{ github.repository == 'overnightworks/quality' && 'checkout' || 'release' }}
 
       - name: Verdict
         env:
-          TOOL_DIR: ${{ github.repository == 'overnightworks/quality' && '.' || '.gate-tool' }}
           GITHUB_TOKEN: ${{ github.token }}
           GATE_NEEDS: ${{ toJSON(needs) }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GATE_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
           GATE_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
-        run: uv run --locked --project "$TOOL_DIR" quality verdict
+        run: quality verdict

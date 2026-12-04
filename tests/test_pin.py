@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from quality import checkout, pin, process
-from quality.gate_calls import GatePin
+from quality.gate_calls import INSTALL_PATH, GatePin
 from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.pin import JudgingRelease, ReleaseAtPin, ReleaseEvent, RunningQuality, ThisCheckout
 from quality.report import CannotJudge, Command, Instruction, Release
@@ -42,6 +42,12 @@ class Scene:
 def gate_call(commit: str, release: str) -> dict[str, str]:
     uses = f"{checkout.GATE_REPOSITORY}/.github/workflows/gate.yml@{commit} # {release}"
     return {".github/workflows/ci.yml": f"on: push\njobs:\n  gate:\n    uses: {uses}\n"}
+
+
+def with_install_step(files: dict[str, str], commit: str, release: str) -> dict[str, str]:
+    """Each workflow of `files` with a job whose one step uses quality's install action at `commit`."""
+    uses = f"{checkout.GATE_REPOSITORY}/{INSTALL_PATH}@{commit} # {release}"
+    return {path: f"{text}  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n" for path, text in files.items()}
 
 
 def own_gate() -> dict[str, str]:
@@ -138,6 +144,11 @@ CASES = [
         id="no gate call",
     ),
     pytest.param(
+        fixed(with_install_step({".github/workflows/ci.yml": "on: push\njobs:\n"}, pinned_commit(), "v0.10.0")), (), vcs("0.10.0", pinned_commit()), nothing, False,
+        lambda scene: ("no workflow here calls quality's gate.yml, so no release is pinned", (Instruction("add the gate as quality's docs/gate.md describes"),)),
+        id="the install action pinned and no gate call",
+    ),
+    pytest.param(
         fixed({"README.md": "no gate\n"}), (), vcs("0.10.0", pinned_commit()), nothing, True,
         lambda scene: JudgingRelease(Release("v0.10.0"), "installed · no gate pins a release here"), id="the commit hook without a gate",
     ),
@@ -183,6 +194,18 @@ CASES = [
     pytest.param(
         fixed(gate_call(pinned_commit(), "v0.10.1")), (), vcs("0.10.0", other_commit()), nothing, False,
         lambda scene: ReleaseAtPin(Release("v0.10.1"), pinned_commit()), id="another release",
+    ),
+    pytest.param(
+        fixed(with_install_step(gate_call(pinned_commit(), "v0.10.1"), pinned_commit(), "v0.10.1")), (), vcs("0.10.1", pinned_commit()), nothing, False,
+        lambda scene: released("v0.10.1"), id="the install action at the gate's commit and release",
+    ),
+    pytest.param(
+        fixed(with_install_step(gate_call(pinned_commit(), "v0.10.1"), other_commit(), "v0.10.0")), (), vcs("0.10.1", pinned_commit()), nothing, False,
+        lambda scene: (
+            "the workflows pin v0.10.0 in .github/workflows/ci.yml and v0.10.1 in .github/workflows/ci.yml",
+            (Instruction("pin one release in every workflow"),),
+        ),
+        id="the install action at another release than the gate",
     ),
     pytest.param(
         fixed(gate_call(pinned_commit(), "v0.10.1")), (), vcs("0.10.1", pinned_commit().upper()), nothing, False, lambda scene: released("v0.10.1"), id="the running release",

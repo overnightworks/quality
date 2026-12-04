@@ -254,7 +254,7 @@ def judging_of(
 
 
 def gate_run_release(version: str) -> JudgingRelease:
-    """The release a gate run judges at: the tool the gate checked out, a release, or quality's own checkout."""
+    """The release a gate run judges at: the release the install action installed, or quality's own checkout."""
     tag = f"v{version}"
     if checkout.RELEASE_TAG.fullmatch(tag):
         return JudgingRelease(Release(tag), "this gate run")

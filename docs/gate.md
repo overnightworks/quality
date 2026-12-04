@@ -53,32 +53,28 @@ Each line has a reason:
     requires that check, the pull request cannot merge; where nothing requires it, it merges unjudged.
 - **The door stops workflow commands for the rest of its step.** gate.yml runs `quality` alone in each of its steps; a
   workflow that runs `quality` itself writes its own workflow commands (`::notice::`, `::group::` or any other) in a separate step.
-- **The `check` job installs the scanners itself.**
-  - CALLER-1: It runs a pinned `jdx/mise-action` that installs gitleaks,
-    actionlint and osv-scanner from the tool's own manifest and lock ([Scanners](commands.md#scanners)),
+- **Each job installs quality and the scanners through the install action.**
+  - CALLER-14: Each job of `gate.yml` installs quality through `$/.github/actions/install`, which GitHub resolves to the commit the caller pins, so the gate and the quality it runs share one pin.
+  - CALLER-1: The action runs a pinned `jdx/mise-action` that installs gitleaks,
+    actionlint and osv-scanner from the installed quality's own manifest and lock ([Scanners](commands.md#scanners)),
   - CALLER-2: so a caller adds nothing; its CI needs network access to GitHub release assets. The step pins mise's release and its
     binary's checksum, reads and writes no cache, and hands later steps neither mise's environment nor a scanner on
     `PATH`.
   - CALLER-3: The step sets `MISE_CEILING_PATHS`, so a `mise.toml` in the caller's checkout takes no part.
-  - CALLER-4: quality's own `ci.yml` installs the scanners in its `tests` job through the same pinned step under the
-    same ceiling and runs no `quality check` there.
-  - CALLER-11: Both steps set `MISE_HTTP_RETRIES` to the same count, so
+  - CALLER-4: quality's own `ci.yml` installs through the same action with `from: checkout` in its `tests` job and runs no `quality check` there.
+  - CALLER-11: The step sets `MISE_HTTP_RETRIES`, so
     mise retries a failed scanner download for about 20 seconds instead of about one.
 - **The install step and the scan step are timed.**
-  - CALLER-12: Each declares a `timeout-minutes` of its own, so a slow download or scan ends before the job does.
+  - CALLER-12: The step that calls the install action and the scan step each declare a `timeout-minutes` of their own, so a slow download or scan ends before the job does.
   - CALLER-13: The `verdict` job's limit covers its git fetches, its re-reads of the jobs and one request.
 - CALLER-5: **The `check` job runs the whole `quality check`.** `gate.yml` has no input for an area, and a test pins the step's words. A job that names areas says so in its verdict (`✓ clean · 1 area`); a selected-area job is not evidence of a whole check.
 - **`secrets: SONAR_TOKEN`** (needed while SonarCloud runs; a repository with `[gate] sonar = false` passes none) and the optional **`with: coverage-artifact`** are described under
   [`quality sonar findings`](sonar.md#quality-sonar-findings) and [Coverage on new code](sonar.md#coverage-on-new-code).
 - **`uses:` pins a commit** (`@<commit sha> # v<tag>`). The comment is load-bearing: a local `quality` reads the release from it, so it names the commit's own tag. Dependabot bumps it where the repository's `.github/dependabot.yml` enables the `github-actions` ecosystem. There is no copier and no own token that writes to all repositories: quality
   carries plain version tags and Dependabot opens the bump pull requests, and quality's own action pins move the same way, so a caller receives current actions with each quality tag.
-- **Each job checks out the gate's own tool at one release tag.**
-  - CALLER-6: Every such checkout in `gate.yml` names the same tag.
-  - CALLER-7: In quality's own repository each job skips that checkout and runs the tool from the commit under test.
-  - CALLER-8: The tool is its own uv workspace root, so a caller's checkout above it can neither take it in nor
-    configure it.
-  - CALLER-15: Each job sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
-  - CALLER-16: A caller's run without a pull request on any branch but the default cannot be judged; filter `push` to the default branch.
+- **The install action sets up uv without a cache.**
+  - CALLER-15: The install action sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
+- CALLER-16: A caller's run without a pull request on any branch but the default cannot be judged; filter `push` to the default branch.
 
 - VERDICT-2: The verdict judges the jobs named in `quality/config.toml`:
 
@@ -361,6 +357,42 @@ Ruled by the operator:
 - An agent runs the door on the operator's standing permission, and nothing asks him before a merge.
 
 The reason and the residual risk stand in [ARCHITECTURE](ARCHITECTURE.md), sections 6 and 8.
+
+## The install action
+
+`.github/actions/install` is a composite action for GitHub-hosted ubuntu x64 runners (the mise lock is linux-x64 only).
+`gate.yml` calls it as `$/.github/actions/install`; a repository whose own job needs quality and the scanners calls it
+pinned as it pins the gate:
+
+```yaml
+      - uses: overnightworks/quality/.github/actions/install@<commit sha> # v<tag>
+```
+
+It has one input, `from`, and no outputs.
+
+- INSTALL-1: `.github/actions/install` installs the quality release its commit names and the scanners that release pins, and puts `quality` on `PATH`; a caller pins it as it pins the gate, `@<commit sha> # v<tag>`.
+- INSTALL-2: It installs only the wheels that release's `requirements.txt` names, each checked against its hash there, with `uv pip install --no-deps --no-build --require-hashes`, so no build code runs in the caller's job.
+- INSTALL-3: In release mode the uv setup and every uv call work outside the workspace, and mise reads only the installed manifest's directory, so no file of the caller's checkout or artifact is read as configuration or run.
+- INSTALL-4: For later steps it adds only mise's directory, which also holds a link to `quality`, to `PATH`; its uv stays off it. It changes no variable the caller set; those it adds are no `SONAR_` name and not `UV_PYTHON`.
+- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate and CI; that checkout needs its tags, since quality's version comes from them.
+- INSTALL-6: Any other `from` is refused before anything is installed: `Refused: from is <value>, not release or checkout.`
+- INSTALL-7: The action names its release in one line, which the release pull request moves to the tag being cut.
+
+The variables the action adds are those setup-uv and mise-action export, each only where the caller set none:
+`UV_PYTHON_INSTALL_DIR` (setup-uv), and `MISE_LOG_LEVEL`, `MISE_TRUSTED_CONFIG_PATHS` and `MISE_YES` (mise-action).
+Release mode works in the runner's temp directory with `uv --no-config`, so a caller's `uv.toml`, `pyproject.toml` or
+`mise.toml` takes no part; `--no-config` does not cover `UV_` variables, and the hashes hold the bytes either way.
+`quality` finds uv on `PATH` as on any machine and needs it only to prepare another release than the one running; a job that
+installs through the action at its gate's release never does, since the rule below refuses differing pins and `$/` gives
+the gate the same commit. A step that deliberately checks against another pin uses the caller's own uv.
+
+- INSTALL-8: Where a repository's workflows pin the action and the gate at different releases, `check` and the door refuse with `pin one release in every workflow`, as for two gate pins.
+- INSTALL-9: A repository that pins the action but calls no gate has no gate pin (PIN-8); a `$/` call of the action, as in quality's own gate, is no pin.
+
+An ungrouped Dependabot bump of one of the two pins stays red until the other joins it, so a repository that pins both
+groups quality's references in its `.github/dependabot.yml`. Trust: a checkout is bound to the commit by its hash; a
+release wheel is bound to its tag by GitHub's immutable release and quality's release run
+([ARCHITECTURE](ARCHITECTURE.md), Trust).
 
 ## Startup failures
 

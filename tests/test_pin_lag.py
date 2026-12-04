@@ -7,6 +7,7 @@ import pytest
 
 from quality import checkout, pin, pin_lag
 from quality.deadline import RunDeadline
+from quality.gate_calls import INSTALL_PATH
 from quality.report import CannotJudge, Finding, FindingEvent
 from quality.rules import Area, Rule
 from tests.support.check import area_finding_rows, is_clean, refused, rule_findings
@@ -26,6 +27,11 @@ HOURS_OF_MARGIN = timedelta(hours=5)
 def gate_call(release: str) -> dict[str, str]:
     uses = f"{checkout.GATE_REPOSITORY}/.github/workflows/gate.yml@{'5e' * 20} # {release}"
     return {WORKFLOW_FILE: f"on: push\npermissions: {{}}\njobs:\n  gate:\n    uses: {uses}\n"}
+
+
+def install_call(release: str) -> str:
+    uses = f"{checkout.GATE_REPOSITORY}/{INSTALL_PATH}@{'5e' * 20} # {release}"
+    return f"on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n"
 
 
 @pytest.fixture
@@ -123,10 +129,12 @@ def test_a_repository_pinning_its_gate_in_two_workflows_at_one_release_is_judged
     assert len(findings_of(repo)) == 1
 
 
-def test_workflows_pinning_two_releases_give_no_lag_finding_and_the_unknown_pin_is_refused(caller, released, capsys):
-    """PINLAG-5."""
+@pytest.mark.parametrize(
+    "other", [gate_call("v0.10.0")[WORKFLOW_FILE], install_call("v0.10.0")], ids=["the gate at the other release", "the install action at the other release"]
+)
+def test_workflows_pinning_two_releases_give_no_lag_finding_and_the_unknown_pin_is_refused(caller, released, capsys, other):
+    """PINLAG-5, INSTALL-8."""
     released(("v0.9.0", 20 * DAY), ("v0.10.0", BOUND + 2 * DAY))
-    other = gate_call("v0.10.0")[WORKFLOW_FILE]
     repo = caller({**gate_call("v0.9.0"), ".github/workflows/other.yml": other})
     code, _, err = fixed(capsys, repo, *CHECK_WORKFLOWS, judging=pin.judge_here)
     assert (code, findings_of(repo), "pin one release in every workflow" in err) == (2, [], True), err

@@ -4,7 +4,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from verify_release import ReleaseFacts, gate_tool_refs, judge_release, rules_without_release
+from verify_release import (
+    INSTALL_ACTION,
+    RELEASE_VARIABLE,
+    ReleaseFacts,
+    install_action_releases,
+    judge_release,
+    rules_without_release,
+)
 
 from quality.rules import RuleRelease, Switch, SwitchChange
 from tests.support.git_repositories import git, make_repo
@@ -13,13 +20,13 @@ SCRIPT = Path(__file__).parents[2] / "scripts" / "verify_release.py"
 RELEASE = ReleaseFacts(
     release_tags_at_head=("v1.2.3",),
     installed_version="1.2.3",
-    gate_refs=("v1.2.3", "v1.2.3", "v1.2.3"),
+    action_releases=("v1.2.3",),
     rules_without_release=(),
 )
 
 
 def test_a_clean_checkout_at_the_tag_with_its_version_and_refs_is_a_release():
-    """RELEASE-13, RELEASE-14, RELEASE-15, RELEASE-16."""
+    """RELEASE-13, RELEASE-14, RELEASE-15, RELEASE-16: the install action names the tag in one line."""
     verdicts = judge_release(RELEASE)
     assert all(verdict.holds for verdict in verdicts)
     assert len(verdicts) == 4
@@ -29,12 +36,12 @@ def test_a_clean_checkout_at_the_tag_with_its_version_and_refs_is_a_release():
     ("facts", "check"),
     [
         (replace(RELEASE, installed_version="1.2.4.dev1+gabc"), "installed version"),
-        (replace(RELEASE, gate_refs=("v1.2.3", "v1.2.2", "v1.2.3")), "gate refs"),
-        (replace(RELEASE, gate_refs=()), "gate refs"),
-        (replace(RELEASE, gate_refs=("v1.2.3", None, "v1.2.3")), "gate refs"),
+        (replace(RELEASE, action_releases=("v1.2.2",)), "install action release"),
+        (replace(RELEASE, action_releases=()), "install action release"),
+        (replace(RELEASE, action_releases=("v1.2.3", "v1.2.3")), "install action release"),
         (replace(RELEASE, rules_without_release=("python-print",)), "rule release facts (missing: python-print)"),
     ],
-    ids=["other metadata", "other ref", "no refs", "missing ref", "a rule without a release"],
+    ids=["other metadata", "another release", "no release line", "two release lines", "a rule without a release"],
 )
 def test_a_release_is_refused_naming_the_check_that_fails(facts, check):
     """RELEASE-14, RELEASE-15, RELEASE-16: exactly one check fails, and it is named."""
@@ -64,17 +71,18 @@ def test_a_release_without_exactly_one_tag_at_head_fails_every_check_that_needs_
         verdict.check for verdict in judge_release(replace(RELEASE, release_tags_at_head=tags)) if not verdict.holds
     ]
     assert failed[0].startswith("one release tag at HEAD (found: ")
-    assert failed[1:] == ["installed version", "gate refs"]
+    assert failed[1:] == ["installed version", "install action release"]
 
 
-def test_the_gate_tool_refs_are_the_refs_of_the_checkouts_of_this_repository_only():
-    """RELEASE-15."""
-    gate = (
-        "jobs:\n  a:\n    steps:\n"
-        "      - uses: actions/checkout@x\n        with:\n          ref: other\n"
-        "      - uses: actions/checkout@x\n        with:\n          repository: overnightworks/quality\n          ref: v9.9.9\n"
+def test_the_release_of_the_install_action_is_read_from_the_steps_that_set_it():
+    """INSTALL-7: a step that sets the release variable names it; the other steps name none."""
+    action = (
+        "runs:\n  steps:\n"
+        "    - run: true\n"
+        f"    - env:\n        OTHER: v1.0.0\n        {RELEASE_VARIABLE}: v9.9.9\n"
+        "    - env:\n        OTHER: v1.0.0\n"
     )
-    assert gate_tool_refs(gate) == ["v9.9.9"]
+    assert install_action_releases(action) == ["v9.9.9"]
 
 
 def run_script(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -85,8 +93,8 @@ def run_script(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 
 @pytest.fixture
 def release_checkout(tmp_path):
-    """A repository with no remote whose one commit holds a gate.yml."""
-    return make_repo(tmp_path, {".github/workflows/gate.yml": "jobs: {}\n"})
+    """A repository with no remote whose one commit holds an install action."""
+    return make_repo(tmp_path, {INSTALL_ACTION.as_posix(): f"runs:\n  steps:\n    - env:\n        {RELEASE_VARIABLE}: v0.0.1\n"})
 
 
 def tag_head(repo: Path, *tags: str) -> None:
@@ -102,6 +110,15 @@ def test_the_script_names_the_release_tag_it_judges(release_checkout):
     assert done.stdout.count("\n") == 4
     assert "rule release facts (missing: " in done.stdout
     assert "ok   one release tag at HEAD (found: v0.0.1)" in done.stdout
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("tag", "verdict"), [("v0.0.1", "ok  "), ("v0.0.2", "FAIL")], ids=["the line is the tag", "the line is another release"])
+def test_the_script_holds_the_install_actions_release_line_to_the_tag(release_checkout, tag, verdict):
+    """RELEASE-15, INSTALL-7."""
+    tag_head(release_checkout, tag)
+    done = run_script(release_checkout)
+    assert f"{verdict} install action release" in done.stdout
 
 
 @pytest.mark.integration

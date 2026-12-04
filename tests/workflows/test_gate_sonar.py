@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from quality import output, sonar, sonar_properties, sonar_scanner
+from quality.gate_calls import INSTALL_PATH
 from tests.support.sonar import CLEAN_PROPERTIES, run_properties, unserved_environment
 
 ROOT = Path(__file__).parents[2]
@@ -33,16 +34,15 @@ def step_named(steps: list[dict], fragment: str) -> dict:
 
 
 def test_the_sonar_job_runs_its_steps_in_the_required_order(sonar_steps):
-    """SONAR-92, SONAR-95: caller checkout, coverage download, tool checkout, uv, properties check, scan, findings in this order"""
+    """SONAR-92, SONAR-95: caller checkout, coverage download, install action, properties check, scanner install, scan, findings in this order"""
     kinds = [
-        step["uses"].split("@")[0] if "uses" in step else step["run"].partition(" quality ")[2].split(" --")[0]
+        step["uses"].split("@")[0] if "uses" in step else step["run"].removeprefix("quality ").split(" --")[0]
         for step in sonar_steps
     ]
     assert kinds == [
         "actions/checkout",
         "actions/download-artifact",
-        "actions/checkout",
-        "astral-sh/setup-uv",
+        f"$/{INSTALL_PATH}",
         "sonar properties",
         "sonar scanner",
         "SonarSource/sonarqube-scan-action",
