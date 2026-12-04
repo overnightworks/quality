@@ -242,7 +242,7 @@ def test_a_script_test_keeps_the_directory_rule_pytests_names_do_not_apply_to(bu
     ids=["module", "class", "helper", "comment", "non-test file"],
 )
 def test_nothing_else_cites_in_python(build_repo, files):
-    """CITE-2: only the head of a test function's docstring cites."""
+    """CITE-2, CITE-35: only the head of a test function's docstring cites."""
     assert uncited_ids(build_repo({**spec_with("- X-1: a."), **files})) == UNCITED
 
 
