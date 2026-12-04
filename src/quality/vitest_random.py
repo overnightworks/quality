@@ -9,7 +9,7 @@ ignores a project's own. A key set in an imported module, a spread or `mergeConf
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
-from quality import checkout, layout, repository
+from quality import checkout, layout
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 from quality.typescript_tokens import Kind, ScriptSyntaxError, Token, tokenize
@@ -30,7 +30,7 @@ def check_vitest_random(root: Path, tracked: Sequence[str], package_jsons: Mappi
     """Each vitest project among the given package.json files, judged by its first tracked config; the extent is the projects."""
     projects = [PurePosixPath(path).parent for path, content in package_jsons.items() if _depends_on_vitest(path, content)]
     configs = {project: _config_of(project, set(tracked)) for project in projects}
-    contents = checkout.read_existing(repository.read_bytes, root, checkout.on_disk(root, [name for name in configs.values() if name]))
+    contents = checkout.read_bytes_on_disk(root, [name for name in configs.values() if name])
     findings = [finding for project in projects if (finding := _finding(project, configs[project], contents)) is not None]
     return RuleResult(findings, len(projects), False)
 
