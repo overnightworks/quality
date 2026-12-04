@@ -33,16 +33,15 @@ def step_named(steps: list[dict], fragment: str) -> dict:
 
 
 def test_the_sonar_job_runs_its_steps_in_the_required_order(sonar_steps):
-    """SONAR-92, SONAR-95: caller checkout, coverage download, tool checkout, uv, properties check, scan, findings in this order"""
+    """SONAR-92, SONAR-95: caller checkout, coverage download, install action, properties check, scanner install, scan, findings in this order"""
     kinds = [
-        step["uses"].split("@")[0] if "uses" in step else step["run"].partition(" quality ")[2].split(" --")[0]
+        step["uses"].split("@")[0] if "uses" in step else step["run"].removeprefix("quality ").split(" --")[0]
         for step in sonar_steps
     ]
     assert kinds == [
         "actions/checkout",
         "actions/download-artifact",
-        "actions/checkout",
-        "astral-sh/setup-uv",
+        "$/.github/actions/install",
         "sonar properties",
         "sonar scanner",
         "SonarSource/sonarqube-scan-action",

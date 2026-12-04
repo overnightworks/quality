@@ -89,10 +89,11 @@ caller hands over the report its checks job wrote, in four steps:
 - SONAR-49: The artifact may add a report but never change a file the commit
   tracks: not `quality/config.toml`, whose `[gate] legacy` the findings step reads and the verdict holds at the commit,
   not `sonar-project.properties`, not a source the scan reads.
-- SONAR-92: The download comes before the tool checkout,
-  so a `.gate-tool/` path in the artifact does not stand in for the pinned tool. A planted `.git/` still
-  reaches git; upload-artifact leaves hidden paths out unless the caller's own workflow sets `include-hidden-files`, which
-  the caller's workflow could do anyway.
+- SONAR-92: The install action works outside the workspace and neither runs nor reads as configuration a file there,
+  so a file the artifact adds can neither stand in for the pinned tool nor configure it.
+
+A planted `.git/` still reaches git; upload-artifact leaves hidden paths out unless the caller's own workflow sets
+`include-hidden-files`, which the caller's workflow could do anyway.
 
 - SONAR-50: The properties check exits `2` naming the key and the entry when a listed report does not exist:
 - SONAR-51: each
@@ -110,7 +111,7 @@ caller hands over the report its checks job wrote, in four steps:
 - SONAR-94: No step or job of the `sonar` job continues on error, so an artifact the run does not have fails the
   download, the job and the verdict.
 
-- SONAR-95: `quality sonar properties` runs before the scan
+- SONAR-95: `quality sonar properties` runs after the install action and before the scan
 - SONAR-57: and refuses (exit `2`, naming the key) any property outside
   an allowlist (`sonar.organization`, `sonar.projectKey`, `sonar.projectName`, `sonar.sources`, `sonar.tests`, the
   inclusion/exclusion keys, `sonar.sourceEncoding`, `sonar.python.version` and the two coverage report path keys),

@@ -114,8 +114,10 @@ manifest's version. ruff and zizmor are dependencies of quality's package, found
 ## 4. Deployment View
 
 A person installs quality with `uv tool install` from a tag ([README](../README.md#install)). A caller's CI runs the
-reusable `gate.yml` at the tag it pins; its caller contract stands in [gate](gate.md), and that workflow checks out
-quality and installs the three mise scanners from `src/quality/mise/`. `codeql.yml` is the reusable CodeQL workflow,
+reusable `gate.yml` at the tag it pins; its caller contract stands in [gate](gate.md), and each of its jobs calls the
+install action `.github/actions/install` of the same commit through `$/`, which installs that release's wheel set from
+its hashes and the three mise scanners from `src/quality/mise/`; quality's own gate and CI install their checkout from
+its lock instead. `codeql.yml` is the reusable CodeQL workflow,
 with its caller contract in [codeql](codeql.md), and `code-scanning.yml` quality's own caller of it. quality's CI runs
 its suite with coverage and calls its local `gate.yml`. `report.yml` runs the fleet report weekly and lists the organizations' public repositories with the job's read-only token. The
 report writes no repository and opens no issue: its measuring job holds `contents: read`, and a second job deploys the weekly
@@ -140,8 +142,9 @@ redirect. The fleet report's listing is public repositories only (a private one 
 before any line, so no file names one either), and its token, which also reads each repository's branch rules (a read it cannot make fails closed), goes to `api.github.com` only: `process.network_git` withholds it from anonymous git, which the report's clones and tag read use, and no git ever prompts on the terminal. The door's fetch asks gh's helper alone, with an empty home; the pin's tag read runs in the operator's own git configuration, as uv's fetch right after it does. `check`'s `workflows` area reads quality's release tags and their commits' dates anonymously from github.com (`pin-lag`), and a run fails closed, exit `2`, when it cannot. The weekly CI-time file is
 public by design: repository names and numbers, no commit author and no run text; the deploy job runs no repository code and holds
 the Pages permissions in its job only, and the consumer needs no token. A workflow's pin selects which code runs
-locally. The gate's tool is its own uv workspace root, so a caller's checkout above it cannot take it in or configure
-it. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
+locally. The install action works in the runner's temp directory with `uv --no-config`, no cache and no build, so a
+caller's checkout can neither take the installed quality in nor configure it; a checkout is bound to its commit by its
+hash, and a release wheel to its tag by GitHub's immutable release and quality's release run. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
 asked before every fetch, and remembered per machine by a record that only a matched answer writes. That holds for a
 wheel too: one its installer fetched from its own version's download address on quality's release runs as a pinned commit
 only after the same ask, and a wheel from any other address never does. The door reads that
@@ -180,6 +183,16 @@ cannot judge.
 
 ## 7. Not chosen
 
+- An install action that builds quality from its source at its own commit: GitHub hands an action its tree without `.git`,
+  so quality's version needs a second checkout, and every caller keeps building quality, design and logline with backends
+  fetched without a hash. The release's wheel set installs the same code from hashes. Reopens when an action's tree carries
+  its git metadata and the build backends are held by hash.
+- A step that runs a quality command instead of installing quality: a caller's tests call `quality` themselves, so it must
+  be on `PATH`, and a command run from an input is what `runtime-install` cannot read. Reopens when no caller needs `quality`
+  on its own `PATH`.
+- A container action on an image `image.yml` builds: the image's digest exists only after the build, so it cannot stand in
+  the commit callers pin, each job pays a pull and `quality` is not on the job's `PATH`. Reopens when a digest can stand in
+  the pinned commit.
 - The hosted SonarCloud gate alone instead of quality's own count: the hosted gate has no condition on new issues and
   SonarCloud backdates an issue raised on an unchanged line, so it cannot fail on one, and at the pinned scanner a
   properties file can still reach the token. Reopens when the hosted gate fails on such a finding and the pinned scanner

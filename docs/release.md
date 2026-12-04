@@ -146,7 +146,7 @@ Each line has a reason:
 - RELEASE-13: which proves one release tag is at the commit,
 - RELEASE-14: the installed
   version equals it,
-- RELEASE-15: the gate's tool refs pin it
+- RELEASE-15: the install action names it (INSTALL-7)
 - RELEASE-16: and every rule's release facts name a
   release.
 - RELEASE-17: quality's `release.yml` has no job or step that can be skipped,
