@@ -1,4 +1,4 @@
-"""IMPORT-29 to IMPORT-36: a contract that names a submodule of an external package judges the package at the submodules
+"""IMPORT-29 to IMPORT-38: a contract that names a submodule of an external package judges the package at the submodules
 it names."""
 
 import pytest
@@ -133,7 +133,7 @@ def test_a_wildcard_line_names_no_submodule_so_the_package_stays_squashed(tmp_pa
 
 
 def test_an_independence_and_a_layers_contract_are_judged_as_before(tmp_path):
-    """IMPORT-29: only a forbidden contract is refined; the others judge the squashed package."""
+    """IMPORT-35: the lists of an independence and a layers contract stay as grimp reads them."""
     independence = {"type": "independence", "modules": ["skat.web", "skat.helper"], "ignore_imports": ["skat.web -> agents.calling"]}
     layers = {"type": "layers", "layers": ["skat.web", "skat.table"]}
     files = skat_files("import agents.calling\nimport agents.member\n", web="import agents.calling\n")
@@ -194,6 +194,16 @@ def test_a_protected_external_submodule_is_kept_when_no_outsider_imports_it(tmp_
     """IMPORT-35: each named submodule is a node of the copy, so the contract is judged and kept."""
     result = judged_in(tmp_path, files, one(GUARDING_AGENT_FILE))
     assert (result.findings, result.notes) == ([], ())
+
+
+@pytest.mark.parametrize(("web", "broken"), [
+    ("import agents.agent_file\n", False), ("import agents.config\n", True),
+], ids=["an import the ignore line names", "an import of a sibling submodule"])
+def test_a_protected_contracts_ignore_line_names_the_submodule_it_keeps(tmp_path, web, broken):
+    """IMPORT-34: the imported side of a protected contract's `ignore_imports` line names a submodule."""
+    contract = {**GUARDING_AGENT_FILE, "protected_modules": ["agents.config"], "ignore_imports": ["skat.web -> agents.agent_file"]}
+    files = skat_files("from agents import config\n", web=web)
+    assert bool(judged_in(tmp_path, files, one(contract)).findings) is broken
 
 
 @pytest.mark.parametrize(("web", "broken"), [
