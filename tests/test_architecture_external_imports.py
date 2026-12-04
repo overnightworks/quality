@@ -1,4 +1,4 @@
-"""IMPORT-29 to IMPORT-38: a contract that names a submodule of an external package judges the package at the submodules
+"""IMPORT-29 to IMPORT-37: a contract that names a submodule of an external package judges the package at the submodules
 it names."""
 
 import pytest
