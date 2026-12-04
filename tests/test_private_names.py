@@ -198,10 +198,15 @@ def test_the_judged_halves_decide_which_importers_count_and_are_read_when_the_ru
     assert bool(judge({**SHOP, path: "from shop.clients import _send"}).findings) is counts
 
 
+def test_the_shipped_judged_halves_judge_a_test_file():
+    """PRIVATE-16: the halves the rule ships with are production and tests."""
+    assert judge({**SHOP, "tests/test_app.py": "from shop.clients import _send"}).findings
+
+
 def test_the_extent_is_the_number_of_files_of_the_judged_halves():
     """PRIVATE-1, PRIVATE-16: the rule's extent counts the files it judged."""
-    production = [path for path in SHOP if path.endswith(".py")]
-    assert judge({**SHOP, "tests/test_a.py": "x = 1\n"}).extent == len(production)
+    python_files = [path for path in SHOP if path.endswith(".py")]
+    assert judge({**SHOP, "tests/test_a.py": "x = 1\n"}).extent == len(python_files) + 1
 
 
 def test_a_file_that_does_not_parse_leaves_the_rule_unable_to_judge():

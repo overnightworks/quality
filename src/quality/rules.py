@@ -110,7 +110,7 @@ class Rule(StrEnum):
     TEST_TWIN = "test-twin", Area.DEBT, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_30, Switch.TWIN_TABLE)
     SPEC_CITATION = (
         "spec-citation", Area.DEBT, RELEASE_0_25, Switch.REPORT_ONLY,
-        SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE), SwitchChange(None, Switch.ALWAYS),
+        SwitchChange(RELEASE_0_26, Switch.SPEC_TABLE), SwitchChange(RELEASE_0_31, Switch.ALWAYS),
     )
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
@@ -134,7 +134,7 @@ class Rule(StrEnum):
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY
-    PRIVATE_NAME = "private-name", Area.CODE, None, Switch.ALWAYS
+    PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_LINT = "workflow-lint", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_SECURITY = "workflow-security", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS

@@ -158,6 +158,7 @@ def test_a_rule_judging_every_python_project_needs_no_applicability_cell(rule_id
         ("python-floor", "v0.7.0", "v0.8.0"),
         ("python-security", "v0.8.0", "v0.9.0"),
         ("python-print", "v0.8.0", "v0.9.0"),
+        ("private-name", "v0.30.0", "v0.31.0"),
     ],
 )
 def test_a_pinned_gate_has_a_rule_from_the_tag_that_first_ships_it(rule_id, before, first):
@@ -386,6 +387,8 @@ TEST_TWIN = Rule.TEST_TWIN.release
         (FUTURE_SPEC_RULE, "v0.5.0", {"has_spec_table": False}, "report-only"),
         (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": True}, "enforced"),
         (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": False}, "report-only"),
+        (SPEC_CITATION, SPEC_CITATION.switched[-1].release, {"has_spec_table": True}, "enforced"),
+        (SPEC_CITATION, SPEC_CITATION.switched[-1].release, {"has_spec_table": False}, "enforced"),
         (SPEC_CITATION, SPEC_CITATION.first_release, {"has_spec_table": True}, "report-only"),
         (SPEC_CITATION, SPEC_CITATION.first_release, {"has_spec_table": False}, "report-only"),
         (TEST_TWIN, TEST_TWIN.first_release, {"has_twin_table": True}, "report-only"),
@@ -399,6 +402,8 @@ TEST_TWIN = Rule.TEST_TWIN.release
         "the switch's release with none",
         "spec-citation at its switch's release with a table",
         "spec-citation at its switch's release with none",
+        "spec-citation at its always-on release with a table",
+        "spec-citation at its always-on release with none",
         "spec-citation at its first release with a table",
         "spec-citation at its first release with none",
         "test-twin at its first release with a table",
