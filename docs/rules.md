@@ -443,13 +443,23 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
-  - IMPORT-29: A `forbidden` contract whose own `ignore_imports` name a plain dotted submodule of an external package (one that is
-    no root package), such as `skat.table.** -> agents.calling`, is checked on its own copy of the graph in which that
-    package keeps the submodules the contract names; every other contract keeps grimp's squashed package, and a wildcard
-    such as `-> agents.*` names no submodule.
+  - IMPORT-29: A contract that names a plain dotted submodule of an external package in its
+    `ignore_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
+    package keeps the submodules the contract names.
+  - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
+    `-> agents.*` name no submodule.
 
-  Stock import-linter reports such a line as unmatched, so an app
-  that uses it drops its own `lint-imports` run.
+  A line such as `skat.table.** -> agents.calling` is one stock import-linter reports as unmatched, so an app that uses
+  it drops its own `lint-imports` run.
+
+  - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
+    submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of
+    `ignore_imports` does.
+  - IMPORT-35: Each submodule such a contract names is a node of its copy even when no module imports it or the
+    package, so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as
+    grimp reads them.
+  - IMPORT-36: IMPORT-13 does not cover a contract that names an external submodule in `ignore_imports`,
+    `forbidden_modules` or `protected_modules`, which import-linter alone refuses.
 
   - IMPORT-30: Every import statement at a line grimp reports for an import of that
     package is read from the importer's tracked file, an import inside a function included and one under `TYPE_CHECKING`
@@ -460,7 +470,7 @@ It applies these rules:
   - IMPORT-31: On that
     copy an `ignore_imports` line naming the bare package matches only imports held at the package itself, and a line no
     import matches follows IMPORT-6.
-  - IMPORT-32: A refining contract with `as_packages = false`, and a module grimp read
+  - IMPORT-32: Every refining contract with `as_packages = false`, and a module grimp read
     that Python cannot parse, git does not track or whose tracked file the checkout does not hold, cannot be judged (exit `2`).
 
   On a pull request `quality verdict` and the door also hold the head's import contracts against the base's (see
