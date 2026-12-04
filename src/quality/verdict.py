@@ -14,6 +14,7 @@ from quality.architecture import PullTree
 from quality.checkout import COMMIT_SHA, commit_parents
 from quality.config import Declaration
 from quality.config_entries import REPOSITORY_NAME
+from quality.gate_calls import CALLER_JOB
 from quality.loosenings import Loosening, collect_loosenings, removal, renames_can_change
 from quality.output import SEPARATOR, Glyph, Row, SubLine, counted, format_duration
 from quality.ratchet import Renames
@@ -66,8 +67,6 @@ EXIT_GREEN, EXIT_RED, EXIT_CANNOT_JUDGE = 0, 1, 2
 
 PageFetcher = Callable[[str], tuple[str, str | None]]
 MERGE_COMMAND = "quality merge"
-# The caller contract's job id (gate.yml's first lines): GitHub names each gate job's check `quality / <job>`.
-CALLER_JOB = "quality"
 
 
 def merge_command(repository: str, pull_request: int) -> str:
