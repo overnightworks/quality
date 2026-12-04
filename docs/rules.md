@@ -2333,7 +2333,7 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
   as PYTEST-2 reads a step, with a leading `./` dropped; any other `.sh` file cites nothing.
 - CITE-45: **OpenTofu tests.** A tracked `.tftest.hcl` file cites where `tofu test` collects it by default: in a directory that
   holds a tracked `.tf` file, or in that directory's `tests/`.
-- CITE-46: **A CI job's script.** A `run:` step of a tracked workflow written as a literal block (`run: |`) is a script that
+- CITE-46: **A CI job's script.** A `run:` step of a tracked workflow written as a literal block (`|`, `|-`, `|+`) is a script that
   cites as CITE-43 says; a plain, quoted or folded `run:` cites nothing.
 - CITE-4 (retired).
 - CITE-5 (retired).
