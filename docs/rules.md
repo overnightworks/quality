@@ -1205,7 +1205,7 @@ It applies these rules:
   - PRIVATE-10: A class member does not count: `obj._x` on anything but a bound module, or a private component after a non-module (`clients.Client._send`). Ruff's `SLF001` decides that.
   - PRIVATE-11: These count like any name: a re-export in an `__init__.py`, a name taken from a private module, a name listed in `__all__`, an import under `TYPE_CHECKING`, a `testing.py` module and `scripts/vulture_whitelist.py`.
   - PRIVATE-12: Every occurrence counts, one finding per name per line: two statements are two findings, `m._x + m._x` on one line is one.
-  - PRIVATE-13: A finding stands at `path:line`, the line of the name itself, also inside a parenthesised statement, as `private name`, its fact `_send from shop.clients`; its fix: make it public at its owner, move the code that needs it into its owner, or test through the owner's public names.
+  - PRIVATE-13: A finding stands at `path:line` as `private name`, its fact `_send from shop.clients`; its fix: make it public at its owner, move the code that needs it into its owner, or test through the owner's public names.
   - PRIVATE-14: Findings print sorted by path and line.
   - PRIVATE-15: A file Python cannot decode or parse makes the `code` row `not checked` with its reason (exit 2).
   - PRIVATE-16: The halves it judges are those of `private_names.JUDGED_HALVES`, read when the rule runs; a file's half is SIZE-3's. Production is judged from the release that names the rule, tests from a later one.
