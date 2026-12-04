@@ -1,9 +1,9 @@
 """The `spec-length` rule: a spec rule that a change adds or edits and that holds more than `WORD_LIMIT` words is `too long`.
 
 A change is what the work tree holds beyond the merge base of `HEAD` and `origin/main`, uncommitted edits included. A rule is
-untouched when the base defines its ID with the same words in any file, so a re-wrap or a move touches nothing, or holds its ID in
-an unread form in a changed file whose words hold the rule's in sequence, so converting that form touches nothing. Git is asked only
-where the tree holds a live rule over the limit, and a clone without that merge base cannot judge.
+untouched when the base defines its ID with the same words in any file, so a re-wrap or a move touches nothing, or holds its ID
+in an unread form whose own text has the rule's words, so converting that form touches nothing. Git is asked only where the
+tree holds a live rule over the limit, and a clone without that merge base cannot judge.
 """
 
 from collections import defaultdict
@@ -41,18 +41,21 @@ def _base_texts(root: Path, base: str, differences: list[checkout.Difference]) -
     return texts
 
 
-def _unread_forms(base_texts: dict[str, str], defined: set[str]) -> defaultdict[str, list[tuple[str, ...]]]:
-    """The words of each base file that holds an ID in an unread form and that no rule defines, by the ID."""
-    unread: defaultdict[str, list[tuple[str, ...]]] = defaultdict(list)
+def _unchanged_texts(root: Path, changed: set[str]) -> dict[str, str]:
+    """The text of each tracked Markdown file the change leaves alone, which is its text at the base too."""
+    names = [name for name in checkout.tracked_files(root) if spec_definitions.is_spec_file(name) and name not in changed]
+    texts = ((name, spec_definitions.spec_text(content)) for name, content in checkout.read_bytes_on_disk(root, names).items())
+    return {name: text for name, text in texts if text is not None}
+
+
+def _unread_forms(base_texts: dict[str, str], defined: set[str]) -> defaultdict[str, set[tuple[str, ...]]]:
+    """The words of each unread form of the base files, by its ID, for each ID that no rule defines."""
+    unread: defaultdict[str, set[tuple[str, ...]]] = defaultdict(set)
     for text in base_texts.values():
-        for identifier, sequence in spec_definitions.unread_form_words(text).items():
+        for identifier, runs in spec_definitions.unread_form_words(text).items():
             if identifier not in defined:
-                unread[identifier].append(sequence)
+                unread[identifier].update(runs)
     return unread
-
-
-def _holds_in_sequence(sequence: tuple[str, ...], words: tuple[str, ...]) -> bool:
-    return any(sequence[start:start + len(words)] == words for start in range(len(sequence) - len(words) + 1))
 
 
 def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
@@ -68,12 +71,12 @@ def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
     base_texts = _base_texts(root, base, differences)
     for identifier, definition in chain(_live(spec_definitions.define(base_texts)), unchanged):
         held[identifier].add(definition.words)
-    unread = _unread_forms(base_texts, set(held))
+    for identifier, runs in _unread_forms({**_unchanged_texts(root, changed), **base_texts}, set(held)).items():
+        held[identifier].update(runs)
     findings = [
         Finding(Rule.SPEC_LENGTH, definition.site.path, definition.site.line, too_long_fact(identifier, len(definition.words)), FIX, event=FindingEvent.TOO_LONG)
         for definition, identifier in over
         if definition.site.path in changed
         and definition.words not in held[identifier]
-        and not any(_holds_in_sequence(sequence, definition.words) for sequence in unread[identifier])
     ]
     return RuleResult(findings, 0, False)
