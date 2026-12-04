@@ -252,15 +252,16 @@ def test_a_file_the_rule_does_not_read_is_never_a_refusal(build_repo, name):
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "reason"),
     [
-        "on: [push\n",
-        steps_of() + "      - run: &script x\n      - run: *script\n",
-        steps_of() + "      - run:\n          - x\n",
+        ("on: [push\n", "it is no YAML quality can read"),
+        (steps_of() + "      - run: &script x\n      - run: *script\n", "an alias or a merge key can hide what the rule reads"),
+        (steps_of() + "      - run:\n          - x\n", "run is not a string"),
     ],
     ids=["no YAML", "an alias as the script", "a list as the script"],
 )
-def test_a_workflow_quality_cannot_read_makes_the_rule_cannot_judge_naming_it(build_repo, text):
-    """CITE-48."""
+def test_a_workflow_quality_cannot_read_makes_the_rule_cannot_judge_naming_it(build_repo, capsys, text, reason):
+    """CITE-48: the refusal names the workflow and the reason, and the run exits 2."""
     repo = build_repo({**SPEC, WORKFLOW: text})
-    assert WORKFLOW in refusals(repo)[Rule.SPEC_CITATION]
+    code = check_output(capsys, repo)[0]
+    assert (code, refusals(repo)[Rule.SPEC_CITATION].startswith(f"cannot read {WORKFLOW}: {reason}")) == (2, True)
