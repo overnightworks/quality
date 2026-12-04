@@ -10,22 +10,23 @@ from quality.rules import Rule
 from tests.support.baselines import SIZE_AND_CLONES, rendered, spec_table
 from tests.support.check import area_fact, check_output, refusals, rule_findings, rule_notes
 from tests.support.git_repositories import put
-from tests.support.specs import SPEC, declaring, foreign_entry, implemented_entry, spec_with
+from tests.support.specs import (
+    SPEC,
+    declaring,
+    foreign_entry,
+    found,
+    implemented_entry,
+    ruled,
+    spec_with,
+    spec_without_authority,
+)
 
 UNCITED = ["X-1"]
-
-
-def found(repo: Path) -> list[tuple[str, str, int | None]]:
-    """The findings of the rule over `repo` as (event word, path, line), in path and line order."""
-    findings = rule_findings(repo, Rule.SPEC_CITATION)
-    return sorted(((finding.event.value, finding.path, finding.line) for finding in findings), key=lambda each: (each[1], each[2] or 0, each[0]))
 
 
 def uncited_ids(repo: Path) -> list[str]:
     """The IDs the rule finds `uncited` over `repo`, sorted."""
     return sorted(finding.fact.split()[2] for finding in rule_findings(repo, Rule.SPEC_CITATION) if finding.event is FindingEvent.UNCITED)
-
-
 
 
 def cited_by_python(docstring: str, name: str = "test_it") -> dict[str, str]:
@@ -67,13 +68,19 @@ EVERY_BASELINE = {**WITHOUT_THE_TABLE, **{name: {BASELINE_PATH: text} for name, 
         ["1. X-1: a rule."],
         ["1) X-1: a rule."],
         ["- Parent:", "    - X-1: nested."],
-        ["\ufeff- X-1: a rule."],
     ],
-    ids=["dash", "star", "plus", "number and dot", "number and parenthesis", "nested item", "byte order mark"],
+    ids=["dash", "star", "plus", "number and dot", "number and parenthesis", "nested item"],
 )
 def test_a_list_item_that_opens_with_an_id_and_a_colon_defines_it(build_repo, spec):
     """CITE-1: every list marker and any indent define."""
     assert uncited_ids(build_repo(spec_with(*spec))) == UNCITED
+
+
+@pytest.mark.integration
+def test_a_byte_order_mark_hides_neither_the_first_line_nor_the_authority_line(build_repo):
+    """CITE-1, CITE-40: a file's first line is read without its byte order mark."""
+    repo = build_repo({SPEC: "\ufeff" + spec_with("- X-1: a rule.")[SPEC]})
+    assert found(repo) == [("uncited", SPEC, 2)]
 
 
 @pytest.mark.integration
@@ -106,7 +113,7 @@ def test_a_list_item_that_opens_with_an_id_and_a_colon_defines_it(build_repo, sp
 def test_nothing_else_defines_an_id(build_repo, spec):
     """CITE-1: retired IDs need no test; a colon-less item, a fence, prose, a table not under a rule whose header's first
     cell is not exactly `ID` and a list marker that is no ASCII digit define nothing."""
-    assert found(build_repo(spec_with(*spec))) == []
+    assert found(build_repo(spec_without_authority(*spec))) == []
 
 
 @pytest.mark.integration
@@ -141,16 +148,16 @@ def test_only_tracked_markdown_files_define(build_repo):
     """CITE-1: an untracked `.md` file defines nothing."""
     repo = build_repo(spec_with("- X-1: a rule."))
     (repo / "docs/untracked.md").write_text("- X-3: a rule.\n")
-    assert found(repo) == [("uncited", SPEC, 1)]
+    assert found(repo) == [("uncited", SPEC, 2)]
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "files",
     [
-        {"a.md": "- X-1: a rule.\n", "b.md": "- X-1: a rule.\n"},
-        {"a.md": "- X-1: a rule.\n\n  | X-1 | row |\n"},
-        {"a.md": "- X-1: a rule.\n\n# Table\n\n| ID | Text |\n| --- | --- |\n| X-1 | row |\n"},
+        {"a.md": ruled("- X-1: a rule.\n"), "b.md": ruled("- X-1: a rule.\n")},
+        {"a.md": ruled("- X-1: a rule.\n\n  | X-1 | row |\n")},
+        {"a.md": ruled("- X-1: a rule.\n\n# Table\n\n| ID | Text |\n| --- | --- |\n| X-1 | row |\n")},
     ],
     ids=["two files", "an item and a row", "an item and a row of an ID table"],
 )
@@ -175,7 +182,7 @@ def test_an_id_defined_twice_is_one_uncited_id_and_a_duplicate(build_repo, files
     ids=["head", "Spec label", "comma head", "and head", "comma and head", "mixed head", "later mention", "later line"],
 )
 def test_a_python_test_docstring_cites_the_ids_at_its_head(build_repo, docstring, uncited):
-    """CITE-2: every ID of the head counts, a later mention does not."""
+    """CITE-2, CITE-35: every ID of the head counts, a later mention does not."""
     spec = spec_with("- X-1: a.", "- X-2: b.", "- X-3: c.")
     assert uncited_ids(build_repo({**spec, **cited_by_python(docstring)})) == uncited
 
@@ -185,6 +192,41 @@ def test_a_method_of_a_class_cites(build_repo):
     """CITE-2."""
     files = {"tests/test_a.py": 'class TestA:\n    def test_it(self):\n        """X-1: it."""\n'}
     assert found(build_repo({**spec_with("- X-1: a."), **files})) == []
+
+
+def cited_at(path: str, docstring: str = "X-1: it.") -> dict[str, str]:
+    return {path: f'def test_x():\n    """{docstring}"""\n'}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "path", ["tests/e2e/prove.py", "tests/conftest.py", "tests/e2e/conftest.py", "scripts/prove.py"],
+    ids=["another name in a test folder", "conftest", "a nested conftest", "outside a test folder"],
+)
+def test_a_python_file_pytest_does_not_collect_by_its_name_cites_nothing(build_repo, capsys, path):
+    """CITE-36, CITE-2: the ID only it cites is `uncited`, and the run is red."""
+    repo = build_repo({**spec_with("- X-1: a."), **cited_at(path)})
+    assert (found(repo), check_output(capsys, repo)[0]) == ([("uncited", SPEC, 2)], 1)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("path", ["tests/test_a.py", "tests/a_test.py", "scripts/test_b.py", "a_test.py", "tests/e2e/oidc/test_bearer.py"])
+def test_a_python_file_pytest_collects_by_its_name_cites_in_any_folder(build_repo, path):
+    """CITE-36: `test_*.py` and `*_test.py`, in a test folder or outside one."""
+    assert found(build_repo({**spec_with("- X-1: a."), **cited_at(path)})) == []
+
+
+@pytest.mark.integration
+def test_a_python_file_pytest_does_not_collect_cites_no_undefined_id(build_repo):
+    """CITE-36: the citation of an ID defined nowhere is no finding where the file is never run."""
+    files = {**spec_with("- X-1: a."), **cited_by_python("X-1: it."), **cited_at("tests/e2e/prove.py", "X-9: it.")}
+    assert found(build_repo(files)) == []
+
+
+@pytest.mark.integration
+def test_a_script_test_keeps_the_directory_rule_pytests_names_do_not_apply_to(build_repo):
+    """CITE-3."""
+    assert found(build_repo({**spec_with("- X-1: a."), **cited_by_script("'X-1: it'", path="tests/helpers.ts")})) == []
 
 
 @pytest.mark.integration
@@ -200,7 +242,7 @@ def test_a_method_of_a_class_cites(build_repo):
     ids=["module", "class", "helper", "comment", "non-test file"],
 )
 def test_nothing_else_cites_in_python(build_repo, files):
-    """CITE-2: only the head of a test function's docstring cites."""
+    """CITE-2, CITE-35: only the head of a test function's docstring cites."""
     assert uncited_ids(build_repo({**spec_with("- X-1: a."), **files})) == UNCITED
 
 
@@ -251,7 +293,7 @@ def test_a_live_id_no_test_cites_is_uncited_at_its_definition_whatever_the_basel
     (finding,) = rule_findings(repo, Rule.SPEC_CITATION)
     code, output = check_output(capsys, repo)
     assert (finding.event, finding.path, finding.line, finding.fact, finding.fix) == (
-        FindingEvent.UNCITED, SPEC, 1, "spec ID X-1 is cited by no test", "cite it at the head of a test"
+        FindingEvent.UNCITED, SPEC, 2, "spec ID X-1 is cited by no test", "cite it at the head of a test"
     )
     assert (code, rule_notes(repo, Rule.SPEC_CITATION), "uncited spec ID" in output) == (1, [], False)
 
@@ -260,8 +302,8 @@ def test_a_live_id_no_test_cites_is_uncited_at_its_definition_whatever_the_basel
 @pytest.mark.parametrize(
     ("spec", "expected"),
     [
-        pytest.param(["- X-1: a.", "- X-2: b.", "- X-3: c."], [("uncited", SPEC, 1), ("uncited", SPEC, 2), ("uncited", SPEC, 3)], id="list items"),
-        pytest.param(["# Rules", "", *id_table("ID")[:3], "| X-2 | a row |"], [("uncited", SPEC, 5), ("uncited", SPEC, 6)], id="rows of an ID table"),
+        pytest.param(["- X-1: a.", "- X-2: b.", "- X-3: c."], [("uncited", SPEC, 2), ("uncited", SPEC, 3), ("uncited", SPEC, 4)], id="list items"),
+        pytest.param(["# Rules", "", *id_table("ID")[:3], "| X-2 | a row |"], [("uncited", SPEC, 6), ("uncited", SPEC, 7)], id="rows of an ID table"),
     ],
 )
 def test_every_uncited_id_is_a_finding_at_its_own_definition(build_repo, spec, expected):
@@ -275,12 +317,14 @@ def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_
     `can fall`."""
     baseline = {BASELINE_PATH: CEILING + spec_table("X-1", "X-2")}
     repo = build_repo({**spec_with("- X-1: a.", "- X-2: b."), **cited_by_python("X-2: it."), **baseline})
-    assert found(repo) == [("uncited", SPEC, 1)]
+    assert found(repo) == [("uncited", SPEC, 2)]
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("spec", "event"), [(["- X-2: b."], "undefined"), (["- X-1 (retired)."], "retired")], ids=["defined nowhere", "retired"]
+    ("spec", "event"),
+    [(spec_with("- X-2: b."), "undefined"), (spec_without_authority("- X-1 (retired)."), "retired")],
+    ids=["defined nowhere", "retired"],
 )
 @pytest.mark.parametrize(
     ("citing", "path", "line"),
@@ -292,7 +336,7 @@ def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_
 )
 def test_a_citation_of_an_undefined_or_retired_id_is_a_finding_at_the_citing_test(build_repo, spec, event, citing, path, line):
     """CITE-25: `undefined` for an ID defined nowhere and `retired` for a retired one, at the test that cites it, without a table."""
-    repo = build_repo({**spec_with(*spec), **citing})
+    repo = build_repo({**spec, **citing})
     assert [row for row in found(repo) if row[0] != "uncited"] == [(event, path, line)]
 
 
@@ -300,7 +344,7 @@ def test_a_citation_of_an_undefined_or_retired_id_is_a_finding_at_the_citing_tes
 def test_every_test_that_cites_an_undefined_id_is_a_finding(build_repo):
     """CITE-25."""
     tests = {"tests/test_a.py": 'def test_one():\n    """Z-1: it."""\n\n\ndef test_two():\n    """Z-1: it."""\n'}
-    assert found(build_repo({**spec_with("- X-1 (retired)."), **tests})) == [
+    assert found(build_repo({**spec_without_authority("- X-1 (retired)."), **tests})) == [
         ("undefined", "tests/test_a.py", 1),
         ("undefined", "tests/test_a.py", 5),
     ]
@@ -310,7 +354,7 @@ def test_every_test_that_cites_an_undefined_id_is_a_finding(build_repo):
 def test_an_id_that_differs_by_a_token_is_another_id(build_repo):
     """CITE-1, CITE-25: `CSRF-01` is not `CSRF-1`."""
     files = {**spec_with("- CSRF-1: a."), **cited_by_python("CSRF-01: it.")}
-    assert found(build_repo(files)) == [("uncited", SPEC, 1), ("undefined", "tests/test_a.py", 1)]
+    assert found(build_repo(files)) == [("uncited", SPEC, 2), ("undefined", "tests/test_a.py", 1)]
 
 
 @pytest.mark.integration
@@ -384,7 +428,7 @@ def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refus
     """CITE-24, ROW-43: the rule judges what it can read; with a ceiling file `size` refuses the area, without one it
     names the file in a `not measured` note."""
     repo = build_repo({**spec_with("- X-1: a."), "tests/test_a.py": "def test_it(:\n", **baseline})
-    assert (Rule.SPEC_CITATION in refusals(repo), found(repo)) == (False, [("uncited", SPEC, 1)])
+    assert (Rule.SPEC_CITATION in refusals(repo), found(repo)) == (False, [("uncited", SPEC, 2)])
     if baseline:
         assert Rule.SIZE in refusals(repo)
     else:
@@ -392,7 +436,7 @@ def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refus
 
 
 CALLING = "docs/calling.md"
-OWNED = {CALLING: "- CALLING-1: a rule.\n- CALLING-2: another.\n"}
+OWNED = {CALLING: ruled("- CALLING-1: a rule.\n- CALLING-2: another.\n")}
 
 
 @pytest.mark.integration
@@ -419,9 +463,9 @@ def test_a_prefix_is_compared_exactly_to_the_part_before_the_last_number(build_r
 
 
 CONFLICTS = {
-    "a live ID of the prefix defined here": (["- LANG-7: a."], "", [("uncited", SPEC, 1), ("conflict", CONFIG_PATH, None)]),
+    "a live ID of the prefix defined here": (spec_with("- LANG-7: a."), "", [("uncited", SPEC, 2), ("conflict", CONFIG_PATH, None)]),
     "a retired ID of the prefix defined here and cited": (
-        ["- LANG-7 (retired)."], "LANG-7: it.", [("conflict", CONFIG_PATH, None), ("retired", "tests/test_a.py", 1)]
+        spec_without_authority("- LANG-7 (retired)."), "LANG-7: it.", [("conflict", CONFIG_PATH, None), ("retired", "tests/test_a.py", 1)]
     ),
 }
 
@@ -430,7 +474,7 @@ CONFLICTS = {
 @pytest.mark.parametrize(("spec", "docstring", "expected"), CONFLICTS.values(), ids=CONFLICTS.keys())
 def test_a_declared_prefix_the_tree_defines_is_a_conflict_and_its_ids_are_judged_as_any_other(build_repo, spec, docstring, expected):
     """CITE-19, CITE-30: the declaration is `conflict` at the config, and the local ID is judged locally."""
-    files = {**spec_with(*spec), **(cited_by_python(docstring) if docstring else {}), **declaring(foreign_entry("LANG"))}
+    files = {**spec, **(cited_by_python(docstring) if docstring else {}), **declaring(foreign_entry("LANG"))}
     assert found(build_repo(files)) == expected
 
 
@@ -447,7 +491,7 @@ def test_a_conflict_names_the_first_definition_of_the_prefix_and_the_way_out(bui
     files = {**spec_with("- ST-3: a.", "- ST-1: b."), **cited_by_python("ST-1 and ST-3: it."), **declaring(foreign_entry("ST"))}
     (finding,) = rule_findings(build_repo(files), Rule.SPEC_CITATION)
     assert (finding.fact, finding.fix) == (
-        f"[[spec_citations.foreign]] prefix ST is defined here, first at {SPEC}:1",
+        f"[[spec_citations.foreign]] prefix ST is defined here, first at {SPEC}:2",
         "delete its [[spec_citations.foreign]] entry from quality/config.toml, or give the local IDs a prefix of their own",
     )
 
@@ -466,7 +510,7 @@ def test_a_declared_prefix_no_foreign_citation_matches_is_unused(build_repo):
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("declared", "findings"),
-    [(True, []), (False, [("uncited", CALLING, 1), ("uncited", CALLING, 2)])],
+    [(True, []), (False, [("uncited", CALLING, 2), ("uncited", CALLING, 3)])],
     ids=["declared", "undeclared"],
 )
 def test_an_id_of_a_declared_document_is_not_uncited(build_repo, declared, findings):
@@ -483,10 +527,10 @@ def test_an_id_of_a_declared_document_that_the_repositorys_own_test_cites_counts
 
 
 JUDGED_IN_A_DECLARED_DOCUMENT = {
-    "a second definition": ({"docs/a.md": "- CALLING-1: first.\n", CALLING: "- CALLING-1: again.\n- CALLING-2: b.\n"}, {}, [("uncited", "docs/a.md", 1), ("duplicate", CALLING, 1)]),
-    "a duplicate inside it": ({CALLING: "- CALLING-1: a.\n- CALLING-1: b.\n"}, {}, [("duplicate", CALLING, 2)]),
-    "a retired citation": ({CALLING: "- CALLING-1 (retired).\n- CALLING-2: b.\n"}, cited_by_python("CALLING-1: it."), [("retired", "tests/test_a.py", 1)]),
-    "an undefined citation": ({CALLING: "- CALLING-1: a.\n"}, cited_by_python("CALLING-9: it."), [("undefined", "tests/test_a.py", 1)]),
+    "a second definition": ({"docs/a.md": ruled("- CALLING-1: first.\n"), CALLING: ruled("- CALLING-1: again.\n- CALLING-2: b.\n")}, {}, [("uncited", "docs/a.md", 2), ("duplicate", CALLING, 2)]),
+    "a duplicate inside it": ({CALLING: ruled("- CALLING-1: a.\n- CALLING-1: b.\n")}, {}, [("duplicate", CALLING, 3)]),
+    "a retired citation": ({CALLING: ruled("- CALLING-1 (retired).\n- CALLING-2: b.\n")}, cited_by_python("CALLING-1: it."), [("retired", "tests/test_a.py", 1)]),
+    "an undefined citation": ({CALLING: ruled("- CALLING-1: a.\n")}, cited_by_python("CALLING-9: it."), [("undefined", "tests/test_a.py", 1)]),
 }
 
 

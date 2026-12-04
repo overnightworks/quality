@@ -1,5 +1,7 @@
 # SonarCloud
 
+Ruled by the operator.
+
 Reference for the engineer who reads SonarCloud findings through `quality sonar findings` or the gate. Why quality
 judges the findings itself and keeps the properties check stands in [ARCHITECTURE](ARCHITECTURE.md).
 

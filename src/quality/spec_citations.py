@@ -1,8 +1,8 @@
-"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, and IDs defined twice, each a finding
-whatever the baseline holds.
+"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, IDs defined twice, IDs in a form no rule is read
+from, live IDs under no authority line and authority lines over no live ID, each a finding whatever the baseline holds.
 
-`quality.spec_definitions` reads the IDs the Markdown defines. A test cites the IDs at the head of its Python docstring or of
-its `it(` and `test(` title.
+`quality.spec_definitions` reads the IDs the Markdown defines and the sections and forms it holds. A test cites the IDs at the
+head of its Python docstring, in a file pytest collects by its name, or of its `it(` and `test(` title.
 
 Two declarations of `quality/config.toml` leave IDs to another repository's judgement: a foreign prefix exempts the citations of
 IDs the tree defines nowhere, and an implemented document exempts its own IDs from needing a citation here.
@@ -12,14 +12,25 @@ import ast
 import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from quality import clones, suites
 from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.output import counted
+from quality.ratchet import is_pytest_file
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
-from quality.spec_definitions import ID, ID_PATTERN, Definition, Markdown, Site
+from quality.spec_definitions import (
+    AUTHORITY_LINES,
+    ID,
+    ID_PATTERN,
+    Definition,
+    Markdown,
+    Site,
+    Unauthorised,
+    UnreadForm,
+)
 
 HEAD = re.compile(rf"\s*(?:Spec:\s*)?{ID}(?:\s*(?:,(?:\s*and\b)?|\band\b)\s*{ID})*")
 
@@ -38,6 +49,9 @@ class Tree:
     definitions: dict[str, list[Definition]]
     citations: dict[str, list[Site]]
     unread: list[str]
+    unread_forms: list[UnreadForm]
+    unauthorised: list[Unauthorised]
+    idle_authorities: list[Site]
     foreign: frozenset[str] = frozenset()
     implemented: frozenset[str] = frozenset()
 
@@ -106,7 +120,8 @@ def _head_ids(text: str) -> list[str]:
 
 
 def _python_citations(sources: dict[str, bytes]) -> Iterator[tuple[str, Site]]:
-    for path, tree in clones.python_test_trees(sources):
+    collected = {path: source for path, source in sources.items() if is_pytest_file(PurePosixPath(path))}
+    for path, tree in clones.python_test_trees(collected):
         for node in ast.walk(tree):
             if clones.is_test_function(node):
                 yield from ((identifier, Site(path, node.lineno)) for identifier in _head_ids(ast.get_docstring(node) or ""))
@@ -129,6 +144,7 @@ def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes]
         citations.setdefault(identifier, []).append(site)
     return Tree(
         markdown.definitions, citations, [*markdown.unread, *unread_scripts],
+        markdown.unread_forms, markdown.unauthorised, markdown.idle_authorities,
         frozenset(foreign.prefix for foreign in declared.foreign_prefixes),
         frozenset(document.path for document in declared.implemented_documents),
     )
@@ -174,9 +190,34 @@ def _declaration_findings(tree: Tree) -> list[Finding]:
     return [*conflicts, *unused_prefixes, *unused_documents]
 
 
+def _authority_lines_fix(lines: tuple[str, ...]) -> str:
+    return " or ".join(f"`{line}`" for line in lines)
+
+
+def _section_findings(tree: Tree) -> list[Finding]:
+    """The IDs in a form no rule reads, the sections whose live IDs stand under no authority line and the authority lines over
+    no live ID."""
+    unread = [
+        _finding(form.site, FindingEvent.UNREAD_FORM, f"{form.token} stands in a form that defines nothing", "define the rule as a list item that opens with `ID:`")
+        for form in tree.unread_forms
+    ]
+    unauthorised = [
+        _finding(
+            section.site, FindingEvent.MISSING, f"{counted(section.count, 'spec ID')} under no authority line, the first {section.first}",
+            f"put {_authority_lines_fix(AUTHORITY_LINES)} first under the heading, or the file's first line; an enclosing heading's line covers its subsections",
+        )
+        for section in tree.unauthorised
+    ]
+    idle = [
+        _finding(site, FindingEvent.UNUSED, "the authority line stands over no live spec ID", "give its rules spec IDs, or move them out of this section")
+        for site in tree.idle_authorities
+    ]
+    return [*unread, *unauthorised, *idle]
+
+
 def _findings(tree: Tree) -> list[Finding]:
-    """The uncited IDs, the undefined and retired citations, the later definitions of an ID and the declarations that
-    conflict or match nothing."""
+    """The uncited IDs, the undefined and retired citations, the later definitions of an ID, the declarations that conflict
+    or match nothing and what the Markdown sections and forms leave."""
     uncited = [
         _finding(tree.definitions[identifier][0].site, FindingEvent.UNCITED, f"spec ID {identifier} is cited by no test", "cite it at the head of a test")
         for identifier in sorted(tree.uncited, key=lambda each: tree.definitions[each][0].site)
@@ -194,7 +235,7 @@ def _findings(tree: Tree) -> list[Finding]:
         for identifier in tree.repeated
         for later in tree.definitions[identifier][1:]
     ]
-    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree)]
+    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree), *_section_findings(tree)]
 
 
 def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> RuleResult:

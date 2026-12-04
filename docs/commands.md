@@ -1,5 +1,7 @@
 # Commands
 
+Ruled by the operator.
+
 Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
 `quality report`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
 
