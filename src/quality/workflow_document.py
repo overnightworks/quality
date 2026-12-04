@@ -372,6 +372,21 @@ def physical_lines(run: yaml.ScalarNode) -> list[tuple[str, int]]:
 
 
 @dataclass(frozen=True)
+class RunScript:
+    """A `run:` step of a workflow: the step's mapping, its `run:` and its script's logical lines."""
+
+    step: yaml.Node
+    run: yaml.ScalarNode
+    lines: tuple[ScriptLine, ...]
+
+
+def run_scripts(name: str, document: Document) -> Iterator[RunScript]:
+    """Every `run:` step of the workflow with its script read line by line; the walk the rules over `run:` scripts share."""
+    for step, run in run_steps(name, document):
+        yield RunScript(step, run, tuple(logical_lines(physical_lines(run))))
+
+
+@dataclass(frozen=True)
 class PullRequestRunStep:
     """A `run:` step of a workflow a pull request triggers: the workflow's name, the step's mapping and its script's logical lines."""
 
@@ -381,12 +396,11 @@ class PullRequestRunStep:
 
 
 def pull_request_run_steps(root: Path, tracked: list[str]) -> Iterator[PullRequestRunStep]:
-    """Every `run:` step of every workflow a pull request triggers, its script read line by line; the walk the rules over `run:` scripts share."""
+    """Every `run:` step of every workflow a pull request triggers, its script read line by line."""
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
         if pull_request_events(document):
-            for step, run in run_steps(name, document):
-                yield PullRequestRunStep(name, step, tuple(logical_lines(physical_lines(run))))
+            yield from (PullRequestRunStep(name, script.step, script.lines) for script in run_scripts(name, document))
 
 
 def pull_request_workflows(texts: Mapping[str, str | checkout.Unread]) -> list[str]:

@@ -2,7 +2,8 @@
 whatever the baseline holds.
 
 `quality.spec_definitions` reads the IDs the Markdown defines. A test cites the IDs at the head of its Python docstring or of
-its `it(` and `test(` title.
+its `it(` and `test(` title; `quality.comment_citations` reads the head of the leading comment of a shell script, an OpenTofu
+test and a CI job's `run:` script.
 
 Two declarations of `quality/config.toml` leave IDs to another repository's judgement: a foreign prefix exempts the citations of
 IDs the tree defines nowhere, and an implemented document exempts its own IDs from needing a citation here.
@@ -14,6 +15,7 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 from quality import clones, suites
+from quality.comment_citations import CommentHeads
 from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.output import counted
@@ -100,7 +102,7 @@ class Tree:
 
 
 def _head_ids(text: str) -> list[str]:
-    """The IDs at the start of a docstring or a title, after an optional `Spec:`."""
+    """The IDs at the start of a docstring, a title or a comment, after an optional `Spec:`."""
     head = HEAD.match(text)
     return ID_PATTERN.findall(head[0]) if head else []
 
@@ -120,15 +122,22 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def _read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
+def _comment_citations(comments: CommentHeads) -> Iterator[tuple[str, Site]]:
+    for head in comments.heads:
+        yield from ((identifier, head.site) for identifier in _head_ids(head.text))
+
+
+def _read_tree(
+    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], comments: CommentHeads, declared: SpecCitationDeclarations
+) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
     citations: dict[str, list[Site]] = {}
-    for identifier, site in sorted({*_python_citations(sources), *script_cited}, key=lambda each: (each[1], each[0])):
+    for identifier, site in sorted({*_python_citations(sources), *script_cited, *_comment_citations(comments)}, key=lambda each: (each[1], each[0])):
         citations.setdefault(identifier, []).append(site)
     return Tree(
-        markdown.definitions, citations, [*markdown.unread, *unread_scripts],
+        markdown.definitions, citations, [*markdown.unread, *unread_scripts, *comments.unread],
         frozenset(foreign.prefix for foreign in declared.foreign_prefixes),
         frozenset(document.path for document in declared.implemented_documents),
     )
@@ -197,10 +206,12 @@ def _findings(tree: Tree) -> list[Finding]:
     return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree)]
 
 
-def check_spec_citations(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> RuleResult:
+def check_spec_citations(
+    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], comments: CommentHeads, declared: SpecCitationDeclarations
+) -> RuleResult:
     """The findings of the tree, whatever the baseline holds, no extent and never measured only. A tracked Markdown file that
-    cannot be read or is not UTF-8 and a script test file the lexer refuses make the rule cannot judge; `sources` that cannot
-    be read refuse the area before this rule runs."""
-    tree = _read_tree(markdown, tracked, sources, declared)
+    cannot be read or is not UTF-8, a script test file the lexer refuses and a shell script or OpenTofu test that cannot be
+    read make the rule cannot judge; `sources` that cannot be read refuse the area before this rule runs."""
+    tree = _read_tree(markdown, tracked, sources, comments, declared)
     _require_read(tree)
     return RuleResult(_findings(tree), 0, False)

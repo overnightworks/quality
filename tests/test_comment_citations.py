@@ -151,7 +151,7 @@ def test_a_literal_run_block_cites_at_its_first_line(build_repo):
     repo = build_repo({**SPEC, WORKFLOW: text})
     assert (cited_ids(repo), [row for row in found(repo) if row[0] != "uncited"]) == (
         {"X-1"},
-        [("undefined", WORKFLOW, BLOCK_LINE + 2)],
+        [("undefined", WORKFLOW, BLOCK_LINE + 3)],
     )
 
 
