@@ -24,11 +24,12 @@ it from one job of its own workflow:
 Each line has a reason:
 
 - **The caller job is `quality`,** by its id or, if it sets one, by its `name:`. The gate's checks then read
-  `quality / check`, `quality / sonar` and `quality / verdict`. Three things look for them by those names: a ruleset
+  `quality / check`, `quality / sonar` and `quality / verdict`. Four things look for them by those names: a ruleset
   that requires `quality / verdict` (`src/opentofu/github/organization/main.tf` in the overnightworks/platform
   repository defines the fleet's organisation ruleset), `aco land`, which, once the default branch holds
-  `quality/config.toml`, refuses without a green `quality / verdict`, and `quality merge`, which looks for
-  `quality / sonar` and `quality / verdict`. That definition pins the name `quality / verdict` and GitHub Actions as
+  `quality/config.toml`, refuses without a green `quality / verdict`, `quality merge`, which looks for
+  `quality / sonar` and `quality / verdict`, and `quality report`, which shows a repository that holds
+  `quality/config.toml` red when `main` does not require `quality / verdict`. That definition pins the name `quality / verdict` and GitHub Actions as
   its producer, so renaming the check or moving its producer to another App is asked of platform's head first.
 - **`needs:` lists the id of every job that a `mandatory_jobs` name belongs to.**
   - READ-1: The verdict then judges finished jobs, and a job GitHub still lists as running is unsettled and never green,

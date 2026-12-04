@@ -4,14 +4,14 @@ what its own files switch on."""
 from dataclasses import dataclass
 from enum import Enum
 
-from quality import baseline_file, catalog_rules, checkout, config, config_entries, gate_calls, pin_lag
+from quality import baseline_file, branch_rules, catalog_rules, checkout, config, config_entries, gate_calls, pin_lag
 from quality.rules import Rule, RuleRelease, Switch, SwitchChange
 
 SHORT_COMMIT = 7
 DASH = "—"
 SELF = "self"
 CALLER_SEPARATOR = " · "
-FIXED_MATRIX_COLUMNS = ("Repo", "Gate", "CodeQL", "Mandatory jobs", "Sonar legacy")
+FIXED_MATRIX_COLUMNS = ("Repo", "Gate", "CodeQL", "Mandatory jobs", "Sonar legacy", "Verdict")
 
 ENFORCED = "enforced"
 REPORT_ONLY = "report-only"
@@ -51,6 +51,11 @@ class Declared:
     declares_catalogs: bool
     unreadable: frozenset[str]
 
+    @property
+    def holds_config(self) -> bool:
+        """The clone tracks `quality/config.toml`, whether or not it parses."""
+        return self.settings is not None or config_entries.CONFIG_PATH in self.unreadable
+
 
 @dataclass(frozen=True)
 class CannotRead:
@@ -81,6 +86,15 @@ def settings_cells(declared: Declared, release: Gate | str) -> tuple[Cell, Cell]
     if declared.settings is None:
         return (NO_CONFIG, NO_CONFIG)
     return (str(len(declared.settings.mandatory_jobs)), declared.settings.legacy.value)
+
+
+def verdict_cell(declared: Declared, requirement: branch_rules.Requirement) -> Cell:
+    """Whether the default branch requires the verdict: only a repository holding the config needs it to."""
+    if not declared.holds_config:
+        return NO_CONFIG
+    if requirement is branch_rules.Requirement.UNREAD:
+        return CannotRead((branch_rules.rules_words(checkout.DEFAULT_BRANCH),))
+    return requirement.value
 
 
 def gate_release(calls: tuple[gate_calls.Call, ...], is_gate_repository: bool, tags: checkout.ReleaseTags | None) -> Gate | str:

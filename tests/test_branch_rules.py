@@ -34,6 +34,7 @@ def read_one(answer: Answer) -> Requirement:
     ],
 )
 def test_a_branch_requires_the_verdict_only_through_a_status_checks_rule_that_names_it(answer, expected):
+    """FLEET-146."""
     assert read_one(answer) is expected
 
 
@@ -49,14 +50,17 @@ def test_a_branch_requires_the_verdict_only_through_a_status_checks_rule_that_na
     ],
 )
 def test_an_answer_that_is_no_list_of_rules_is_unread(body):
+    """FLEET-148."""
     assert read_one(Answer(body)) is Requirement.UNREAD
 
 
 def test_a_request_that_fails_is_unread():
+    """FLEET-148."""
     assert read_one(Answer(failure=OSError("403"))) is Requirement.UNREAD
 
 
 def test_no_request_starts_once_the_deadline_is_spent():
+    """FLEET-145, FLEET-148."""
     listing = Listing({})
     spent_after_the_first = RunDeadline(10, ticks(0, 11))
     assert read_requirements(NAMES, "", listing, BRANCH, spent_after_the_first) == {
@@ -70,6 +74,7 @@ def test_no_request_starts_once_the_deadline_is_spent():
     ("token", "authorization"), [("", {}), ("secret", {"Authorization": "Bearer secret"})], ids=["anonymous", "with a token"]
 )
 def test_each_repository_gets_one_request_for_the_branch_and_the_token_goes_only_when_there_is_one(token, authorization):
+    """FLEET-145, FLEET-50."""
     listing = Listing({})
     read_requirements(NAMES, token, listing, BRANCH, NEVER)
     assert [(url, headers.get("Authorization")) for url, headers in listing.ordered] == [

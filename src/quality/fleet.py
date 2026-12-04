@@ -26,6 +26,7 @@ from quality import (
     __version__,
     architecture,
     baseline_file,
+    branch_rules,
     catalog_rules,
     checkout,
     clones,
@@ -61,6 +62,7 @@ from quality.fleet_matrix import (
     pin_cell,
     rule_cell,
     settings_cells,
+    verdict_cell,
 )
 from quality.report import CannotJudge, Command, Example, Instruction, Step
 
@@ -107,10 +109,12 @@ COLUMNS = (
 )
 DEBT_COLUMNS = (baseline_file.Metric.FILE_LINES, baseline_file.Metric.FUNCTION_LINES, baseline_file.Metric.CCN)
 
+UNGATED_WORDS = f"{checkout.DEFAULT_BRANCH} does not require {gate_calls.VERDICT_CHECK}"
 REPORT_COMMAND = "quality report"
 FLEET_SUBJECT = "fleet"
 RELEASE_TAGS_SUBJECT = "release tags"
 EXIT_MEASURED = 0
+EXIT_UNGATED = 1
 EXIT_NOT_MEASURED = 2
 # The characters CommonMark and GFM tables read as syntax inside a line: escapes, code, emphasis, strikethrough, links
 # and images, HTML and entities, cell borders.
@@ -127,6 +131,7 @@ class FleetEvent(StrEnum):
     PARTLY_READ = "partly read"
     NOT_MEASURED = "not measured"
     NOT_READ = "not read"
+    UNGATED = "ungated"
 
 
 ListingFetch = fleet_ci_time.RunsFetch
@@ -166,6 +171,7 @@ class Measured:
     suites: suites.Suites
     workflows: gate_calls.Workflows
     declared: Declared
+    verdict: branch_rules.Requirement
 
 
 @dataclass(frozen=True)
@@ -333,7 +339,7 @@ def read_release_tags() -> checkout.DatedReleases:
     return tags
 
 
-def measure_repository(name: str, time_left: float) -> Row:
+def measure_repository(name: str, time_left: float, verdict: branch_rules.Requirement) -> Row:
     """The repository's row; its clone ends within `time_left` seconds, and none starts without any."""
     if time_left <= 0:
         return Unjudged(name, f"the report's {REPORT_DEADLINE_SECONDS} seconds are spent")
@@ -368,7 +374,7 @@ def measure_repository(name: str, time_left: float) -> Row:
     counted = suites.count_suites(tracked, sources)
     commit = head[:SHORT_COMMIT]
     languages, areas = ratchet.language_lines(tree), ratchet.summarise(tree)
-    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared)
+    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict)
 
 
 def read_declared(clone: Path, tracked: list[str]) -> Declared:
@@ -446,9 +452,10 @@ def run_report(
     `fleet_ci_time.DOCUMENT_PATH` when asked, then the closing line or the pair."""
     started = clock()
     today = now.date()
+    token = environment.get(process.JOB_TOKEN_VARIABLE, "")
     try:
         fleet = read_fleet(Path("."))
-        names = select_repositories(fleet, environment.get(process.JOB_TOKEN_VARIABLE, ""), fetch_listing)
+        names = select_repositories(fleet, token, fetch_listing)
     except CannotJudge as refusal:
         output.write_pair(refusal.reason.fact, refusal.reason.next_steps, channels.err)
         return EXIT_NOT_MEASURED
@@ -460,13 +467,14 @@ def run_report(
     pins = release_tags_or_none(tags)
     lags = {} if isinstance(tags, ReleaseTagsError) else pin_lag.lags_of(tags.committed, now)
     run_deadline = RunDeadline(started + REPORT_DEADLINE_SECONDS, clock)
-    # One worker, so the requests stay serial; it reads beside the clones, which wait on git alone.
+    # One worker, so the requests stay serial; the rules are read before the first clone so each row's glyph is final
+    # when it prints, and the CI time beside the clones, which wait on git alone.
     with ThreadPoolExecutor(max_workers=1) as worker:
+        requirements = worker.submit(branch_rules.read_requirements, names, token, fetch_listing, checkout.DEFAULT_BRANCH, run_deadline)
         reading = worker.submit(
-            fleet_ci_time.read_fleet_ci_time, names, today, environment.get(process.JOB_TOKEN_VARIABLE, ""), fetch_listing,
-            checkout.DEFAULT_BRANCH, run_deadline,
+            fleet_ci_time.read_fleet_ci_time, names, today, token, fetch_listing, checkout.DEFAULT_BRANCH, run_deadline,
         )
-        rows = _measure_rows(names, pins, lags, show, run_deadline)
+        rows = _measure_rows(names, requirements.result(), pins, lags, show, run_deadline)
         between = fleet_clones.pairs_between([unit for row in rows if isinstance(row, Measured) for unit in row.units])
         ci_time = reading.result()
     show(tuple(_unread_ci_time_row(name, row) for name, row in ci_time.rows.items() if row == fleet_ci_time.PartlyRead(fleet_ci_time.UNREADABLE)))
@@ -487,19 +495,23 @@ def run_report(
     if problems:
         output.write_pair(output.SEPARATOR.join((*problems, "the tables say so")), (Command(REPORT_COMMAND),), channels.err)
         return EXIT_NOT_MEASURED
-    whole = f"{len(rows)} of {output.counted(len(rows), 'repository', 'repositories')} measured"
-    output.write_closing_line(output.Glyph.CLEAN, (whole, output.format_duration(clock() - started)), channels.err)
+    counted = output.counted(len(rows), "repository", "repositories")
+    ungated = sum(is_ungated(row) for row in rows)
+    if ungated:
+        output.write_closing_line(output.Glyph.NEEDS_YOU, (f"{ungated} of {counted} ungated", output.format_duration(clock() - started)), channels.err)
+        return EXIT_UNGATED
+    output.write_closing_line(output.Glyph.CLEAN, (f"{len(rows)} of {counted} measured", output.format_duration(clock() - started)), channels.err)
     return EXIT_MEASURED
 
 
 def _measure_rows(
-    names: tuple[str, ...], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, show: Callable[[tuple[output.Row, ...]], None],
-    run_deadline: RunDeadline,
+    names: tuple[str, ...], requirements: dict[str, branch_rules.Requirement], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags,
+    show: Callable[[tuple[output.Row, ...]], None], run_deadline: RunDeadline,
 ) -> list[Row]:
     rows: list[Row] = []
     for name in names:
         time_left = run_deadline.left()
-        measured = measure_repository(name, time_left)
+        measured = measure_repository(name, time_left, requirements[name])
         show((report_row(measured, pins, lags, time_left - run_deadline.left()),))
         rows.append(measured)
     return rows
@@ -530,19 +542,30 @@ def report_row(row: Row, pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, 
     unread = unread_files(row, pins, lags)
     if unread:
         return output.Row(output.Glyph.COULD_NOT_CHECK, row.name, FleetEvent.PARTLY_READ, str(CannotRead(unread)), descriptive=True)
+    if is_ungated(row):
+        return output.Row(output.Glyph.NEEDS_YOU, row.name, FleetEvent.UNGATED, UNGATED_WORDS, descriptive=True)
     return output.Row(output.Glyph.CLEAN, row.name, FleetEvent.MEASURED, f"{row.commit}{output.SEPARATOR}{output.format_duration(seconds)}")
+
+
+def is_ungated(row: Row) -> bool:
+    """A repository that holds the config whose default branch does not require the verdict."""
+    return isinstance(row, Measured) and row.declared.holds_config and row.verdict is branch_rules.Requirement.NOT_REQUIRED
 
 
 def report_problems(rows: list[Row], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, tags: checkout.DatedReleases | ReleaseTagsError) -> list[str]:
     """What keeps the report from being whole, in the pair's order; empty when every repository was measured."""
     not_measured = sum(isinstance(row, Unjudged) for row in rows)
     partly_read = sum(isinstance(row, Measured) and bool(unread_files(row, pins, lags)) for row in rows)
+    ungated = sum(is_ungated(row) for row in rows)
+    tags_unread = isinstance(tags, ReleaseTagsError)
     problems = []
     if not_measured:
         problems.append(f"{not_measured} of {output.counted(len(rows), 'repository', 'repositories')} not measured")
     if partly_read:
         problems.append(f"{partly_read} partly read")
-    if isinstance(tags, ReleaseTagsError):
+    if ungated and (not_measured or partly_read or tags_unread):
+        problems.append(f"{ungated} ungated")
+    if tags_unread:
         problems.append("the release tags not read")
     return problems
 
@@ -560,8 +583,10 @@ def newest_release_words(tags: checkout.DatedReleases | ReleaseTagsError) -> str
 def matrix_cells(row: Row, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> tuple[Cell, ...]:
     if not isinstance(row, Measured):
         return (row.name, status_label(row), *("",) * (len(MATRIX_COLUMNS) - 2))
+    verdict = verdict_cell(row.declared, row.verdict)
     if row.workflows.unreadable:
-        return (row.name, *(CannotRead(row.workflows.unreadable),) * (len(MATRIX_COLUMNS) - 1))
+        unread = CannotRead(row.workflows.unreadable)
+        return (row.name, unread, unread, unread, unread, verdict, *(unread,) * len(SWITCHED_RULES))
     is_gate = row.name == checkout.GATE_REPOSITORY
     release = gate_release(row.workflows.gate, is_gate, tags)
     return (
@@ -569,6 +594,7 @@ def matrix_cells(row: Row, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags
         pin_cell(row.workflows.gate, "no gate", is_gate, tags, lags),
         pin_cell(row.workflows.codeql, "none", is_gate, tags, lags),
         *settings_cells(row.declared, release),
+        verdict,
         *(rule_cell(rule, release, row.declared) for rule in SWITCHED_RULES),
     )
 
