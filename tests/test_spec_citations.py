@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 import pytest
 
@@ -10,22 +9,9 @@ from quality.rules import Rule
 from tests.support.baselines import SIZE_AND_CLONES, rendered, spec_table
 from tests.support.check import area_fact, check_output, refusals, rule_findings, rule_notes
 from tests.support.git_repositories import put
-from tests.support.specs import SPEC, declaring, foreign_entry, implemented_entry, spec_with
+from tests.support.specs import SPEC, declaring, foreign_entry, found, implemented_entry, spec_with, uncited_ids
 
 UNCITED = ["X-1"]
-
-
-def found(repo: Path) -> list[tuple[str, str, int | None]]:
-    """The findings of the rule over `repo` as (event word, path, line), in path and line order."""
-    findings = rule_findings(repo, Rule.SPEC_CITATION)
-    return sorted(((finding.event.value, finding.path, finding.line) for finding in findings), key=lambda each: (each[1], each[2] or 0, each[0]))
-
-
-def uncited_ids(repo: Path) -> list[str]:
-    """The IDs the rule finds `uncited` over `repo`, sorted."""
-    return sorted(finding.fact.split()[2] for finding in rule_findings(repo, Rule.SPEC_CITATION) if finding.event is FindingEvent.UNCITED)
-
-
 
 
 def cited_by_python(docstring: str, name: str = "test_it") -> dict[str, str]:
