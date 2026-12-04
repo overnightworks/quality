@@ -681,7 +681,7 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
   not require quality / verdict`.
 - FLEET-147: The matrix's `Verdict` column, after `Sonar legacy`, reads `required` or `not required` for a repository
   holding the config and `no config` for any other, whatever its rules say.
-- FLEET-148: A repository holding the config whose rules cannot be read (an HTTP error, a timeout, the spent deadline, an
+- FLEET-148: A repository holding the config whose rules cannot be read (an HTTP error, a timeout, an
   answer that is no list of rules) shows `cannot read the branch rules of main` there and is `partly read`.
 - FLEET-149: A repository holding the config whose `main` does not require the verdict but whose row is `partly read`
   shows that row, and the pair (FLEET-46) counts it among the ungated too.
