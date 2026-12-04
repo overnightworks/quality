@@ -1,0 +1,8 @@
+claim_id = "9c2a246e9e4e4600bb8320c39a844ab1"
+agent = "Claude 25423665-01ee-4f0e-bacd-cd90ddad5b88"
+role = "builder"
+base = "811828dcab4a23a88640ad26749bfe276bf87438"
+branch = "claude/issue-1271-release-v0-32-0"
+scope = [".github/workflows/gate.yml", "docs/commands.md", "docs/gate.md", "docs/release.md", "docs/rules.md", "src/quality/rules.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py"]
+opened_commit = "c8e4674364b693c0326d7893cb5fa16a31cdaee8"
+whole_reason = "One release: the gate's tool checkouts, any release constant and the docs naming what ships move together, or the tag ships a gate pinned to the old release."
