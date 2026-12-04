@@ -5,10 +5,10 @@ the tag job creates the immutable tag. The gate judges the dispatch; this script
 
 It runs under the python of the environment `scripts/build_wheel_set.py` installed the wheel set into, so the installed
 quality is the built wheel's. The release tag is read from git: the one tag `vX.Y.Z` that points at HEAD. Exit 0 only when
-exactly one release tag is at HEAD, the installed version is that tag, the gate's tool checkouts pin it and every rule's release facts name a release;
+exactly one release tag is at HEAD, the installed version is that tag, the install action names it and every rule's release facts name a release;
 one line per check says which, and the tag judged is in the first. It reads no remote.
 A rule or switch new since the last release names the tag being cut in `src/quality/rules.py`, set in the release pull
-request that moves gate.yml's tool refs. Exit 2 for an unexpected command-line argument;
+request that moves the install action's release line. Exit 2 for an unexpected command-line argument;
 `-h` and `--help` print the usage and exit 0 before any check.
 """
 
@@ -27,8 +27,8 @@ import yaml
 
 from quality.rules import Rule, RuleRelease
 
-TOOL_REPOSITORY = "overnightworks/quality"
-GATE = Path(".github") / "workflows" / "gate.yml"
+INSTALL_ACTION = Path(".github") / "actions" / "install" / "action.yml"
+RELEASE_VARIABLE = "QUALITY_RELEASE"
 RELEASE_TAG = re.compile(r"v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)")
 
 
@@ -36,7 +36,7 @@ RELEASE_TAG = re.compile(r"v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)")
 class ReleaseFacts:
     release_tags_at_head: tuple[str, ...]
     installed_version: str
-    gate_refs: tuple[str | None, ...]
+    action_releases: tuple[str, ...]
     rules_without_release: tuple[str, ...]
 
 
@@ -49,21 +49,20 @@ class Verdict:
         return f"{'ok  ' if self.holds else 'FAIL'} {self.check}"
 
 
-def gate_tool_refs(gate_text: str) -> list[str | None]:
-    """The `ref` of every checkout of the tool repository in gate.yml, in file order; None for one without a ref."""
-    jobs = yaml.safe_load(gate_text)["jobs"].values()
-    steps = [step.get("with", {}) for job in jobs for step in job["steps"]]
-    return [options.get("ref") for options in steps if options.get("repository") == TOOL_REPOSITORY]
+def install_action_releases(action_text: str) -> list[str]:
+    """The release the install action names in each step that sets `QUALITY_RELEASE`, in file order."""
+    steps = yaml.safe_load(action_text)["runs"]["steps"]
+    return [step["env"][RELEASE_VARIABLE] for step in steps if RELEASE_VARIABLE in step.get("env", {})]
 
 
 def judge_release(facts: ReleaseFacts) -> list[Verdict]:
-    """Without exactly one release tag at HEAD there is no tag to hold the version and the gate refs to, so those fail too."""
+    """Without exactly one release tag at HEAD there is no tag to hold the version and the install action to, so those fail too."""
     found = ", ".join(facts.release_tags_at_head) or "none"
     tag = facts.release_tags_at_head[0] if len(facts.release_tags_at_head) == 1 else None
     return [
         Verdict(f"one release tag at HEAD (found: {found})", tag is not None),
         Verdict("installed version", tag is not None and facts.installed_version == tag.removeprefix("v")),
-        Verdict("gate refs", tag is not None and bool(facts.gate_refs) and set(facts.gate_refs) == {tag}),
+        Verdict("install action release", tag is not None and facts.action_releases == (tag,)),
         Verdict(
             f"rule release facts (missing: {', '.join(facts.rules_without_release) or 'none'})",
             not facts.rules_without_release,
@@ -94,7 +93,7 @@ def read_facts() -> ReleaseFacts:
     return ReleaseFacts(
         release_tags_at_head=release_tags_at_head(),
         installed_version=version("overnightworks-quality"),
-        gate_refs=tuple(gate_tool_refs(GATE.read_text(encoding="utf-8"))),
+        action_releases=tuple(install_action_releases(INSTALL_ACTION.read_text(encoding="utf-8"))),
         rules_without_release=rules_without_release(rule.release for rule in Rule),
     )
 

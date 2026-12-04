@@ -222,6 +222,16 @@ def job_calls(document: object) -> Iterator[yaml.ScalarNode]:
             yield uses
 
 
+def step_calls(document: object) -> Iterator[yaml.ScalarNode]:
+    """The `uses:` value of every step of every job."""
+    for job in mapping_values(mapping_values(document).get("jobs")).values():
+        listed = mapping_values(job).get("steps")
+        for step in listed.value if isinstance(listed, yaml.SequenceNode) else []:
+            uses = mapping_values(step).get("uses")
+            if isinstance(uses, yaml.ScalarNode):
+                yield uses
+
+
 def unreadable(name: str, reason: str) -> CannotJudge:
     return CannotJudge(f"cannot read {name}: {reason}", (Instruction(f"fix {name}"),))
 
