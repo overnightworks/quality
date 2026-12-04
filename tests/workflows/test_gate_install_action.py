@@ -1,8 +1,10 @@
 import hashlib
+import io
 import os
 import re
 import shutil
 import sys
+import tarfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -142,6 +144,36 @@ def tiny_wheel(directory: Path) -> Path:
     return wheel
 
 
+def sdist_with_local_backend(directory: Path) -> Path:
+    """A source distribution whose in-tree build backend needs no network, so building it succeeds offline unless the
+    install forbids builds."""
+    backend = (
+        "import zipfile\n"
+        "def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):\n"
+        "    name = 'built-1.0-py3-none-any.whl'\n"
+        "    with zipfile.ZipFile(wheel_directory + '/' + name, 'w') as archive:\n"
+        "        archive.writestr('built.py', 'ANSWER = 1\\n')\n"
+        "        archive.writestr('built-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\\nName: built\\nVersion: 1.0\\n')\n"
+        "        archive.writestr('built-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')\n"
+        "        archive.writestr('built-1.0.dist-info/RECORD', '')\n"
+        "    return name\n"
+        "def get_requires_for_build_wheel(config_settings=None):\n"
+        "    return []\n"
+    )
+    files = {
+        "built-1.0/pyproject.toml": '[project]\nname = "built"\nversion = "1.0"\n[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n',
+        "built-1.0/backend.py": backend,
+    }
+    source = directory / "built-1.0.tar.gz"
+    with tarfile.open(source, "w:gz") as archive:
+        for name, text in files.items():
+            data = text.encode()
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    return source
+
+
 CALLER_CONFIGURATION = {
     "a uv.toml": ("uv.toml", f'required-version = "{UNSATISFIABLE_UV}"\n'),
     "a pyproject.toml tool.uv table": ("pyproject.toml", f'[project]\nname = "caller"\nversion = "0"\n[tool.uv]\nrequired-version = "{UNSATISFIABLE_UV}"\n'),
@@ -206,6 +238,16 @@ def test_the_release_refuses_a_requirement_without_a_hash_and_installs_nothing(r
     done, directory = release.install()
     assert done.returncode != 0
     assert not list((directory / "venv").glob("lib/python*/site-packages/tiny.py"))
+
+
+@pytest.mark.integration
+def test_the_release_refuses_a_hashed_source_distribution_and_builds_nothing(release, tmp_path):
+    """INSTALL-2: a requirement that would need a build is refused, so no build code runs in the caller's job."""
+    source = sdist_with_local_backend(tmp_path)
+    release.serve(f"built @ {source.as_uri()} --hash=sha256:{hashlib.sha256(source.read_bytes()).hexdigest()}\n")
+    done, directory = release.install()
+    assert done.returncode != 0
+    assert not list((directory / "venv").glob("lib/python*/site-packages/built.py"))
 
 
 @pytest.mark.integration
