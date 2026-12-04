@@ -388,7 +388,7 @@ def test_the_gates_own_clone_reads_the_test_twin_cell_from_its_baseline_on_main(
 
 @pytest.mark.parametrize("baseline", ["[spec_citations]\n", "[file_lines]\n", "[spec_citations\n"], ids=["a table", "a baseline without it", "a baseline that cannot be read"])
 def test_the_gates_own_clone_reads_the_spec_citation_cell_as_enforced_on_main_whatever_its_baseline_holds(fleet_report, gate_clone, baseline):
-    """FLEET-137: no table switches the rule on main, and an unreadable baseline changes nothing."""
+    """FLEET-144: no table switches the rule on main, and an unreadable baseline changes nothing."""
     files = {baseline_file.BASELINE_PATH: baseline}
     _, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
     assert cell(output, GATE_REPOSITORY, Rule.SPEC_CITATION.value) == "enforced", output

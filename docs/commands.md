@@ -645,7 +645,7 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-17: `clone` on v0.4.0 and, from v0.5.0 on, without a `[clones]` table in
   `quality/baseline.toml`,
 - FLEET-133: `test-twin` from v0.23.0 until v0.30.0 and, from v0.30.0 on, without a `[test_twins]` table in `quality/baseline.toml` (TWIN-6, TWIN-25),
-- FLEET-134: `spec-citation` under a tag from v0.25.0 until the release that names the always-on switch, without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118; never on main, FLEET-137),
+- FLEET-134: `spec-citation` under a tag from v0.25.0 until the release that names the always-on switch, without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118; never on main, FLEET-144),
 - FLEET-135: `literal-text` under a tag below v0.16.0, which only measures, and from v0.16.0 until the release that names the catalogs declaration without a `[literal_text]` table (FLEET-101, FLEET-102; `SwitchChange` in `src/quality/rules.py`),
 - FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` on every release that has it, which reports notes only (LOGGING-6)), `not in <tag>` when the pinned release predates the rule,
 - FLEET-136: `no adapter contract` (`adapter-import` and `integration-marker`, when the clone's import-linter config holds no `forbidden` contract with the id `core-imports-no-adapter`) (ADAPTERIMPORT-21, INTEGRATION-11),

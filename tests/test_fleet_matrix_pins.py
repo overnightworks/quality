@@ -360,7 +360,7 @@ SPEC_CITATION = Rule.SPEC_CITATION.release
 
 @pytest.mark.parametrize("held", [{"has_spec_table": True}, {"has_spec_table": False}, {"unreadable": frozenset({baseline_file.BASELINE_PATH})}], ids=["a table", "no table", "a baseline that cannot be read"])
 def test_spec_citation_on_main_reads_enforced_whatever_the_clone_holds(held):
-    """FLEET-137: on main no table switches the rule, and a baseline that cannot be read changes nothing."""
+    """FLEET-144: on main no table switches the rule, and a baseline that cannot be read changes nothing."""
     assert rule_cell(SPEC_CITATION, Gate.MAIN, declared(**held)) == "enforced"
 
 

@@ -2353,7 +2353,7 @@ A live ID no test cites, a citation of an ID no spec defines or one that is reti
 - FLEET-118: **The matrix cell under a tag.** From v0.26.0 until the release that names the always-on switch the cell reads
   `enforced` with a `[spec_citations]` table, `report-only` without it and `cannot read quality/baseline.toml` for a baseline
   that cannot be read.
-- FLEET-137: **The matrix cell on main.** On main, and under a tag from the release that names the always-on switch, the
+- FLEET-144: **The matrix cell on main.** On main, and under a tag from the release that names the always-on switch, the
   `spec-citation` cell reads `enforced` whatever `quality/baseline.toml` holds.
 - CITE-13 (retired).
 
