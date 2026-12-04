@@ -17,6 +17,7 @@ from quality import (
     catalog_rules,
     checkout,
     clones,
+    comment_citations,
     compose,
     coverage_floor,
     coverage_join,
@@ -621,7 +622,10 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
         held = made.ceiling
     twin = sources if isinstance(sources, CannotJudge) else _attempt(lambda: twins.check_test_twins(sources, inputs.tracked, held))
     citations = sources if isinstance(sources, CannotJudge) else _attempt(
-        lambda: spec_citations.check_spec_citations(inputs.markdown, inputs.tracked, sources, _from_config(inputs.document, ConfigDocument.spec_citations))
+        lambda: spec_citations.check_spec_citations(
+            inputs.markdown, inputs.tracked, sources, comment_citations.read_comment_heads(inputs.root, inputs.tracked),
+            _from_config(inputs.document, ConfigDocument.spec_citations),
+        )
     )
     judged: dict[Rule, Judged] = {
         Rule.SIZE: size, Rule.CLONE: clone, Rule.JOB_TIMEOUT: timeouts, Rule.TEST_TWIN: twin, Rule.SPEC_CITATION: citations,

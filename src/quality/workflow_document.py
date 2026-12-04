@@ -23,7 +23,8 @@ from quality.run_script import ScriptLine, logical_lines
 MERGE_KEY = "<<"
 LOCAL_PREFIXES = ("./", "$/")
 NULL_WORDS = frozenset({"", "~", "null", "Null", "NULL"})
-BLOCK_STYLES = frozenset({"|", ">"})
+LITERAL_BLOCK_STYLE = "|"
+BLOCK_STYLES = frozenset({LITERAL_BLOCK_STYLE, ">"})
 RUN_EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
 DYNAMIC_EXPRESSION = "$EXPRESSION"
 
@@ -364,11 +365,26 @@ def _script(name: str, document: Document, run: yaml.Node) -> yaml.ScalarNode:
 def physical_lines(run: yaml.ScalarNode) -> list[tuple[str, int]]:
     """The value line by line, as the shell reads it; a literal block scalar keeps each file line, any other style the first."""
     lines = run.value.split("\n")
-    if run.style == "|":
+    if run.style == LITERAL_BLOCK_STYLE:
         first = run.start_mark.line + 2
         return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first + offset) for offset, line in enumerate(lines[: len(lines) - run.value.endswith("\n")])]
     first = run.start_mark.line + (2 if run.style == ">" else 1)
     return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first) for line in lines]
+
+
+@dataclass(frozen=True)
+class RunScript:
+    """A `run:` step of a workflow: the step's mapping, its `run:` and its script's logical lines."""
+
+    step: yaml.Node
+    run: yaml.ScalarNode
+    lines: tuple[ScriptLine, ...]
+
+
+def run_scripts(name: str, document: Document) -> Iterator[RunScript]:
+    """Every `run:` step of the workflow with its script read line by line; the walk the rules over `run:` scripts share."""
+    for step, run in run_steps(name, document):
+        yield RunScript(step, run, tuple(logical_lines(physical_lines(run))))
 
 
 @dataclass(frozen=True)
@@ -381,12 +397,11 @@ class PullRequestRunStep:
 
 
 def pull_request_run_steps(root: Path, tracked: list[str]) -> Iterator[PullRequestRunStep]:
-    """Every `run:` step of every workflow a pull request triggers, its script read line by line; the walk the rules over `run:` scripts share."""
+    """Every `run:` step of every workflow a pull request triggers, its script read line by line."""
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
         if pull_request_events(document):
-            for step, run in run_steps(name, document):
-                yield PullRequestRunStep(name, step, tuple(logical_lines(physical_lines(run))))
+            yield from (PullRequestRunStep(name, script.step, script.lines) for script in run_scripts(name, document))
 
 
 def pull_request_workflows(texts: Mapping[str, str | checkout.Unread]) -> list[str]:

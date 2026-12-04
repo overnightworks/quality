@@ -1,13 +1,13 @@
 """The walk that reads each `run:` step of each tracked workflow line by line, under one rule's reading and marker."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
-from quality.run_script import LineReading, ScriptLine, line_problems, logical_lines
-from quality.workflow_document import Marker, composed, physical_lines, readable_workflows, run_steps, unreadable
+from quality.run_script import LineReading, ScriptLine, line_problems
+from quality.workflow_document import Marker, composed, readable_workflows, run_scripts, unreadable
 
 UNREADABLE_FACT = "command cannot be read to its end"
 Problem = tuple[FindingEvent, str]
@@ -31,18 +31,17 @@ def judge_scripts(script_rule: ScriptRule, root: Path, tracked: list[str]) -> Ru
         read += 1
         file_lines = text.split("\n")
         marked = script_rule.marker.lines(file_lines)
-        for step, run in run_steps(name, composed(name, text)):
-            if not script_rule.marker.clears_step(file_lines, step):
-                lines = list(logical_lines(physical_lines(run)))
-                marks = script_rule.marker.per_line_marks(file_lines, marked, step, run)
+        for script in run_scripts(name, composed(name, text)):
+            if not script_rule.marker.clears_step(file_lines, script.step):
+                marks = script_rule.marker.per_line_marks(file_lines, marked, script.step, script.run)
                 try:
-                    findings.extend(_script_findings(script_rule, name, lines, file_lines, marks))
+                    findings.extend(_script_findings(script_rule, name, script.lines, file_lines, marks))
                 except CannotJudge as error:
                     raise unreadable(name, error.reason.fact) from error
     return RuleResult(findings, read, False)
 
 
-def _script_findings(script_rule: ScriptRule, name: str, lines: list[ScriptLine], file_lines: list[str], marked: frozenset[int]) -> Iterator[Finding]:
+def _script_findings(script_rule: ScriptRule, name: str, lines: Sequence[ScriptLine], file_lines: list[str], marked: frozenset[int]) -> Iterator[Finding]:
     reading = script_rule.reading
     holds_hidden_word = reading.holds_hidden_word("\n".join(line.text for line in lines))
     for line in lines:
