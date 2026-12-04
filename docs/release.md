@@ -1,5 +1,7 @@
 # The release path
 
+Ruled by the operator.
+
 Reference for the engineer who adds a repository's `release.yml`, reads a refusal of the release gate or depends on another fleet package.
 
 ## The path
@@ -303,7 +305,7 @@ completed publish; both are completed or deleted by hand.
 
 ## Depending on a fleet package
 
-Ruled by the operator: a library declares another fleet package (an `overnightworks-*` package) by name and version range
+This section holds contract rules: the fleet standard for depending on a fleet package. A library declares another fleet package (an `overnightworks-*` package) by name and version range
 in `[project].dependencies`, and its git URL only in its dev group's `[tool.uv.sources]`. A host pins every fleet package
 its `uv.lock` resolves, direct or transitive, by git tag (`name @ git+https://github.com/overnightworks/<repository>@vX.Y.Z`),
 then runs `uv lock`; the host's tag decides the one version, and a tag outside a library's range fails the lock loudly. A
@@ -350,7 +352,7 @@ from the `build` dependency group, which `uv.lock` pins by hash.
 
 ## The standard
 
-Ruled by the operator: every project is released on one checked path, and every release starts with the same command and only the version: gate,
+This section holds contract rules: the fleet standard for releasing on one checked path. Every project is released on one checked path, and every release starts with the same command and only the version: gate,
 then the project's own build, then tag; the gate exists once, in quality. Covered are every
 repository that publishes a release and every app that ships an image through the platform; which ones do is read from
 the callers of `release-gate.yml` (`gh search code release-gate.yml --owner overnightworks`), never kept as a list here. The trigger is a repository's first release after the quality tag that ships the workflows it needs.

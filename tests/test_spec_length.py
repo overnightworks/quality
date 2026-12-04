@@ -84,7 +84,7 @@ def judged(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str, li
     return code, capsys.readouterr().out, [(finding.path, finding.line, finding.fact) for finding in findings]
 
 
-def too_long(*rules: tuple[str, int], line: int = 1) -> list[tuple[str, int, str]]:
+def too_long(*rules: tuple[str, int], line: int = 2) -> list[tuple[str, int, str]]:
     """The findings of rules `(id, words)` that stand one line apart in the spec file from `line` on."""
     return [(SPEC, line + number, spec_length.too_long_fact(identifier, count)) for number, (identifier, count) in enumerate(rules)]
 
@@ -95,7 +95,7 @@ def test_a_rule_a_change_adds_is_too_long_over_the_limit_and_clean_at_it(branche
     """SPECLENGTH-1: a rule over the limit is a `too long` finding at its definition, one at the limit is none."""
     repo = branched(spec_with(SHORT), spec_with(SHORT, rule("X-1", count)))
     code, printed, found = judged(repo, capsys)
-    expected = (1, too_long(("X-1", count), line=2)) if red else (0, [])
+    expected = (1, too_long(("X-1", count), line=3)) if red else (0, [])
     actual = (code, found)
     assert actual == expected
     if red:
@@ -172,8 +172,8 @@ def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_plac
 @pytest.mark.parametrize(
     ("changes", "committed", "base", "expected"),
     [
-        pytest.param(spec_with(SHORT, rule("X-1", OVER)), True, spec_with(SHORT), too_long(("X-1", OVER), line=2), id="committed on the branch"),
-        pytest.param(spec_with(SHORT, rule("X-1", OVER)), False, spec_with(SHORT), too_long(("X-1", OVER), line=2), id="uncommitted in the work tree"),
+        pytest.param(spec_with(SHORT, rule("X-1", OVER)), True, spec_with(SHORT), too_long(("X-1", OVER), line=3), id="committed on the branch"),
+        pytest.param(spec_with(SHORT, rule("X-1", OVER)), False, spec_with(SHORT), too_long(("X-1", OVER), line=3), id="uncommitted in the work tree"),
         pytest.param(None, True, spec_with(SHORT, rule("X-1", OVER)), [], id="main's own commit"),
     ],
 )
@@ -255,4 +255,4 @@ def test_the_rule_is_red_with_and_without_a_baseline_file_whatever_tables_it_hol
     files = {} if baseline is None else {BASELINE_PATH: baseline}
     repo = branched({**spec_with(SHORT), **files}, spec_with(SHORT, rule("X-1", OVER)))
     code, _, found = judged(repo, capsys)
-    assert (code, found) == (1, too_long(("X-1", OVER), line=2))
+    assert (code, found) == (1, too_long(("X-1", OVER), line=3))
