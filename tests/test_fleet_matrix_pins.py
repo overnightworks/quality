@@ -359,10 +359,15 @@ def test_literal_text_under_a_tag_reads_the_declaration_from_the_release_that_na
 SPEC_CITATION = Rule.SPEC_CITATION.release
 
 
+ALWAYS_ON_PIN = "f" * 40
+
+
 @pytest.mark.parametrize("held", [{"has_spec_table": True}, {"has_spec_table": False}, {"unreadable": frozenset({baseline_file.BASELINE_PATH})}], ids=["a table", "no table", "a baseline that cannot be read"])
-def test_spec_citation_on_main_reads_enforced_whatever_the_clone_holds(held):
-    """FLEET-144: on main no table switches the rule, and a baseline that cannot be read changes nothing."""
-    assert rule_cell(SPEC_CITATION, Gate.MAIN, declared(**held)) == "enforced"
+@pytest.mark.parametrize("gate", [Gate.MAIN, ALWAYS_ON_PIN], ids=["on main", "under the always-on release"])
+def test_spec_citation_reads_enforced_on_main_and_from_its_always_on_release_whatever_the_clone_holds(gate, held):
+    """FLEET-144: on main and under a tag from the always-on release no table switches the rule, and a baseline that cannot be read changes nothing."""
+    release = gate if gate is Gate.MAIN else gate_release((gate_call(gate),), False, {**FIRST_RELEASES, SPEC_CITATION.switched[-1].release: gate})
+    assert rule_cell(SPEC_CITATION, release, declared(**held)) == "enforced"
 
 
 def test_a_gate_pinned_at_the_spec_table_release_names_a_baseline_it_cannot_read():
@@ -387,8 +392,6 @@ TEST_TWIN = Rule.TEST_TWIN.release
         (FUTURE_SPEC_RULE, "v0.5.0", {"has_spec_table": False}, "report-only"),
         (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": True}, "enforced"),
         (SPEC_CITATION, SPEC_CITATION.switched[0].release, {"has_spec_table": False}, "report-only"),
-        (SPEC_CITATION, SPEC_CITATION.switched[-1].release, {"has_spec_table": True}, "enforced"),
-        (SPEC_CITATION, SPEC_CITATION.switched[-1].release, {"has_spec_table": False}, "enforced"),
         (SPEC_CITATION, SPEC_CITATION.first_release, {"has_spec_table": True}, "report-only"),
         (SPEC_CITATION, SPEC_CITATION.first_release, {"has_spec_table": False}, "report-only"),
         (TEST_TWIN, TEST_TWIN.first_release, {"has_twin_table": True}, "report-only"),
@@ -402,8 +405,6 @@ TEST_TWIN = Rule.TEST_TWIN.release
         "the switch's release with none",
         "spec-citation at its switch's release with a table",
         "spec-citation at its switch's release with none",
-        "spec-citation at its always-on release with a table",
-        "spec-citation at its always-on release with none",
         "spec-citation at its first release with a table",
         "spec-citation at its first release with none",
         "test-twin at its first release with a table",
