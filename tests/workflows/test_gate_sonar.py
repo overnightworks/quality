@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from quality import output, sonar, sonar_properties, sonar_scanner
+from quality.gate_calls import INSTALL_PATH
 from tests.support.sonar import CLEAN_PROPERTIES, run_properties, unserved_environment
 
 ROOT = Path(__file__).parents[2]
@@ -41,7 +42,7 @@ def test_the_sonar_job_runs_its_steps_in_the_required_order(sonar_steps):
     assert kinds == [
         "actions/checkout",
         "actions/download-artifact",
-        "$/.github/actions/install",
+        f"$/{INSTALL_PATH}",
         "sonar properties",
         "sonar scanner",
         "SonarSource/sonarqube-scan-action",

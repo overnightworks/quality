@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from quality import checkout, pin, process
-from quality.gate_calls import GatePin
+from quality.gate_calls import INSTALL_PATH, GatePin
 from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.pin import JudgingRelease, ReleaseAtPin, ReleaseEvent, RunningQuality, ThisCheckout
 from quality.report import CannotJudge, Command, Instruction, Release
@@ -46,7 +46,7 @@ def gate_call(commit: str, release: str) -> dict[str, str]:
 
 def with_install_step(files: dict[str, str], commit: str, release: str) -> dict[str, str]:
     """Each workflow of `files` with a job whose one step uses quality's install action at `commit`."""
-    uses = f"{checkout.GATE_REPOSITORY}/.github/actions/install@{commit} # {release}"
+    uses = f"{checkout.GATE_REPOSITORY}/{INSTALL_PATH}@{commit} # {release}"
     return {path: f"{text}  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n" for path, text in files.items()}
 
 

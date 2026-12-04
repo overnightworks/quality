@@ -4,7 +4,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from verify_release import RELEASE_VARIABLE, ReleaseFacts, install_action_releases, judge_release, rules_without_release
+from verify_release import (
+    INSTALL_ACTION,
+    RELEASE_VARIABLE,
+    ReleaseFacts,
+    install_action_releases,
+    judge_release,
+    rules_without_release,
+)
 
 from quality.rules import RuleRelease, Switch, SwitchChange
 from tests.support.git_repositories import git, make_repo
@@ -87,7 +94,7 @@ def run_script(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 @pytest.fixture
 def release_checkout(tmp_path):
     """A repository with no remote whose one commit holds an install action."""
-    return make_repo(tmp_path, {".github/actions/install/action.yml": f"runs:\n  steps:\n    - env:\n        {RELEASE_VARIABLE}: v0.0.1\n"})
+    return make_repo(tmp_path, {INSTALL_ACTION.as_posix(): f"runs:\n  steps:\n    - env:\n        {RELEASE_VARIABLE}: v0.0.1\n"})
 
 
 def tag_head(repo: Path, *tags: str) -> None:

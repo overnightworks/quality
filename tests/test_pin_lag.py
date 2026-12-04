@@ -7,6 +7,7 @@ import pytest
 
 from quality import checkout, pin, pin_lag
 from quality.deadline import RunDeadline
+from quality.gate_calls import INSTALL_PATH
 from quality.report import CannotJudge, Finding, FindingEvent
 from quality.rules import Area, Rule
 from tests.support.check import area_finding_rows, is_clean, refused, rule_findings
@@ -29,7 +30,7 @@ def gate_call(release: str) -> dict[str, str]:
 
 
 def install_call(release: str) -> str:
-    uses = f"{checkout.GATE_REPOSITORY}/.github/actions/install@{'5e' * 20} # {release}"
+    uses = f"{checkout.GATE_REPOSITORY}/{INSTALL_PATH}@{'5e' * 20} # {release}"
     return f"on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n"
 
 
