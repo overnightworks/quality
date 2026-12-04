@@ -79,10 +79,7 @@ def _file_reaches(path: str, content: bytes, modules: frozenset[str], own: str |
     package = _package(path, own)
     bindings = _bindings(statements, package)
     reaches = {*_import_reaches(statements, package, modules), *_node_reaches(tree, modules, bindings)}
-    first: dict[tuple[int, str], _Reach] = {}
-    for reach in sorted(reach for reach in reaches if reach.module != own):
-        first.setdefault((reach.line, reach.name), reach)
-    return list(first.values())
+    return sorted(reach for reach in reaches if reach.module != own)
 
 
 def _package(path: str, own: str | None) -> list[str] | None:
@@ -148,31 +145,31 @@ def _is_dotted_name(text: str) -> bool:
     return "." in text and all(part.isidentifier() for part in text.split("."))
 
 
-def _ends_at_reach(modules: frozenset[str], dotted: str) -> bool:
-    """Whether the private component of a dotted name's reach is its last, so the attribute that spells it stands on the
-    line of the name."""
-    reach = _reach_of(modules, dotted)
-    return reach is not None and dotted == f"{reach[0]}.{reach[1]}"
-
-
 def _node_reaches(tree: ast.Module, modules: frozenset[str], bindings: Mapping[str, str]) -> Iterable[_Reach]:
     """The reaches an attribute chain, a dotted string or a call beside a module holds."""
     for node in ast.walk(tree):
-        named = _named_by(node, modules, bindings)
-        if named is not None and (reach := _reach_of(modules, named[1])):
-            yield _Reach(named[0], reach[1], reach[0])
+        if (reach := _named_by(node, modules, bindings)) is not None:
+            yield reach
 
 
-def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str]) -> tuple[int, str] | None:
-    """The line and dotted name `node` reaches for: the attribute that is the private component of a chain, a string
-    that is a dotted name or the pair a call names, its module with the string beside it."""
+def _named_by(node: ast.AST, modules: frozenset[str], bindings: Mapping[str, str]) -> _Reach | None:
+    """The reach `node` holds: the attribute that is the private component of a chain, standing on the line of the name,
+    a string that is a dotted name or the pair a call names, its module with the string beside it."""
     if isinstance(node, ast.Attribute):
         dotted = _resolved(node, modules, bindings)
-        return (node.end_lineno or node.lineno, dotted) if dotted is not None and _ends_at_reach(modules, dotted) else None
+        reach = dotted and _reach_of(modules, dotted)
+        if reach and dotted == f"{reach[0]}.{reach[1]}":
+            return _Reach(node.end_lineno or node.lineno, reach[1], reach[0])
+        return None
     if isinstance(node, ast.Constant) and isinstance(node.value, str) and _is_dotted_name(node.value):
-        return node.lineno, node.value
+        return _reach_at(modules, node.lineno, node.value)
     if isinstance(node, ast.Call) and len(node.args) >= 2:
         module, name = _resolved(node.args[0], modules, bindings), node.args[1]
         if module in modules and isinstance(name, ast.Constant) and isinstance(name.value, str) and name.value.isidentifier():
-            return name.lineno, f"{module}.{name.value}"
+            return _reach_at(modules, name.lineno, f"{module}.{name.value}")
     return None
+
+
+def _reach_at(modules: frozenset[str], line: int, dotted: str) -> _Reach | None:
+    reach = _reach_of(modules, dotted)
+    return _Reach(line, reach[1], reach[0]) if reach else None

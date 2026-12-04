@@ -108,7 +108,7 @@ occurrence = reaches_by("a marked or repeated occurrence")
         occurrence("from shop import clients\nif TYPE_CHECKING:\n    x = clients._send", [(3, SEND)]),
         occurrence("from shop.clients import _send\nfrom shop.clients import _send", [(1, SEND), (2, SEND)]),
         occurrence("from shop import clients\nx = clients._send + clients._send", [(2, SEND)]),
-        occurrence("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND)]),
+        occurrence("from shop import clients\nfrom shop.pay import gateway\nx = clients._send + gateway._send", [(3, SEND), (3, "_send from shop.pay.gateway")]),
         occurrence("from .clients import _send", [(1, SEND)], "src/shop/__init__.py"),
         occurrence("from shop.clients import _send\n__all__ = ['_send']", [(1, SEND)]),
         occurrence("from shop.clients import _send  # noqa: SLF001", [(1, SEND)]),
@@ -117,11 +117,12 @@ occurrence = reaches_by("a marked or repeated occurrence")
         occurrence("x = 'shop.clients._send'\nfrom shop.clients import _Client", [(1, SEND), (2, CLIENT)]),
     ]
 )
-def test_every_occurrence_counts_at_the_line_of_its_name_once_per_name_and_line(path, text, expected):
+def test_every_occurrence_counts_at_the_line_of_its_name_once_per_name_module_and_line(path, text, expected):
     """PRIVATE-1, PRIVATE-4, PRIVATE-5, PRIVATE-6, PRIVATE-7, PRIVATE-8, PRIVATE-9, PRIVATE-10, PRIVATE-11, PRIVATE-12,
     PRIVATE-14, PRIVATE-17: a from-import (absolute or relative, not of a private module), an attribute of a bound
     module, a dotted string and a call beside a bound module count wherever a marker or a function or `TYPE_CHECKING`
-    puts them, at the line that holds the private name; two statements are two findings and one line is one; the
+    puts them, at the line that holds the private name; two statements are two findings, one name on one line is one and two
+    owners' same name on one line are two; the
     findings of a file come sorted by line."""
     assert places({**SHOP, path: text}) == expected
 
