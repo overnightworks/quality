@@ -65,7 +65,7 @@ def test_a_shell_script_outside_a_test_directory_cites_when_a_step_names_it(buil
     assert cited_ids(build_repo(files)) == {"X-1"}
 
 
-def test_a_step_that_a_quote_runs_over_names_no_file_and_leaves_the_others_cited(build_repo, capsys):
+def test_a_step_that_a_quote_runs_over_names_no_file_and_leaves_the_others_cited(build_repo):
     """CITE-44: a line the reader cannot split names no file, and the rule still judges."""
     files = {
         **SPEC,
@@ -240,16 +240,13 @@ def test_a_file_the_rule_reads_that_it_cannot_read_makes_it_cannot_judge(build_r
 
 
 @pytest.mark.parametrize(
-    ("name", "files"),
-    [
-        ("tests/unrun.sh", {**SPEC}),
-        ("docs/a.tftest.hcl", {**SPEC}),
-    ],
+    "name",
+    ["tests/unrun.sh", "docs/a.tftest.hcl"],
     ids=["a shell script no step names", "an OpenTofu test tofu does not collect"],
 )
-def test_a_file_the_rule_does_not_read_is_never_a_refusal(build_repo, name, files):
+def test_a_file_the_rule_does_not_read_is_never_a_refusal(build_repo, name):
     """CITE-44, CITE-45, CITE-47."""
-    repo = build_repo({**files, name: ""})
+    repo = build_repo({**SPEC, name: ""})
     put(repo / name, b"\xff")
     assert Rule.SPEC_CITATION not in refusals(repo)
 
