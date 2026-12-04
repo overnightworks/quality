@@ -23,7 +23,8 @@ from quality.run_script import ScriptLine, logical_lines
 MERGE_KEY = "<<"
 LOCAL_PREFIXES = ("./", "$/")
 NULL_WORDS = frozenset({"", "~", "null", "Null", "NULL"})
-BLOCK_STYLES = frozenset({"|", ">"})
+LITERAL_BLOCK_STYLE = "|"
+BLOCK_STYLES = frozenset({LITERAL_BLOCK_STYLE, ">"})
 RUN_EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
 DYNAMIC_EXPRESSION = "$EXPRESSION"
 
@@ -364,7 +365,7 @@ def _script(name: str, document: Document, run: yaml.Node) -> yaml.ScalarNode:
 def physical_lines(run: yaml.ScalarNode) -> list[tuple[str, int]]:
     """The value line by line, as the shell reads it; a literal block scalar keeps each file line, any other style the first."""
     lines = run.value.split("\n")
-    if run.style == "|":
+    if run.style == LITERAL_BLOCK_STYLE:
         first = run.start_mark.line + 2
         return [(RUN_EXPRESSION.sub(DYNAMIC_EXPRESSION, line), first + offset) for offset, line in enumerate(lines[: len(lines) - run.value.endswith("\n")])]
     first = run.start_mark.line + (2 if run.style == ">" else 1)

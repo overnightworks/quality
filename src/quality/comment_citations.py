@@ -9,14 +9,13 @@ from typing import NamedTuple
 from quality import repository
 from quality.run_script import ScriptLine, segments
 from quality.spec_definitions import Site
-from quality.workflow_document import composed, physical_lines, readable_workflows, run_scripts
+from quality.workflow_document import LITERAL_BLOCK_STYLE, composed, physical_lines, readable_workflows, run_scripts
 
 SHEBANG = "#!"
 SHELL_SUFFIX = ".sh"
 OPENTOFU_SOURCE_SUFFIX = ".tf"
 OPENTOFU_TEST_SUFFIX = ".tftest.hcl"
 OPENTOFU_TESTS_DIRECTORY = "tests"
-LITERAL_BLOCK_STYLE = "|"
 SHELL_COMMENTS = ("#",)
 OPENTOFU_COMMENTS = ("#", "//")
 
@@ -32,8 +31,8 @@ class Head(NamedTuple):
 class CommentHeads:
     """The heads of the leading comments of every file that cites in a comment, and the files that could not be read."""
 
-    heads: list[Head]
-    unread: list[str]
+    heads: tuple[Head, ...]
+    unread: tuple[str, ...]
 
 
 def read_comment_heads(root: Path, tracked: list[str]) -> CommentHeads:
@@ -48,7 +47,7 @@ def read_comment_heads(root: Path, tracked: list[str]) -> CommentHeads:
             unread.append(name)
         elif head := _leading_comment(_numbered(text), OPENTOFU_COMMENTS if name.endswith(OPENTOFU_TEST_SUFFIX) else SHELL_COMMENTS, name):
             heads.append(head)
-    return CommentHeads(heads, unread)
+    return CommentHeads(tuple(heads), tuple(unread))
 
 
 def _workflow_scripts(root: Path, tracked: list[str]) -> tuple[set[str], list[Head]]:
