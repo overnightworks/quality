@@ -7,9 +7,10 @@ row's cells after the first. A nested item or a row that defines an ID is a rule
 that defines no ID and a retired rule's text belong to no rule. A word is a whitespace-separated token with a letter or a digit.
 
 A section runs from a heading to the next heading of its level or above and holds its subsections; a whole file is one too. It
-names its authority where its first non-blank line opens with an authority line, `Ruled by the operator.` or `:`. An ID in a
-heading, in parentheses at a line's end or in bold at an item's start that no rule defines is an unread form. A live ID under no
-section that names its authority and an authority line over no live ID are found too.
+names its authority where its first non-blank line opens with an authority line, `Ruled by the operator.` or `Decided by the
+head.`, either ending in `:` too. An ID in a heading, in parentheses at a line's end or in bold at an item's start that no rule
+defines is an unread form. A live ID under no section that names its authority and an authority line over no live ID are found
+too.
 """
 
 import re
@@ -29,8 +30,7 @@ ID_HEADER = "ID"
 LIST_MARKER = r"(?:[-*+]|(?a:\d+)[.)])"
 LEADING_MARKER = re.compile(rf"\A{LIST_MARKER}\s+")
 DEFINING_ITEM = re.compile(rf"\s*{LIST_MARKER}\s+(?P<id>{ID})(?::|(?P<retired> \(retired\)\.))")
-AUTHORITIES = ("the operator",)
-AUTHORITY_LINES = tuple(f"Ruled by {authority}." for authority in AUTHORITIES)
+AUTHORITY_LINES = ("Ruled by the operator.", "Decided by the head.")
 AUTHORITY = re.compile("(?:" + "|".join(re.escape(line.removesuffix(".")) for line in AUTHORITY_LINES) + ")[.:]")
 HEADING_OPENING = r" {0,3}(?P<hashes>#{1,6})"
 HEADING = re.compile(rf"{HEADING_OPENING}(?:\s|\Z)")
