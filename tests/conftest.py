@@ -23,6 +23,7 @@ from tests.support.fleet import (
     GITHUB_REDIRECT,
     RELEASES,
     TEST_OWNER,
+    Listing,
     dated,
     write_fleet,
 )
@@ -348,7 +349,7 @@ def fleet_report(capsys, tmp_path, public, monkeypatch) -> Callable[..., tuple[i
 
     def run(*repositories: str, tags: fleet_module.TagReader = lambda: dated(RELEASES), now: datetime | None = None) -> tuple[int, str]:
         monkeypatch.chdir(write_fleet(tmp_path / "fleet", repositories))
-        code = cli.main(["report"], release_tags=tags, **({} if now is None else {"now": lambda: now}))
+        code = cli.main(["report"], release_tags=tags, fetch_listing=Listing({}), **({} if now is None else {"now": lambda: now}))
         return code, capsys.readouterr().out
 
     return run

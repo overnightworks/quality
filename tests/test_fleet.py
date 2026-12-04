@@ -34,6 +34,7 @@ from tests.support.fleet import (
     MATRIX_HEADING,
     RELEASES,
     TEST_OWNER,
+    Listing,
     dated,
     row,
     write_fleet,
@@ -412,8 +413,9 @@ def report_signalled(fleet: Path, scratch: Path, fake_git: Path) -> int:
     """The exit status of `quality report` run in `fleet` in its own process, its temporary directories made in `scratch`."""
     environment = {**os.environ, "PATH": f"{fake_git}{os.pathsep}{os.environ['PATH']}", "TMPDIR": str(scratch)}
     program = (
-        "import datetime, sys; from quality import cli; from quality.checkout import DatedReleases; "
-        f"sys.exit(cli.main(sys.argv[1:], release_tags=lambda: {dated(RELEASES)!r}))"
+        "import datetime, sys; from quality import cli; from quality.checkout import DatedReleases\n"
+        "def unreachable(url, headers, unreadable): raise unreadable(OSError())\n"
+        f"sys.exit(cli.main(sys.argv[1:], release_tags=lambda: {dated(RELEASES)!r}, fetch_listing=unreachable))"
     )
     return subprocess.run(
         [sys.executable, "-c", program, "report"],
@@ -495,7 +497,7 @@ def test_a_fleet_given_on_the_command_line_is_a_usage_error(capsys, arguments, s
 def test_the_fleet_file_is_read_from_the_working_directory_by_default(capsys, public, tmp_path, monkeypatch):
     """FLEET-28: `quality report` reads `./quality/fleet.toml` where it runs."""
     monkeypatch.chdir(write_fleet(tmp_path / "checkout", [public("here", {"a.py": "a = 1\n"})]))
-    assert cli.main(["report"], release_tags=lambda: dated(RELEASES)) == 0
+    assert cli.main(["report"], release_tags=lambda: dated(RELEASES), fetch_listing=Listing({})) == 0
     assert row(capsys.readouterr().out, "o/here")[3] == "1 / 0"
 
 
