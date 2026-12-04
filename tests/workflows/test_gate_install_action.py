@@ -231,23 +231,28 @@ def test_the_release_installs_its_wheels_without_their_dependencies_whatever_con
     assert list(venv.glob("lib/python*/site-packages/tiny.py"))
 
 
-@pytest.mark.integration
-def test_the_release_refuses_a_requirement_without_a_hash_and_installs_nothing(release):
-    """INSTALL-2."""
-    release.serve("tiny @ {wheel}\n")
-    done, directory = release.install()
-    assert done.returncode != 0
-    assert not list((directory / "venv").glob("lib/python*/site-packages/tiny.py"))
+def unhashed_wheel_requirement(_directory: Path) -> str:
+    return "tiny @ {wheel}\n"
+
+
+def hashed_source_distribution_requirement(directory: Path) -> str:
+    source = sdist_with_local_backend(directory)
+    return f"built @ {source.as_uri()} --hash=sha256:{hashlib.sha256(source.read_bytes()).hexdigest()}\n"
 
 
 @pytest.mark.integration
-def test_the_release_refuses_a_hashed_source_distribution_and_builds_nothing(release, tmp_path):
-    """INSTALL-2: a requirement that would need a build is refused, so no build code runs in the caller's job."""
-    source = sdist_with_local_backend(tmp_path)
-    release.serve(f"built @ {source.as_uri()} --hash=sha256:{hashlib.sha256(source.read_bytes()).hexdigest()}\n")
+@pytest.mark.parametrize(
+    ("requirement", "module"),
+    [(unhashed_wheel_requirement, "tiny"), (hashed_source_distribution_requirement, "built")],
+    ids=["a requirement without a hash", "a hashed source distribution"],
+)
+def test_the_release_refuses_a_requirement_it_cannot_verify_or_would_build_and_installs_nothing(release, tmp_path, requirement, module):
+    """INSTALL-2: a requirement without a hash, or one that would need a build, is refused, so nothing is installed and no
+    build code runs in the caller's job."""
+    release.serve(requirement(tmp_path))
     done, directory = release.install()
-    assert done.returncode != 0
-    assert not list((directory / "venv").glob("lib/python*/site-packages/built.py"))
+    assert done.returncode != 0, done.stderr
+    assert not list((directory / "venv").glob(f"lib/python*/site-packages/{module}.py"))
 
 
 @pytest.mark.integration
