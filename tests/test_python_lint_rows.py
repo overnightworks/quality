@@ -175,21 +175,21 @@ def test_an_honoured_owner_stands_after_the_findings_and_its_file_keeps_its_secu
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("files", "python_files", "judged_files"),
+    ("files", "python_files"),
     [
-        ({"README.md": "x\n"}, 0, 0),
-        ({"src/p/a.py": "x = 1\n", "src/p/b.py": "y = 2\n"}, 2, 2),
-        ({"pyproject.toml": "[project]\nname = 'x'\n", "src/p/a.py": "x = 1\n", "tests/test_a.py": "x = 1\n"}, 2, 1),
+        ({"README.md": "x\n"}, 0),
+        ({"src/p/a.py": "x = 1\n", "src/p/b.py": "y = 2\n"}, 2),
+        ({"pyproject.toml": "[project]\nname = 'x'\n", "src/p/a.py": "x = 1\n", "tests/test_a.py": "x = 1\n"}, 2),
     ],
     ids=["no python file", "two python files", "a test file counts"],
 )
-def test_a_clean_code_row_counts_its_rules_and_every_python_file_ruff_judged(drive_code, files, python_files, judged_files):
-    """PRINT-2, ROW-12: a clean code row counts its rules and every Python file ruff judged, which both ruff rules
-    cover and the private-name rule only in the halves it judges."""
+def test_a_clean_code_row_counts_its_rules_and_every_python_file_ruff_judged(drive_code, files, python_files):
+    """PRINT-2, ROW-12: a clean code row counts its rules and every Python file ruff judged, which all three Python
+    rules cover."""
     run = drive_code(files)
     row = area_row(run.out, Area.CODE)
     assert (row.glyph, row.event, extent_counts(row.fact), run.err) == (Glyph.CLEAN, cli.AreaEvent.CLEAN, [UNCOVERED_CODE_RULE_COUNT, python_files], "")
-    assert [verdict.extent for verdict in run.area.verdicts] == [python_files, python_files, judged_files]
+    assert [verdict.extent for verdict in run.area.verdicts] == [python_files] * 3
 
 
 @pytest.mark.integration
