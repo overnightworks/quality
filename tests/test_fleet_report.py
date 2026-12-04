@@ -8,7 +8,6 @@ import pytest
 
 from quality import __version__, fleet, fleet_ci_time
 from quality.fleet import ReleaseTagsError
-from quality.fleet_matrix import MATRIX_COLUMNS
 from quality.gate_calls import VERDICT_CHECK
 from tests.support.clones import function
 from tests.support.fleet import (
@@ -18,6 +17,7 @@ from tests.support.fleet import (
     Answer,
     Listing,
     Printed,
+    cell,
     listed,
     report_in,
     row,
@@ -585,10 +585,6 @@ THE_RULES_ARE_REFUSED = {"o/alpha": Answer(failure=OSError("403"))}
 UNREAD_RULES = "cannot read the branch rules of main"
 
 
-def verdict_cell(output: str, name: str) -> str:
-    return row(output, name, 1)[MATRIX_COLUMNS.index("Verdict")]
-
-
 def report_rules(capsys, monkeypatch, tmp_path, public, files, rules, *, tags=None) -> Printed:
     """The report of one repository, `o/alpha`, holding `files`, whose rules for main GitHub answers as `rules` says."""
     folder = write_fleet(tmp_path / "fleet", [public("alpha", files)])
@@ -607,13 +603,13 @@ def test_a_repository_holding_the_config_whose_main_requires_no_verdict_is_ungat
         f"  ✓ o/beta        measured       {head_commit(remotes / beta)[:7]} · 1s\n"
         "! 1 of 2 repositories ungated · 10s\n"),
     )
-    assert (verdict_cell(printed.out, alpha), verdict_cell(printed.out, beta)) == ("not required", "required")
+    assert (cell(printed.out, alpha, "Verdict"), cell(printed.out, beta, "Verdict")) == ("not required", "required")
 
 
 def test_a_repository_that_calls_the_gate_without_the_config_has_no_verdict_to_require(capsys, monkeypatch, tmp_path, public, remotes):
     """FLEET-146, FLEET-147: a gate call alone is no ungated risk."""
     printed = report_rules(capsys, monkeypatch, tmp_path, public, gate_caller(NEWEST), WITHOUT_RULES)
-    assert (printed.code, verdict_cell(printed.out, "o/alpha")) == (0, "no config")
+    assert (printed.code, cell(printed.out, "o/alpha", "Verdict")) == (0, "no config")
     assert f"  ✓ o/alpha       measured       {head_commit(remotes / 'o/alpha')[:7]} · 1s\n" in printed.err
 
 
@@ -633,13 +629,13 @@ def test_rules_that_cannot_be_read_make_a_repository_holding_the_config_partly_r
         2,
         [f"  ✗ o/alpha       partly read    {UNREAD_RULES}", "error: 1 partly read · the tables say so", "next: quality report"],
     )
-    assert verdict_cell(printed.out, "o/alpha") == UNREAD_RULES
+    assert cell(printed.out, "o/alpha", "Verdict") == UNREAD_RULES
 
 
 def test_rules_that_cannot_be_read_leave_a_repository_without_the_config_measured(capsys, monkeypatch, tmp_path, public):
     """FLEET-147: only a repository holding the config needs the rules."""
     printed = report_rules(capsys, monkeypatch, tmp_path, public, {"a.py": "a = 1\n"}, THE_RULES_ARE_REFUSED)
-    assert (printed.code, verdict_cell(printed.out, "o/alpha")) == (0, "no config")
+    assert (printed.code, cell(printed.out, "o/alpha", "Verdict")) == (0, "no config")
 
 
 @pytest.mark.parametrize(
@@ -656,7 +652,7 @@ def test_an_ungated_repository_whose_row_is_partly_read_shows_that_row_and_the_p
         2,
         [f"  ✗ o/alpha       partly read    cannot read {unread}", "error: 1 partly read · 1 ungated · the tables say so", "next: quality report"],
     )
-    assert verdict_cell(printed.out, "o/alpha") == "not required"
+    assert cell(printed.out, "o/alpha", "Verdict") == "not required"
 
 
 def test_a_workflow_that_is_not_yaml_leaves_the_verdict_cell_its_value(capsys, monkeypatch, tmp_path, public):
@@ -664,7 +660,7 @@ def test_a_workflow_that_is_not_yaml_leaves_the_verdict_cell_its_value(capsys, m
     files = {**GATED, ".github/workflows/x.yml": "jobs: [unclosed\n"}
     printed = report_rules(capsys, monkeypatch, tmp_path, public, files, WITHOUT_RULES)
     cells = row(printed.out, "o/alpha", 1)
-    assert (verdict_cell(printed.out, "o/alpha"), cells[1]) == ("not required", "cannot read .github/workflows/x.yml")
+    assert (cell(printed.out, "o/alpha", "Verdict"), cells[1]) == ("not required", "cannot read .github/workflows/x.yml")
 
 
 def test_an_ungated_repository_and_unread_release_tags_end_the_run_with_the_pair(capsys, monkeypatch, tmp_path, public):

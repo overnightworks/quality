@@ -55,6 +55,7 @@ from quality.fleet_matrix import (
     SHORT_COMMIT,
     SWITCHED_RULES,
     TABLE_OF_SWITCH,
+    VERDICT_COLUMN,
     CannotRead,
     Cell,
     Declared,
@@ -549,7 +550,7 @@ def report_row(row: Row, pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, 
 
 def is_ungated(row: Row) -> bool:
     """A repository that holds the config whose default branch does not require the verdict."""
-    return isinstance(row, Measured) and row.declared.holds_config and row.verdict is branch_rules.Requirement.NOT_REQUIRED
+    return isinstance(row, Measured) and verdict_cell(row.declared, row.verdict) == branch_rules.Requirement.NOT_REQUIRED.value
 
 
 def report_problems(rows: list[Row], pins: checkout.ReleaseTags | None, lags: pin_lag.Lags, tags: checkout.DatedReleases | ReleaseTagsError) -> list[str]:
@@ -586,7 +587,7 @@ def matrix_cells(row: Row, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags
     verdict = verdict_cell(row.declared, row.verdict)
     if row.workflows.unreadable:
         unread = CannotRead(row.workflows.unreadable)
-        return (row.name, unread, unread, unread, unread, verdict, *(unread,) * len(SWITCHED_RULES))
+        return (row.name, *(verdict if column == VERDICT_COLUMN else unread for column in MATRIX_COLUMNS[1:]))
     is_gate = row.name == checkout.GATE_REPOSITORY
     release = gate_release(row.workflows.gate, is_gate, tags)
     return (

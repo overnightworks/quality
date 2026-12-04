@@ -24,8 +24,9 @@ from tests.support.fleet import (
     RELEASE_AGE,
     REPORT_NOW,
     UNRELEASED,
+    cell,
     dated,
-    row,
+    matrix_row,
 )
 from tests.support.git_repositories import tag_release
 from tests.support.layout import declaring, root_declaring
@@ -40,10 +41,6 @@ UNREAD_WORKFLOW = "cannot read .github/workflows/x.yml"
 TWO_JOBS = '[gate]\nmandatory_jobs = ["checks", "tests"]\n'
 
 
-
-
-def matrix_row(output: str, name: str) -> list[str]:
-    return row(output, name, table=1)
 
 
 def pinned_gate(ref: str | None) -> dict[str, str]:
@@ -233,10 +230,6 @@ def test_only_the_owner_and_repository_of_a_reusable_call_ignore_case(fleet_repo
     """FLEET-11."""
     _, output = fleet_report(public("cased", caller(uses)))
     assert matrix_row(output, "o/cased")[1] == cell
-
-
-def cell(output: str, name: str, column: str) -> str:
-    return matrix_row(output, name)[MATRIX_COLUMNS.index(column)]
 
 
 def first_releases(tags: dict[str, str] = FIRST_RELEASES):

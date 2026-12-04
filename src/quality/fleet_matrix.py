@@ -11,7 +11,8 @@ SHORT_COMMIT = 7
 DASH = "—"
 SELF = "self"
 CALLER_SEPARATOR = " · "
-FIXED_MATRIX_COLUMNS = ("Repo", "Gate", "CodeQL", "Mandatory jobs", "Sonar legacy", "Verdict")
+VERDICT_COLUMN = "Verdict"
+FIXED_MATRIX_COLUMNS = ("Repo", "Gate", "CodeQL", "Mandatory jobs", "Sonar legacy", VERDICT_COLUMN)
 
 ENFORCED = "enforced"
 REPORT_ONLY = "report-only"

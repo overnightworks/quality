@@ -10,6 +10,7 @@ from pathlib import Path
 from quality import cli
 from quality.checkout import DatedReleases
 from quality.fleet import ListingFetch, TagReader
+from quality.fleet_matrix import MATRIX_COLUMNS
 from quality.gate_calls import VERDICT_CHECK
 from quality.report import CannotJudge
 from quality.rules import Rule
@@ -52,6 +53,14 @@ def row(output: str, name: str, table: int = 0) -> list[str]:
     """The cells of repository `name` in the size table (0) or the matrix (1)."""
     lines = [line for line in output.splitlines() if line.startswith(f"| {name} |")]
     return [cell.strip() for cell in re.split(r"(?<!\\)\|", lines[table].strip("|"))]
+
+
+def matrix_row(output: str, name: str) -> list[str]:
+    return row(output, name, table=1)
+
+
+def cell(output: str, name: str, column: str) -> str:
+    return matrix_row(output, name)[MATRIX_COLUMNS.index(column)]
 
 
 UNRELEASED = "c" * 40
