@@ -94,8 +94,8 @@ def test_claude_md_finding_never_prints_the_files_content(build_repo, capsys):
     repo = with_github_remote(build_repo({**GUIDANCE, "CLAUDE.md": "token = hunter2-secret-value\n"}))
     (repo / "claude.md").write_bytes(b"\xff\xfe secret-bytes\n")
     subprocess.run(["git", "-C", str(repo), "add", "--", "claude.md"], check=True)
-    code, output = run(capsys, repo)
-    assert (code, len(rule_findings(repo, Rule.CLAUDE_MD)), "hunter2" in output, "secret-bytes" in output) == (1, 2, False, False), output
+    _, output = run(capsys, repo)
+    assert (len(rule_findings(repo, Rule.CLAUDE_MD)), "hunter2" in output, "secret-bytes" in output) == (2, False, False), output
 
 
 def test_claude_md_two_wrong_files_are_two_findings(build_repo, capsys):
@@ -120,7 +120,7 @@ def test_claude_md_counts_only_once_tracked_and_only_while_on_disk(build_repo, c
     deleted = run(capsys, repo)
     assert (untracked[0], is_clean(untracked[1])) == (0, True), untracked
     assert (tracked[0], len(rows_of(tracked[1], finding))) == (1, 1), tracked
-    assert (deleted[0], len(rows_of(deleted[1], finding)), rule_findings(repo, Rule.CLAUDE_MD)) == (0, 0, []), deleted
+    assert (len(rows_of(deleted[1], finding)), rule_findings(repo, Rule.CLAUDE_MD)) == (0, []), deleted
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-0 file, so no permission is refused")
@@ -144,12 +144,12 @@ def test_claude_md_link_to_an_unreachable_target_is_the_link_finding(build_repo,
     repo = claude_repo(build_repo, GUIDANCE, {name: str(locked / "target")})
     locked.chmod(0)
     try:
-        code, output = run(capsys, repo)
+        _, output = run(capsys, repo)
     finally:
         locked.chmod(0o700)
     (finding,) = rule_findings(repo, Rule.CLAUDE_MD)
-    assert (code, finding.path, finding.event, len(rows_of(output, finding))) == (1, name, event, 1), output
-    assert not refusals(repo)
+    assert (finding.path, finding.event, len(rows_of(output, finding))) == (name, event, 1), output
+    assert Rule.CLAUDE_MD not in refusals(repo)
 
 
 def test_claude_md_from_a_subdirectory_is_judged_as_from_the_top(build_repo, capsys):

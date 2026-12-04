@@ -1,5 +1,5 @@
 """The baseline file, `quality/baseline.toml`: the data model of what it holds (the size entries, the clone pairs, the
-job limits, the uncited spec IDs, the adapter import exceptions) and the text that renders and reads it. The `size` rule
+job limits, the adapter import exceptions) and the text that renders and reads it. The `size` rule
 measures and compares, and owns what a value means; this module owns the key and the text, and with the key of
 `[adapter_imports]` the carrying of its counts across test module moves, which the verdict and the fix share.
 """
@@ -23,12 +23,11 @@ FIX_COMMAND = "quality check --fix"
 CLONES = "clones"
 JOB_MINUTES = "job_minutes"
 SPEC_CITATIONS = "spec_citations"
-UNCITED = "uncited"
 ADAPTER_IMPORTS = "adapter_imports"
 TEST_TWINS = "test_twins"
 LITERAL_TEXT = "literal_text"
+RETIRED_TABLES = frozenset({LITERAL_TEXT, SPEC_CITATIONS})
 JOB_LIMIT = "job limit"
-UNCITED_SPEC_ID = "uncited spec ID"
 ADAPTER_EXCEPTION = "adapter import exception"
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 BASELINE_HEADER = f"# Measured by `{FIX_COMMAND}`. Entries only ever go down.\n"
@@ -214,14 +213,13 @@ class ClonePair:
 
 @dataclass(frozen=True)
 class Baseline:
-    """What `quality/baseline.toml` holds; `clones`, `job_minutes`, `spec_citations`, `adapter_imports` and `test_twins` are
-    None when the file has no such table, so no pair, no job limit, no uncited spec ID, no adapter import exception and no
-    test twin or copied test helper is held. A `[literal_text]` table is read and ignored."""
+    """What `quality/baseline.toml` holds; `clones`, `job_minutes`, `adapter_imports` and `test_twins` are None when the file
+    has no such table, so no pair, no job limit, no adapter import exception and no test twin or copied test helper is held.
+    A table in `RETIRED_TABLES` is read and ignored."""
 
     size: SizeEntries
     clones: frozenset[ClonePair] | None
     job_minutes: JobMinutes | None = None
-    spec_citations: frozenset[str] | None = None
     adapter_imports: AdapterCounts | None = None
     test_twins: TwinEntries | None = None
 
@@ -251,8 +249,6 @@ def render_baseline(baseline: Baseline) -> str:
         sections.update(_clone_sections(baseline.clones))
     if baseline.job_minutes is not None:
         sections.update(_job_sections(baseline.job_minutes))
-    if baseline.spec_citations is not None:
-        sections.update(_spec_sections(baseline.spec_citations))
     if baseline.adapter_imports is not None:
         sections.update(_adapter_sections(baseline.adapter_imports))
     if baseline.test_twins is not None:
@@ -282,14 +278,6 @@ def _job_sections(limits: JobMinutes) -> dict[str, list[str]]:
     for key in sorted(limits):
         sections.setdefault(f"[{JOB_MINUTES}.{_toml_string(key.path)}]", []).append(f"{_toml_key(key.job)} = {limits[key]}")
     return sections
-
-
-def _spec_sections(uncited: frozenset[str]) -> dict[str, list[str]]:
-    """The IDs sorted, one per line, in a key of the one table; an empty table stands as its header alone."""
-    if not uncited:
-        return {f"[{SPEC_CITATIONS}]": []}
-    listed = "".join(f"    {_toml_string(identifier)},\n" for identifier in sorted(uncited))
-    return {f"[{SPEC_CITATIONS}]": [f"{UNCITED} = [\n{listed}]"]}
 
 
 def _adapter_sections(counts: AdapterCounts) -> dict[str, list[str]]:
@@ -327,23 +315,21 @@ def load_baseline(text: str) -> Baseline:
     except repository.TomlError as error:
         raise SizeError(f"{BASELINE_PATH} is not valid TOML ({error})") from error
     size: SizeEntries = {}
-    clones = job_minutes = spec_citations = adapter_imports = test_twins = None
+    clones = job_minutes = adapter_imports = test_twins = None
     for table_name, table in document.items():
         if table_name == CLONES:
             clones = _clone_pairs(table)
         elif table_name == JOB_MINUTES:
             job_minutes = _job_minutes(table)
-        elif table_name == SPEC_CITATIONS:
-            spec_citations = _uncited_ids(table)
         elif table_name == ADAPTER_IMPORTS:
             adapter_imports = _adapter_counts(table)
         elif table_name == TEST_TWINS:
             test_twins = _twin_entries(table)
-        elif table_name == LITERAL_TEXT:
+        elif table_name in RETIRED_TABLES:
             continue  # read and ignored; `--fix` rewrites the file without it
         else:
             size.update(_size_entries(table_name, table))
-    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports, test_twins)
+    return Baseline(size, clones, job_minutes, adapter_imports, test_twins)
 
 
 def _size_entries(table_name: str, table: object) -> SizeEntries:
@@ -396,16 +382,6 @@ def _job_minutes(table: object) -> JobMinutes:
     return limits
 
 
-def _uncited_ids(table: object) -> frozenset[str]:
-    entries = _table(SPEC_CITATIONS, table)
-    if entries.keys() - {UNCITED}:
-        raise SizeError(f"{BASELINE_PATH} needs {SPEC_CITATIONS} to hold only {UNCITED}")
-    listed = entries.get(UNCITED, [])
-    if not (isinstance(listed, list) and all(isinstance(identifier, str) for identifier in listed)):
-        raise SizeError(f"{BASELINE_PATH} needs {SPEC_CITATIONS}.{UNCITED} as a list of strings")
-    return frozenset(listed)
-
-
 def _adapter_counts(table: object) -> AdapterCounts:
     return {directory: _count(f"{ADAPTER_IMPORTS}.{directory}", count) for directory, count in _table(ADAPTER_IMPORTS, table).items()}
 
@@ -429,7 +405,7 @@ def _metric_named(name: str) -> Metric:
     try:
         return Metric(name)
     except ValueError:
-        known = ", ".join([*(metric.value for metric in Metric), CLONES, JOB_MINUTES, SPEC_CITATIONS, ADAPTER_IMPORTS, TEST_TWINS])
+        known = ", ".join([*(metric.value for metric in Metric), CLONES, JOB_MINUTES, ADAPTER_IMPORTS, TEST_TWINS])
         raise UnknownTable(f"{BASELINE_PATH} has an unknown table [{name}]; quality {__version__} knows {known}") from None
 
 

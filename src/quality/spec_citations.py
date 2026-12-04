@@ -1,10 +1,10 @@
-"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, and IDs defined twice. Without a
-`[spec_citations]` table in the baseline the rule only reports, as one `open` note under the debt area; with it, a new uncited
-ID, an undefined or retired citation and a duplicate definition are findings, and the table holds the uncited IDs of the day
-it was recorded.
+"""The `spec-citation` rule: spec IDs no test cites, cited IDs no spec defines, IDs defined twice, IDs in a form no rule is read
+from, live IDs under no authority line and authority lines over no live ID, each a finding whatever the baseline holds.
 
-`quality.spec_definitions` reads the IDs the Markdown defines. A test cites the IDs at the head of its Python docstring or of
-its `it(` and `test(` title.
+`quality.spec_definitions` reads the IDs the Markdown defines and the sections and forms it holds. A test cites the IDs at the
+head of its Python docstring, in a file pytest collects by its name, or of its `it(` and `test(` title;
+`quality.comment_citations` reads the head of the leading comment of a shell script, an OpenTofu test and a CI job's `run:`
+script.
 
 Two declarations of `quality/config.toml` leave IDs to another repository's judgement: a foreign prefix exempts the citations of
 IDs the tree defines nowhere, and an implemented document exempts its own IDs from needing a citation here.
@@ -14,16 +14,27 @@ import ast
 import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
-from quality import baseline_file, clones, suites
+from quality import clones, suites
+from quality.comment_citations import CommentHeads
 from quality.config import FOREIGN_PREFIX_HEADING, IMPLEMENTED_DOCUMENT_HEADING, SpecCitationDeclarations
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
-from quality.output import SEPARATOR, counted
-from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
+from quality.output import counted
+from quality.ratchet import is_pytest_file
+from quality.report import CannotJudge, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
-from quality.spec_definitions import ID, ID_PATTERN, Definition, Markdown, Site
+from quality.spec_definitions import (
+    AUTHORITY_LINES,
+    ID,
+    ID_PATTERN,
+    Definition,
+    Markdown,
+    Site,
+    Unauthorised,
+    UnreadForm,
+)
 
-NOTE_PATH = "."
 HEAD = re.compile(rf"\s*(?:Spec:\s*)?{ID}(?:\s*(?:,(?:\s*and\b)?|\band\b)\s*{ID})*")
 
 
@@ -41,6 +52,9 @@ class Tree:
     definitions: dict[str, list[Definition]]
     citations: dict[str, list[Site]]
     unread: list[str]
+    unread_forms: list[UnreadForm]
+    unauthorised: list[Unauthorised]
+    idle_authorities: list[Site]
     foreign: frozenset[str] = frozenset()
     implemented: frozenset[str] = frozenset()
 
@@ -101,33 +115,16 @@ class Tree:
         """The IDs defined more than once."""
         return sorted(identifier for identifier, defined in self.definitions.items() if len(defined) > 1)
 
-    def recordable(self) -> frozenset[str] | None:
-        """The IDs `--fix` records as the table: the uncited ones of a tree that defines a live ID, cites none undefined or
-        retired, defines none twice and has no unread file; None for any other tree."""
-        clean = bool(self.live) and not (self.undefined_or_retired or self.repeated or self.unread)
-        return self.uncited if clean else None
-
-    def fall_reason(self, identifier: str) -> str | None:
-        """Why a held ID no longer needs its entry, None while it does."""
-        if identifier in self.uncited:
-            return None
-        if identifier in self.citations and identifier in self.live:
-            return f"spec ID {identifier} is cited"
-        if identifier in self.definitions and identifier not in self.live:
-            return f"spec ID {identifier} is retired"
-        if identifier in self.left_to_implementers:
-            return f"spec ID {identifier} is left to its implementers"
-        return f"spec ID {identifier} is no longer defined"
-
 
 def _head_ids(text: str) -> list[str]:
-    """The IDs at the start of a docstring or a title, after an optional `Spec:`."""
+    """The IDs at the start of a docstring, a title or a comment, after an optional `Spec:`."""
     head = HEAD.match(text)
     return ID_PATTERN.findall(head[0]) if head else []
 
 
 def _python_citations(sources: dict[str, bytes]) -> Iterator[tuple[str, Site]]:
-    for path, tree in clones.python_test_trees(sources):
+    collected = {path: source for path, source in sources.items() if is_pytest_file(PurePosixPath(path))}
+    for path, tree in clones.python_test_trees(collected):
         for node in ast.walk(tree):
             if clones.is_test_function(node):
                 yield from ((identifier, Site(path, node.lineno)) for identifier in _head_ids(ast.get_docstring(node) or ""))
@@ -141,38 +138,32 @@ def _script_citations(tracked: list[str], sources: dict[str, bytes]) -> tuple[li
     return cited, unread
 
 
-def read_tree(markdown: Markdown, tracked: list[str], sources: dict[str, bytes], declared: SpecCitationDeclarations) -> Tree:
+def _comment_citations(comments: CommentHeads) -> Iterator[tuple[str, Site]]:
+    for head in comments.heads:
+        yield from ((identifier, head.site) for identifier in _head_ids(head.text))
+
+
+def _read_tree(
+    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], comments: CommentHeads, declared: SpecCitationDeclarations
+) -> Tree:
     """The definitions and citations of the tree under the config's declarations; a file that cannot be read is named,
     never guessed."""
     script_cited, unread_scripts = _script_citations(tracked, sources)
     citations: dict[str, list[Site]] = {}
-    for identifier, site in sorted({*_python_citations(sources), *script_cited}, key=lambda each: (each[1], each[0])):
+    for identifier, site in sorted({*_python_citations(sources), *script_cited, *_comment_citations(comments)}, key=lambda each: (each[1], each[0])):
         citations.setdefault(identifier, []).append(site)
     return Tree(
-        markdown.definitions, citations, [*markdown.unread, *unread_scripts],
+        markdown.definitions, citations, [*markdown.unread, *unread_scripts, *comments.unread],
+        markdown.unread_forms, markdown.unauthorised, markdown.idle_authorities,
         frozenset(foreign.prefix for foreign in declared.foreign_prefixes),
         frozenset(document.path for document in declared.implemented_documents),
     )
 
 
-def _unread_fact(unread: list[str]) -> str:
-    return f"{counted(len(unread), 'file')} not read: {', '.join(sorted(unread))}"
-
-
-def require_read(tree: Tree) -> None:
-    """With the table every file can hide a definition or a citation, so an unread one is not judged around."""
+def _require_read(tree: Tree) -> None:
+    """Every file can hide a definition or a citation, so an unread one is not judged around."""
     if tree.unread:
-        raise CannotJudge(f"spec IDs cannot be judged, {_unread_fact(tree.unread)}")
-
-
-def _note(tree: Tree) -> tuple[Note, ...]:
-    facts = [
-        f"{counted(len(tree.uncited), 'spec ID')} uncited" if tree.uncited else "",
-        f"{counted(len(tree.undefined_or_retired), 'cited ID')} undefined or retired" if tree.undefined_or_retired else "",
-        f"{counted(len(tree.repeated), 'spec ID')} defined twice" if tree.repeated else "",
-        _unread_fact(tree.unread) if tree.unread else "",
-    ]
-    return (Note(NOTE_PATH, NoteEvent.OPEN, SEPARATOR.join(fact for fact in facts if fact)),) if any(facts) else ()
+        raise CannotJudge(f"spec IDs cannot be judged, {counted(len(tree.unread), 'file')} not read: {', '.join(sorted(tree.unread))}")
 
 
 def _finding(site: tuple[str, int | None], event: FindingEvent, fact: str, fix: str) -> Finding:
@@ -209,12 +200,37 @@ def _declaration_findings(tree: Tree) -> list[Finding]:
     return [*conflicts, *unused_prefixes, *unused_documents]
 
 
-def _findings(tree: Tree, held: frozenset[str]) -> list[Finding]:
-    """The new uncited IDs, the undefined and retired citations, the later definitions of an ID, the held IDs that can fall
-    and the declarations that conflict or match nothing."""
+def _authority_lines_fix(lines: tuple[str, ...]) -> str:
+    return " or ".join(f"`{line}`" for line in lines)
+
+
+def _section_findings(tree: Tree) -> list[Finding]:
+    """The IDs in a form no rule reads, the sections whose live IDs stand under no authority line and the authority lines over
+    no live ID."""
+    unread = [
+        _finding(form.site, FindingEvent.UNREAD_FORM, f"{form.token} stands in a form that defines nothing", "define the rule as a list item that opens with `ID:`")
+        for form in tree.unread_forms
+    ]
+    unauthorised = [
+        _finding(
+            section.site, FindingEvent.MISSING, f"{counted(section.count, 'spec ID')} under no authority line, the first {section.first}",
+            f"put {_authority_lines_fix(AUTHORITY_LINES)} first under the heading, or the file's first line; an enclosing heading's line covers its subsections",
+        )
+        for section in tree.unauthorised
+    ]
+    idle = [
+        _finding(site, FindingEvent.UNUSED, "the authority line stands over no live spec ID", "give its rules spec IDs, or move them out of this section")
+        for site in tree.idle_authorities
+    ]
+    return [*unread, *unauthorised, *idle]
+
+
+def _findings(tree: Tree) -> list[Finding]:
+    """The uncited IDs, the undefined and retired citations, the later definitions of an ID, the declarations that conflict
+    or match nothing and what the Markdown sections and forms leave."""
     uncited = [
         _finding(tree.definitions[identifier][0].site, FindingEvent.UNCITED, f"spec ID {identifier} is cited by no test", "cite it at the head of a test")
-        for identifier in sorted(tree.uncited - held, key=lambda each: tree.definitions[each][0].site)
+        for identifier in sorted(tree.uncited, key=lambda each: tree.definitions[each][0].site)
     ]
     cited = [
         _citation_finding(identifier, site, tree.definitions.keys())
@@ -229,26 +245,15 @@ def _findings(tree: Tree, held: frozenset[str]) -> list[Finding]:
         for identifier in tree.repeated
         for later in tree.definitions[identifier][1:]
     ]
-    can_fall = [
-        _finding((baseline_file.BASELINE_PATH, None), FindingEvent.CAN_FALL, reason, baseline_file.FIX_COMMAND)
-        for identifier in sorted(held)
-        if (reason := tree.fall_reason(identifier))
-    ]
-    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *can_fall, *_declaration_findings(tree)]
+    return [*uncited, *sorted(cited, key=lambda each: (each.path, each.line)), *twice, *_declaration_findings(tree), *_section_findings(tree)]
 
 
 def check_spec_citations(
-    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], baseline: baseline_file.Baseline | None, declared: SpecCitationDeclarations
+    markdown: Markdown, tracked: list[str], sources: dict[str, bytes], comments: CommentHeads, declared: SpecCitationDeclarations
 ) -> RuleResult:
-    """Without a `[spec_citations]` table the note with the counts, a count of zero left out and no note when all are zero;
-    no finding, no extent. With it the findings, an extent of the held IDs and no note.
-
-    A tracked Markdown file that cannot be read or is not UTF-8 and a script test file the lexer refuses are named in the note,
-    so the report-only rule never changes an exit code; with the table they make the rule cannot judge. `sources` that cannot
-    be read refuse the area before this rule runs."""
-    tree = read_tree(markdown, tracked, sources, declared)
-    held = None if baseline is None else baseline.spec_citations
-    if held is None:
-        return RuleResult([], 0, False, _note(tree))
-    require_read(tree)
-    return RuleResult(_findings(tree, held), len(held), False)
+    """The findings of the tree, whatever the baseline holds, no extent and never measured only. A tracked Markdown file that
+    cannot be read or is not UTF-8, a script test file the lexer refuses and a shell script or OpenTofu test that cannot be
+    read make the rule cannot judge; `sources` that cannot be read refuse the area before this rule runs."""
+    tree = _read_tree(markdown, tracked, sources, comments, declared)
+    _require_read(tree)
+    return RuleResult(_findings(tree), 0, False)

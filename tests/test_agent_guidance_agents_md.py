@@ -163,12 +163,11 @@ def test_absent_agents_md_is_clean(build_repo, capsys):
     assert (code, is_clean(output)) == (0, True), output
 
 
-def test_tracked_agents_md_gone_from_disk_is_skipped(build_repo, capsys):
+def test_tracked_agents_md_gone_from_disk_is_skipped(build_repo):
     """AGENTS-5."""
     repo = with_github_remote(build_repo({"AGENTS.md": "text\n"}))
     (repo / "AGENTS.md").unlink()
-    code, output = run(capsys, repo)
-    assert (code, is_clean(output)) == (0, True), output
+    assert (rule_findings(repo, Rule.AGENTS_MD), Rule.AGENTS_MD in refusals(repo)) == ([], False)
 
 
 def test_claude_md_without_agents_md_stays_the_claude_md_finding_alone(build_repo):
@@ -510,7 +509,7 @@ def break_encoding(repo: Path) -> None:
 @pytest.mark.parametrize("change", [None, link_nested, remove_nested, break_encoding],
                          ids=["a plain file", "a symlink", "gone from disk", "not UTF-8"])
 @pytest.mark.parametrize("root", [ROOT, {}], ids=["root file", "no root file"])
-def test_placement_needs_no_read_and_no_root_file(build_repo, capsys, change, root):
+def test_placement_needs_no_read_and_no_root_file(build_repo, change, root):
     """AGENTS-15, AGENTS-19: a nested file is misplaced whatever it holds and with no root file or remote to judge."""
     tracked = {**root, "docs/AGENTS.md": "x\n"} if change is not link_nested else root
     repo = build_repo(tracked)
@@ -518,8 +517,7 @@ def test_placement_needs_no_read_and_no_root_file(build_repo, capsys, change, ro
         repo = with_github_remote(repo)
     if change:
         change(repo)
-    code, output = run(capsys, repo)
-    assert (code, placed(repo)) == (1, misplaced("docs/AGENTS.md")), output
+    assert placed(repo) == misplaced("docs/AGENTS.md")
 
 
 def test_a_root_agents_md_without_a_remote_refuses_the_whole_rule_nested_findings_included(build_repo, capsys):

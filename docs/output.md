@@ -1,5 +1,7 @@
 # Output
 
+Ruled by the operator.
+
 Reference for the engineer, operator or agent who reads or matches what a quality command prints, and for the test that
 proves it. What each command does stands in [commands](commands.md), `check`'s rules in [rules](rules.md), the verdict
 in [gate](gate.md), the three sonar steps in [sonar](sonar.md). Paths, repositories and ids in the examples are
@@ -181,13 +183,14 @@ rows, by area:
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
   line of its last twin or copied helper, `test test_c repeats test_a · 3 test twins · ceiling 2`, `helper make_client is also in
   tests/test_b.py · 2 copied test helpers · ceiling 1`) and `can fall` (at `quality/baseline.toml`, `tests/test_a.py · 1 test twin ·
-  ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); `spec-citation` without a `[spec_citations]` table is such a note too, its fact the
-  spec IDs no test cites, the cited IDs no spec defines and the IDs defined twice (CITE-4). With the table its findings are `uncited` (at
+  ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); `spec-citation` gives findings only: `uncited` (at
   the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test`), `undefined` and `retired` (at the
-  citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`), `duplicate` (at the later definition,
-  `spec ID ST-01 is defined again, first at docs/spec.md:12`) and `can fall` (at `quality/baseline.toml`, `spec ID ST-01 is
-  cited`, fix `quality check --fix`) (CITE-8); a declaration of `quality/config.toml` that conflicts with the tree or matches
-  nothing is `conflict` or `unused` at the config or the declared path, its fix deleting the entry (CITE-17, CITE-19). A
+  citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`) and `duplicate` (at the later definition,
+  `spec ID ST-01 is defined again, first at docs/spec.md:12`) (CITE-8, CITE-25, CITE-26); an ID in a form no rule is read from is `unread form` at its line (`LB1 stands in a form that defines nothing`,
+  CITE-37), a section whose live IDs stand under no authority line is `missing` at its heading's line or the file's first (`3 spec IDs under
+  no authority line, the first ST-01`, CITE-41) and an authority line over no live ID is `unused` at that line (CITE-42); a declaration of `quality/config.toml`
+  that conflicts with the tree or matches nothing is `conflict` or `unused` at the config or the declared path, its fix deleting
+  the entry (CITE-17, CITE-19, CITE-32). A
   `spec-length` finding is `too long` at the rule's definition, one row per rule, as in
   `! docs/spec.md:12  too long  spec rule ST-02 has 57 words · limit 40` over the fix `shorten it, or split it into rules that
   each have an ID and a citing test` (SPECLENGTH-1). Where `HEAD` has no merge base with `origin/main` the rule refuses, `spec rule
@@ -223,8 +226,7 @@ The extent of a clean row is:
 
 - ROW-36: `files`: `N rules · M files`, M the distinct paths git tracks.
 - ROW-18: `debt`: `ceiling held · N entries, M clone pairs`, what the ceiling file holds; a `[job_minutes]` table holding a job
-  adds `, K job limits` after the pairs (TIMEOUT-34), and a `[spec_citations]` table holding an ID adds `, K uncited spec IDs`
-  after them (CITE-8).
+  adds `, K job limits` after the pairs (TIMEOUT-34).
 - ROW-11: `imports`: `N contracts`.
 - ROW-37: `secrets`: `N commits`, because gitleaks reads committed history only; `staged change · N files` for a staged
   run.
@@ -239,13 +241,13 @@ With ` · K allowed` appended where files were allowed, leaks were allowed (secr
 
 - ROW-40: Without a ceiling file the debt row is `· debt  not recorded  N
   entries over the thresholds · measured only` (`M clone pairs · partly measured only` when the ceiling file has no
-  `[clones]` table, with `, K uncited spec IDs` after the pairs where a `[spec_citations]` table holds an ID, CITE-8), with `fix: quality check --fix` under it.
+  `[clones]` table), with `fix: quality check --fix` under it.
 
 Under `quality check debt --fix` it is `✓
 debt  lowered  N entries · quality/baseline.toml` with a `✓` row per lowered or dropped entry, `✓ debt  moved  N entries
 · quality/baseline.toml` where it moves entries and lowers none, `✓ debt  recorded  N entries, M clone pairs ·
-quality/baseline.toml is new` (`, K job limits` after the pairs where it records the job table, `, K uncited spec IDs` after them where it records the spec table, `, K adapter import exceptions` after those where it records the adapter table, `, T test twins, H copied test helpers` last where it records the twin table, zeros included, TWIN-19), `✓ debt  recorded  K job limits · quality/baseline.toml` with a `✓` row `recorded  K job limits` under
-it (`K uncited spec IDs` for the spec table, CITE-11, `T test twins, H copied test helpers` for the twin table, TWIN-19) (it names the clone pairs recorded beside, and stands in place of the lowered or moved row where entries fall or move in
+quality/baseline.toml is new` (`, K job limits` after the pairs where it records the job table, `, K adapter import exceptions` after those where it records the adapter table, `, T test twins, H copied test helpers` last where it records the twin table, zeros included, TWIN-19), `✓ debt  recorded  K job limits · quality/baseline.toml` with a `✓` row `recorded  K job limits` under
+it (`T test twins, H copied test helpers` for the twin table, TWIN-19) (it names the clone pairs recorded beside, and stands in place of the lowered or moved row where entries fall or move in
 the same fix), `✓ debt  rewritten  quality/baseline.toml` (entries equal, text not), `! debt  N findings
 nothing lowered` or `✗ debt  not fixed  <reason>`; under `--dry-run` it is `~ debt  N to lower` (`N to move`, `to
 record`, `to rewrite  text differs · quality/baseline.toml`; the first recording is `~ debt  to record  N entries, M clone pairs ·
@@ -262,9 +264,10 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (file rules, dependencies, secrets and python-print), `open` (logging, test-twin,
-  spec-citation), `not measured` (a Python file the size rule cannot parse or a script file that is not UTF-8 or nested
-  too deeply to read, without a ceiling file), `unused` and `warning` (import-contract) and `unused` (secret).
+- ROW-41: Its events are `allowed` (file rules, dependencies, secrets and python-print), `open` (logging, test-twin),
+  `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
+- ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
+  nested too deeply to read, without a ceiling file.
 - ROW-42: An allowed advisory and an honoured output owner stand as notes, and the clean row counts them:
 
 ```text

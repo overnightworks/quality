@@ -1,5 +1,7 @@
 # The gate
 
+Ruled by the operator.
+
 Reference for the engineer who calls the reusable `gate.yml` workflow or reads its verdict. The reasons behind its constraints stand in [ARCHITECTURE](ARCHITECTURE.md).
 
 ## `gate.yml`
@@ -338,8 +340,7 @@ entry; the door reads an entry's form, never its item.
   old name, the new one is added. A root directory has no rename git reports, so a directory declared under a new name
   is added. The listing is read only when the head holds an entry whose identity the base lacks, so a run with no added
   entry reads and fetches nothing more than before.
-- A baseline loosening (`size baseline raises …`, `clone baseline adds …`, `job limit baseline raises …`, `spec citation
-  baseline adds …`, and `adapter import baseline raises <directory> <from> -> <to>`, `adapter import baseline adds
+- A baseline loosening (`size baseline raises …`, `clone baseline adds …`, `job limit baseline raises …`, and `adapter import baseline raises <directory> <from> -> <to>`, `adapter import baseline adds
   <directory> <count>` or `adapter import baseline removed`, and `test twin baseline raises <file> <twins or helpers> <from> -> <to>`,
   `test twin baseline adds <file> <twins or helpers> <count>` or `test twin baseline removed`, see "The baseline only falls" in [rules](rules.md)) is declared
   by a `[[gate.loosened]]` entry with the printed text as `what`, like a removed mandatory job.

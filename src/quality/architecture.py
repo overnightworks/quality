@@ -50,7 +50,7 @@ from quality.report import Note, NoteEvent, RuleResult
 CONFIG_FILES = (".importlinter", "setup.cfg", "pyproject.toml")
 ADAPTER_CONTRACT_ID = "core-imports-no-adapter"
 BUILT_IN_CONTRACT_TYPES: Mapping[str, type[Contract]] = {
-    "forbidden": ForbiddenContract,
+    "forbidden": external_imports.SubmoduleForbiddenContract,
     "layers": LayersContract,
     "independence": IndependenceContract,
     "protected": ProtectedContract,
@@ -721,17 +721,14 @@ def _library_warnings(repository: str) -> Iterator[list[str]]:
 
 
 def _refined(contract: Contract, graph: grimp.ImportGraph, read: ContractsRead) -> None:
-    """The contract's own copy keeps the submodules of an external package that its
-    `ignore_imports` name, read from the tracked statements of the modules importing it."""
-    if not isinstance(contract, ForbiddenContract):
-        return
-    for package, names in external_imports.named_submodules(contract.ignore_imports or (), read.roots).items():
+    """The contract's own copy keeps the submodules of an external package that it names, read from the tracked
+    statements of the modules importing it, and holds each as a node."""
+    for package, names in external_imports.named_submodules(contract, read.roots).items():
         if not contract.as_packages:
-            raise ContractError(f"contract {contract.name} ignores imports of {package} submodules and sets as_packages = false;"
+            raise ContractError(f"contract {contract.name} names {package} submodules and sets as_packages = false;"
                                 " an import of a submodule that no line covers cannot be judged")
-        if package in graph.modules:
-            importers = sorted(graph.find_modules_that_directly_import(package))
-            external_imports.refine(graph, package, names, {importer: _statements_of(read, importer) for importer in importers})
+        importers = sorted(graph.find_modules_that_directly_import(package)) if package in graph.modules else []
+        external_imports.refine(graph, package, names, {importer: _statements_of(read, importer) for importer in importers})
 
 
 def _statements_of(read: ContractsRead, module: str) -> list[python_imports.Statement]:

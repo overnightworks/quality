@@ -26,12 +26,11 @@ def ceiling(
     size: SizeEntries,
     clones: frozenset[ClonePair] | None = None,
     job_minutes: JobMinutes | None = None,
-    spec_citations: frozenset[str] | None = None,
     adapter_imports: dict[str, int] | None = None,
     test_twins: dict[TwinKey, int] | None = None,
 ) -> Baseline:
     """The baseline a test holds, every table named by keyword so a table the test leaves out is absent."""
-    return Baseline(size, clones, job_minutes, spec_citations, adapter_imports, test_twins)
+    return Baseline(size, clones, job_minutes, adapter_imports=adapter_imports, test_twins=test_twins)
 
 
 SIZE_AND_CLONES = "[file_lines]\n\n[clones]\n"
@@ -60,11 +59,6 @@ def twin_table(counts: dict[str, dict[str, int]]) -> str:
 def held_twin_baseline(counts: dict[str, dict[str, int]]) -> str:
     """The rendered baseline file that holds the size and clone tables and `counts` as its `[test_twins]` table."""
     return rendered(SIZE_AND_CLONES + twin_table(counts))
-
-
-def holding_spec_ids(*identifiers: str) -> str:
-    """The rendered baseline of a repository whose `[spec_citations]` table holds `identifiers` as uncited."""
-    return rendered(f"[file_lines]\n\n[clones]\n\n{spec_table(*identifiers)}")
 
 
 # Every state of the baseline a report-only debt rule must leave as it is; None is no baseline file.

@@ -104,8 +104,13 @@ class Language(Enum):
         if (RUNNER_TEST_DIRECTORIES if runner else TEST_DIRECTORIES) & set(path.parts[:-1]):
             return True
         if self is Language.PYTHON:
-            return path.name == "conftest.py" or path.name.startswith("test_") or path.stem.endswith("_test")
+            return path.name == "conftest.py" or is_pytest_file(path)
         return runner and bool(runner_test_words(path.name))
+
+
+def is_pytest_file(path: PurePosixPath) -> bool:
+    """A file pytest collects tests from by its name: `test_*.py` and `*_test.py`, in any folder."""
+    return path.suffix == ".py" and (path.name.startswith("test_") or path.stem.endswith("_test"))
 
 
 def runner_test_words(name: str) -> frozenset[str]:

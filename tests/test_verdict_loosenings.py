@@ -127,8 +127,6 @@ UNDECLARED_KINDS = [
     kind(CHECKS, CHECKS, (jobs(e2e=40), jobs(e2e=45)), id="a job limit raised"),
     kind(CHECKS, CHECKS, (jobs(e2e=40), jobs(e2e=40, other=20)), id="a job limit added"),
     kind(CHECKS, CHECKS, (jobs(e2e=40), ""), id="the job limit baseline removed"),
-    kind(CHECKS, CHECKS, (spec_table("ST-01"), spec_table("ST-01", "ST-02")), id="a spec ID added"),
-    kind(CHECKS, CHECKS, (spec_table("ST-01"), ""), id="the spec citation baseline removed"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), adapter_table({"tests/api": 3})), id="an adapter import count raised"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), adapter_table({"tests/api": 2, "tests/app": 1})), id="an adapter import directory added"),
     kind(CHECKS, CHECKS, (adapter_table({"tests/api": 2}), ""), id="the adapter import baseline removed"),
@@ -175,8 +173,6 @@ PRINTED = {
     "a job limit raised": [f"    ! job limit baseline raises {CI} e2e 40 -> 45"],
     "a job limit added": [f"    ! job limit baseline adds {CI} other 20"],
     "the job limit baseline removed": ["    ! job limit baseline removed"],
-    "a spec ID added": ["    ! spec citation baseline adds ST-02"],
-    "the spec citation baseline removed": ["    ! spec citation baseline removed"],
     "an adapter import count raised": ["    ! adapter import baseline raises tests/api 2 -> 3"],
     "an adapter import directory added": ["    ! adapter import baseline adds tests/app 1"],
     "the adapter import baseline removed": ["    ! adapter import baseline removed"],
@@ -315,33 +311,6 @@ def test_the_job_lines_come_after_the_size_and_clone_lines_whatever_the_base_clo
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
 
 
-@pytest.mark.parametrize(
-    ("baselines", "expected"),
-    [
-        pytest.param(("", spec_table("ST-01")), [], id="a base without the table: adoption"),
-        pytest.param((None, spec_table("ST-01")), [], id="no base file: adoption of the file"),
-        pytest.param((spec_table("ST-01"), spec_table("ST-01")), [], id="equal"),
-        pytest.param((spec_table("ST-01", "ST-02"), spec_table("ST-02")), [], id="an ID dropped"),
-        pytest.param((spec_table("ST-01"), "[spec_citations]\n"), [], id="the table held and emptied"),
-        pytest.param(("", ""), [], id="neither side holds the table"),
-        pytest.param(
-            (file_lines("src/a.py", 800), file_lines("src/a.py", 820) + spec_table("ST-01")),
-            ["    ! size baseline raises file_lines src/a.py 800 -> 820"],
-            id="adoption beside a size entry that rises",
-        ),
-        pytest.param(
-            (spec_table("ST-01") + jobs(e2e=40), spec_table("ST-01", "ST-03", "ST-02") + jobs(e2e=45)),
-            [f"    ! job limit baseline raises {CI} e2e 40 -> 45", "    ! spec citation baseline adds ST-02", "    ! spec citation baseline adds ST-03"],
-            id="the added IDs sorted after the job lines",
-        ),
-    ],
-)
-def test_a_spec_citation_table_loosens_only_by_an_added_id_or_its_removal(baselines, expected):
-    """CITE-12, BASELINE-9: a set has no raise, so an ID the base's table lacks is the loosening; a base without the table
-    is an adoption."""
-    assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
-
-
 @pytest.mark.parametrize("side", ["base", "head"])
 @pytest.mark.parametrize(
     "table",
@@ -378,10 +347,16 @@ def test_a_job_limit_typo_in_a_declaration_matches_nothing_and_leaves_the_raise_
         pytest.param((pages(A=3), pages(A=3, B=1)), id="a page added"),
         pytest.param(("", pages(A=3)), id="the table adopted"),
         pytest.param(('[literal_text]\n"a.svelte" = 0\n', '[literal_text]\n"a.svelte" = "3"\n'), id="a malformed table on both sides"),
+        pytest.param((spec_table("ST-01"), ""), id="a spec table held in the base and gone from the head"),
+        pytest.param((spec_table("ST-01"), spec_table("ST-01", "ST-02")), id="a spec ID added"),
+        pytest.param(("", spec_table("ST-01")), id="a spec table adopted"),
+        pytest.param((None, spec_table("ST-01")), id="a spec table beside no base file"),
+        pytest.param(("spec_citations = 3\n", ""), id="a malformed spec table in the base"),
+        pytest.param(("", '[spec_citations]\nuncited = "ST-01"\n'), id="a malformed spec table in the head"),
     ],
 )
-def test_a_literal_text_table_is_ignored_so_whatever_it_holds_loosens_nothing(baselines):
-    """LITERAL-16: the table is read and ignored, so no change of it, a malformed one included, is a loosening or exit 2."""
+def test_a_retired_table_is_ignored_so_whatever_it_holds_loosens_nothing(baselines):
+    """LITERAL-16, CITE-28: the table is read and ignored, so no change of it, a malformed one included, is a loosening or exit 2."""
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == []
 
 
@@ -479,14 +454,14 @@ def test_a_removed_config_is_the_only_line_whatever_the_adapter_id_was():
         pytest.param((adapter_table({"tests/api": 2}), "[adapter_imports]\n"), [], id="the table held and emptied"),
         pytest.param(("", ""), [], id="neither side holds the table"),
         pytest.param(
-            (spec_table("ST-01") + adapter_table({"tests/api": 1}), spec_table("ST-01", "ST-02") + adapter_table({"tests/api": 2})),
-            ["    ! spec citation baseline adds ST-02", "    ! adapter import baseline raises tests/api 1 -> 2"],
-            id="the adapter lines stand after the spec citation lines",
+            (jobs(e2e=40) + adapter_table({"tests/api": 1}), jobs(e2e=45) + adapter_table({"tests/api": 2})),
+            [f"    ! job limit baseline raises {CI} e2e 40 -> 45", "    ! adapter import baseline raises tests/api 1 -> 2"],
+            id="the adapter lines stand after the job lines",
         ),
     ],
 )
 def test_an_adapter_import_table_loosens_only_by_a_raised_or_added_count_or_its_removal(baselines, expected):
-    """ADAPTERIMPORT-29, BASELINE-8: a base without the table is an adoption, and the lines stand after the spec lines."""
+    """ADAPTERIMPORT-29, BASELINE-8: a base without the table is an adoption, and the lines stand after the job lines."""
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
 
 

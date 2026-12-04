@@ -1,5 +1,7 @@
 # Rules
 
+Ruled by the operator.
+
 Reference for the engineer or operator who needs the exact behaviour of `quality check`.
 
 - CHECK-1: `quality check` reads git's view of the repository it is started in, from its top level, so a run from `src` judges
@@ -443,13 +445,23 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
-  - IMPORT-29: A `forbidden` contract whose own `ignore_imports` name a plain dotted submodule of an external package (one that is
-    no root package), such as `skat.table.** -> agents.calling`, is checked on its own copy of the graph in which that
-    package keeps the submodules the contract names; every other contract keeps grimp's squashed package, and a wildcard
-    such as `-> agents.*` names no submodule.
+  - IMPORT-29: A contract that names a plain dotted submodule of an external package in its
+    `ignore_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
+    package keeps the submodules the contract names.
+  - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
+    `-> agents.*` name no submodule.
 
-  Stock import-linter reports such a line as unmatched, so an app
-  that uses it drops its own `lint-imports` run.
+  A line such as `skat.table.** -> agents.calling` is one stock import-linter reports as unmatched, so an app that uses
+  it drops its own `lint-imports` run.
+
+  - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
+    submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of
+    `ignore_imports` does.
+  - IMPORT-35: Each submodule such a contract names is a node of its copy even when no module imports it or the
+    package, so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as
+    grimp reads them.
+  - IMPORT-36: IMPORT-13 does not cover a contract that names an external submodule in `ignore_imports`,
+    `forbidden_modules` or `protected_modules`, which import-linter alone refuses.
 
   - IMPORT-30: Every import statement at a line grimp reports for an import of that
     package is read from the importer's tracked file, an import inside a function included and one under `TYPE_CHECKING`
@@ -460,7 +472,7 @@ It applies these rules:
   - IMPORT-31: On that
     copy an `ignore_imports` line naming the bare package matches only imports held at the package itself, and a line no
     import matches follows IMPORT-6.
-  - IMPORT-32: A refining contract with `as_packages = false`, and a module grimp read
+  - IMPORT-32: Every refining contract with `as_packages = false`, and a module grimp read
     that Python cannot parse, git does not track or whose tracked file the checkout does not hold, cannot be judged (exit `2`).
 
   On a pull request `quality verdict` and the door also hold the head's import contracts against the base's (see
@@ -842,7 +854,8 @@ It applies these rules:
   - `script-name`:
     - SCRIPT-8: a script's basename without its extension is snake_case with at least two words (`run_static_checks.sh`,
       `verify_release.py`; `check.sh` and `prove-x.py` are red), lower-case letters and digits only,
-    - SCRIPT-9: and the script lies under a `scripts/` folder.
+    - SCRIPT-9: and the script lies under a `scripts/` folder, or directly under the `bin/` of a plugin root (a directory
+      holding `.claude-plugin/plugin.json`); a `bin/` elsewhere is misplaced.
     - SCRIPT-10: Tool-mandated basenames and dotfiles are exempt from both.
 
     There is no verb list: whether the verb fits stays a judgement for the structure audit.
@@ -1220,9 +1233,6 @@ It applies these rules:
     `job limit baseline adds .github/workflows/ci.yml e2e 40` (TIMEOUT-18);
   - the base's `[job_minutes]` table gone from a head that still has the file: `job limit baseline removed`
     (TIMEOUT-18);
-  - a held spec ID the base's `[spec_citations]` table lacks, when the base has the table, one line per ID in sorted
-    order: `spec citation baseline adds ST-02`; the base's table gone from a head that still has the file:
-    `spec citation baseline removed` (CITE-12);
   - a directory count the base's `[adapter_imports]` table holds lower, or lacks, when the base has the table:
     `adapter import baseline raises tests/api 2 -> 3`, `adapter import baseline adds tests/app 1`; the base's table gone
     from a head that still has the file: `adapter import baseline removed`;
@@ -1260,8 +1270,7 @@ It applies these rules:
   - BASELINE-10: while the size entries are still held against the base's.
 
   A `[job_minutes]` table the base lacks is an adoption in the same way, whatever the base's `[clones]` table is, and
-  the job lines stand after the size and clone lines in the file's order (TIMEOUT-18), and the spec citation lines stand
-  last. A `[spec_citations]` table the base lacks is an adoption in the same way (CITE-12), and so is an
+  the job lines stand after the size and clone lines in the file's order (TIMEOUT-18), and so is an
   `[adapter_imports]` table, whose lines stand before those of a `[test_twins]` table, which are the last (TWIN-22). A test module git renames from one directory to another that
   carries the registered `imports_adapter` mark at the head moves one count of the old directory's base entry to the new
   one, capped at the old held count, so modules that leave a directory together share it; only a count above the carried
@@ -2316,7 +2325,7 @@ table it holds each test file's counts so that they only fall.
 - TWIN-23: **Declared and carried.** Each of these lines is declarable, and a file git renamed carries its base counts to the new
   path as BASELINE-12 says for size entries.
 - TWIN-24: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured, with
-  or without the table; `rules` holds that fact for its switch, as for `spec-citation`.
+  or without the table; `rules` holds that fact for its switch.
 - TWIN-25: **On main.** The fleet matrix's cell on main reads `enforced` with the table, `report-only` without it and `cannot read
   quality/baseline.toml` for a baseline that cannot be read; a pin reads the same from v0.30.0, which names the switch.
 - TWIN-26: **An older quality.** A quality before v0.30.0, which names the switch, meets `[test_twins]` as an unknown table, exit
@@ -2328,9 +2337,8 @@ removed twin and an added one cancel out. A copy that differs by one literal, an
 (TWIN-3).
 
 The `spec-citation` rule, in the `debt` area, reads the spec IDs of a repository's Markdown files and the IDs its tests cite.
-Without a `[spec_citations]` table in `quality/baseline.toml` it reports three counts as one `open` [note](output.md#notes)
-and holds no list; with the table it holds the repository's list so that it only falls: a new uncited ID, a citation of an ID
-no spec defines or one that is retired, and a duplicate definition are red, and the table holds the uncited IDs.
+A live ID no test cites, a citation of an ID no spec defines or one that is retired, a duplicate definition, an ID in a form it
+does not read, and a section whose authority is missing or heads no rule are red, whatever `quality/baseline.toml` holds.
 
 - CITE-1: **Definitions.** Every tracked `.md` file the tree holds is read. A list item (`-`, `*`, `+`, `1.`, `1)`, at any
   indent; a number is ASCII digits only) that opens with `ID:` defines a live ID, and `ID (retired).` a retired one, which needs
@@ -2338,70 +2346,91 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
   as its exact first cell, wherever the table stands, or the table follows a rule's list item with no heading or
   unindented prose between them. A fenced code block, prose, `(ID)` and a list item without the colon define nothing.
   An ID is `[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]+`, and IDs compare as exact tokens: `CSRF-01` is not `CSRF-1`.
-- CITE-2: **Python citations.** The docstring of a function whose name starts with `test` in a Python test file (TWIN-1)
-  cites. Its head is the run of IDs at the docstring's start, after an optional `Spec:`, joined by `,`, `and` or `, and`, and every
-  ID-shaped token in the head counts, so a mistyped prefix is caught. A module or class docstring, a helper, a comment and a
-  later mention do not cite.
+- CITE-2: **Python citations.** The docstring of a function whose name starts with `test`, in a collected Python file (CITE-36),
+  cites by its head: the run of IDs at its start, after an optional `Spec:`, joined by `,`, `and` or `, and`.
+- CITE-35: **What a head counts.** Every ID-shaped token in a citation's head counts, so a mistyped prefix is caught. In a Python
+  file a module or class docstring, a helper, a comment and a later mention do not cite.
+- CITE-36: **Collected files.** A Python file cites only where pytest collects it by its name, `test_*.py` or `*_test.py`, in any
+  folder. A `conftest.py` or any other Python file cites nothing, so an ID only it cites is `uncited`.
 - CITE-3: **TypeScript and JavaScript citations.** In a file `Language.is_test_file` accepts, a bare `it(` or `test(` whose
   first token is a string, or a template without a hole, cites by its head as in CITE-2. `describe`, `.each`, `.skip` and other
   modifiers are not read (a named gap).
-- CITE-4: **The note.** Without the table one `open` note under the `debt` area at the location `.` reads
-  `16 spec IDs uncited · 2 cited IDs undefined or retired · 1 spec ID defined twice`. The undefined count is distinct IDs, not
-  citations, and a cited retired ID counts with them. A count of zero leaves its part out, and with all three at zero no note
-  stands.
-- CITE-5: **What cannot be read.** Sources the `debt` area cannot read refuse the area as before, and no note stands. Without
-  the table a tracked `.md` file that cannot be read, is absent from the tree or is not UTF-8 and a TypeScript or JavaScript test
-  file that is absent, is not UTF-8 or that the lexer refuses are left out and named in the note's last part (`· 1 file not read: docs/x.md`), so the rule
-  changes no exit code; with only such files the note is that part alone. A Python test file that does not parse is skipped,
-  since `size` and `clone` refuse it.
-- CITE-6: **Report only.** The rule is report-only exactly where the baseline has no `[spec_citations]` table, a missing
-  baseline file and a baseline that cannot be read included (the latter refuses `size` and `clone`, CLONE-9, and the area). Then
-  it holds no finding, its extent is 0, it is never measured only, and it never decides whether the `debt` area is partly measured,
-  so a repository that has not adopted the table keeps its row. It first ships in v0.25.0, so a gate pinned below that release
-  shows `not in <tag>` in the fleet matrix's column (FLEET-18).
-- CITE-7: **The held list.** `[spec_citations] uncited` holds the live IDs no test cites, sorted, one per line. The ID alone
-  is the key, since IDs are unique in their repository, so a rule moving between files moves nothing; an ID is held wherever it
-  is defined. A table with no ID stands as `[spec_citations]` alone, and any other key is a malformed file.
-- CITE-8: **With the table.** A live ID no test cites and the table lacks is `uncited` at its definition's path and line
-  (`spec ID ST-02 is cited by no test`). A citation of an ID defined nowhere is `undefined`, of a retired ID `retired`, at the
-  citing test's path and line, one finding per citing test. Every definition after an ID's first is `duplicate` at its own path
-  and line, naming the first (`spec ID ST-01 is defined again, first at docs/spec.md:12`). None of these three is held: no entry of the
-  table silences them. A held ID that is cited, retired or no longer defined is
-  `can fall` at `quality/baseline.toml` (`spec ID ST-01 is cited`), fix `quality check --fix`. The debt row counts the held
-  IDs (`ceiling held · 0 entries, 0 clone pairs, 16 uncited spec IDs`, nothing for an empty table), the rule's extent is that
-  count, it is never measured only, and no note stands.
-- CITE-9: **What cannot be read with the table.** A tracked `.md` file or a TypeScript or JavaScript test file that cannot be
-  read, or that the tree lacks (a sparse checkout, a deletion), can hide a definition or a citation, so with the table the rule is `cannot judge`, naming the files (`spec IDs cannot be
-  judged, 1 file not read: docs/x.md`), exit `2`, as for `clone` (CLONE-9). A Python test file that does not parse is skipped as
-  before.
-- CITE-10: **Dropping under `--fix`.** `quality check --fix` drops each held ID that is now cited, retired or undefined (a
-  `dropped` row, `spec ID ST-01 is cited`, counted among the entries that fell) and never adds one: a new uncited ID stays a
-  finding, and a raise is a hand edit with a declared loosening. While any `.md` or script test file is unread it neither drops nor
-  records: with the table the rule reads `cannot judge`, naming the unread files, exit `2`, writing nothing, in the dry run too;
-  without it nothing is recorded, the report-only note stays and the exit is unchanged. An ID defined in an unread file would
-  otherwise look undefined and be dropped, then return as a new uncited ID only the door could merge. Named limit: a
-  tracked `.md` file that is not UTF-8 keeps its repository from recording until it is fixed.
-- CITE-11: **Recording under `--fix`.** `quality check --fix` records the table, the uncited IDs of the tree, only where the
-  baseline has none, git never held one, the tree defines a live ID, no citation is undefined or retired (a declared foreign
-  citation is not undefined, CITE-14; an implemented document's IDs are not recorded, CITE-15) and no ID is defined
-  twice; the row reads `recorded  K uncited spec IDs · quality/baseline.toml` (`1 uncited spec ID`, a first recording
-  `N entries, M clone pairs, K uncited spec IDs · quality/baseline.toml is new`), and the dry run words it `to record`. Otherwise
-  nothing is recorded, not even an empty table, and the note stays, so a routine `--fix` in a repository that has not converted its
-  documents never turns it red. Where the fix would record and a version of the baseline in git held the table, it refuses
-  through the same question as `[job_minutes]` (TIMEOUT-28): `quality/baseline.toml lost its [spec_citations] table, which git
-  holds`, exit `2`, the restore step, nothing written; where it would not record, git is not asked.
-- CITE-12: **The loosenings.** On a pull request the verdict holds the head's table against the base's: each held ID the base's
-  table lacks is `spec citation baseline adds <ID>` (a set has no raise, so an add is the raise), and the base's table gone from
-  a head that still has the file is `spec citation baseline removed`; a base without the table is an adoption and green. Both
-  are declarable as in [gate](gate.md#declared-loosenings).
-- FLEET-118: **The matrix cell.** The cell reads `not in <tag>` below the first release, `report-only` without the table,
-  `enforced` with it from v0.26.0, the release that holds the list (`SwitchChange` in `src/quality/rules.py` names it), and
-  `cannot read quality/baseline.toml` for a baseline that cannot be read.
-- CITE-13: **The unknown-table message.** A quality that predates the table meets it as an unknown table and exits `2` (CEILING-3,
-  BASELINE-25), so a repository records the table only once its gate pins v0.26.0, the release that holds it.
+- CITE-43: **Comment citations.** In a file or script that CITE-44 to CITE-46 read, the first line after an optional `#!` line
+  cites by its head as in CITE-2 where it is a comment: `# Spec: OPS-1, OPS-2`, in HCL also `//`.
+- CITE-44: **Shell scripts.** A tracked `.sh` file cites where a `run:` step of a tracked workflow names its path as a word, read
+  as PYTEST-2 reads a step, with a leading `./` dropped; any other `.sh` file cites nothing.
+- CITE-45: **OpenTofu tests.** A tracked `.tftest.hcl` file cites where `tofu test` collects it by default: in a directory that
+  holds a tracked `.tf` file, or in that directory's `tests/`.
+- CITE-46: **A CI job's script.** A `run:` step of a tracked workflow written as a literal block (`|`, `|-`, `|+`) is a script that
+  cites as CITE-43 says; a plain, quoted or folded `run:` cites nothing.
+- CITE-4 (retired).
+- CITE-5 (retired).
+- CITE-6: **Report only under a tag.** It first ships in v0.25.0, so a gate pinned below that release shows `not in <tag>`
+  (FLEET-18); v0.25.0 itself reports only, and FLEET-118 gives the cell of later tags.
+- CITE-7 (retired).
+- CITE-8: **Uncited.** A live ID no test cites is `uncited` at its definition's path and line (`spec ID ST-02 is cited by no
+  test`), fix `cite it at the head of a test`, whatever `quality/baseline.toml` holds.
+- CITE-25: **Undefined and retired citations.** A citation of an ID defined nowhere is `undefined`, of a retired ID `retired`, at
+  the citing test's path and line, one finding per citing test.
+- CITE-26: **Duplicates.** Every definition after an ID's first is `duplicate` at its own path and line, naming the first (`spec
+  ID ST-01 is defined again, first at docs/spec.md:12`).
+- CITE-37: **Unread forms.** An `ID:` opening a heading, an ID closing a line in parentheses, and a bold token of capitals, digits
+  and hyphens ending in a digit that opens a list item (`**LB1**`, `**CF2.**`), is `unread form` at its line.
+- CITE-38: **A mention.** Such a token is a mention, and no finding, where a rule of the tree defines it, live or retired. Fenced
+  code holds none. The fix asks for the rule form (CITE-1).
+- CITE-39: **Sections.** A section runs from a heading (`#` to `######`) outside fenced code to the next heading of its level or
+  above, holding its subsections; a whole file is a section too, opening at its first line.
+- CITE-40: **The authority line.** A section names its authority where the first non-blank line after its heading, or a file's
+  first, opens with `Ruled by the operator.` or `Ruled by the operator:`. A `missing` fix names it, saying it covers subsections.
+- CITE-41: **No authority.** A live ID in no section that names its authority is `missing`: one finding per innermost section
+  holding such IDs, at its heading's line or the file's first, naming their count and the first.
+- CITE-42: **An authority over no rule.** A section that names its authority and holds no live ID's definition, subsections
+  included, is `unused` at its authority line; the fix asks for IDs for its rules or their move out.
 
-- CITE-14: **Foreign prefixes.** An implementer declares each prefix whose IDs its tests cite, one entry per prefix, in
-  `quality/config.toml`; `owner` is the repository that defines them:
+The rule reads no grant in `AGENTS.md` and accepts the operator alone. It judges neither whether the named authority decided a
+section's rules nor a ruled sentence without an ID inside a section that holds one; review judges both.
+
+- CITE-27: **Measurement.** The rule is never measured only and never decides whether the `debt` area is partly measured.
+- CITE-9: **Unread files.** A tracked `.md` or script test file that is unreadable, non-UTF-8, missing from the tree or refused
+  by the lexer makes the rule `cannot judge`, exit `2`: `spec IDs cannot be judged, 1 file not read: docs/x.md`.
+- CITE-24: **A Python file that does not parse.** A Python test file that does not parse cites nothing: with a ceiling file
+  `size` refuses the area, without one it names the file in a `not measured` note (ROW-43).
+- CITE-47: **Unread test files.** A file CITE-44 or CITE-45 reads that is unreadable, not UTF-8 or missing from the tree joins
+  CITE-9's unread files: the rule is `cannot judge`, exit `2`, naming it.
+- CITE-48: **Unread workflows.** A tracked workflow the workflow rules refuse (PYTEST-9) makes this rule `cannot judge` too, exit
+  `2`, naming the workflow and the reason.
+
+Named limits of CITE-43 to CITE-48:
+
+- A script that only a task runner, another script or a composite action runs cites nothing, so its repository cites at the
+  `run:` step that runs them (CITE-46).
+- A word that names a `.sh` file without running it, such as a linter's argument, counts as a run.
+- A step's `if:`, `continue-on-error` and `working-directory` are not read, and neither is `shell:`.
+- A path built by a glob, a variable, an `env:` value or a `${{ }}` expression names no file (`tests/${{ matrix.area }}/cell.sh`
+  holds one dynamic word, PYTEST-2). A redirect target counts as named (`echo x > tests/a/cell.sh`).
+- A `run:` line the reader cannot split names no file.
+- A tracked workflow gone from the tree is skipped, as the workflow rules skip it, so an ID only its script cites reads `uncited`.
+- Whether CI runs `tofu test` at all is not read, and neither are `-test-directory`, `.tofutest.hcl` and `.tofu` roots, just as
+  pytest's names do not show that CI runs pytest. A `.tftest.hcl` beside a `.tofutest.hcl` of the same base name is ignored by
+  `tofu test`, and CITE-45 still counts it.
+- An OpenTofu file's citation names no `run` block.
+
+- CITE-10 (retired).
+- CITE-11 (retired).
+- CITE-12 (retired).
+- CITE-28: **A table an earlier release wrote.** A `[spec_citations]` table in `quality/baseline.toml` is read and ignored
+  whatever it holds, malformed included: no exit `2`, no finding, and no loosening on a pull request, whatever either side holds.
+- CITE-29: **Its rewrite.** `quality check debt --fix` rewrites `quality/baseline.toml` without the table (`rewritten`, FIX-16),
+  its dry run says `to rewrite`, the IDs it held stay `uncited`, and an unread `.md` file (CITE-9) never stops the rewrite.
+- FLEET-118: **The matrix cell under a tag.** From v0.26.0 until the release that names the always-on switch the cell reads
+  `enforced` with a `[spec_citations]` table, `report-only` without it and `cannot read quality/baseline.toml` for a baseline
+  that cannot be read.
+- FLEET-144: **The matrix cell on main.** On main, and under a tag from the release that names the always-on switch, the
+  `spec-citation` cell reads `enforced` whatever `quality/baseline.toml` holds.
+- CITE-13 (retired).
+
+- CITE-14: **Foreign prefixes.** An implementer declares each prefix its tests cite, one entry per prefix, in
+  `quality/config.toml`, `owner` naming the repository that defines it:
 
   ```toml
   [[spec_citations.foreign]]
@@ -2409,12 +2438,13 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
   owner = "overnightworks/design"
   ```
 
-  A prefix is an ID's part before its last `-<number>`, compared exactly (`REQ` does not cover `REQ-AUTH-3`). A citation of an ID
-  the tree defines nowhere whose prefix is declared is not judged: no `undefined` finding, not in the note (CITE-4), and it does
-  not keep `--fix` from recording (CITE-11). Where the tree defines the prefix, live or retired, the declaration exempts
-  nothing and every ID of it is judged as any other (CITE-19). The declaration is no loosening. A foreign citation is not
-  resolved against its owner, so a mistyped foreign ID or a typo onto a declared prefix is not caught; CITE-2's caught typo
-  holds for undeclared prefixes only.
+  A citation of an ID the tree defines nowhere whose prefix is declared is not judged.
+
+A foreign citation is not resolved against its owner, so a mistyped foreign ID or a typo onto a declared prefix is not caught;
+CITE-35's caught typo holds for undeclared prefixes only.
+
+- CITE-30: **A prefix.** A prefix is an ID's part before its last `-<number>`, compared exactly (`REQ` does not cover
+  `REQ-AUTH-3`); where the tree defines the prefix, live or retired, its declaration exempts nothing (CITE-19).
 - CITE-15: **Implemented documents.** An owner declares its document, a tracked `.md` file, in `quality/config.toml`:
 
   ```toml
@@ -2425,23 +2455,21 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
   reason = "the implementers cite its rules, so no test of this repository does"
   ```
 
-  A live ID whose first definition stands in a declared document is not `uncited`, not in the note and not recorded by `--fix`;
-  a held one `can fall` (`spec ID CALLING-3 is left to its implementers`) and `--fix` drops it (CITE-10). A citation by the
-  repository's own tests still counts as cited, and a held ID both cited and in a declared document falls as `is cited` first.
-  Undefined and retired citations and duplicates are judged there as anywhere.
-- CITE-16: **Malformed declarations.** Exit `2` naming the entry with its example. For `foreign`: a missing or extra key, a
-  `prefix` outside the ID pattern, an `owner` that is not `<owner>/<repo>`, or two entries for one prefix. For `implemented`: a
-  missing or extra key, a `path` that is not the exact path of one `.md` file (no folder, pattern, `..` or absolute path), a
-  malformed `item` or `date`, a `reason` that is not one line, or two entries for one path. Either key as anything but an array
-  of tables is refused too. It shows in `check` and `check --fix` as the `debt` row `✗ not checked`, and in the verdict and the
-  door naming the side, as GENERATED-6 to GENERATED-8; `check secrets --staged` reads only `[secrets]`. A quality older than
-  v0.26.0 refuses `[spec_citations]` in `quality/config.toml` as an unknown key (the baseline's table of that name is
-  CITE-13's), so a repository declares only once its gate pins v0.26.0, the release that holds the list.
-- CITE-17: **Unused declarations.** With the baseline table, a foreign prefix that matches no citation of an ID the tree
-  defines nowhere is `unused` at `quality/config.toml` (`[[spec_citations.foreign]] prefix LANG matches no citation`), and an
-  implemented path that is not tracked or holds no live ID's first definition is `unused` at that path
-  (`[[spec_citations.implemented]] matches no tracked file that defines a live spec ID`). Both fixes read
-  `delete its <heading> entry from quality/config.toml`. Without the table neither is judged (CITE-6).
+  A live ID whose first definition stands in a declared document is not `uncited`.
+- CITE-31: **Own citations of a declared document.** A citation by the repository's own tests of a declared document's ID still
+  counts, and undefined and retired citations and duplicates are judged there as anywhere.
+- CITE-16: **Malformed declarations.** Exit `2` names the entry with its example. For `foreign`: a missing or extra key, a
+  `prefix` outside the ID pattern, an `owner` that is not `<owner>/<repo>`, or two entries for one prefix.
+- CITE-33: **Implemented entries.** For `implemented`: a missing or extra key, a `path` other than one `.md` file's exact path
+  (no folder, pattern, `..` or absolute path), a malformed `item` or `date`, a multi-line `reason`, or two entries for one path.
+- CITE-34: **Where it shows.** Either key as anything but an array of tables is refused too; the refusal is the `debt` row `✗ not
+  checked` in `check` and `check --fix` and names the side in the verdict and the door.
+- CITE-17: **Unused foreign prefixes.** A foreign prefix that matches no citation of an ID the tree defines nowhere is `unused`
+  at `quality/config.toml` (`[[spec_citations.foreign]] prefix LANG matches no citation`), fix `delete its
+  [[spec_citations.foreign]] entry from quality/config.toml`.
+- CITE-32: **Unused documents.** An implemented path that is not tracked or holds no live ID's first definition is `unused` at
+  that path (`[[spec_citations.implemented]] matches no tracked file that defines a live spec ID`), fix `delete its
+  [[spec_citations.implemented]] entry from quality/config.toml`.
 - CITE-18: **The owner's loosening.** On a pull request a head `[[spec_citations.implemented]]` path the base does not
   declare prints `spec citation leaves <path> to its implementers · <item> of <date>`, declared by the entry's own `item` and
   `date`.
@@ -2450,11 +2478,12 @@ no spec defines or one that is retired, and a duplicate definition are red, and 
 - CITE-21: Without a base nothing is judged.
 - CITE-22: A `[[gate.loosened]]` entry with this text matches nothing and is red.
 - CITE-23: A base without `quality/config.toml` makes every entry new. An implementer's foreign prefix is no loosening.
-- CITE-19: **A foreign prefix defined here.** With the baseline table, a declared prefix that the tree also defines, live or
-  retired, is `conflict` at `quality/config.toml` (`[[spec_citations.foreign]] prefix ST is defined here, first at
-  docs/spec.md:3`), fix `delete its [[spec_citations.foreign]] entry from quality/config.toml, or give the local IDs a prefix of
-  their own`. Without it a repository could silence every undefined citation of its own prefix through a declaration that is
-  no loosening.
+- CITE-19: **A foreign prefix defined here.** A declared prefix that the tree also defines, live or retired, is `conflict` at
+  `quality/config.toml` (`[[spec_citations.foreign]] prefix ST is defined here, first at docs/spec.md:3`), its fix deleting the
+  entry or renaming the local prefix.
+
+Without CITE-19 a repository could silence every undefined citation of its own prefix through a declaration that is no
+loosening.
 
 The `spec-length` rule, in the `debt` area, bounds each spec rule that a change adds or edits. It is always enforced and reads no
 table and no configuration; the rules it counts are the ones CITE-1 defines. It first ships in v0.29.0.
@@ -2477,8 +2506,8 @@ table and no configuration; the rules it counts are the ones CITE-1 defines. It 
   clone is shallow.
 - SPECLENGTH-9: **Git is asked only where needed.** A tree with no live rule over 40 words is clean without `origin/main`, and a
   depth-1 clone on main's own commit has `HEAD` as its base.
-- SPECLENGTH-10: **No switch.** The rule is red without a `[spec_citations]` table and without `quality/baseline.toml`, and it
-  adds no table, no configuration key and no loosening.
+- SPECLENGTH-10: **No switch.** The rule is red with and without `quality/baseline.toml`, whatever tables it holds, and it adds
+  no table, no configuration key and no loosening.
 
 - ADVISORY-30: The `advisory` rule judges every tracked `uv.lock`, `pnpm-lock.yaml` and `requirements*.txt` (a name that
   starts with `requirements` and ends in `.txt`; `requirements.in` and `dev-requirements.txt` are not),
