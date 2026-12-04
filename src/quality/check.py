@@ -545,12 +545,6 @@ def _check_logging(linted: python_lint.Lint) -> RuleResult:
     )
 
 
-def _check_private_names(inputs: RunInputs) -> RuleResult:
-    """The private-name rule over every tracked `.py` file, read without the allow lists and apart from ruff's run."""
-    indexed = _required(inputs.modes)
-    return private_names.check_private_names(indexed, checkout.read_bytes_on_disk(inputs.root, python_lint.candidates(indexed)))
-
-
 def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> Judged | None:
     """The logging rule's verdict, None for a repository that does not declare logline; the declaration is read before any file."""
     declared = inputs.logline_declared
@@ -729,7 +723,12 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         Rule.PYTHON_SECURITY: _judge_lint(lint, python_lint.judge_security),
         Rule.PYTHON_PRINT: _judge_lint(lint, python_lint.judge_print),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
-        Rule.PRIVATE_NAME: _attempt(lambda: _check_private_names(inputs)),
+        Rule.PRIVATE_NAME: _attempt(
+            lambda: private_names.check_private_names(
+                _required(inputs.modes),
+                checkout.read_bytes_on_disk(inputs.root, python_lint.candidates(_required(inputs.modes))),
+            )
+        ),
     }
     return _area_verdict(Area.CODE, judged, runs)
 
