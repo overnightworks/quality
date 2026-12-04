@@ -409,7 +409,7 @@ It applies these rules:
     protected and acyclic_siblings,
   - IMPORT-12: invalid contract options,
   - IMPORT-13: a config value of the wrong type or
-    any other error of import-linter or grimp except IMPORT-29's (`contract <name> in pyproject.toml cannot be judged: ...` or
+    any other error of import-linter or grimp (`contract <name> in pyproject.toml cannot be judged: ...` or
     `the config pyproject.toml cannot be judged: ...`) or a panic of grimp at a source IMPORT-17 to IMPORT-23 do not refuse
     (`grimp panicked while reading the root packages; ...`),
   - IMPORT-14: a dotted root
@@ -443,15 +443,22 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
-  - IMPORT-29: A `forbidden` or `protected` contract that names a plain dotted submodule of an external package (no root
-    package) on the imported side of `ignore_imports`, in `forbidden_modules` or in `protected_modules` is checked on its
-    own copy of the graph in which that package keeps the submodules it names; every other contract keeps grimp's
-    squashed package, and a wildcard such as `-> agents.*` names no submodule.
-  - IMPORT-34: Each submodule such a contract names is a node of its copy even when no module imports it or the package,
-    so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as grimp reads them.
+  - IMPORT-29: A `forbidden` contract whose own `ignore_imports` name a plain dotted submodule of an external package (one that is
+    no root package), such as `skat.table.** -> agents.calling`, is checked on its own copy of the graph in which that
+    package keeps the submodules the contract names; every other contract keeps grimp's squashed package, and a wildcard
+    such as `-> agents.*` names no submodule.
 
-  - IMPORT-35: Stock import-linter reports such an ignore line as unmatched and refuses such a forbidden module, so an app
-    that uses them drops its own `lint-imports` run.
+  Stock import-linter reports such a line as unmatched, so an app
+  that uses it drops its own `lint-imports` run.
+
+  - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
+    submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of
+    `ignore_imports` does.
+  - IMPORT-35: Each submodule such a contract names is a node of its copy even when no module imports it or the
+    package, so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as
+    grimp reads them.
+  - IMPORT-36: IMPORT-13 does not cover a `forbidden` contract that names an external submodule in `forbidden_modules`,
+    which import-linter alone refuses.
 
   - IMPORT-30: Every import statement at a line grimp reports for an import of that
     package is read from the importer's tracked file, an import inside a function included and one under `TYPE_CHECKING`
