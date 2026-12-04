@@ -264,4 +264,6 @@ def test_a_workflow_quality_cannot_read_makes_the_rule_cannot_judge_naming_it(bu
     """CITE-48: the refusal names the workflow and the reason, and the run exits 2."""
     repo = build_repo({**SPEC, WORKFLOW: text})
     code = check_output(capsys, repo)[0]
-    assert (code, refusals(repo)[Rule.SPEC_CITATION].startswith(f"cannot read {WORKFLOW}: {reason}")) == (2, True)
+    refusal = refusals(repo)[Rule.SPEC_CITATION]
+    assert code == 2
+    assert refusal.startswith(f"cannot read {WORKFLOW}: {reason}")
