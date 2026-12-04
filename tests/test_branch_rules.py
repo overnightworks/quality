@@ -60,7 +60,7 @@ def test_a_request_that_fails_is_unread():
 
 
 def test_no_request_starts_once_the_deadline_is_spent():
-    """FLEET-145, FLEET-148."""
+    """FLEET-145."""
     listing = Listing({})
     spent_after_the_first = RunDeadline(10, ticks(0, 11))
     assert read_requirements(NAMES, "", listing, BRANCH, spent_after_the_first) == {
