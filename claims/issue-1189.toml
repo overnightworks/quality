@@ -1,8 +1,0 @@
-claim_id = "5f519d39da774c7e94de8829bdce4e57"
-agent = "Claude 89187638-b35c-4966-a58a-e8970796f092"
-role = "builder"
-base = "bf92774f4c1448a15d88f6006edd0262842c66f6"
-branch = "claude/issue-1189-spec-citation-languages"
-scope = ["docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/comment_citations.py", "src/quality/run_script_rule.py", "src/quality/spec_citations.py", "src/quality/workflow_document.py", "tests/test_comment_citations.py"]
-opened_commit = "84deba4ced0d32fdf51a9d3d7f76b59ba8551b2a"
-whole_reason = "One citation place needs its reader, its join into the rule, its layer entry and its spec lines in one landing, since a reader without its lines, or lines without their reader, is the state that lies."
