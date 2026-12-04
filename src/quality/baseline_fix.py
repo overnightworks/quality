@@ -22,7 +22,7 @@ from quality.rules import Rule
 
 AdapterCounts = Callable[[], Mapping[str, int] | None]
 _Lineage = tuple[baseline_file.Baseline, ratchet.Renames]
-RULES_READ_THROUGH = frozenset({Rule.JOB_TIMEOUT})
+RULES_READ_THROUGH = frozenset({Rule.JOB_TIMEOUT, Rule.SPEC_CITATION})
 
 PLANNED_EVENT = {
     NoteEvent.LOWERED: NoteEvent.LOWER,

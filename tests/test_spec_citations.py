@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 import pytest
 
@@ -19,14 +18,10 @@ from tests.support.specs import (
     ruled,
     spec_with,
     spec_without_authority,
+    uncited_ids,
 )
 
 UNCITED = ["X-1"]
-
-
-def uncited_ids(repo: Path) -> list[str]:
-    """The IDs the rule finds `uncited` over `repo`, sorted."""
-    return sorted(finding.fact.split()[2] for finding in rule_findings(repo, Rule.SPEC_CITATION) if finding.event is FindingEvent.UNCITED)
 
 
 def cited_by_python(docstring: str, name: str = "test_it") -> dict[str, str]:
