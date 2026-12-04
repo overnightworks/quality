@@ -7,8 +7,10 @@ from pathlib import Path
 
 import yaml
 
+from quality import gate_calls
+
 WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
-INSTALL_ACTION = WORKFLOWS.parent / "actions" / "install" / "action.yml"
+INSTALL_ACTION = WORKFLOWS.parents[1] / gate_calls.INSTALL_PATH / "action.yml"
 INSTALL_ACTION_JOB = "install"
 FORMAT_STEP = "Refuse a malformed version"
 GITHUB_SHELL = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]

@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from quality import deadline, scanners, sides, sonar, sonar_scanner, verdict, web
+from quality import deadline, gate_calls, scanners, sides, sonar, sonar_scanner, verdict, web
 
 GATE = Path(__file__).parents[2] / ".github" / "workflows" / "gate.yml"
-INSTALL_ACTION_CALL = "$/.github/actions/install"
+INSTALL_ACTION_CALL = f"$/{gate_calls.INSTALL_PATH}"
 SCAN_STEP = "Scan"
 SONAR_INSTALL_STEP = sonar_scanner.INSTALL_STEP
 START_UP_ALLOWANCE_SECONDS = 10
@@ -60,8 +60,8 @@ def test_the_sonar_job_outlasts_its_install_scan_task_wait_findings_wait_and_one
     assert limit_seconds(jobs, "sonar") >= parts
 
 
-def test_the_verdict_job_outlasts_its_install_fetches_rereads_and_one_request(jobs):
-    """CALLER-13: the job's limit covers its install, its git fetches, its re-reads of the jobs and one request"""
+def test_the_verdict_job_outlasts_its_fetches_rereads_and_one_request(jobs):
+    """CALLER-13: the job's limit covers its git fetches, its re-reads of the jobs and one request"""
     setup_allowance = 60
     margin = 120
     fetches = 3 * sides.FETCH_TIMEOUT_SECONDS

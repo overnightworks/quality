@@ -137,7 +137,7 @@ class OwnGate:
 
 @dataclass(frozen=True)
 class GatePin:
-    """Every gate call pins this commit, which its line names as this release."""
+    """Every gate call and install-action pin names this commit, which its line names as this release."""
 
     commit: str
     release: str
