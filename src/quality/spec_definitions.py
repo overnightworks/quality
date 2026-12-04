@@ -204,10 +204,28 @@ def _authority_line(lines: list[str], start: int) -> int | None:
     return first + 1 if first is not None and AUTHORITY.match(lines[first]) else None
 
 
+def _forms_on(line: str) -> list[re.Match[str]]:
+    return [found for form in UNREAD_FORMS if (found := form.search(line))]
+
+
 def _unread_token(line: str, definitions: dict[str, list[Definition]]) -> str | None:
     """The first token of a form on `line` that no rule of the tree defines."""
-    tokens = (found["id"] for form in UNREAD_FORMS if (found := form.search(line)))
-    return next((token for token in tokens if token not in definitions), None)
+    return next((found["id"] for found in _forms_on(line) if found["id"] not in definitions), None)
+
+
+def unread_form_words(text: str) -> dict[str, tuple[str, ...]]:
+    """The words of `text` by each ID it holds in an unread form: its live lines in order, list markers and the IDs of the
+    forms counting none, so `**GH-1** text` and `- GH-1: text` yield the same words."""
+    lines = _lines(text)
+    words: list[str] = []
+    identifiers: set[str] = set()
+    for index in live_line_indexes(lines):
+        line = lines[index]
+        for found in sorted(_forms_on(line), key=lambda each: each.start("id"), reverse=True):
+            identifiers.add(found["id"])
+            line = line[:found.start("id")] + line[found.end("id"):]
+        words.extend(_words(LEADING_MARKER.sub("", line.strip(), count=1)))
+    return dict.fromkeys(identifiers, tuple(words))
 
 
 def _sections_and_forms(path: str, text: str, definitions: dict[str, list[Definition]]) -> tuple[list[_Section], list[UnreadForm]]:

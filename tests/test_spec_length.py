@@ -159,6 +159,37 @@ def test_a_rule_with_the_base_text_under_its_id_is_untouched_wherever_it_stands(
     assert judged(branched(base, head), capsys)[2] == too_long(*expected)
 
 
+def numbered(count: int) -> str:
+    """`count` words that differ from one another, so a changed word shows in the sequence."""
+    return " ".join(f"w{number}" for number in range(count))
+
+
+UNREAD_FORM_LINES = {
+    "a heading": "# X-1: {text}",
+    "a bold ID at an item's start": "- **X-1** {text}",
+    "an ID in parentheses at a line's end": "{text} (X-1)",
+}
+CONVERTED = f"- X-1: {numbered(OVER)}\n"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("form", UNREAD_FORM_LINES.values(), ids=list(UNREAD_FORM_LINES))
+@pytest.mark.parametrize(
+    ("head", "expected"),
+    [
+        pytest.param({"docs/a.md": CONVERTED}, [], id="converted with the same words is untouched"),
+        pytest.param({"docs/a.md": f"- X-1: {numbered(OVER - 1)} changed\n"}, [("docs/a.md", spec_length.too_long_fact("X-1", OVER))], id="converted with one word changed is too long"),
+        pytest.param({"docs/a.md": f"- X-2: {numbered(OVER)}\n"}, [("docs/a.md", spec_length.too_long_fact("X-2", OVER))], id="a new ID over the limit is too long"),
+        pytest.param({"docs/a.md": None, "docs/b.md": CONVERTED}, [], id="converted in another file than the base's form is untouched"),
+        pytest.param({"docs/a.md": None, "docs/b.md": f"- X-1: {numbered(OVER - 1)} changed\n"}, [("docs/b.md", spec_length.too_long_fact("X-1", OVER))], id="no base file holding its words makes it too long"),
+    ],
+)
+def test_a_rule_converted_from_an_unread_form_with_the_same_words_is_untouched(branched, capsys, form, head, expected):
+    """SPECLENGTH-3: the base's unread form holds the ID, and a conversion that keeps its words in sequence adds and edits nothing."""
+    repo = branched({"docs/a.md": form.format(text=numbered(OVER)) + "\n"}, head)
+    assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == expected
+
+
 @pytest.mark.integration
 def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_place_is_new(branched, capsys):
     """SPECLENGTH-3: a base file that is not text holds no rule of the base's, so the head's long rule is added."""
