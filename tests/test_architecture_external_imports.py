@@ -1,5 +1,5 @@
-"""IMPORT-29 to IMPORT-32: a forbidden contract that names a submodule of an external package in its ignore_imports
-judges the package at the submodules it names."""
+"""IMPORT-29 to IMPORT-34: a contract that names a submodule of an external package judges the package at the submodules
+it names."""
 
 import pytest
 
@@ -170,3 +170,44 @@ def test_a_module_that_cannot_be_read_is_refused_without_a_local_path(tmp_path, 
         judged_in(tmp_path, files, contracts, untracked, tracked_absent)
     assert refusal in str(refused.value)
     assert str(tmp_path) not in str(refused.value)
+
+
+GUARDING_AGENT_FILE = {"type": "protected", "protected_modules": ["agents.agent_file"], "allowed_importers": ["skat.table"]}
+FORBIDDING_AGENT_FILE = {"type": "forbidden", "source_modules": ["skat.web"], "forbidden_modules": ["agents.agent_file"]}
+
+
+@pytest.mark.parametrize("web", [
+    "from agents import agent_file\n", "import agents.agent_file\n", "from agents.agent_file import load\n",
+], ids=["a from import of the submodule", "a plain import of the submodule", "a from import of a name of the submodule"])
+def test_a_protected_external_submodule_is_broken_by_an_importer_outside_allowed_importers(tmp_path, web):
+    """IMPORT-29, IMPORT-30: a protected contract names an external submodule that grimp's squashed package lacks."""
+    files = skat_files("from agents import agent_file\n", web=web)
+    (finding,) = judged_in(tmp_path, files, one(GUARDING_AGENT_FILE)).findings
+    assert "skat.web -> agents.agent_file (l.1)" in "\n".join(finding.detail)
+
+
+@pytest.mark.parametrize("files", [
+    skat_files("from agents import agent_file\n", web="from agents import config\nimport agents\n"),
+    skat_files(web="import os\n"),
+], ids=["only allowed importers import it", "nothing imports it or the package"])
+def test_a_protected_external_submodule_is_kept_when_no_outsider_imports_it(tmp_path, files):
+    """IMPORT-34: each named submodule is a node of the copy, so the contract is judged and kept."""
+    result = judged_in(tmp_path, files, one(GUARDING_AGENT_FILE))
+    assert (result.findings, result.notes) == ([], ())
+
+
+@pytest.mark.parametrize(("web", "broken"), [
+    ("import agents.agent_file\n", True), ("from agents import agent_file\n", True),
+    ("import agents.config\nfrom agents import voice\n", False),
+], ids=["an import of it", "a from import of it", "an import of a sibling submodule"])
+def test_a_forbidden_external_submodule_is_broken_only_by_an_import_of_it(tmp_path, web, broken):
+    """IMPORT-29: `forbidden_modules` names a submodule of an external package."""
+    result = judged_in(tmp_path, skat_files(web=web), one(FORBIDDING_AGENT_FILE))
+    assert bool(result.findings) is broken
+
+
+def test_a_protected_contract_with_as_packages_false_cannot_be_judged(tmp_path):
+    """IMPORT-32: every refining contract refuses as_packages = false."""
+    contract = {**GUARDING_AGENT_FILE, "as_packages": False}
+    with pytest.raises(architecture.ContractError, match="as_packages"):
+        judged_in(tmp_path, skat_files(), one(contract))

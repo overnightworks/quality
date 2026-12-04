@@ -35,6 +35,7 @@ def test_qualitys_own_tree_holds_its_layers(capsys):
     assert (code, is_clean(output), leading_count(area_fact(output, Area.IMPORTS))) == (0, True, len(declared)), output
 
 
+PROTECTING = {"type": "protected", "protected_modules": ["shop.db"], "allowed_importers": ["shop.api"]}
 IGNORING = {**FORBIDDEN, "ignore_imports": ["shop.db -> shop.web"]}
 
 
@@ -115,6 +116,9 @@ def test_a_session_option_loosens_only_in_the_direction_that_removes_imports_fro
         ({"pyproject.toml": contracts_toml(one(LAYERS))},
          {"pyproject.toml": contracts_toml(one({"type": "layers", "layers": ["shop.db", "shop.web"]}))},
          [GUARDED_CHANGES + "layers"]),
+        ({"pyproject.toml": contracts_toml(one(PROTECTING))},
+         {"pyproject.toml": contracts_toml(one({**PROTECTING, "allowed_importers": ["shop.api", "shop.web"]}))},
+         [GUARDED_CHANGES + "allowed_importers"]),
         ({".importlinter": contracts_ini(one(FORBIDDEN))}, {".importlinter": contracts_ini(one(FORBIDDEN), roots=("shop", "other"))},
          ["import-linter changes root_packages"]),
         ({".importlinter": contracts_ini(one(FORBIDDEN), roots=("shop", "other"))},
@@ -141,7 +145,7 @@ def test_a_session_option_loosens_only_in_the_direction_that_removes_imports_fro
         "setup.cfg loses its section", "pyproject.toml loses its table", "a config that holds no contract",
         "a new ignore", "two new ignores", "a wildcard is a new expression",
         "other spacing around the arrow", "a removed ignore", "allow_indirect_imports",
-        "alerting", "type", "a module off source_modules", "layers in another order",
+        "alerting", "type", "a module off source_modules", "layers in another order", "a module added to allowed_importers",
         "root_packages",
         "root order and duplicates", "a new contract and a removed ignore", "reworded guidance",
         "INI to TOML", "setup.cfg to .importlinter", "a rename", "adoption",
