@@ -2387,7 +2387,9 @@ does not read, and a section whose authority is missing or heads no rule are red
 - CITE-42: **An authority over no rule.** A section that names its authority and holds no live ID's definition, subsections
   included, is `unused` at its authority line; the fix asks for IDs for its rules or their move out.
 
-A `missing` fix names both lines and says each covers subsections. The rule reads no grant in `AGENTS.md`; it accepts the operator's line and the head's line. It judges neither which authority
+- CITE-49: **The missing fix.** A `missing` fix names both authority lines and says each covers subsections.
+
+The rule reads no grant in `AGENTS.md`; it accepts the operator's line and the head's line. It judges neither which authority
 decided a section's rules nor a ruled sentence without an ID inside a section that holds one; review judges both, as the Document
 set standard says: the head's line covers only sentences a head decides under HEAD.md Role, never one an expectation list holds
 for the operator's spoken ruling, and a sentence he ruled stands only under his line.

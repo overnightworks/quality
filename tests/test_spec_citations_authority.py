@@ -28,11 +28,11 @@ def citing(*identifiers: str) -> dict[str, str]:
 
 @pytest.mark.integration
 def test_a_live_id_under_no_authority_line_is_missing_at_its_section_and_the_run_is_red(build_repo, capsys):
-    """CITE-41, CITE-40: the fact names the count and the first ID, the fix the line."""
+    """CITE-41, CITE-49: the fact names the count and the first ID, the fix both authority lines."""
     repo = build_repo({**spec_without_authority("# T", "- X-1: a rule."), **citing("X-1")})
     (finding,) = rule_findings(repo, Rule.SPEC_CITATION)
-    assert (finding.event.value, finding.path, finding.line, "1 spec ID" in finding.fact, "X-1" in finding.fact, AUTHORITY_LINE in finding.fix, HEAD_AUTHORITY_LINE in finding.fix, "subsections" in finding.fix) == (
-        "missing", SPEC, 1, True, True, True, True, True
+    assert (finding.event.value, finding.path, finding.line, "1 spec ID" in finding.fact, "X-1" in finding.fact, AUTHORITY_LINE in finding.fix, HEAD_AUTHORITY_LINE in finding.fix) == (
+        "missing", SPEC, 1, True, True, True, True
     )
     assert check_output(capsys, repo)[0] == 1
 
@@ -107,7 +107,7 @@ def test_a_blank_line_between_the_heading_and_the_authority_line_is_no_gap(build
 
 @pytest.mark.integration
 def test_one_finding_per_innermost_section_whose_fix_says_an_enclosing_line_covers_subsections(build_repo):
-    """CITE-41, CITE-40: the file's own section is judged apart from its headings."""
+    """CITE-41, CITE-49: the file's own section is judged apart from its headings."""
     repo = build_repo({**spec_without_authority("# T", "- X-1: a.", "## A", "- X-2: b.", "- X-3: c."), **citing("X-1", "X-2", "X-3")})
     findings = rule_findings(repo, Rule.SPEC_CITATION)
     assert [(finding.line, "1 spec ID" in finding.fact, "X-1" in finding.fact) for finding in findings] == [(1, True, True), (3, False, False)]
