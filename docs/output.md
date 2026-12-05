@@ -184,8 +184,8 @@ rows, by area:
   line of its last twin or copied helper, `test test_c repeats test_a · 3 test twins · ceiling 2`, `helper make_client is also in
   tests/test_b.py · 2 copied test helpers · ceiling 1`) and `can fall` (at `quality/baseline.toml`, `tests/test_a.py · 1 test twin ·
   ceiling 2`, fix `quality check --fix`) (TWIN-12 to TWIN-15), or a refusal (TWIN-17); `spec-citation` gives findings only: `uncited` (at
-  the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test, or in a script as a comment on its first line after an optional #! line`), `undefined` and `retired` (at the
-  citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`) and `duplicate` (at the later definition,
+  the definition, `spec ID ST-02 is cited by no test`, fix `cite it at the head of a test, or in a script as a comment on its first
+  line after an optional #! line`), `undefined` and `retired` (at the citing test, `ST-03 is cited and defined nowhere`, `ST-03 is cited and retired`) and `duplicate` (at the later definition,
   `spec ID ST-01 is defined again, first at docs/spec.md:12`) (CITE-8, CITE-25, CITE-26); an ID in a form no rule is read from is `unread form` at its line (`LB1 stands in a form that defines nothing`,
   CITE-37), a section whose live IDs stand under no authority line is `missing` at its heading's line or the file's first (`3 spec IDs under
   no authority line, the first ST-01`, CITE-41) and an authority line over no live ID is `unused` at that line (CITE-42); a declaration of `quality/config.toml`
