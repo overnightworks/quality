@@ -5,6 +5,7 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.request
 from http import HTTPStatus
 
 import pytest
@@ -187,8 +188,58 @@ def test_a_thread_that_dies_without_an_outcome_is_stopped_unexpectedly_at_once(m
     started = time.monotonic()
     deadline = within(30)
     with pytest.raises(web.StoppedUnexpectedly):
-        web.fetch_within("no-scheme", {}, deadline)
+        web.fetch_within("http://unreachable.invalid/zip", {"X-Header": "a\nb"}, deadline)  # a header the connection refuses is no OSError
     assert (reported, time.monotonic() - started < MARGIN_SECONDS) == ([ValueError], True)
+
+
+REFUSED_URLS = [
+    pytest.param("file:///etc/passwd", id="file"),
+    pytest.param("ftp://example.invalid/archive", id="ftp"),
+    pytest.param("data:text/plain,hello", id="data"),
+    pytest.param("unserved://database", id="unknown scheme"),
+    pytest.param("/etc/passwd", id="no scheme"),
+    pytest.param("http:/a.example/x://evil.example/p", id="host only after a later separator"),
+    pytest.param("https:/a.example/?next=http://elsewhere.invalid/", id="next page named in the query"),
+    pytest.param("http://[::1/x", id="unparsable host"),
+]
+
+
+@pytest.fixture
+def nothing_is_opened(monkeypatch):
+    """Any attempt to open a connection fails the test."""
+    def opener_that_must_not_be_built(*_handlers):
+        pytest.fail("the transport built an opener for a scheme it refuses")
+
+    monkeypatch.setattr(urllib.request, "build_opener", opener_that_must_not_be_built)
+
+
+@pytest.mark.usefixtures("nothing_is_opened")
+@pytest.mark.parametrize("url", REFUSED_URLS)
+def test_a_url_but_an_http_or_https_url_with_a_host_is_the_callers_unreadable_error_and_opens_nothing(url):
+    """A url that is not http(s):// followed by a host is the caller's `unreadable` error; no request is made and no header is sent."""
+    unreadable = CannotJudge("unreadable")
+    with pytest.raises(CannotJudge) as raised:
+        web.fetch(url, {"Authorization": "Bearer dummy-token"}, lambda error: unreadable)
+    assert raised.value is unreadable
+
+
+@pytest.mark.usefixtures("nothing_is_opened")
+@pytest.mark.parametrize("url", REFUSED_URLS)
+def test_a_url_but_an_http_or_https_url_with_a_host_fails_a_bounded_read_at_once_and_no_retry_repeats_it(url):
+    """`fetch_within` raises the refusal as a transport failure that is not transient."""
+    deadline = within(30)
+    with pytest.raises(urllib.error.URLError) as raised:
+        web.fetch_within(url, {}, deadline)
+    assert web.is_transient(raised.value) is False
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("spelling", [str.upper, str.lower], ids=["upper case", "lower case"])
+def test_the_scheme_is_read_whatever_its_case(stub_server, spelling):
+    """`HTTP://` is the scheme `http`: the page is read as sent."""
+    origin, _ = stub_server(lambda handler: (handler.send_response(200), handler.send_header("Content-Length", "2"), handler.end_headers(), handler.wfile.write(b"ok")))
+    scheme, locator = origin.split("://")
+    assert web.fetch(f"{spelling(scheme)}://{locator}/page", {}, lambda error: error)[0] == b"ok"
 
 
 def status(code: int, expected: bool, label: str):

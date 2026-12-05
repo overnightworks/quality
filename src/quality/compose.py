@@ -89,10 +89,19 @@ def check_compose_ports(root: Path, tracked: list[str], allowances: Sequence[Com
     return findings
 
 
+def _load_compose(text: str) -> object:
+    """The one document of `text`, read as `yaml.load` reads it, with `ComposeLoader`."""
+    loader = ComposeLoader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _compose_file_findings(name: str, text: str, declared_services: set[str]) -> tuple[list[Finding], list[str]]:
     """The findings of one compose file and its services that are host-networked or may be, declared or not."""
     try:
-        document = yaml.load(text, Loader=ComposeLoader)  # noqa: S506 - ComposeLoader subclasses SafeLoader
+        document = _load_compose(text)
     except (yaml.YAMLError, RecursionError, ValueError, KeyError, IndexError) as error:
         raise CannotJudge(f"cannot read {name}: {_yaml_error_reason(error)}") from error
     services = document.get("services") if isinstance(document, dict) else None

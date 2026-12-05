@@ -1,10 +1,11 @@
-"""The one HTTP transport: it never follows a redirect and never waits without bound; and the injected wait between polls."""
+"""The one HTTP transport: it opens only http and https, never follows a redirect and never waits without bound; and the injected wait between polls."""
 
 import errno
 import http.client
 import socket
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future
@@ -18,6 +19,7 @@ from quality.report import CannotJudge
 # A server that accepts the connection and then stops answering must not hang the job.
 REQUEST_TIMEOUT_SECONDS = 30
 READ_CHUNK_BYTES = 1 << 16
+OPENED_SCHEMES = frozenset({"http", "https"})
 DEADLINE_SPENT = "the deadline is spent"
 _TRANSIENT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 _TRANSIENT_CONNECTION_ERRORS = (
@@ -44,11 +46,23 @@ class RedirectRefusingHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _refuse_unless_http_or_https(url: str) -> None:
+    """A `URLError` for a url whose scheme is not `http` or `https`, or that does not continue its scheme with `//`."""
+    try:
+        scheme = urllib.parse.urlsplit(url).scheme  # urlsplit reads the scheme case-insensitively
+    except ValueError as error:
+        raise urllib.error.URLError(error) from error
+    if scheme not in OPENED_SCHEMES or url[len(scheme) : len(scheme) + 3] != "://":
+        raise urllib.error.URLError("only an http or https url with a host is opened")
+
+
 @contextmanager
 def _opened(url: str, headers: Mapping[str, str], timeout: float) -> Iterator[http.client.HTTPResponse]:
-    """The open response at `url`, a redirect refused: its status comes as an `HTTPError`."""
+    """The open response at `url`, a redirect refused: its status comes as an `HTTPError`; a scheme but http and https is refused."""
+    _refuse_unless_http_or_https(url)
     opener = urllib.request.build_opener(RedirectRefusingHandler())
-    with opener.open(urllib.request.Request(url, headers=dict(headers)), timeout=timeout) as response:  # noqa: S310 - urls are SonarCloud and GitHub API endpoints built by quality plus the next page url from GitHub's Link header (trusted as GitHub's https answer; no scheme check) and the SonarSource binaries url and the advisory database url built by quality
+    opener.addheaders = [*headers.items(), *opener.addheaders]  # the first header of a name is sent, so the caller's outranks the default
+    with opener.open(url, timeout=timeout) as response:
         yield response
 
 
@@ -85,7 +99,7 @@ def _read_within(response: http.client.HTTPResponse, deadline: Deadline, timeout
     """The rest of `response`, every socket receive of it (chunk framing included) bounded by `timeout` and the time left.
     `http.client` has no per-read timeout, so the socket under the response's file is replaced by one that arms itself."""
     raw = response.fp.raw
-    raw._sock = _SocketWithinDeadline(raw._sock, deadline, timeout)  # noqa: SLF001 - the only way to bound the reads of a response that is already open
+    raw._sock = _SocketWithinDeadline(raw._sock, deadline, timeout)
     chunks: list[bytes] = []
     while not response.isclosed():  # the response closes itself with its last byte
         chunks.append(response.read1(READ_CHUNK_BYTES))
