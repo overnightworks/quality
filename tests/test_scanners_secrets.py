@@ -646,7 +646,7 @@ def secret_findings(repo: Path) -> list[tuple[str, str, str]]:
 @pytest.mark.scanner
 @pytest.mark.parametrize("source", WEAK_PASSWORD_PROBES.values(), ids=WEAK_PASSWORD_PROBES.keys())
 def test_a_weak_password_written_into_committed_python_is_a_secret_finding_without_a_commit(build_repo, installed_scanners, source):
-    """SECRET-32: a quoted text at a name whose last word is password, token or secret is found in a `.py` file of
+    """SECRET-32, ROW-25: a quoted text at a name whose last word is password, token or secret is found in a `.py` file of
     HEAD's tree, and its row names no commit."""
     ((rule, location, fact),) = secret_findings(build_repo({"src/a.py": source}))
     assert (rule, location, "commit" in fact) == (PASSWORD_RULE, "src/a.py:1", False)
@@ -689,7 +689,7 @@ def test_an_aws_key_in_a_project_test_file_is_red(build_repo, installed_scanners
 @pytest.mark.integration
 @pytest.mark.scanner
 def test_a_weak_password_removed_in_a_later_commit_is_clean_and_a_key_in_an_old_commit_stays_red(build_repo, installed_scanners):
-    """SECRET-34, SECRET-35: the weak-password rule judges HEAD's tree, never history; every other rule still judges the history."""
+    """SECRET-1, SECRET-34, SECRET-35: the weak-password rule judges HEAD's tree, never history; every other rule still judges the history."""
     repo = build_repo({"src/a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"], "old.txt": f"aws_access_key_id = {FAKE_KEY}\n"})
     (repo / "src/a.py").write_text("PASSWORD_FILE = 'none'\n")
     (repo / "old.txt").write_text("removed\n")
