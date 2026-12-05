@@ -1,6 +1,6 @@
 # Rules
 
-Ruled by the operator.
+Ruled by the operator; all three are required even where the caller pins no CodeQL call.
 
 Reference for the engineer or operator who needs the exact behaviour of `quality check`.
 

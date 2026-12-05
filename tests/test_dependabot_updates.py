@@ -141,7 +141,7 @@ HIDDEN_INSTALL_FIRST = (
         pytest.param(
             calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/gate.yml"', '"overnightworks/quality/.github/actions/install"'))),
             ENTRY_LINE,
-            id="a group of the gate and the install action that leaves the CodeQL call out",
+            id="a group of the gate and the install action that leaves the CodeQL name out, though the caller pins no CodeQL call",
         ),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/codeql.yml"'))), ENTRY_LINE, id="a cooldown that includes the CodeQL call only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7"))), ENTRY_LINE, id="a cooldown for every dependency"),
