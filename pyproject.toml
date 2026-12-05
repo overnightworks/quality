@@ -153,6 +153,25 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "only web speaks HTTP and opens sockets"
+type = "forbidden"
+source_modules = ["quality"]
+forbidden_modules = ["http.client", "socket"]
+ignore_imports = [
+    "quality.web -> http.client",
+    "quality.web -> socket",
+]
+
+[[tool.importlinter.contracts]]
+name = "only repository parses TOML"
+type = "forbidden"
+source_modules = ["quality"]
+forbidden_modules = ["tomllib"]
+ignore_imports = [
+    "quality.repository -> tomllib",
+]
+
+[[tool.importlinter.contracts]]
 name = "only workflow_document and compose parse YAML"
 type = "forbidden"
 source_modules = ["quality"]
