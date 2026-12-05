@@ -288,7 +288,7 @@ def test_a_live_id_no_test_cites_is_uncited_at_its_definition_whatever_the_basel
     (finding,) = rule_findings(repo, Rule.SPEC_CITATION)
     code, output = check_output(capsys, repo)
     assert (finding.event, finding.path, finding.line, finding.fact, finding.fix) == (
-        FindingEvent.UNCITED, SPEC, 2, "spec ID X-1 is cited by no test", "cite it at the head of a test"
+        FindingEvent.UNCITED, SPEC, 2, "spec ID X-1 is cited by no test", "cite it at the head of a test, or in a script as a comment on its first line after an optional #! line"
     )
     assert (code, rule_notes(repo, Rule.SPEC_CITATION), "uncited spec ID" in output) == (1, [], False)
 
