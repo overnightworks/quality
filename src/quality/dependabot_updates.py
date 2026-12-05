@@ -104,18 +104,18 @@ def _in_one_group(document: workflow_document.Document, name: str, entry: dict[s
 
 
 def _in_cooldown(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
-    """Whether a cooldown holds the dependencies: not where its `include` leaves out every name of `DEPENDENCY_NAMES`, nor where its `exclude` holds them all."""
+    """Whether a cooldown holds a name of `DEPENDENCY_NAMES`: its `include` takes the name, or has none, and its `exclude` does not."""
     cooldown = workflow_document.guarded(name, document, entry.get("cooldown"))
     if cooldown is None:
         return False
     settings = workflow_document.mapping_values(cooldown)
     included = settings.get("include")
-    if included is not None:
-        patterns = _texts(document, name, included)
-        if not any(_matches_any(patterns, dependency) for dependency in DEPENDENCY_NAMES):
-            return False
+    included_patterns = None if included is None else _texts(document, name, included)
     excluded = _texts(document, name, settings.get("exclude"))
-    return not all(_matches_any(excluded, dependency) for dependency in DEPENDENCY_NAMES)
+    return any(
+        (included_patterns is None or _matches_any(included_patterns, dependency)) and not _matches_any(excluded, dependency)
+        for dependency in DEPENDENCY_NAMES
+    )
 
 
 def _runs_every_day(schedule: dict[str, Node]) -> bool:

@@ -94,6 +94,11 @@ def lines_to_copy(repo: Path) -> str:
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}))), 1, id="a group that excludes the bare repository name, which no pin carries"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/other/*"'))), 1, id="a cooldown that includes another repository's paths only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality/*"'))), 1, id="a cooldown that excludes the paths of both pins"),
+        pytest.param(
+            calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/*"', "exclude:", '  - "overnightworks/quality/.github/workflows/*"'))),
+            1,
+            id="a cooldown that includes the gate's path and excludes it again",
+        ),
         pytest.param(calls_with(clean_entry() + "  - package-ecosystem: uv\n    directory: /\n"), 1, id="another ecosystem beside it"),
         pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),
         pytest.param({CALLER: NO_CALL}, 0, id="no call of quality, with no file at all"),

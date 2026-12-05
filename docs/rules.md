@@ -1975,7 +1975,7 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file or the entry; `.yaml` is not read.
 - DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
 - DEPENDABOT-4: **One group.** Dependabot names quality's pins `overnightworks/quality/.github/workflows/gate.yml` and `overnightworks/quality/.github/actions/install`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for both, without `update-types`.
-- DEPENDABOT-5: **No cooldown.** A `cooldown` holds those two names out only by an `exclude` matching both, or an `include` matching neither; any other cooldown is a gap.
+- DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; a cooldown that holds either name is a gap.
 - DEPENDABOT-6: **One finding.** Each `github-actions` entry is judged; the first that falls short is the one finding, with one clause per gap and the lines that supply those gaps.
 - DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, or a tracked workflow missing on disk, is exit `2` naming the file.
 - DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
