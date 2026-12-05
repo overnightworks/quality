@@ -84,7 +84,7 @@ class Counted:
     records: tuple[RuffFinding, ...]
 
     def clears(self, today: date) -> bool:
-        return bool(self.records) and today <= self.allowance.until and len(self.records) <= self.allowance.count
+        return not self.allowance.ran_out(today) and len(self.records) <= self.allowance.count
 
 
 @dataclass(frozen=True)
@@ -281,7 +281,7 @@ def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -
     )
     if entry is not None:
         allowance = entry.allowance
-        if today > allowance.until:
+        if allowance.ran_out(today):
             fact = SEPARATOR.join((fact, f"exception ran out on {allowance.until} ({allowance.item})"))
             fix = f"remove the cause, or write the operator's ruling for a later until on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
         else:
