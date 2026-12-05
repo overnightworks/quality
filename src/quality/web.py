@@ -55,12 +55,12 @@ def _request(url: str, headers: Mapping[str, str]) -> urllib.request.Request:
         raise urllib.error.URLError(error) from error
     if url[: len(scheme) + 3].lower() != f"{scheme}://":
         raise urllib.error.URLError("only an http or https url with a host is opened")
-    locator = url[len(scheme) + 3 :]
+    locator = url[len(scheme) + 1 :]
     match scheme:
         case "https":
-            return urllib.request.Request(f"https://{locator}", headers=dict(headers))
+            return urllib.request.Request(f"https:{locator}", headers=dict(headers))
         case "http":
-            return urllib.request.Request(f"http://{locator}", headers=dict(headers))
+            return urllib.request.Request(f"http:{locator}", headers=dict(headers))
         case _:
             raise urllib.error.URLError("only http and https are opened")
 

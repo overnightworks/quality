@@ -227,8 +227,9 @@ def test_a_url_but_an_http_or_https_url_with_a_host_is_the_callers_unreadable_er
 @pytest.mark.parametrize("url", REFUSED_URLS)
 def test_a_url_but_an_http_or_https_url_with_a_host_fails_a_bounded_read_at_once_and_no_retry_repeats_it(url):
     """`fetch_within` raises the refusal as a transport failure that is not transient."""
+    deadline = within(30)
     with pytest.raises(urllib.error.URLError) as raised:
-        web.fetch_within(url, {}, within(30))
+        web.fetch_within(url, {}, deadline)
     assert web.is_transient(raised.value) is False
 
 
