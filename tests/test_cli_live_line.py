@@ -49,7 +49,7 @@ def test_each_scanner_runs_under_its_own_live_line(build_repo, served_scanners, 
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(terminal.stream):
         check_door(repo, locate_ruff=lambda: locate_ruff, locate_zizmor=locate_zizmor, clock=lambda: 0.0, environment=xterm)
     assert without_sgr(terminal.read()).split("\r\x1b[K") == [
-        "  ⠋ secrets       gitleaks\rgitleaks",
+        "  ⠋ secrets       gitleaks\rgitleaksgitleaks",  # the history run and the tree pass
         "  ⠋ workflows     actionlint\ractionlint",
         "  ⠋ workflows     zizmor\rzizmor",
         "  ⠋ dependencies  osv-scanner\rosv-scanner",

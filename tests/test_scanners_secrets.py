@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import config_entries, deadline, scanners
+from quality import config_entries, deadline, layout, scanners
 from quality.report import Example, FindingEvent, NoteEvent
 from quality.rules import Area, Rule
 from tests.support.check import (
@@ -48,7 +48,11 @@ from tests.support.scanners import (
 from tests.support.secrets import (
     FAKE_KEY,
     HOSTILE_FILE,
+    NAMES_NOT_PASSWORDS,
     OTHER_KEY,
+    PASSWORD_RULE,
+    PYTHON_PROJECT,
+    WEAK_PASSWORD_PROBES,
     allow_config,
     assert_key_found,
     assert_no_value,
@@ -177,7 +181,7 @@ def test_the_scan_passes_the_gates_own_config(build_repo, served_scanners):
     """SECRET-3: gitleaks is told to use quality's config, not the repository's."""
     fake_gitleaks(served_scanners, on_scan='echo "[]" > "$report"; exit 0')
     repo = build_repo({".gitleaks.toml": "[allowlist]\n"})
-    scanners.scan_secrets(repo, {}, run_deadline())
+    scanners.scan_secrets(repo, {}, layout.test_import_candidates, run_deadline())
     given = (served_scanners / "gitleaks.arguments").read_text().split()
     assert given[given.index("--config") + 1] == str(scanners.GITLEAKS_CONFIG)
 
@@ -498,7 +502,7 @@ def gitleaks_exit_rows(printed: str) -> list[tuple[str, str]]:
     return [(line.location, line.row.fact) for line in area_block(printed, Area.SECRETS) if isinstance(line, NoteLine) and line.row.event is NoteEvent.EXITED]
 
 
-def recorded_leak_with(edited_report, **fields: str) -> Path:
+def recorded_leak_with(edited_report, **fields: object) -> Path:
     """The recorded gitleaks report with these fields of its one leak set."""
     return edited_report("gitleaks-finding.json", lambda report: report[0].update(fields))
 
@@ -544,7 +548,8 @@ def test_a_planted_value_reaches_no_stream_of_a_verbose_run(
     repo = build_repo({"quality/config.toml": config_text} if config_text is not None else {})
     code = door_in(repo, CHECK_WORD, "-v", clock=lambda: 0.0)
     printed = capsys.readouterr()
-    assert (code, gitleaks_exit_rows(printed.out)) == (expected[0], [(scanners.GITLEAKS, expected[1])])
+    runs = 1 if expected[0] == 2 else 2  # the history run and the tree pass each print their row; a run that fails ends the scan
+    assert (code, gitleaks_exit_rows(printed.out)) == (expected[0], [(scanners.GITLEAKS, expected[1])] * runs)
     assert_no_value_or_summary(FAKE_KEY, printed.out + printed.err, summary)
     assert (served_scanners / "gitleaks.vetted").exists() == vetted
 
@@ -626,6 +631,94 @@ def test_gitleaks_real_stderr_stands_whole_under_v(build_repo, installed_scanner
     printed = capsys.readouterr()
     block = area_block(printed.out, Area.SECRETS)
     details = [line.detail for line in block if isinstance(line, DetailLine)]
-    assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, fact)]
+    runs = 1 if words == STAGED_WORDS else 2  # the check also runs the tree pass
+    assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, fact)] * runs
     assert any(said in detail for detail in details)
     assert FAKE_KEY not in printed.out + printed.err
+
+
+def secret_findings(repo: Path) -> list[tuple[str, str, str]]:
+    """The secret findings of the repository as (rule, location, fact)."""
+    return [(finding.allowance.rule, finding.location, finding.fact) for finding in rule_findings(repo, Rule.LEAK)]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize("source", WEAK_PASSWORD_PROBES.values(), ids=WEAK_PASSWORD_PROBES.keys())
+def test_a_weak_password_written_into_committed_python_is_a_secret_finding_without_a_commit(build_repo, installed_scanners, source):
+    """SECRET-32, ROW-25: a quoted text at a name whose last word is password, token or secret is found in a `.py` file of
+    HEAD's tree, and its row names no commit."""
+    ((rule, location, fact),) = secret_findings(build_repo({"src/a.py": source}))
+    assert (rule, location, "commit" in fact) == (PASSWORD_RULE, "src/a.py:1", False)
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize("source", NAMES_NOT_PASSWORDS.values(), ids=NAMES_NOT_PASSWORDS.keys())
+def test_a_name_or_a_pattern_at_a_keyword_is_no_weak_password(build_repo, installed_scanners, source):
+    """SECRET-33: a value that joins the keyword to another word, a pattern, or a bare keyword holding itself is clean."""
+    assert secret_findings(build_repo({"src/a.py": source})) == []
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_a_weak_password_in_a_markdown_file_is_clean(build_repo, installed_scanners):
+    """SECRET-32: the rule reads `.py` files alone."""
+    assert secret_findings(build_repo({"docs/a.md": WEAK_PASSWORD_PROBES["constant named for an admin password"]})) == []
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize(
+    ("path", "found"), [("tests/test_a.py", []), ("tests/fixtures/a.py", [PASSWORD_RULE])], ids=["a project's test file", "a project's fixture"]
+)
+def test_a_weak_password_is_clean_in_the_files_test_import_judges_and_red_in_a_fixture(build_repo, installed_scanners, path, found):
+    """SECRET-36, SECRET-38: the tests exemption is test-import's boundary, so `tests/fixtures/` is judged."""
+    repo = build_repo({**PYTHON_PROJECT, path: WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+    assert [rule for rule, _, _ in secret_findings(repo)] == found
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_the_files_test_import_judges_are_those_of_the_scanned_tree_not_of_the_index(build_repo, installed_scanners):
+    """SECRET-38: a project file staged and not committed makes no committed test file a project's, so the probe stays red."""
+    repo = build_repo({"tests/test_a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+    stage(repo, PYTHON_PROJECT)
+    assert [rule for rule, _, _ in secret_findings(repo)] == [PASSWORD_RULE]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_an_aws_key_in_a_project_test_file_is_red(build_repo, installed_scanners):
+    """SECRET-36: the exemption covers the tree-tagged rule only."""
+    repo = build_repo({**PYTHON_PROJECT, "tests/test_a.py": f"KEY = '{FAKE_KEY}'\n"})
+    assert [rule for rule, _, _ in secret_findings(repo)] == ["aws-access-token"]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_a_weak_password_removed_in_a_later_commit_is_clean_and_a_key_in_an_old_commit_stays_red(build_repo, installed_scanners):
+    """SECRET-1, SECRET-34, SECRET-35: the weak-password rule judges HEAD's tree, never history; every other rule still judges the history."""
+    repo = build_repo({"src/a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"], "old.txt": f"aws_access_key_id = {FAKE_KEY}\n"})
+    (repo / "src/a.py").write_text("PASSWORD_FILE = 'none'\n")
+    (repo / "old.txt").write_text("removed\n")
+    commit(repo, "remove both")
+    assert [(rule, location) for rule, location, _ in secret_findings(repo)] == [("aws-access-token", "old.txt:1")]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_reported_unused(build_repo, installed_scanners):
+    """SECRET-37: one split over both passes, so an entry the tree needs prints one allowed row and no unused row."""
+    value = "sommer2026"
+    repo = build_repo({"src/a.py": f"ADMIN_PASSWORD = '{value}'\n", "quality/config.toml": allow_config((PASSWORD_RULE, "src/a.py", value, "scenario"))})
+    assert (secret_findings(repo), [(note.event, note.location) for note in rule_notes(repo, Rule.LEAK)]) == ([], [(NoteEvent.ALLOWED, "src/a.py:1")])
+
+
+@pytest.mark.integration
+def test_a_default_rule_a_report_tags_tree_stays_judged_in_the_history(build_repo, served_scanners, edited_report):
+    """SECRET-35: the history run drops the rules quality's own config tags, never those a report's tags name."""
+    leak = recorded_leak_with(edited_report, Tags=[scanners.TREE_TAG])
+    fake_gitleaks(served_scanners, on_scan=f'cp \'{leak}\' "$report"; exit {scanners.GITLEAKS_LEAKS_FOUND}')
+    (finding,) = rule_findings(build_repo({}), Rule.LEAK)
+    assert (RECORDED_RULE in finding.fact, RECORDED_COMMIT[:8] in finding.fact) == (True, True)

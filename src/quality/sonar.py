@@ -57,7 +57,7 @@ OPEN_ISSUE_STATUSES = "OPEN,CONFIRMED,ACCEPTED,FALSE_POSITIVE"
 
 EVENT_VARIABLE = "GITHUB_EVENT_NAME"
 REF_VARIABLE = "GITHUB_REF_NAME"
-TOKEN_VARIABLE = "SONAR_TOKEN"  # noqa: S105 - the name of an environment variable and not a secret
+TOKEN_VARIABLE = "SONAR_TOKEN"
 TOKEN_STEP = Instruction(f"set the {TOKEN_VARIABLE} secret and pass it to gate.yml, then run the gate again")
 # gate.yml passes github.event.repository.default_branch to the properties step, the findings step and the verdict
 # step; an absent expression renders as an empty string.

@@ -88,7 +88,7 @@ def test_each_scanner_stands_under_its_area_with_its_exit_and_its_stderr(build_r
     keywords = installing(served_scanners, elsewhere, {name: writing(name, line) for name, line in said.items()})
     _, out, _ = streams(scanning_repository(build_repo), capsys, "-v", **keywords)
     assert {area: scanner_rows(out, area) for area in (Area.SECRETS, Area.WORKFLOWS, Area.DEPENDENCIES, Area.CODE)} == {
-        Area.SECRETS: [(scanners.GITLEAKS, "0", (said[scanners.GITLEAKS],))],
+        Area.SECRETS: [(scanners.GITLEAKS, "0", (said[scanners.GITLEAKS],))] * 2,  # the history run and the tree pass
         Area.WORKFLOWS: [(scanners.ACTIONLINT, "0", (said[scanners.ACTIONLINT],)), (scanners.ZIZMOR, "0", (said[scanners.ZIZMOR],))],
         Area.DEPENDENCIES: [(scanners.OSV_SCANNER, "0", (said[scanners.OSV_SCANNER],))],
         Area.CODE: [(scanners.RUFF, "0", (said[scanners.RUFF],))],
@@ -305,7 +305,7 @@ def test_a_scanner_that_never_ran_has_no_row(build_repo, capsys):
     """VERBOSE-1: a scanner that never ran has no row."""
     _, out, _ = streams(build_repo({"README.md": "x\n"}), capsys, "-v")
     exits = [line.location for line in decode_block(out.splitlines()) if isinstance(line, NoteLine) and line.row.event is NoteEvent.EXITED]
-    assert exits == [scanners.GITLEAKS]
+    assert exits == [scanners.GITLEAKS] * 2  # the history run and the tree pass
 
 
 def test_the_raw_lines_stand_below_the_row_the_live_line_gave_way_to(build_repo, window):

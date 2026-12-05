@@ -26,9 +26,10 @@ from quality.rules import Rule
 SECURITY_FAMILY = "S"
 PRINT_FAMILY = "T20"
 SELECTED_CODES = f"{SECURITY_FAMILY},{PRINT_FAMILY}"
-# Exempt in a test: an assert is how a test checks, a password there is a fake, a test fixes its own argv, a seeded
+SECRET_SCAN_CODE = "S105"  # a password text at a name is the secret scan's rule `password-literal`
+# Exempt in a test: an assert is how a test checks, a password argument there is a fake, a test fixes its own argv, a seeded
 # random source is how a test stays deterministic, and an XML document it parses is its own scenario data.
-TEST_EXEMPT_CODES = frozenset({"S101", "S105", "S106", "S107", "S311", "S314", "S603", "S607"})
+TEST_EXEMPT_CODES = frozenset({"S101", "S106", "S107", "S311", "S314", "S603", "S607"})
 PYTHON_SUFFIX = ".py"
 ARGUMENT_BYTES_PER_RUN = 100_000  # far below Linux's ARG_MAX, which the argument list shares with the environment
 JUDGED_EXIT_CODES = frozenset({0, 1})
@@ -369,6 +370,7 @@ def _ruff_report(
     repository does; any file ruff fails to lint makes the run untrustworthy, since ruff then reports nothing for it."""
     arguments = [
         "check", "--isolated", "--no-cache", "--ignore-noqa", "--select", SELECTED_CODES,
+        "--ignore", SECRET_SCAN_CODE,
         "--target-version", f"py{target.major}{target.minor}", "--output-format", "json", "--", *names,
     ]
     done = _ruff(binary, arguments, Path(os.path.realpath(root)), deadline)
