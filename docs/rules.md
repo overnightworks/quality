@@ -1971,7 +1971,7 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 
 `dependabot-updates`, in the `workflows` area, holds that Dependabot can move the pins of quality's gate and install action: the caller's `github-actions` entry in `.github/dependabot.yml` is the one [the gate document](gate.md#the-dependabot-entry) shows. It first ships in v0.34.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
-- DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other, a local call, a CodeQL call alone and a tracked workflow gone from the disk included, is not, with no file read.
+- DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other (a local call, a CodeQL call alone, a workflow gone from the disk) is not, with no file read.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file or the entry; `.yaml` is not read.
 - DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
 - DEPENDABOT-4: **One group.** Dependabot names quality's pins `overnightworks/quality/.github/workflows/gate.yml` and `overnightworks/quality/.github/actions/install`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for both, without `update-types`.
