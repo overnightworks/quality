@@ -1,8 +1,0 @@
-claim_id = "4a58b4f85fc34c28b914674d8d1b96b4"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "01e75a4b815da3261149a7cb6b85785dd40e9971"
-branch = "claude/issue-1273-pin-refusal-names-commits"
-scope = ["docs/output.md", "docs/rules.md", "src/quality/gate_calls.py", "tests/test_gate_calls.py"]
-opened_commit = "bc19ae0f67857f0fc4f112dc569599cd0dbfe1cf"
-whole_reason = "One printed refusal: its owner, the documents that quote it and its pinning test change together."
