@@ -18,20 +18,16 @@ from tests.support.check import (
     rule_verdict,
 )
 from tests.support.git_repositories import make_repo
+from tests.support.workflow_calls import COMMIT, EVERY_DAY, GROUPED, PINNED_GATE, entry
 
 pytestmark = pytest.mark.integration
 
 RULE = Rule.DEPENDABOT_UPDATES
 CALLER = ".github/workflows/ci.yml"
-DEPENDABOT = ".github/dependabot.yml"
-COMMIT = "a" * 40
-PINNED_GATE = f"overnightworks/quality/.github/workflows/gate.yml@{COMMIT}"
-PINNED_INSTALL = f"overnightworks/quality/.github/actions/install@{COMMIT}"
+DEPENDABOT = checkout.DEPENDABOT_CONFIG
+PINNED_INSTALL = f"{checkout.GATE_REPOSITORY}/.github/actions/install@{COMMIT}"
 ENTRY_LINE = 3
-EVERY_DAY = 'schedule:\n  interval: cron\n  cronjob: "0 5 * * *"\n'
 DAILY_SCHEDULE = "schedule:\n  interval: daily\n"
-GROUPED = 'groups:\n  quality:\n    patterns:\n      - "overnightworks/quality*"\n'
-HEAD = "- package-ecosystem: github-actions\n  directory: /\n"
 UNREADABLE = "updates: [\n"
 NO_CALL = "on: push\npermissions: {}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
 OTHER_ECOSYSTEM = "version: 2\nupdates:\n  - package-ecosystem: uv\n    directory: /\n"
@@ -41,11 +37,6 @@ def calling(uses: str = PINNED_GATE) -> str:
     """A workflow whose one job calls `uses`: a reusable workflow, or an action as a step."""
     job = f"    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n" if "/actions/" in uses else f"    uses: {uses}\n"
     return f"on: pull_request\npermissions: {{}}\nconcurrency:\n  group: g\n  cancel-in-progress: false\njobs:\n  quality:\n{job}"
-
-
-def entry(*sections: str) -> str:
-    """A `.github/dependabot.yml` whose `github-actions` entry holds the sections, each a block of its own keys."""
-    return "version: 2\nupdates:\n" + indent(HEAD, "  ") + indent("".join(sections), "    ")
 
 
 def calls_with(dependabot: str | None, uses: str = PINNED_GATE) -> dict[str, str]:
