@@ -638,20 +638,20 @@ def _closed_object(_tmp_path: Path):
 def _reader_that_left(_tmp_path: Path):
     read_end, write_end = os.pipe()
     os.close(read_end)
-    stream = open(write_end, "w")  # noqa: SIM115 - the test owns the stream past this function
+    stream = os.fdopen(write_end, "w")
     stream.write("a line\n")
     return stream, lambda: leads_to_the_null_device(write_end)
 
 
 def _full_disk(_tmp_path: Path):
-    stream = open("/dev/full", "w")  # noqa: SIM115 - the test owns the stream past this function
+    stream = os.fdopen(os.open("/dev/full", os.O_WRONLY), "w")
     stream.write("a line\n")
     return stream, lambda: leads_to_the_null_device(stream.fileno())
 
 
 def _open_pipe(_tmp_path: Path):
     read_end, write_end = os.pipe()
-    stream = open(write_end, "w")  # noqa: SIM115 - the test owns the stream past this function
+    stream = os.fdopen(write_end, "w")
     stream.write("a line\n")
     return stream, lambda: os.read(read_end, 100) == b"a line\n"
 
