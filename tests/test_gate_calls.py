@@ -160,7 +160,7 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
         pytest.param(
             {"ci.yml": "{pinned}", "nightly.yml": "{same_release_other_commit}"}, (), (), (),
             lambda commit: unknown(
-                "the workflows pin v0.10.0 (4d4d4d4d) in .github/workflows/nightly.yml and v0.10.0 (5e5e5e5e) in .github/workflows/ci.yml",
+                "the workflows pin v0.10.0 (4d4d4d4) in .github/workflows/nightly.yml and v0.10.0 (5e5e5e5) in .github/workflows/ci.yml",
                 "pin one release in every workflow",
             ),
             id="two commits under one release comment name both commits",
@@ -175,6 +175,13 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
                 "the workflows pin v0.9.2 in .github/workflows/ci.yml and v0.10.0 in .github/workflows/ci.yml", "pin one release in every workflow"
             ),
             id="the install action at another release than the gate",
+        ),
+        pytest.param(
+            {"ci.yml": "{pinned_with_slashed_older_action}"}, (), (), (),
+            lambda commit: unknown(
+                "the workflows pin v0.9.2 in .github/workflows/ci.yml and v0.10.0 in .github/workflows/ci.yml", "pin one release in every workflow"
+            ),
+            id="the install action through a slashed path at another release than the gate",
         ),
         pytest.param({"ci.yml": "{action_only}"}, (), (), (), lambda commit: gate_calls.NoGatePin(), id="the install action pinned and no gate call"),
         pytest.param(
@@ -223,6 +230,9 @@ def test_the_gate_pin_of_a_checkout_is_one_state(build_repo, files, remotes, set
         "pinned": jobs(f"{gate_uses(commit)} # v0.10.0"),
         "pinned_with_action": jobs_and_install_step(f"{install_uses(commit)} # v0.10.0", f"{gate_uses(commit)} # v0.10.0"),
         "pinned_with_older_action": jobs_and_install_step(f"{install_uses(older)} # v0.9.2", f"{gate_uses(commit)} # v0.10.0"),
+        "pinned_with_slashed_older_action": jobs_and_install_step(
+            f"{checkout.GATE_REPOSITORY}/{gate_calls.INSTALL_PATH}/@{older} # v0.9.2", f"{gate_uses(commit)} # v0.10.0"
+        ),
         "pinned_with_tagged_action": jobs_and_install_step(f"{install_uses('v0.10.0')} # v0.10.0", f"{gate_uses(commit)} # v0.10.0"),
         "pinned_with_bare_action": jobs_and_install_step(install_uses(commit), f"{gate_uses(commit)} # v0.10.0"),
         "action_only": jobs_and_install_step(f"{install_uses(commit)} # v0.10.0"),

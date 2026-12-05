@@ -38,7 +38,7 @@ GATE_PATH = f"{WORKFLOW_DIRECTORY}/gate.yml"
 CODEQL_PATH = f"{WORKFLOW_DIRECTORY}/codeql.yml"
 INSTALL_PATH = ".github/actions/install"
 RELEASE_COMMENT = re.compile(rf"\s+# ?(?P<release>{RELEASE_TAG.pattern})\s*")
-SHORT_COMMIT_LENGTH = 8
+SHORT_COMMIT = 7
 LINE_BREAKS = re.compile("[\r\n\x85\u2028\u2029]")
 PIN_FORM = "as docs/gate.md shows: @<commit sha> # v<tag>"
 NOT_PINNED_STEP = Instruction(f"pin the gate {PIN_FORM}")
@@ -195,7 +195,7 @@ def gate_pin_of(texts: Mapping[str, str | Unread], is_quality: bool) -> GateStat
 
 def _pin_words(release: str, commit: str | None) -> str:
     """The release, with its short commit beside it where another pin names the same release at another commit."""
-    return release if commit is None else f"{release} ({commit[:SHORT_COMMIT_LENGTH]})"
+    return release if commit is None else f"{release} ({commit[:SHORT_COMMIT]})"
 
 
 def _two_pins_words(first: tuple[tuple[str, str], list[str]], second: tuple[tuple[str, str], list[str]]) -> str:
