@@ -616,7 +616,7 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
     if fixed:
         size = ratchet.after_fix(_required(size), baseline_fix.reported(made, planned=isinstance(ceiling, DryRun)))  # the config was read and the tree is complete
     timeouts = _attempt(
-        lambda: job_timeout.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else judged_baseline(inputs.root))
+        lambda: job_timeout.check_job_timeouts(inputs.root, inputs.tracked, made.ceiling if fixed else _required(inputs.baseline))
     )
     held = None if isinstance(baseline, CannotJudge) else baseline  # a baseline that cannot be read refuses size and clone, so the area is refused and `test-twin` only reports
     if fixed:
