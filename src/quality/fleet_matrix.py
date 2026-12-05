@@ -7,7 +7,6 @@ from enum import Enum
 from quality import baseline_file, branch_rules, catalog_rules, checkout, config, config_entries, gate_calls, pin_lag
 from quality.rules import Rule, RuleRelease, Switch, SwitchChange
 
-SHORT_COMMIT = 7
 DASH = "—"
 SELF = "self"
 CALLER_SEPARATOR = " · "
@@ -181,7 +180,7 @@ def pin_words(ref: str, tags: checkout.ReleaseTags | None, lags: pin_lag.Lags) -
     commit = checkout.commit_of(ref)
     if commit is None:
         return f"{ref} (not a commit)"
-    short = commit[:SHORT_COMMIT]
+    short = commit[:gate_calls.SHORT_COMMIT]
     if tags is None:
         return short
     tag = released_tag(commit, tags)
