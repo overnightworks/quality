@@ -199,7 +199,7 @@ def test_a_reader_that_left_after_the_first_line_changes_neither_the_judging_nor
                 printed += chunk
             first_line = printed.split(b"\n", 1)[0].decode("utf-8")
             door.stdout.close()
-            os.write(release_end, b"\n")
+            os.write(release_end, b"\n\n")  # one release per gitleaks run: the history run and the tree pass
             door.wait(timeout=60)
         assert (door.returncode, first_line) == (complete.returncode, complete.stdout.splitlines()[0])
         if not one_pipe:
@@ -232,7 +232,7 @@ def test_a_terminal_that_hung_up_during_a_scan_leaves_the_run_s_own_exit(build_r
         readable, _, _ = select.select([up_end], [], [], 30)
         assert readable, "the scanner never started under the live line"
         terminal.hang_up()
-        os.write(release_end, b"\n")
+        os.write(release_end, b"\n\n")  # one release per gitleaks run: the history run and the tree pass
         door.wait(timeout=60)
         assert door.returncode == code
     finally:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import check, cli, process, scanners
+from quality import check, cli, layout, process, scanners
 from quality.report import FindingEvent, printable
 from quality.rules import Area, Rule
 from tests.support.advisories import uv_lock
@@ -152,7 +152,7 @@ def test_a_relative_repository_path_starting_with_a_dash_is_scanned_as_that_repo
     workdir.mkdir()
     subprocess.run(["git", "clone", "-q", str(repo), "--", str(workdir / "-repo")], check=True)
     monkeypatch.chdir(workdir)
-    findings = scanners.scan_secrets(Path("-repo"), {}, run_deadline()).findings
+    findings = scanners.scan_secrets(Path("-repo"), {}, layout.test_import_candidates, run_deadline()).findings
     assert [(finding.path, finding.line) for finding in findings] == [("config.txt", 1)]
 
 
@@ -284,7 +284,7 @@ def test_a_repository_without_a_commit_is_exit_2_for_the_secret_rule_alone(serve
 @pytest.mark.scanner
 def test_installed_binary_reports_the_pinned_version(build_repo, installed_scanners):
     """SCANNER-5: the gitleaks mise installed reports the pinned version, so it runs."""
-    assert scanners.scan_secrets(build_repo({}), {}, run_deadline()).findings == []
+    assert scanners.scan_secrets(build_repo({}), {}, layout.test_import_candidates, run_deadline()).findings == []
 
 
 @pytest.mark.scanner

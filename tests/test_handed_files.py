@@ -26,7 +26,14 @@ from tests.support.scanners import (
     scanning_directory,
     vetting,
 )
-from tests.support.secrets import FAKE_KEY, HOSTILE_FILE, assert_no_value, multi_line_key
+from tests.support.secrets import (
+    FAKE_KEY,
+    HOSTILE_FILE,
+    PASSWORD_RULE,
+    WEAK_PASSWORD_PROBES,
+    assert_no_value,
+    multi_line_key,
+)
 
 SECRETS_WORDS = ("secrets", "--files0-from", "-")
 FIX = "      fix: rotate it, then remove it from the file\n"
@@ -136,6 +143,16 @@ def test_the_keys_in_three_files_are_rows_by_position_and_the_value_stays_in_no_
     assert_no_secret(out, err)
     for path in (path for path in set(tmp_path.rglob("*")) - set(planted) if path.is_file()):
         assert (FAKE_KEY.encode() in path.read_bytes(), b"PRIVATE KEY" in path.read_bytes()) == (False, False)
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize("folder", ["src", "tests"])
+def test_a_handed_python_file_with_a_weak_password_is_red_whatever_folder_it_came_from(home, installed_scanners, handing, folder):
+    """HANDED-9, SECRET-39: a copy keeps only its file name, so the weak-password rule judges a handed `.py` file with no tests exemption."""
+    (planted,) = plant(home, {f"{folder}/a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+    code, out, err = handing(listed(planted))
+    assert (code, out, err) == (1, found("1:1", PASSWORD_RULE) + FIX + "! 1 finding in 1 file · <1s\n", "")
 
 
 @pytest.mark.integration
