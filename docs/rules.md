@@ -1109,8 +1109,8 @@ It applies these rules:
     of possibly insecure function; ...`,
   - SECURITY-9: and its `fix:` names the line its noqa must stand on, ruff's `noqa_row`.
   - SECURITY-10: In the files `test-import` judges (every `.py` under a Python project's `tests/`, outside `fixtures/`)
-    S101, S105 to S107, S603 and S607 are exempt;
-  - SECURITY-11: S108 (a shared path breaks test isolation), S310 and every other code stay red there,
+    S101, S105 to S107, S311, S314, S603 and S607 are exempt;
+  - SECURITY-11: S108 (a shared path breaks test isolation), S301, S310 and every other code stay red there,
   - SECURITY-12: and `tests/fixtures/` and `src/` get no exemption.
   - SECURITY-13: A finding is green only when the line at ruff's `noqa_row` (the last line of a multi-line string)
     carries `# noqa: <CODE>[, <CODE>...] - <reason>` naming its code;
