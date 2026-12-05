@@ -138,6 +138,12 @@ HIDDEN_INSTALL_FIRST = (
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_INSTALL_FIRST)), ENTRY_LINE, id="an earlier group that takes the install action with some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a group of the gate's path alone"),
+        pytest.param(
+            calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/gate.yml"', '"overnightworks/quality/.github/actions/install"'))),
+            ENTRY_LINE,
+            id="a group of the gate and the install action that leaves the CodeQL call out",
+        ),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/codeql.yml"'))), ENTRY_LINE, id="a cooldown that includes the CodeQL call only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7"))), ENTRY_LINE, id="a cooldown for every dependency"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", "  - requests"))), ENTRY_LINE, id="a cooldown that excludes other dependencies only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/*"'))), ENTRY_LINE, id="a cooldown that includes quality"),

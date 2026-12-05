@@ -16,7 +16,9 @@ from quality.rules import Rule
 
 ECOSYSTEM = "github-actions"
 DEPENDENCIES = f"{checkout.GATE_REPOSITORY}*"
-DEPENDENCY_NAMES = tuple(f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH))
+DEPENDENCY_NAMES = tuple(
+    f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH, gate_calls.CODEQL_PATH)
+)
 CRON_INTERVAL = "cron"
 EVERY_DAY_FIELDS = ("*", "*", "*")
 CRONJOB = " ".join(("0", "5", *EVERY_DAY_FIELDS))
@@ -156,7 +158,7 @@ def _finding(fact: str, line: int | None, label: str, lines: tuple[str, ...]) ->
 def _judged(text: str | None) -> Finding | None:
     """The finding a repository's `.github/dependabot.yml` text earns, None when its `github-actions` entries are right."""
     if text is None:
-        return _finding(f"no {DEPENDABOT_CONFIG}", None, f"create {DEPENDABOT_CONFIG} like this", FILE)
+        return _finding(f"no tracked {DEPENDABOT_CONFIG}", None, f"create and commit {DEPENDABOT_CONFIG} like this", FILE)
     document = workflow_document.composed(DEPENDABOT_CONFIG, text)
     entries = list(_entries(document, DEPENDABOT_CONFIG))
     if not entries:
@@ -165,7 +167,8 @@ def _judged(text: str | None) -> Finding | None:
         gaps = _gaps(document, DEPENDABOT_CONFIG, entry)
         if gaps:
             fact = output.SEPARATOR.join(f"the {ECOSYSTEM} entry {gap.fact}" for gap in gaps)
-            label = f"put these lines into the {ECOSYSTEM} entry of {DEPENDABOT_CONFIG}"
+            replaced = ", ".join(gap.lines[0].rstrip(":") for gap in gaps)
+            label = f"put these lines into the {ECOSYSTEM} entry of {DEPENDABOT_CONFIG} in place of the entry's own {replaced}"
             return _finding(fact, line, label, tuple(copied for gap in gaps for copied in gap.lines))
     return None
 
