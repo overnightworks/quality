@@ -728,8 +728,12 @@ def test_a_gitleaks_config_that_does_not_parse_is_a_toml_error(tmp_path, monkeyp
     broken.write_text("[[rules\n", encoding="utf-8")
     monkeypatch.setattr(scanners, "GITLEAKS_CONFIG", broken)
     scanners.tree_rules.cache_clear()
-    try:
-        with pytest.raises(TomlError):
-            scanners.tree_rules()
-    finally:
-        scanners.tree_rules.cache_clear()
+    with pytest.raises(TomlError):
+        scanners.tree_rules()
+
+
+def test_a_scanner_manifest_that_does_not_parse_is_a_toml_error(tmp_path, monkeypatch):
+    (tmp_path / scanners.MANIFEST_FILE).write_text("[tools\n", encoding="utf-8")
+    monkeypatch.setattr(scanners, "MANIFEST_DIRECTORY", tmp_path)
+    with pytest.raises(TomlError):
+        scanners.pinned_tool("gitleaks")
