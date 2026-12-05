@@ -23,8 +23,9 @@ from quality.rules import Rule
 SECURITY_FAMILY = "S"
 PRINT_FAMILY = "T20"
 SELECTED_CODES = f"{SECURITY_FAMILY},{PRINT_FAMILY}"
-# Exempt in a test: an assert is how a test checks, a password there is a fake, and a test fixes its own argv.
-TEST_EXEMPT_CODES = frozenset({"S101", "S105", "S106", "S107", "S603", "S607"})
+# Exempt in a test: an assert is how a test checks, a password there is a fake, a test fixes its own argv, a seeded
+# random source is how a test stays deterministic, and an XML document it parses is its own scenario data.
+TEST_EXEMPT_CODES = frozenset({"S101", "S105", "S106", "S107", "S311", "S314", "S603", "S607"})
 PYTHON_SUFFIX = ".py"
 ARGUMENT_BYTES_PER_RUN = 100_000  # far below Linux's ARG_MAX, which the argument list shares with the environment
 JUDGED_EXIT_CODES = frozenset({0, 1})

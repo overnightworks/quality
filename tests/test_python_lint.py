@@ -145,18 +145,18 @@ def test_ruff_reports_noqa_row_at_the_last_line_of_a_multi_line_string_and_not_o
     assert [re.search(r"end line (\d+)", finding.fix)[1] for finding in verdict.findings] == noqa_rows
 
 
-@pytest.mark.parametrize("code", ["S101", "S105", "S106", "S107", "S603", "S607"])
+@pytest.mark.parametrize("code", ["S101", "S105", "S106", "S107", "S311", "S314", "S603", "S607"])
 @pytest.mark.parametrize(("in_tests", "is_red"), [(True, False), (False, True)], ids=["test file", "other file"])
 def test_the_exempt_codes_are_green_only_in_a_test_file(code, in_tests, is_red):
-    """SECURITY-10: S101, S105 to S107, S603 and S607 are exempt in the files test-import judges alone."""
+    """SECURITY-10: S101, S105 to S107, S311, S314, S603 and S607 are exempt in the files test-import judges alone."""
     finding = record(code=code, path="tests/test_a.py")
     test_files = frozenset({finding.path}) if in_tests else frozenset()
     assert bool(judged("x\n", finding, test_files)) is is_red
 
 
-@pytest.mark.parametrize("code", ["S108", "S310"])
-def test_a_shared_path_or_an_url_open_stays_red_in_a_test_file(code):
-    """SECURITY-11: S108 and S310 are not exempt in tests."""
+@pytest.mark.parametrize("code", ["S108", "S301", "S310"])
+def test_a_shared_path_a_pickle_load_or_an_url_open_stays_red_in_a_test_file(code):
+    """SECURITY-11: S108, S301 and S310 are not exempt in tests."""
     finding = record(code=code, path="tests/test_a.py")
     assert judged("x\n", finding, frozenset({finding.path})) != []
 
@@ -383,10 +383,11 @@ def test_the_repositorys_own_ruff_settings_have_no_effect(build_repo, config, ru
     [("tests/test_a.py", False), ("tests/fixtures/a.py", True), ("src/p/a.py", True)],
     ids=["test file", "fixture", "source"],
 )
-def test_an_assert_is_exempt_only_in_the_test_files_test_import_judges(build_repo, path, is_red):
+@pytest.mark.parametrize("source", ["assert True\n", "import random\nrandom.random()\n"], ids=["assert", "random"])
+def test_an_exempt_code_is_exempt_only_in_the_test_files_test_import_judges(build_repo, path, is_red, source):
     """SECURITY-10, SECURITY-12, TESTIMPORT-2, TESTIMPORT-4: the boundary is test-import's, so `tests/fixtures/` stays
     red."""
-    files = {"pyproject.toml": "[project]\nname = 'x'\n", path: "assert True\n"}
+    files = {"pyproject.toml": "[project]\nname = 'x'\n", path: source}
     assert bool(flagged_paths(build_repo(files))) is is_red
 
 
