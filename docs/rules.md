@@ -2235,7 +2235,8 @@ makes the rule `cannot judge` and names the baseline, as it does for `size` and 
   its entry stays `grew`, a job above 15 without an entry stays `new debt`, and an entry whose job has a `missing` or
   `invalid` limit stands.
 - TIMEOUT-23: Where the table holds an entry and a workflow the rule must read cannot be read
-  (TIMEOUT-7), the whole fix is refused with the rule's reason, `✗ not fixed`, exit `2`, and nothing is written, the size
+  (TIMEOUT-7), the whole fix is refused with the rule's reason, `✗ not fixed`, or `✗ not checked` where another rule cannot read
+  that file either, exit `2`, and nothing is written, the size
   entries and clone pairs included, since a half-read set of jobs would drop the entries of the jobs it did not see; a
   file without the table, a held empty table and a first recording lower nothing and refuse nothing for a workflow they
   cannot read.
