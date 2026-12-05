@@ -215,8 +215,8 @@ def nothing_is_opened(monkeypatch):
 
 @pytest.mark.usefixtures("nothing_is_opened")
 @pytest.mark.parametrize("url", REFUSED_URLS)
-def test_a_scheme_but_http_and_https_is_the_callers_unreadable_error_and_opens_nothing(url):
-    """A url of another scheme is the caller's `unreadable` error; no request is made and no header is sent."""
+def test_a_url_but_an_http_or_https_url_with_a_host_is_the_callers_unreadable_error_and_opens_nothing(url):
+    """A url that is not http(s):// followed by a host is the caller's `unreadable` error; no request is made and no header is sent."""
     unreadable = CannotJudge("unreadable")
     with pytest.raises(CannotJudge) as raised:
         web.fetch(url, {"Authorization": "Bearer dummy-token"}, lambda error: unreadable)
@@ -225,7 +225,7 @@ def test_a_scheme_but_http_and_https_is_the_callers_unreadable_error_and_opens_n
 
 @pytest.mark.usefixtures("nothing_is_opened")
 @pytest.mark.parametrize("url", REFUSED_URLS)
-def test_a_scheme_but_http_and_https_fails_a_bounded_read_at_once_and_no_retry_repeats_it(url):
+def test_a_url_but_an_http_or_https_url_with_a_host_fails_a_bounded_read_at_once_and_no_retry_repeats_it(url):
     """`fetch_within` raises the refusal as a transport failure that is not transient."""
     with pytest.raises(urllib.error.URLError) as raised:
         web.fetch_within(url, {}, within(30))
