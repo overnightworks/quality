@@ -2234,12 +2234,12 @@ makes the rule `cannot judge` and names the baseline, as it does for `size` and 
 - TIMEOUT-22: Nothing rises and nothing enters: a job above
   its entry stays `grew`, a job above 15 without an entry stays `new debt`, and an entry whose job has a `missing` or
   `invalid` limit stands.
-- TIMEOUT-23: Where the table holds an entry and a workflow the rule must read cannot be read
-  (TIMEOUT-7), the whole fix is refused with the rule's reason, `✗ not fixed`, or `✗ not checked` where another rule cannot read
-  that file either, exit `2`, and nothing is written, the size
-  entries and clone pairs included, since a half-read set of jobs would drop the entries of the jobs it did not see; a
-  file without the table, a held empty table and a first recording lower nothing and refuse nothing for a workflow they
-  cannot read.
+- TIMEOUT-23: Where the table holds an entry and a workflow the rule must read cannot be read (TIMEOUT-7), the whole fix is
+  refused with the rule's reason, exit `2`, and nothing is written, the size entries and clone pairs included.
+- TIMEOUT-35: The refusal is whole because a half-read set of jobs would drop the entries of the jobs it did not see.
+- TIMEOUT-36: The refusal reads `✗ not fixed`, or `✗ not checked` where another rule cannot read that file either.
+- TIMEOUT-37: A file without the table, a held empty table and a first recording lower nothing and refuse nothing for a
+  workflow they cannot read.
 - TIMEOUT-32: Whether a held entry can fall is decided once, for the rule's `can fall` findings and for
   this lowering alike.
 - TIMEOUT-25: A lowered or

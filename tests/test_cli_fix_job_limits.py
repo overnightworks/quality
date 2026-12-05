@@ -289,7 +289,7 @@ UNREADABLE_WORKFLOWS = {
 
 @pytest.mark.parametrize("unreadable", UNREADABLE_WORKFLOWS.values(), ids=UNREADABLE_WORKFLOWS.keys())
 def test_a_workflow_that_cannot_be_read_refuses_the_whole_fix_while_an_entry_is_held(build_repo, capsys, unreadable):
-    """TIMEOUT-23, TIMEOUT-26: the dry run and the fix refuse alike with the file named, and nothing is written, the
+    """TIMEOUT-23, TIMEOUT-35, TIMEOUT-36, TIMEOUT-26: the dry run and the fix refuse alike with the file named, and nothing is written, the
     size entries and the job entries included; a refusal another rule shares is the check's, not only the fix's."""
     files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "30")), **unreadable.files}
     repo = build_repo({**files, BASELINE_PATH: ceiling({"e2e": 40}, size=80)})
@@ -312,7 +312,7 @@ READ_NOWHERE = {
 def test_a_workflow_that_cannot_be_read_does_not_block_the_size_fix_where_no_job_entry_is_held(
     build_repo, capsys, held, written
 ):
-    """TIMEOUT-23, TIMEOUT-26, TIMEOUT-30: a workflow the fix cannot read lowers nothing and refuses nothing, so the size file is
+    """TIMEOUT-37, TIMEOUT-26, TIMEOUT-30: a workflow the fix cannot read lowers nothing and refuses nothing, so the size file is
     recorded or lowered, in the dry run too, and the rule alone reports the file; a recording of the job table is
     skipped there, so no job table is written."""
     files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "20")), **UNREADABLE_WORKFLOWS["no YAML"].files}
