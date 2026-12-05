@@ -1158,7 +1158,7 @@ It applies these rules:
 
   Ruled by the operator: the rules are red from the release that ships them, with no report-only phase; `assert` (S101)
   is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13); „das ziel war ja kein
-  noqa und kein nosonar etc“ and „der geheimnisscan sollte dann von quality kommen“.
+  noqa und kein nosonar etc!“ and „der geheimnisscan sollte dann von quality kommen“.
 - `python-print` judges:
   - PRINT-1: `T201` (`print`) and `T203` (`pprint`)
   - PRINT-2: from `python-security`'s run, over the same files, with the same deafness to the repository's ruff settings
