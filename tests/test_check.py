@@ -13,6 +13,7 @@ import pytest
 
 from quality import (
     advisories,
+    baseline_file,
     check,
     cli,
     config,
@@ -24,6 +25,7 @@ from quality import (
     report,
     scanners,
 )
+from quality.baseline_file import BASELINE_PATH
 from quality.compose import is_compose_file
 from quality.report import CannotJudge, Command, Example, Finding, FindingEvent, Reason, Unparsable, printable
 from quality.rules import Area, Rule
@@ -419,6 +421,25 @@ def test_an_area_keeps_two_reasons_with_one_fact_apart_when_their_steps_differ()
 )
 def test_an_area_tells_whether_all_or_some_of_its_judging_rules_only_measured(verdicts, expected):
     assert area_of(*verdicts).measurement is expected
+
+
+@pytest.mark.parametrize(
+    ("rule", "named_not_fixed"),
+    [(Rule.JOB_TIMEOUT, True), (Rule.SPEC_CITATION, False)],
+    ids=["a job-timeout refusal the fix shares", "a spec-citation refusal the fix shares"],
+)
+def test_only_a_rule_the_fix_reads_through_shares_the_fixs_refusal_as_not_fixed(rule, named_not_fixed):
+    area = check.AreaVerdict(Area.DEBT, (check.RuleVerdict(rule, refusal=CannotJudge("same")),), ceiling=CannotJudge("same"))
+    assert area.only_the_fix_refused is named_not_fixed
+
+
+@pytest.mark.integration
+def test_a_run_reads_the_baseline_once(build_repo, monkeypatch):
+    reads = []
+    read = baseline_file.read_baseline
+    monkeypatch.setattr(baseline_file, "read_baseline", lambda root: reads.append(root) or read(root))
+    check_result(build_repo({BASELINE_PATH: "[clones]\n"}), installed_ruff, never_located)
+    assert len(reads) == 1
 
 
 @pytest.mark.integration
