@@ -181,19 +181,14 @@ def test_a_read_that_starts_after_the_deadline_asks_nobody():
         web.fetch_within("http://unreachable.invalid/zip", {}, Deadline(10.0, lambda: 10.0))
 
 
-def opener_that_fails_unexpectedly(*_handlers):
-    raise ValueError("nobody anticipated this")
-
-
 def test_a_thread_that_dies_without_an_outcome_is_stopped_unexpectedly_at_once(monkeypatch):
     """SONAR-115, ADVISORY-9: a failure nobody anticipated ends the read with its own error long before the deadline"""
     reported = []
     monkeypatch.setattr(threading, "excepthook", lambda arguments: reported.append(arguments.exc_type))
-    monkeypatch.setattr(urllib.request, "build_opener", opener_that_fails_unexpectedly)
     started = time.monotonic()
     deadline = within(30)
     with pytest.raises(web.StoppedUnexpectedly):
-        web.fetch_within("http://unreachable.invalid/zip", {}, deadline)
+        web.fetch_within("http://unreachable.invalid/zip", {"X-Header": "a\nb"}, deadline)  # a header the connection refuses is no OSError
     assert (reported, time.monotonic() - started < MARGIN_SECONDS) == ([ValueError], True)
 
 
