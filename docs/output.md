@@ -139,6 +139,7 @@ rows, by area:
   a `pin-lag` finding is `behind` at the first workflow that pins the gate, with no line (`pins <release> · lacks <release> of
   <date> UTC`), its fix naming the newest release and the form of the pin ([rules](rules.md));
   a `coverage-join` finding is `missing` at a job that combines coverage data and reports it without being a mandatory job (`job <id> joins coverage data and is not a mandatory job`), its fix naming the job's name and `[gate] mandatory_jobs` ([rules](rules.md));
+  a `dependabot-updates` finding is `missing` at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`, `no github-actions entry`) or at a `github-actions` entry's line (`the github-actions entry does not update every day of the week`, `the github-actions entry has no one group of overnightworks/quality*`, `the github-actions entry holds overnightworks/quality* in a cooldown`, joined by ` · `), its fix the lines to copy ([rules](rules.md));
   - ROW-28: an actionlint finding names the scanner and holds its message whole as its one detail line;
   - ROW-29: a row with a finding or
     a refusal does not say `offline audits only`;
