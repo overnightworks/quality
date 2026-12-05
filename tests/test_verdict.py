@@ -389,7 +389,7 @@ def test_the_github_fetcher_sends_the_token_and_reads_the_jobs_page(stub_server)
 
 
 def test_a_next_page_of_another_scheme_is_not_opened_and_the_token_goes_nowhere(stub_server):
-    """VERDICT-36: a Link header that names `file:` as the next page is refused as the jobs `CannotJudge`, and the token went only to the first page."""
+    """VERDICT-37: a Link header that names `file:` as the next page is refused as the jobs `CannotJudge`, and the token went only to the first page."""
     first_page = json.dumps({"total_count": 2, "jobs": [json.loads(CHECKS_GREEN)["jobs"][0]]})
     origin, heard = stub_server(reply(200, first_page.encode(), Link='<file:///etc/passwd>; rel="next"'))
     read_page, asked = verdict.github_fetcher("t"), []
