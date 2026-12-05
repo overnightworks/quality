@@ -10,11 +10,14 @@ import subprocess
 import tokenize
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from packaging.version import Version
 
 from quality import layout, process, ratchet, repository, scanners
+from quality.config_allowances import MARKER_ALLOWANCE_HEADING, MarkerAllowance, MarkerTool
+from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.deadline import RunDeadline
 from quality.output import SEPARATOR
 from quality.report import Finding, FindingEvent, Note, NoteEvent, RuleResult
@@ -71,6 +74,17 @@ class Lint:
     records: tuple[RuffFinding, ...]
     texts: Mapping[str, str]
     test_files: frozenset[str]
+
+
+@dataclass(frozen=True)
+class Counted:
+    """An allowance with the findings it counts: those of its rule in its file that no exemption or noqa clears."""
+
+    allowance: MarkerAllowance
+    records: tuple[RuffFinding, ...]
+
+    def clears(self, today: date) -> bool:
+        return not self.allowance.ran_out(today) and len(self.records) <= self.allowance.count
 
 
 @dataclass(frozen=True)
@@ -135,19 +149,42 @@ def lint(
     return Lint(tuple(_run_ruff(root, paths, target, locate_ruff, deadline, log)), texts, test_files)
 
 
-def judge_security(lint: Lint) -> RuleResult:
+def judge_security(lint: Lint, allowances: Sequence[MarkerAllowance], today: date) -> RuleResult:
     """The `S` records that stay red: an exempt code in a test file is green, and so is one whose noqa_row carries a
-    reasoned noqa naming it. Findings are sorted by path, line and code; the extent counts every file ruff judged."""
+    reasoned noqa naming it. An allowance of `python-security` clears the records of its rule in its file that neither
+    clears, all of them when there are at most its `count` and `today` is no later than its `until`. Findings are
+    sorted by path, line and code; the extent counts every file ruff judged."""
+    uncleared = _uncleared_security(lint)
+    counted = [
+        Counted(allowance, tuple(record for record in uncleared if (record.path, record.code) == (allowance.path, allowance.rule)))
+        for allowance in allowances
+        if allowance.tool is MarkerTool.PYTHON_SECURITY
+    ]
+    owners = {record: entry for entry in counted for record in entry.records}
+    findings: list[Finding] = []
+    notes: list[Note] = []
+    for record in uncleared:
+        entry = owners.get(record)
+        if entry is not None and entry.clears(today):
+            held = f"until {entry.allowance.until} ({entry.allowance.item})"
+            notes.append(Note(record.path, NoteEvent.ALLOWED, SEPARATOR.join((record.code, held, entry.allowance.reason)), record.line))
+        else:
+            findings.append(_security_finding(record, entry, today))
+    findings += [finding for entry in counted if (finding := _entry_finding(entry, today)) is not None]
+    return RuleResult(_sorted(findings), len(lint.texts), False, tuple(notes))
+
+
+def _uncleared_security(lint: Lint) -> list[RuffFinding]:
     comments: dict[str, dict[int, str]] = {}
-    findings = []
+    uncleared = []
     for record in _family(lint, SECURITY_FAMILY):
         if record.path in lint.test_files and record.code in TEST_EXEMPT_CODES:
             continue
         if record.path not in comments:
             comments[record.path] = _line_comments(_comment_tokens(record.path, lint.texts[record.path]))
         if not _cleared_by_noqa(record.code, comments[record.path].get(record.noqa_line, "")):
-            findings.append(_security_finding(record))
-    return RuleResult(_sorted(findings), len(lint.texts), False)
+            uncleared.append(record)
+    return uncleared
 
 
 def judge_print(lint: Lint) -> RuleResult:
@@ -236,13 +273,37 @@ def _reasoned_noqa(directive: str) -> ReasonedNoqa | None:
     return ReasonedNoqa(frozenset(reasoned["codes"].split(", ")), reasoned["reason"])
 
 
-def _security_finding(record: RuffFinding) -> Finding:
-    return Finding(
-        Rule.PYTHON_SECURITY, record.path, record.line, f"{record.code} {record.message}",
+def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -> Finding:
+    fact = f"{record.code} {record.message}"
+    fix = (
         f"remove the cause, or where it is deliberate end line {record.noqa_line} with "
-        f"`# noqa: {record.code} - <reason>`, a reason with a letter and no comma",
-        event=FindingEvent.INSECURE,
+        f"`# noqa: {record.code} - <reason>`, a reason with a letter and no comma"
     )
+    if entry is not None:
+        allowance = entry.allowance
+        if allowance.ran_out(today):
+            fact = SEPARATOR.join((fact, f"exception ran out on {allowance.until} ({allowance.item})"))
+            fix = f"remove the cause, or write the operator's ruling for a later until on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
+        else:
+            fix = f"remove the cause so that at most {allowance.count} remain, the count of its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
+    return Finding(Rule.PYTHON_SECURITY, record.path, record.line, fact, fix, event=FindingEvent.INSECURE)
+
+
+def _entry_finding(entry: Counted, today: date) -> Finding | None:
+    """The finding about the allowance itself: unused when it counts nothing, can fall when it clears fewer than its count."""
+    allowance, found = entry.allowance, len(entry.records)
+    where = f"{allowance.rule} in {allowance.path}"
+    if not found:
+        return Finding(
+            Rule.PYTHON_SECURITY, CONFIG_PATH, None, f"{where} matches no finding", delete_entry_fix(MARKER_ALLOWANCE_HEADING),
+            event=FindingEvent.UNUSED,
+        )
+    if entry.clears(today) and found < allowance.count:
+        return Finding(
+            Rule.PYTHON_SECURITY, CONFIG_PATH, None, f"{where} allows {allowance.count} and has {found}",
+            f"lower count to {found} on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}", event=FindingEvent.CAN_FALL,
+        )
+    return None
 
 
 def _print_finding(record: RuffFinding) -> Finding:

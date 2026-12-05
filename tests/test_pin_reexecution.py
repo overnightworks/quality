@@ -625,35 +625,43 @@ def leads_to_the_null_device(descriptor: int) -> bool:
     return os.fstat(descriptor).st_rdev == os.stat(os.devnull).st_rdev
 
 
+@contextmanager
 def _missing(_tmp_path: Path):
-    return None, lambda: True
+    yield None, lambda: True
 
 
+@contextmanager
 def _closed_object(_tmp_path: Path):
     stream = io.TextIOWrapper(io.BytesIO())
     stream.close()
-    return stream, lambda: True
+    yield stream, lambda: True
 
 
+@contextmanager
 def _reader_that_left(_tmp_path: Path):
     read_end, write_end = os.pipe()
     os.close(read_end)
-    stream = open(write_end, "w")  # noqa: SIM115 - the test owns the stream past this function
-    stream.write("a line\n")
-    return stream, lambda: leads_to_the_null_device(write_end)
+    with open(write_end, "w") as stream:
+        stream.write("a line\n")
+        yield stream, lambda: leads_to_the_null_device(write_end)
 
 
+@contextmanager
 def _full_disk(_tmp_path: Path):
-    stream = open("/dev/full", "w")  # noqa: SIM115 - the test owns the stream past this function
-    stream.write("a line\n")
-    return stream, lambda: leads_to_the_null_device(stream.fileno())
+    with open("/dev/full", "w") as stream:
+        stream.write("a line\n")
+        yield stream, lambda: leads_to_the_null_device(stream.fileno())
 
 
+@contextmanager
 def _open_pipe(_tmp_path: Path):
     read_end, write_end = os.pipe()
-    stream = open(write_end, "w")  # noqa: SIM115 - the test owns the stream past this function
-    stream.write("a line\n")
-    return stream, lambda: os.read(read_end, 100) == b"a line\n"
+    try:
+        with open(write_end, "w") as stream:
+            stream.write("a line\n")
+            yield stream, lambda: os.read(read_end, 100) == b"a line\n"
+    finally:
+        os.close(read_end)
 
 
 @pytest.mark.parametrize(
@@ -667,11 +675,11 @@ def _open_pipe(_tmp_path: Path):
     ],
 )
 def test_the_streams_flush_before_the_handover(tmp_path, monkeypatch, arrange):
-    stream, holds = arrange(tmp_path)
-    monkeypatch.setattr(sys, "stdout", stream)
-    monkeypatch.setattr(sys, "stderr", None)
-    output.flush_streams()
-    assert holds()
+    with arrange(tmp_path) as (stream, holds):
+        monkeypatch.setattr(sys, "stdout", stream)
+        monkeypatch.setattr(sys, "stderr", None)
+        output.flush_streams()
+        assert holds()
 
 
 def test_the_live_line_counts_on_through_both_preparation_steps(tmp_path, monkeypatch):

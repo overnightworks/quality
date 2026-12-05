@@ -34,20 +34,31 @@ def os_error_reason(error: OSError) -> str:
     return f"[Errno {error.errno}] {error.strerror}"
 
 
-def resolve_file(root: Path, name: str) -> Path:
-    """The regular file `name` leads to, which must lie inside the repository."""
+def _contained_file(root: Path, name: str, *, read: bool) -> tuple[Path, bytes]:
+    """The regular file `name` leads to, which must lie inside the repository, and its bytes when `read`. The one
+    containment decider; the read stays in this function so the check and the read are one flow."""
     try:
         repository = os.path.realpath(root)
         target = Path(os.path.realpath(os.path.join(repository, name)))
         if not target.is_relative_to(repository):
             raise RepositoryFileError(f"{name} resolves outside the repository")
         mode = os.stat(target).st_mode
+        if not stat.S_ISREG(mode):
+            raise RepositoryFileError(f"{name} is not a file")
+        return target, target.read_bytes() if read else b""
     except OSError as error:
         reason = "it leads to nothing" if error.errno == errno.ENOENT else os_error_reason(error)
         raise RepositoryFileError(f"cannot read {name}: {reason}") from error
-    if not stat.S_ISREG(mode):
-        raise RepositoryFileError(f"{name} is not a file")
-    return target
+
+
+def resolve_file(root: Path, name: str) -> Path:
+    """The regular file `name` leads to, which must lie inside the repository."""
+    return _contained_file(root, name, read=False)[0]
+
+
+def read_contained(root: Path, name: str) -> bytes:
+    """The bytes of the regular file `name` leads to, which must lie inside the repository."""
+    return _contained_file(root, name, read=True)[1]
 
 
 def read_bytes(root: Path, name: str) -> bytes | None:
@@ -58,13 +69,7 @@ def read_bytes(root: Path, name: str) -> bytes | None:
         if error.errno in ABSENT_ERRNOS:
             return None
         raise RepositoryFileError(f"cannot read {name}: {os_error_reason(error)}") from error
-    path = resolve_file(root, name)
-    try:
-        # resolve_file has just contained the path in the repository. Sonar does not follow that check across the call,
-        # and repeating it here would be a second containment decider, so the path-traversal taint is accepted.
-        return path.read_bytes()  # NOSONAR(S8707)
-    except OSError as error:
-        raise RepositoryFileError(f"cannot read {name}: {os_error_reason(error)}") from error
+    return read_contained(root, name)
 
 
 def read_text(root: Path, name: str) -> str | None:

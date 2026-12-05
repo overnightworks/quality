@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date
 from functools import partial
 from operator import attrgetter
 
@@ -7,6 +8,7 @@ from quality import architecture
 from quality.architecture import PullTree
 from quality.baseline_file import BASELINE_PATH, Baseline
 from quality.config import (
+    AdvisoryAllowance,
     BaseSettings,
     Declaration,
     GateSettings,
@@ -14,7 +16,7 @@ from quality.config import (
     ImplementedDocument,
     LegacyMode,
 )
-from quality.config_allowances import LayoutAllowance, RootAllowance
+from quality.config_allowances import LayoutAllowance, MarkerAllowance, RootAllowance
 from quality.config_entries import Ruling
 from quality.output import SEPARATOR
 from quality.ratchet import NO_RENAMES, Renames
@@ -33,7 +35,7 @@ from quality.sides import BaseSide, Side
 SHA_PREFIX_LENGTH = 12
 UNRULED_FIX = "write the operator's ruling that lets it in on the entry in quality/config.toml, its item and its date"
 LATER_DATE_FIX = (
-    "write the operator's ruling for the later until on the entry in quality/config.toml, its item and a date after {date}"
+    "write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after {date}"
 )
 
 
@@ -51,7 +53,7 @@ def collect_loosenings(
     head: Side, base: BaseSide, renames: Renames, pull_tree: PullTree | None
 ) -> tuple[tuple[Loosening, ...], tuple[Declaration, ...]]:
     """Each loosening, bound to the head's new declaration of it; a declaration the base holds already binds nothing.
-    An advisory allowance, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an advisory allowance whose later until carries no later date, which has no declaration and an undeclared fix line; a
+    An advisory or marker allowance, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until or higher count carries no later date, which has no declaration and an undeclared fix line; a
     secret allowance, which carries no item or date, is declared by a [[gate.loosened]] entry like a removed job. An added
     root or layout entry declares itself by the ruling written on it and, without one, asks for it."""
     whats = [removal(name) for name in base.settings.mandatory_jobs if name not in head.settings.mandatory_jobs]
@@ -85,23 +87,51 @@ def _secret_allowance_loosenings(base: BaseSettings, head: GateSettings) -> list
 
 
 def _allowance_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
-    """Each head allowance the base lacks, or whose `until` the head moves later, declared by its own item and date;
-    a later `until` is declared only by a `date` later than the base entry's."""
-    base_allowances = {allowance.key: allowance for allowance in base.advisory_allowances}
+    """Each head allowance the base lacks, declared by its own item and date; one whose `until`, or whose marker
+    allowance's `count`, the head moves later or higher is declared only by a `date` later than the base entry's."""
+    return [*_advisory_loosenings(base, head), *_marker_loosenings(base, head)]
+
+
+def _advisory_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
+    held_by_key = {allowance.key: allowance for allowance in base.advisory_allowances}
     loosenings = []
     for allowance in head.advisory_allowances:
-        held = base_allowances.get(allowance.key)
+        held = held_by_key.get(allowance.key)
+        named = f"{allowance.id} in {allowance.lock}"
         if held is None:
-            what = f"advisory allowance adds {allowance.id} in {allowance.lock} until {allowance.until.isoformat()}"
+            loosenings.append(_declared(f"advisory allowance adds {named} until {allowance.until.isoformat()}", allowance))
         elif allowance.until > held.until:
-            what = f"advisory allowance extends {allowance.id} in {allowance.lock} to {allowance.until.isoformat()}"
-            if allowance.date <= held.date:
-                loosenings.append(Loosening(what, None, LATER_DATE_FIX.format(date=held.date.isoformat())))
-                continue
-        else:
-            continue
-        loosenings.append(Loosening(what, Declaration(what, allowance.item, allowance.date, allowance.reason)))
+            loosenings.append(_later_dated(f"advisory allowance extends {named} to {allowance.until.isoformat()}", allowance, held.date, "later until"))
     return loosenings
+
+
+def _marker_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
+    held_by_key = {allowance.key: allowance for allowance in base.marker_allowances}
+    loosenings = []
+    for allowance in head.marker_allowances:
+        held = held_by_key.get(allowance.key)
+        named = f"{allowance.tool} {allowance.rule} in {allowance.path}"
+        if held is None:
+            added = SEPARATOR.join((f"marker allowance adds {named}", f"{allowance.count} until {allowance.until.isoformat()}"))
+            loosenings.append(_declared(added, allowance))
+            continue
+        if allowance.count > held.count:
+            loosenings.append(_later_dated(f"marker allowance raises {named} to {allowance.count}", allowance, held.date, "higher count"))
+        if allowance.until > held.until:
+            loosenings.append(_later_dated(f"marker allowance extends {named} to {allowance.until.isoformat()}", allowance, held.date, "later until"))
+    return loosenings
+
+
+def _declared(what: str, allowance: AdvisoryAllowance | MarkerAllowance) -> Loosening:
+    return Loosening(what, Declaration(what, allowance.item, allowance.date, allowance.reason))
+
+
+def _later_dated(what: str, allowance: AdvisoryAllowance | MarkerAllowance, held_date: date, change: str) -> Loosening:
+    """The one rule that lets an allowance loosen what the base holds: its own ruling declares the change only on a date
+    later than the base entry's, else the line is undeclared and asks for that ruling."""
+    if allowance.date <= held_date:
+        return Loosening(what, None, LATER_DATE_FIX.format(change=change, date=held_date.isoformat()))
+    return _declared(what, allowance)
 
 
 type DeclaringEntry = GeneratedFile | ImplementedDocument | RootAllowance | LayoutAllowance

@@ -14,11 +14,11 @@ type Loader = Literal["tables", "gate", "staged"]
 WHOLE: tuple[Loader, ...] = ("tables", "gate")
 WHOLE_AND_STAGED: tuple[Loader, ...] = ("tables", "gate", "staged")
 GATE_ONLY: tuple[Loader, ...] = ("gate",)
-DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies")
+DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies", "code")
 # The areas whose rules read each table the check reads; `[gate]` is the verdict's alone.
 TABLE_AREAS = {
     "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
-    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",)
+    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "marker": ("code",),
 }
 
 ITEM_NEED = "item as #<number> or <owner>/<repo>#<number>"
@@ -33,6 +33,10 @@ LAYOUT_RULE_NEED = "rule as one of agents-md, file-suffix, script-header, script
 KNOWN_KEYS = config.KNOWN_KEYS
 PREFIX_NEED = "prefix as capital letters and digits, joined by -, like LANG or REQ-AUTH"
 OWNER_NEED = "owner as <owner>/<repo>"
+MARKER_KEYS_NEED = "exactly a path, a tool, a rule, a count, an upstream, an until, an item, a date and a reason"
+MARKER_TOOL_NEED = "tool as python-security or sonar"
+MARKER_CODE_NEED = "rule as an S code, like S324, other than S603 and S606"
+MARKER_KEY_NEED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
 DOCUMENT_PATH_NEED = "path as the exact tracked path of one .md file: no folder, pattern, .. or absolute path"
 
 
@@ -155,6 +159,24 @@ ARRAY_TABLES = (
         'declares file = ".github/workflows/preview.yml" twice; one entry per workflow',
     ),
     ArrayTable(
+        "marker.allow", config_allowances.MARKER_ALLOWANCE_EXAMPLE,
+        {
+            "path": "src/a.py", "tool": "python-security", "rule": "S324", "count": 1, "upstream": "https://example.org/limit",
+            "until": DATE, "item": "#1", "date": DATE, "reason": "ruled",
+        },
+        MARKER_KEYS_NEED,
+        (({"path": "dir/"}, FILE_PATH_NEED), ({"tool": "ruff"}, MARKER_TOOL_NEED), ({"tool": 3}, MARKER_TOOL_NEED),
+         ({"rule": "324"}, MARKER_CODE_NEED), ({"rule": "S603"}, MARKER_CODE_NEED), ({"rule": "S606"}, MARKER_CODE_NEED),
+         ({"tool": "sonar", "rule": "S4790"}, MARKER_KEY_NEED), ({"tool": "sonar", "rule": "python:S"}, MARKER_KEY_NEED),
+         ({"count": 0}, "count as a whole number of at least 1"), ({"count": "1"}, "count as a whole number of at least 1"),
+         ({"count": True}, "count as a whole number of at least 1"),
+         ({"upstream": "http://example.org/limit"}, "upstream as an https URL"), ({"upstream": "https://"}, "upstream as an https URL"),
+         ({"upstream": "https://example.org/a b"}, "upstream as an https URL"), ({"upstream": 3}, "upstream as an https URL"),
+         ({"until": "2027-01-31"}, "until as a TOML date without a time"),
+         ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED), ({"reason": "two\nlines"}, ONE_LINE_NEED)),
+        'allows python-security S324 in path = "src/a.py" twice; one entry per file, tool and rule',
+    ),
+    ArrayTable(
         "size.generated", config.GENERATED_FILE_EXAMPLE,
         {"path": "types.ts", "job": "checks", "item": "#1", "date": DATE, "reason": "ruled"},
         "exactly a path, a job, an item, a date and a reason",
@@ -184,7 +206,7 @@ NOT_A_LIST_TEXT = {
     "gate.loosened": GATE + 'loosened = "x"\n', "advisories.allow": '[advisories]\nallow = "x"\n',
     "root.allow": '[root]\nallow = "x"\n', "layout.allow": '[layout]\nallow = "x"\n',
     "python.allow": '[python]\nallow = "x"\n', "compose.allow": '[compose]\nallow = "x"\n',
-    "workflow.allow": '[workflow]\nallow = "x"\n',
+    "workflow.allow": '[workflow]\nallow = "x"\n', "marker.allow": '[marker]\nallow = "x"\n',
     "size.generated": '[size]\ngenerated = "x"\n', "spec_citations.foreign": '[spec_citations]\nforeign = "x"\n',
     "spec_citations.implemented": '[spec_citations]\nimplemented = "x"\n',
 }
@@ -209,7 +231,8 @@ SECRET_NEEDS = (
 TABLE_VALUES = (("gate", config.EXAMPLE), ("secrets", config.ALLOWANCE_EXAMPLE), ("advisories", config.ADVISORY_ALLOWANCE_EXAMPLE),
                        ("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                        ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
-                       ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
+                       ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
+                       ("size", config.GENERATED_FILE_EXAMPLE),
                        ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE))
 
 
@@ -276,8 +299,8 @@ def _unknown_key_refusals() -> list[Refusal]:
     ]
     for table, example in (("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                            ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
-                           ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
-                           ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
+                           ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
+                           ("size", config.GENERATED_FILE_EXAMPLE), ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
         refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, table=table))
     return refusals
 

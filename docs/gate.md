@@ -271,6 +271,8 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
+The base side of an advisory or marker allowance is read in full, `count`, `until` and `date` included, unlike root and layout
+entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
@@ -279,12 +281,16 @@ entry; the door reads an entry's form, never its item.
 - VERDICT-65: An earlier
   `until`, a changed `reason`, `item` or `date`, and a deleted allowance loosen nothing; a changed `id` or `lock` is a
   new allowance.
-- VERDICT-84: An allowance whose `until` the head moves later is declared only when its `date` is later than the base entry's `date`; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until` beneath.
+- VERDICT-84: An advisory or marker allowance whose `until` the head moves later is declared only by a `date` later than the base entry's; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until`.
+- VERDICT-96: A marker allowance (`[[marker.allow]]`) declares its own loosening with its own `item` and `date`. An entry whose `path`, `tool` and `rule` the base lacks prints `marker allowance adds <tool> <rule> in <path> · <count> until <until> · <item> of <date>`.
+- VERDICT-97: A higher `count` prints `marker allowance raises <tool> <rule> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
+- VERDICT-98: A lower `count`, an earlier `until`, a changed `upstream`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `tool` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-99: A later `until` prints `marker allowance extends <tool> <rule> in <path> to <until>`, declared as VERDICT-97 holds.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
   The verdict and the door read the whole config, so
-  [a malformed `[secrets]` or `[advisories]` entry](rules.md) is exit `2` there too.
+  [a malformed `[secrets]`, `[advisories]` or `[marker]` entry](rules.md) is exit `2` there too.
 - VERDICT-71: A secret allowance (`[[secrets.allow]]` or an inline `allow = [...]` list, see the `secret` rule under `quality check`)
   is a loosening with no `item` and `date` of its own, since its entry carries none and no `until` brings it back to red.
   A head `(rule, file, secret_sha256)` the base lacks prints
