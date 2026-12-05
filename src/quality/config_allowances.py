@@ -345,7 +345,7 @@ workflow_allowances = _one_per_field(WORKFLOW_ALLOWANCE_HEADING, WORKFLOW_ALLOWA
 
 
 def _is_https_url(value: object) -> bool:
-    if not config_entries.is_one_line_text(value) or any(character.isspace() for character in value):
+    if not isinstance(value, str) or not config_entries.is_one_line_text(value) or any(character.isspace() for character in value):
         return False
     parts = urlsplit(value)
     return parts.scheme == "https" and bool(parts.netloc)
