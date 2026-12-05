@@ -27,7 +27,7 @@ RED_CONCLUSIONS = frozenset({"failure", "timed_out"})
 CANCELLED, SUCCESS = "cancelled", "success"
 UNREADABLE = "cannot read CI time"
 MEDIAN, P90 = 50, 90
-MIN_CALLS_PER_LANDING_READ = 2
+MIN_CALLS_PER_LANDING_READ = 3
 COLUMNS = (
     "Repo", "Commits", "Median", "p90", "Breach", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Chain", "Waiting", "Queue p90", "Over 12 min",
     "Minutes per landing", "Runs per landing", "Landing wait",
@@ -215,7 +215,7 @@ def _read_landings(
     name: str, runs: list[_Run], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
 ) -> tuple[fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None, int]:
     """The cost of a sample of the pull requests merged in the window that `runs` has a run of, within `budget` calls: one
-    for the pulls listing, the rest for the jobs of their runs; None when none was merged."""
+    for the pulls listing, the rest for the first commit and the jobs of the runs of each; None when none was merged."""
     if deadline.left() <= 0:
         return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_TIME), 0
     if budget < MIN_CALLS_PER_LANDING_READ:
@@ -249,7 +249,7 @@ def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_bra
             if merged is None or merged < window_start or entry["base"]["ref"] != default_branch or not by_pull[entry["number"]]:
                 continue
             landed = [*by_pull[entry["number"]], *pushes[entry["merge_commit_sha"]]]
-            landings.append(fleet_job_time.Landing(tuple(run.run_id for run in landed), min(run.created for run in landed), merged))
+            landings.append(fleet_job_time.Landing(entry["number"], tuple(run.run_id for run in landed), min(run.created for run in landed), merged))
         return landings
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise _unreadable(error) from error

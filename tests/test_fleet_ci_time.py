@@ -58,7 +58,9 @@ class Runs:
     was asked."""
 
     served: dict[str, list[dict] | Exception]
-    jobs: dict[int, list[dict]] = field(default_factory=dict)
+    jobs: dict[int | tuple[int, str], list[dict] | Exception] = field(default_factory=dict)
+    listed_beyond: dict[int, int] = field(default_factory=dict)
+    first_commits: dict[int, int] = field(default_factory=dict)
     pulls: dict[str, list[dict] | Exception] = field(default_factory=dict)
     urls: list[str] = field(default_factory=list)
     clock: Clock = field(default_factory=Clock)
@@ -67,6 +69,10 @@ class Runs:
     def __call__(self, url: str, headers: Mapping[str, str], unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
         self.urls.append(url)
         self.clock.now += self.seconds_per_call
+        if "/commits?" in url:
+            number = int(url.split("/pulls/")[1].split("/commits")[0])
+            authored = (START + timedelta(seconds=self.first_commits.get(number, 0))).isoformat()
+            return json.dumps([{"commit": {"author": {"date": authored}}}]).encode(), Message()
         if "/pulls?" in url:
             pulls = self.pulls.get(url.split("/repos/")[1].split("/pulls")[0], [])
             if isinstance(pulls, Exception):
@@ -77,8 +83,12 @@ class Runs:
         if isinstance(runs, Exception):
             raise unreadable(runs)
         if "/jobs?" in url:
-            entries = self.jobs.get(int(url.split("/runs/")[1].split("/jobs")[0]), [])
-            return json.dumps({"total_count": len(entries), "jobs": entries}).encode(), Message()
+            run_id = int(url.split("/runs/")[1].split("/jobs")[0])
+            attempts = url.split("filter=")[1].split("&")[0]
+            entries = self.jobs.get((run_id, attempts), self.jobs.get(run_id, []))
+            if isinstance(entries, Exception):
+                raise unreadable(entries)
+            return json.dumps({"total_count": len(entries) + self.listed_beyond.get(run_id, 0), "jobs": entries}).encode(), Message()
         page = int(url.split("&page=")[1])
         newest_first = sorted(runs, key=lambda entry: (entry["created_at"], entry["id"]), reverse=True)
         first = (page - 1) * PAGE_SIZE
@@ -91,10 +101,10 @@ class Runs:
         return json.dumps(body).encode(), Message()
 
 
-def read(served, *names, jobs=None, pulls=None, seconds_per_call=0.0, seconds_left=1e9):
+def read(served, *names, jobs=None, pulls=None, first_commits=None, listed_beyond=None, seconds_per_call=0.0, seconds_left=1e9):
     """The read under a deadline `seconds_left` after the start, every request costing `seconds_per_call` on the clock."""
     clock = Clock()
-    fetch = Runs(served, jobs or {}, pulls or {}, clock=clock, seconds_per_call=seconds_per_call)
+    fetch = Runs(served, jobs or {}, listed_beyond or {}, first_commits or {}, pulls or {}, clock=clock, seconds_per_call=seconds_per_call)
     return read_fleet_ci_time(names or tuple(served), TODAY, "", fetch, DEFAULT_BRANCH, RunDeadline(seconds_left, clock)), fetch
 
 
@@ -369,6 +379,8 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
         run("b1", created=2000, updated=2100, pulls=(8,), run_id=4),
         run("m8", created=2600, updated=2700, event="push", branch=DEFAULT_BRANCH, run_id=5),
         run("elsewhere", created=100, updated=200, pulls=(9,), run_id=6),
+        run("other base", created=100, updated=200, pulls=(10,), run_id=7),
+        run("old", created=100, updated=200, pulls=(11,), run_id=8),
     ]
     never_started = {"name": "late", "conclusion": "cancelled", "created_at": START.isoformat(), "started_at": None, "completed_at": START.isoformat()}
     jobs = {
@@ -377,16 +389,47 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
         3: [job("tests", ran=300)],
         4: [job("tests", ran=90)],
         5: [job("tests", ran=10)],
+        7: [job("tests", ran=5000)],
+        8: [job("tests", ran=5000)],
     }
     pulls = [pull(7, 1000, "m7"), pull(8, 2600, "m8"), pull(9, None), pull(10, 1500, "gone", base="release"), pull(11, -10**7, "old")]
-    reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": pulls})
-    assert landing_cells(reading) == ("5m05s", "2.5", "10m00s")
+    reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": pulls}, first_commits={7: -200, 8: 1800})
+    assert landing_cells(reading) == ("5m05s", "2.5", "13m20s")
 
 
 def test_a_landing_counts_the_jobs_of_every_attempt_of_a_run():
     """FLEET-153."""
-    _, fetch = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": [pull(7, 500)]})
-    assert any("/runs/1/jobs?filter=all&" in url for url in fetch.urls)
+    jobs = {(1, "latest"): [job("tests", ran=60)], (1, "all"): [job("tests", ran=60), job("tests", ran=120)]}
+    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, jobs=jobs, pulls={"o/a": [pull(7, 500)]})
+    assert landing_cells(reading)[0] == "3m00s"
+
+
+def test_at_most_ten_landings_are_sampled_spread_evenly_over_their_first_run():
+    """FLEET-152."""
+    runs = [run(f"p{number}", created=number * 100, pulls=(number,), run_id=number) for number in range(1, 15)]
+    pulls = [pull(number, number * 100 + 50, f"m{number}") for number in range(1, 15)]
+    _, fetch = read({"o/a": runs}, pulls={"o/a": pulls})
+    asked = sorted(int(url.split("/pulls/")[1].split("/commits")[0]) for url in fetch.urls if "/commits?" in url)
+    assert asked == [1, 3, 4, 5, 7, 8, 10, 11, 12, 14]
+
+
+@pytest.mark.parametrize(
+    ("jobs", "listed_beyond"),
+    [({1: OSError("down")}, {}), ({1: [job("tests", ran=600)]}, {1: 1})],
+    ids=["listing fails", "listing shorter than its total"],
+)
+def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_stay(jobs, listed_beyond):
+    """FLEET-154."""
+    runs = [run("a", created=0, pulls=(7,), run_id=1), run("b", created=100, pulls=(8,), run_id=2)]
+    jobs = {**jobs, 2: [job("tests", ran=60)]}
+    reading, _ = read({"o/a": runs}, jobs=jobs, listed_beyond=listed_beyond, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
+    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+
+
+def test_a_repository_none_of_whose_landings_jobs_can_be_read_shows_cannot_read_jobs():
+    """FLEET-158."""
+    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, jobs={1: OSError("down")}, pulls={"o/a": [pull(7, 500)]})
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
 
 
 def test_a_repository_without_a_merged_pull_request_shows_dashes_for_its_landings():
