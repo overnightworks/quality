@@ -41,12 +41,12 @@ NOT_EVERY_DAY = Gap(
 )
 NOT_GROUPED = Gap(
     f"has no one group of {DEPENDENCIES}",
-    "put the quality group first under its groups, which Dependabot reads in order, or add groups where it has none",
+    "put the quality group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
     ("groups:", f"{INDENT}quality:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{DEPENDENCIES}"'),
 )
 IN_COOLDOWN = Gap(
     f"holds {DEPENDENCIES} in a cooldown",
-    "add the item to the exclude list of its cooldown, which keeps its other settings",
+    f'add "{DEPENDENCIES}" to the exclude list of its cooldown, which keeps its other settings, or add the exclude list where it has none',
     ("cooldown:", f"{INDENT}exclude:", f'{INDENT * 2}- "{DEPENDENCIES}"'),
 )
 ENTRY_HEAD = (f"- package-ecosystem: {ECOSYSTEM}", f"{INDENT}directory: /")

@@ -192,13 +192,13 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
     [
         pytest.param((GROUPED,), lambda lines: (lines, GROUPED), ("replace its schedule",), ("groups", "cooldown"), id="the schedule, replaced"),
         pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP), lambda lines: (EVERY_DAY, lines + OTHER_GROUP), ("first under its groups",), ("schedule", "cooldown"), id="the group, put first among the groups the entry keeps"),
-        pytest.param((EVERY_DAY, SHORT_GROUP), lambda lines: (EVERY_DAY, lines), ("first under its groups, which Dependabot reads in order",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
+        pytest.param((EVERY_DAY, SHORT_GROUP), lambda lines: (EVERY_DAY, lines), ("in place of any group of that name",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
         pytest.param((EVERY_DAY,), lambda lines: (EVERY_DAY, lines), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
         pytest.param((), lambda lines: (lines,), ("replace its schedule", "first under its groups"), ("cooldown",), id="the schedule and the group, with no cooldown"),
         pytest.param(
             (EVERY_DAY, GROUPED, cooldown("default-days: 7")),
             lambda lines: (EVERY_DAY, GROUPED, lines + DEFAULT_DAYS),
-            ("the exclude list of its cooldown",),
+            ("to the exclude list of its cooldown", "or add the exclude list where it has none"),
             ("replace", "schedule", "groups"),
             id="the cooldown, which keeps its days",
         ),
