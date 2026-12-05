@@ -34,7 +34,7 @@ SEARCH_RESULT_LIMIT = 1000
 PAGE_SIZE = 100
 
 
-def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1, workflow_id=1):
+def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1, workflow_id=1, pulls=()):
     """A workflow run of `sha` on `branch` whose moments are seconds after START; without a `run_id` it gets one derived from its other fields."""
     return {
         "id": crc32(repr((sha, created, updated, event, status, conclusion, branch, attempt, workflow_id)).encode()) if run_id is None else run_id,
@@ -45,6 +45,7 @@ def run(sha, created=0, updated=60, event="pull_request", status="completed", co
         "status": status,
         "conclusion": conclusion,
         "run_attempt": attempt,
+        "pull_requests": [{"number": number} for number in pulls],
         "created_at": (START + timedelta(seconds=created)).isoformat(),
         "updated_at": (START + timedelta(seconds=updated)).isoformat(),
     }
@@ -58,6 +59,7 @@ class Runs:
 
     served: dict[str, list[dict] | Exception]
     jobs: dict[int, list[dict]] = field(default_factory=dict)
+    pulls: dict[str, list[dict] | Exception] = field(default_factory=dict)
     urls: list[str] = field(default_factory=list)
     clock: Clock = field(default_factory=Clock)
     seconds_per_call: float = 0.0
@@ -65,6 +67,11 @@ class Runs:
     def __call__(self, url: str, headers: Mapping[str, str], unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
         self.urls.append(url)
         self.clock.now += self.seconds_per_call
+        if "/pulls?" in url:
+            pulls = self.pulls.get(url.split("/repos/")[1].split("/pulls")[0], [])
+            if isinstance(pulls, Exception):
+                raise unreadable(pulls)
+            return json.dumps(pulls).encode(), Message()
         name = url.split("/repos/")[1].split("/actions")[0]
         runs = self.served[name]
         if isinstance(runs, Exception):
@@ -84,10 +91,10 @@ class Runs:
         return json.dumps(body).encode(), Message()
 
 
-def read(served, *names, jobs=None, seconds_per_call=0.0, seconds_left=1e9):
+def read(served, *names, jobs=None, pulls=None, seconds_per_call=0.0, seconds_left=1e9):
     """The read under a deadline `seconds_left` after the start, every request costing `seconds_per_call` on the clock."""
     clock = Clock()
-    fetch = Runs(served, jobs or {}, clock=clock, seconds_per_call=seconds_per_call)
+    fetch = Runs(served, jobs or {}, pulls or {}, clock=clock, seconds_per_call=seconds_per_call)
     return read_fleet_ci_time(names or tuple(served), TODAY, "", fetch, DEFAULT_BRANCH, RunDeadline(seconds_left, clock)), fetch
 
 
@@ -158,7 +165,7 @@ def test_a_repository_without_counted_commits_reads_zero_commits():
 def test_a_repository_with_many_pages_is_read_whole_within_the_call_cap():
     runs = [run(f"c{number}") for number in range(25 * 100 + 1)]
     reading, fetch = read({"o/a": runs})
-    pages = [url for url in fetch.urls if "/jobs?" not in url]
+    pages = runs_listing_calls(fetch)
     assert (reading.rows["o/a"].commits, len(pages)) == (2501, 26)
 
 
@@ -168,7 +175,7 @@ def test_the_calls_of_the_whole_report_are_capped_and_the_repository_it_stops_is
     reading, fetch = read(served)
     assert (reading.calls, len(fetch.urls)) == (CALLS_PER_REPORT, CALLS_PER_REPORT)
     assert reading.rows[f"o/r{CALLS_PER_REPORT // 30}"] == PartlyRead(f"{29} pages read")
-    assert table_cells("o/r0", reading)[-5:] == ("not sampled · call cap",) * 5
+    assert table_cells("o/r0", reading)[-8:] == ("not sampled · call cap",) * 8
 
 
 def test_a_run_without_a_head_branch_counts_in_neither_red_cell_of_the_default_branch_and_does_not_hide_the_repository():
@@ -217,7 +224,7 @@ def test_a_run_counts_from_midnight_seven_days_before_the_report_day(seconds_fro
 
 
 def runs_listing_calls(fetch):
-    return [url for url in fetch.urls if "/jobs?" not in url]
+    return [url for url in fetch.urls if "/jobs?" not in url and "/pulls?" not in url]
 
 
 def test_a_window_of_more_than_a_thousand_runs_is_counted_whole():
@@ -333,7 +340,7 @@ def test_the_deadline_stops_a_runs_read_and_the_repository_is_partly_read_with_t
 
 def test_a_jobs_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
     reading, fetch = read({"o/a": [run("x", run_id=1)]}, seconds_per_call=5, seconds_left=5)
-    assert (table_cells("o/a", reading)[-5:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 5, 1, 1)
+    assert (table_cells("o/a", reading)[-8:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 8, 1, 1)
 
 
 def test_a_jobs_sample_the_deadline_stops_midway_shows_the_runs_it_read():
@@ -341,6 +348,73 @@ def test_a_jobs_sample_the_deadline_stops_midway_shows_the_runs_it_read():
     jobs = {number: [job("tests")] for number in range(30)}
     reading, fetch = read({"o/a": runs}, jobs=jobs, seconds_per_call=3, seconds_left=8)
     assert (reading.jobs["o/a"].commits, reading.calls, len(fetch.urls)) == (2, 3, 3)
+
+
+def pull(number, merged, merge_sha=None, base=DEFAULT_BRANCH):
+    """An entry of the closed pulls listing merged `merged` seconds after START, or closed unmerged when that is None."""
+    merged_at = None if merged is None else (START + timedelta(seconds=merged)).isoformat()
+    return {"number": number, "merged_at": merged_at, "merge_commit_sha": merge_sha, "base": {"ref": base}}
+
+
+def landing_cells(reading, name="o/a"):
+    return table_cells(name, reading)[-3:]
+
+
+def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_its_pull_request_and_its_push_run():
+    """FLEET-152, FLEET-154, FLEET-155, FLEET-156, FLEET-157: a red run and a cancelled run count, a job that never started does not."""
+    runs = [
+        run("a1", created=0, updated=200, conclusion="failure", pulls=(7,), run_id=1),
+        run("a2", created=300, updated=400, conclusion="cancelled", pulls=(7,), run_id=2),
+        run("m7", created=1000, updated=1100, event="push", branch=DEFAULT_BRANCH, run_id=3),
+        run("b1", created=2000, updated=2100, pulls=(8,), run_id=4),
+        run("m8", created=2600, updated=2700, event="push", branch=DEFAULT_BRANCH, run_id=5),
+        run("elsewhere", created=100, updated=200, pulls=(9,), run_id=6),
+    ]
+    never_started = {"name": "late", "conclusion": "cancelled", "created_at": START.isoformat(), "started_at": None, "completed_at": START.isoformat()}
+    jobs = {
+        1: [job("tests", ran=60, conclusion="failure"), job("lint", ran=120)],
+        2: [job("tests", queued=5, ran=30, conclusion="cancelled"), never_started],
+        3: [job("tests", ran=300)],
+        4: [job("tests", ran=90)],
+        5: [job("tests", ran=10)],
+    }
+    pulls = [pull(7, 1000, "m7"), pull(8, 2600, "m8"), pull(9, None), pull(10, 1500, "gone", base="release"), pull(11, -10**7, "old")]
+    reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": pulls})
+    assert landing_cells(reading) == ("5m05s", "2.5", "10m00s")
+
+
+def test_a_landing_counts_the_jobs_of_every_attempt_of_a_run():
+    """FLEET-153."""
+    _, fetch = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": [pull(7, 500)]})
+    assert any("/runs/1/jobs?filter=all&" in url for url in fetch.urls)
+
+
+def test_a_repository_without_a_merged_pull_request_shows_dashes_for_its_landings():
+    """FLEET-158."""
+    reading, _ = read({"o/a": [run("a", run_id=1)]}, pulls={"o/a": [pull(7, None)]})
+    assert landing_cells(reading) == ("—",) * 3
+
+
+@pytest.mark.parametrize("failure", [OSError("down"), ValueError("bad")], ids=["request", "answer"])
+def test_a_repository_whose_landings_cannot_be_read_shows_cannot_read_jobs(failure):
+    """FLEET-158."""
+    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": failure})
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
+
+
+def test_the_landings_of_the_repositories_the_call_cap_leaves_nothing_for_are_not_sampled_and_the_cap_holds():
+    """FLEET-154, FLEET-159."""
+    names = [f"o/r{number}" for number in range(61)]
+    served = {name: [run(f"{name}-{number}", created=number, run_id=number, pulls=(1,)) for number in range(30)] for name in names}
+    pulls = {name: [pull(1, 10, "x")] for name in names}
+    reading, fetch = read(served, pulls=pulls)
+    assert (landing_cells(reading, names[-1]), reading.calls, len(fetch.urls)) == (("not sampled · call cap",) * 3, CALLS_PER_REPORT, CALLS_PER_REPORT)
+
+
+def test_a_landing_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
+    """FLEET-159."""
+    reading, fetch = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": [pull(7, 500)]}, seconds_per_call=5, seconds_left=10)
+    assert (landing_cells(reading), len(fetch.urls)) == (("not sampled · time limit",) * 3, 2)
 
 
 def jobs_read(fetch):
@@ -438,7 +512,7 @@ def sampled(chain=None, commits=20):
 )
 def test_the_breach_cell_names_who_acts_on_a_median_above_ten_minutes(median, jobs, breach):
     """FLEET-140."""
-    fleet = FleetCiTime(WINDOW_START, {"o/a": counted_week(median)}, {} if jobs is None else {"o/a": jobs}, 0)
+    fleet = FleetCiTime(WINDOW_START, {"o/a": counted_week(median)}, {} if jobs is None else {"o/a": jobs}, {}, 0)
     assert dict(zip(COLUMNS, table_cells("o/a", fleet), strict=True))["Breach"] == breach
 
 
@@ -452,7 +526,7 @@ def quiet_week() -> WeeklyCiTime:
 
 
 def written_text(rows: dict[str, WeeklyCiTime | PartlyRead]) -> str:
-    return document(FleetCiTime(datetime(2026, 11, 14, tzinfo=UTC), rows, {}, 0), datetime(2026, 11, 21, 5, 17, 42, tzinfo=UTC))
+    return document(FleetCiTime(datetime(2026, 11, 14, tzinfo=UTC), rows, {}, {}, 0), datetime(2026, 11, 21, 5, 17, 42, tzinfo=UTC))
 
 
 def written(rows: dict[str, WeeklyCiTime | PartlyRead]) -> dict:

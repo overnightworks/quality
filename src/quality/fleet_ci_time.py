@@ -1,5 +1,6 @@
 """The weekly CI time of the fleet's repositories: each one's workflow runs of the last seven days read from GitHub,
-grouped by head commit, and the commits' median, p90 and red shares, then the jobs of a sample of those commits."""
+grouped by head commit, and the commits' median, p90 and red shares, then the jobs of a sample of those commits and the
+cost of a sample of the pull requests merged in the window."""
 
 import json
 from bisect import bisect_right
@@ -19,14 +20,17 @@ WINDOW_DAYS = 7
 PAGE_SIZE = 100
 CALLS_PER_REPORT = 600
 RUNS_URL = "https://api.github.com/repos/{name}/actions/runs?per_page={size}&page={page}"
+PULLS_URL = "https://api.github.com/repos/{name}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
 PULL_REQUEST, PUSH = "pull_request", "push"
 COUNTED_EVENTS = frozenset({PULL_REQUEST, PUSH})
 RED_CONCLUSIONS = frozenset({"failure", "timed_out"})
 CANCELLED, SUCCESS = "cancelled", "success"
 UNREADABLE = "cannot read CI time"
 MEDIAN, P90 = 50, 90
+MIN_CALLS_PER_LANDING_READ = 2
 COLUMNS = (
     "Repo", "Commits", "Median", "p90", "Breach", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Chain", "Waiting", "Queue p90", "Over 12 min",
+    "Minutes per landing", "Runs per landing", "Landing wait",
 )
 PARTLY_READ = "partly read"
 DASH = "—"
@@ -88,6 +92,7 @@ class FleetCiTime:
     window_start: datetime
     rows: dict[str, WeeklyCiTime | PartlyRead]
     jobs: dict[str, fleet_job_time.JobTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut]
+    landings: dict[str, fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None]
     calls: int
 
 
@@ -103,6 +108,7 @@ class _Run:
     finished: bool
     conclusion: str | None
     attempt: int
+    pulls: tuple[int, ...]
 
 
 def api_headers(token: str) -> dict[str, str]:
@@ -119,9 +125,10 @@ def read_fleet_ci_time(
     headers = api_headers(token)
     rows: dict[str, WeeklyCiTime | PartlyRead] = {}
     sampled: dict[str, list[fleet_job_time.CommitToSample]] = {}
+    window_runs: dict[str, list[_Run]] = {}
     calls = 0
     for name in names:
-        rows[name], sampled[name], used = _read_repository(name, window_start, headers, fetch, default_branch, CALLS_PER_REPORT - calls, deadline)
+        rows[name], sampled[name], window_runs[name], used = _read_repository(name, window_start, headers, fetch, default_branch, CALLS_PER_REPORT - calls, deadline)
         calls += used
     jobs = {}
     share = sum(bool(runs) for runs in sampled.values())
@@ -133,7 +140,14 @@ def read_fleet_ci_time(
         elif runs:
             jobs[name] = fleet_job_time.JobsCut(fleet_job_time.CUT_BY_CAP)
         share -= bool(runs)
-    return FleetCiTime(window_start, rows, jobs, calls)
+    landings = {}
+    share = sum(bool(runs) for runs in window_runs.values())
+    for name, runs in window_runs.items():
+        if runs:
+            landings[name], used = _read_landings(name, runs, window_start, headers, fetch, default_branch, (CALLS_PER_REPORT - calls) // share, deadline)
+            calls += used
+            share -= 1
+    return FleetCiTime(window_start, rows, jobs, landings, calls)
 
 
 def table_cells(name: str, fleet: FleetCiTime) -> tuple[str, ...]:
@@ -145,7 +159,7 @@ def table_cells(name: str, fleet: FleetCiTime) -> tuple[str, ...]:
         return (name, "0", *[DASH] * (len(COLUMNS) - 2))
     jobs = fleet.jobs.get(name)
     walls = (str(reading.commits), _duration(reading.median), _duration(reading.p90), _breach(reading.median, jobs), reading.red.cell(), reading.red_on_main.cell(), str(reading.reruns), str(reading.green_on_rerun))
-    return (name, *walls, *fleet_job_time.table_cells(jobs))
+    return (name, *walls, *fleet_job_time.table_cells(jobs), *fleet_job_time.landing_cells(fleet.landings.get(name)))
 
 
 def _breach(median: timedelta, jobs: fleet_job_time.JobTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None) -> Breach:
@@ -197,9 +211,53 @@ def _duration(wall: timedelta) -> str:
     return output.format_duration(wall.total_seconds())
 
 
+def _read_landings(
+    name: str, runs: list[_Run], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
+) -> tuple[fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None, int]:
+    """The cost of a sample of the pull requests merged in the window that `runs` has a run of, within `budget` calls: one
+    for the pulls listing, the rest for the jobs of their runs; None when none was merged."""
+    if deadline.left() <= 0:
+        return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_TIME), 0
+    if budget < MIN_CALLS_PER_LANDING_READ:
+        return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_CAP), 0
+    try:
+        body, _ = fetch(PULLS_URL.format(name=name), headers, _unreadable)
+        merged = _landings(body, runs, window_start, default_branch)
+    except CannotJudge:
+        return fleet_job_time.JobsUnread(fleet_job_time.UNREADABLE), 1
+    if not merged:
+        return None, 1
+    sample = fleet_job_time.evenly(merged, min(len(merged), fleet_job_time.COMMITS_PER_REPOSITORY))
+    reading, used = fleet_job_time.read_landing_time(name, sample, headers, fetch, deadline, budget - 1)
+    return reading, used + 1
+
+
+def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_branch: str) -> list[fleet_job_time.Landing]:
+    """The pull requests of the listing merged into the default branch since the window began that have a finished run
+    in `runs`, each with those runs and its merge commit's push run; anything else is unreadable."""
+    by_pull: dict[int, list[_Run]] = defaultdict(list)
+    pushes: dict[str, list[_Run]] = defaultdict(list)
+    for run in filter(lambda run: run.finished, runs):
+        if run.event == PUSH and run.branch == default_branch:
+            pushes[run.sha].append(run)
+        for number in run.pulls:
+            by_pull[number].append(run)
+    try:
+        landings = []
+        for entry in json.loads(body):
+            merged = ci_time.parsed_moment(entry["merged_at"])
+            if merged is None or merged < window_start or entry["base"]["ref"] != default_branch or not by_pull[entry["number"]]:
+                continue
+            landed = [*by_pull[entry["number"]], *pushes[entry["merge_commit_sha"]]]
+            landings.append(fleet_job_time.Landing(tuple(run.run_id for run in landed), min(run.created for run in landed), merged))
+        return landings
+    except (ValueError, KeyError, TypeError, RecursionError) as error:
+        raise _unreadable(error) from error
+
+
 def _read_repository(
     name: str, window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
-) -> tuple[WeeklyCiTime | PartlyRead, list[fleet_job_time.CommitToSample], int]:
+) -> tuple[WeeklyCiTime | PartlyRead, list[fleet_job_time.CommitToSample], list[_Run], int]:
     runs: dict[int, _Run] = {}
     pages = 0
     try:
@@ -215,13 +273,13 @@ def _read_repository(
                     break
                 return _read(runs, default_branch, pages)
     except CannotJudge:
-        return PartlyRead(UNREADABLE), [], pages
-    return PartlyRead(f"{output.counted(pages, 'page')} read"), [], pages
+        return PartlyRead(UNREADABLE), [], [], pages
+    return PartlyRead(f"{output.counted(pages, 'page')} read"), [], [], pages
 
 
-def _read(runs: dict[int, _Run], default_branch: str, pages: int) -> tuple[WeeklyCiTime, list[fleet_job_time.CommitToSample], int]:
+def _read(runs: dict[int, _Run], default_branch: str, pages: int) -> tuple[WeeklyCiTime, list[fleet_job_time.CommitToSample], list[_Run], int]:
     commits = _counted_commits(list(runs.values()))
-    return _weekly(list(runs.values()), commits, default_branch), [_sampled(commit) for commit in commits if all(run.attempt == 1 for run in commit)], pages
+    return _weekly(list(runs.values()), commits, default_branch), [_sampled(commit) for commit in commits if all(run.attempt == 1 for run in commit)], list(runs.values()), pages
 
 
 def _unreadable(error: Exception) -> CannotJudge:
@@ -271,7 +329,8 @@ def _run(entry: Mapping[str, object], created: datetime) -> _Run | None:
     if updated is None or not numbers_typed or not isinstance(sha, str) or not isinstance(branch, str):
         raise _unreadable(ValueError(entry))
     conclusion = entry["conclusion"]
-    return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt)
+    pulls = tuple(pull["number"] for pull in entry.get("pull_requests") or [])
+    return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt, pulls)
 
 
 def _counted_commits(runs: list[_Run]) -> list[list[_Run]]:
