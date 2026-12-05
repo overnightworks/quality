@@ -1,7 +1,7 @@
 """The jobs of the last-ended runs of a sample of a repository's commits: the median chain of jobs waiting on each other
 and the median wait that is left of the commit's wall, the 90th percentile of the time a job waited for a runner, counted
 apart from its running time, and every job whose running time is above twelve minutes at the 90th percentile; and the
-jobs of every run of a sample of its landings: the minutes a landing costs, its runs and the wait from first run to merge."""
+jobs of every run of a sample of its landings: the minutes a landing costs, its runs and the wait from first commit to merge."""
 
 import json
 from collections import defaultdict
@@ -53,10 +53,9 @@ class Landing:
 
 @dataclass(frozen=True)
 class LandingTime:
-    """What the sampled landings come to: how many were read, the mean running time of every started job of all their runs,
+    """What the sampled landings come to: the mean running time of every started job of all their runs,
     the mean number of those runs and the median from the first commit of the pull request to its merge."""
 
-    landings: int
     minutes: timedelta
     runs: float
     wait: timedelta
@@ -173,7 +172,7 @@ def read_landing_time(
         return JobsCut(CUT_BY_TIME if deadline.left() <= 0 else CUT_BY_CAP), calls
     if not minutes:
         return JobsUnread(UNREADABLE), calls
-    return LandingTime(len(minutes), sum(minutes, timedelta()) / len(minutes), sum(runs) / len(runs), ci_time.nearest_rank(waits, MEDIAN)), calls
+    return LandingTime(sum(minutes, timedelta()) / len(minutes), sum(runs) / len(runs), ci_time.nearest_rank(waits, MEDIAN)), calls
 
 
 def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[str, str, str]:

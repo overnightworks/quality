@@ -121,7 +121,7 @@ def test_a_landing_that_does_not_fit_the_budget_is_cut_by_the_call_cap_and_costs
 def test_the_landings_after_the_one_that_fills_the_budget_are_left_unread():
     """FLEET-154."""
     reading, calls = read_landings(1, 2, budget=3)
-    assert (reading.landings, calls) == (1, 2)
+    assert (reading.runs, calls) == (1.0, 2)
 
 
 def seconds(count):
