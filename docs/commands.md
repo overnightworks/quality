@@ -392,10 +392,12 @@ percentile, the slowest first, or `none`.
 - FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
 - FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
 - FLEET-143: A sampled commit whose jobs listing cannot be read, or lists fewer than its `total_count` of jobs, is left out of the jobs sample, and `Jobs sampled` counts the commits whose listing was read.
-- FLEET-152: After the jobs sample, the report reads one listing of the closed pull requests and samples at most 10 merged into the default branch since the window began that have a pull_request run in the window, spread evenly.
+- FLEET-152: After the jobs sample, the report reads one listing of the closed pull requests of each repository and samples from those merged into the default branch since the window began that have a pull_request run in the window, spread evenly.
+- FLEET-161: The sample has the same size in every repository, the most of up to 10 landings that all fit the calls the cap leaves, and one landing from each of the cheapest repositories when not even that fits.
+- FLEET-162: The requests of the landing columns go out six at a time, because the deadline does not allow their number one by one.
 - FLEET-160: A run is a pull request's when it ran on the pull request's head branch between its opening and its merge, because GitHub empties `pull_requests` of the runs of a merged pull request.
 - FLEET-153: For each sampled landing the report reads its first commit and the jobs listing of every attempt of each of those runs created in the window and of its merge commit's push run, while its deadline allows.
-- FLEET-154: A landing whose reads do not all fit the calls the report's cap of 600 leaves, or one of whose reads fails or lists fewer than its `total_count` of jobs, is left out.
+- FLEET-154: A landing the report's cap of 600 calls leaves no room to read whole is not sampled, and one of whose reads fails or lists fewer than its `total_count` of jobs is left out.
 - FLEET-155: `Minutes per landing` is the mean over the sampled landings of the running time, completion less start, of every job of those runs that started, green, red and cancelled alike, queue time excluded.
 - FLEET-156: `Runs per landing` is the mean over the sampled landings of the number of those runs, the push run included, to one decimal.
 - FLEET-157: `Landing wait` is the median over the sampled landings of the time from the pull request's first commit to its merge.

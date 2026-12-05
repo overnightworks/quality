@@ -1,6 +1,7 @@
 """The weekly CI time of a repository: its runs read from GitHub, grouped by head commit and counted."""
 
 import json
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -503,6 +504,22 @@ def test_a_landing_sample_the_deadline_stops_before_its_first_call_is_not_sample
     """FLEET-159."""
     reading, fetch = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": [pull(7, 500)]}, seconds_per_call=5, seconds_left=10)
     assert (landing_cells(reading), len(fetch.urls)) == (("not sampled · time limit",) * 3, 2)
+
+
+def test_the_requests_of_two_landings_are_in_flight_together():
+    """FLEET-162: each jobs read waits for the other's, which only meets when they overlap."""
+    meeting = threading.Barrier(2, timeout=10)
+    clock = Clock()
+    runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
+    answers = Runs({"o/a": runs}, {1: [job("tests", ran=60)], 2: [job("tests", ran=60)]}, {}, {}, {"o/a": [pull(7, 500), pull(8, 600)]}, clock=clock)
+
+    def fetch(url, headers, unreadable):
+        if "filter=all" in url:
+            meeting.wait()
+        return answers(url, headers, unreadable)
+
+    reading = read_fleet_ci_time(("o/a",), TODAY, "", fetch, DEFAULT_BRANCH, RunDeadline(1e9, clock))
+    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
 
 
 def jobs_read(fetch):

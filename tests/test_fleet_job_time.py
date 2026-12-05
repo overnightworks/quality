@@ -9,15 +9,17 @@ import pytest
 from quality.deadline import RunDeadline
 from quality.fleet_job_time import (
     COMMITS_PER_REPOSITORY,
-    CUT_BY_CAP,
+    CUT_BY_TIME,
     CommitToSample,
     JobsCut,
     JobsUnread,
     JobTime,
     Landing,
     evenly,
+    fitting_landings,
+    landing_time,
     read_job_time,
-    read_landing_time,
+    read_landing,
     sample_size,
     table_cells,
 )
@@ -103,25 +105,51 @@ def test_a_repository_none_of_whose_listings_can_be_read_shows_cannot_read_jobs(
     assert (reading, calls) == (JobsUnread("cannot read jobs"), 2)
 
 
-def read_landings(*landings, budget):
-    """The read of landings of one run each, every first commit authored at START and every run of 60 seconds of one job, within `budget` calls."""
+def landings_of(runs_each, count):
+    return [Landing(number, tuple(range(runs_each)), START + timedelta(seconds=number), START + timedelta(seconds=600)) for number in range(count)]
+
+
+def sampled_numbers(sample):
+    return {name: [landing.number for landing in landings] for name, landings in sample.items()}
+
+
+def test_every_repository_gets_the_same_number_of_landings_spread_evenly_the_most_that_all_fit():
+    """FLEET-161."""
+    candidates = {"o/heavy": landings_of(17, 20), "o/light": landings_of(2, 20)}
+    sample = fitting_landings(candidates, budget=6 * 18 + 6 * 3)
+    assert sampled_numbers(sample) == {"o/heavy": [1, 5, 8, 11, 15, 18], "o/light": [1, 5, 8, 11, 15, 18]}
+
+
+def test_a_budget_that_fits_no_landing_of_every_repository_gives_one_each_to_the_cheapest_repositories():
+    """FLEET-161."""
+    candidates = {"o/heavy": landings_of(17, 3), "o/light": landings_of(2, 3), "o/middle": landings_of(5, 3)}
+    assert sampled_numbers(fitting_landings(candidates, budget=10)) == {"o/light": [1], "o/middle": [1]}
+
+
+def test_a_repository_with_fewer_landings_than_the_sample_gives_all_of_them():
+    """FLEET-152."""
+    assert sampled_numbers(fitting_landings({"o/a": landings_of(1, 2)}, budget=100)) == {"o/a": [0, 1]}
+
+
+def read_one(landing, deadline_seconds=1e9):
     commit = json.dumps([{"commit": {"author": {"date": START.isoformat()}}}]).encode()
 
     def fetch(url, headers, unreadable):
         return (commit if "/commits?" in url else json.dumps({"jobs": [job(ran=60)]}).encode()), Message()
 
-    return read_landing_time("o/a", [Landing(number, (number,), START, START + timedelta(seconds=600)) for number in landings], {}, fetch, RunDeadline(1e9, Clock()), budget)
+    return read_landing("o/a", landing, {}, fetch, RunDeadline(deadline_seconds, Clock()))
 
 
-def test_a_landing_that_does_not_fit_the_budget_is_cut_by_the_call_cap_and_costs_no_call():
-    """FLEET-154, FLEET-159."""
-    assert read_landings(1, budget=1) == (JobsCut(CUT_BY_CAP), 0)
+def test_the_landings_read_are_averaged_and_one_the_deadline_cut_leaves_the_others_standing():
+    """FLEET-155, FLEET-156, FLEET-157."""
+    first, second = (read_one(landing) for landing in landings_of(1, 2))
+    mean = landing_time([first, second, JobsCut(CUT_BY_TIME)])
+    assert (mean.minutes, mean.runs, mean.wait) == (seconds(60), 1.0, seconds(600))
 
 
-def test_the_landings_after_the_one_that_fills_the_budget_are_left_unread():
-    """FLEET-154."""
-    reading, calls = read_landings(1, 2, budget=3)
-    assert (reading.runs, calls) == (1.0, 2)
+def test_a_landing_the_deadline_spent_before_its_first_call_is_cut_by_the_time_limit():
+    """FLEET-159."""
+    assert landing_time([read_one(landings_of(1, 1)[0], deadline_seconds=0)]) == JobsCut(CUT_BY_TIME)
 
 
 def seconds(count):

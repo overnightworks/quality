@@ -6,6 +6,7 @@ import json
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from email.message import Message
@@ -27,7 +28,7 @@ RED_CONCLUSIONS = frozenset({"failure", "timed_out"})
 CANCELLED, SUCCESS = "cancelled", "success"
 UNREADABLE = "cannot read CI time"
 MEDIAN, P90 = 50, 90
-MIN_CALLS_PER_LANDING_READ = 3
+LANDING_WORKERS = 6
 COLUMNS = (
     "Repo", "Commits", "Median", "p90", "Breach", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Chain", "Waiting", "Queue p90", "Over 12 min",
     "Minutes per landing", "Runs per landing", "Landing wait",
@@ -139,13 +140,8 @@ def read_fleet_ci_time(
         elif runs:
             jobs[name] = fleet_job_time.JobsCut(fleet_job_time.CUT_BY_CAP)
         share -= bool(runs)
-    landings = {}
-    share = sum(bool(runs) for runs in window_runs.values())
-    for name, runs in window_runs.items():
-        if runs:
-            landings[name], used = _read_landings(name, runs, window_start, headers, fetch, default_branch, (CALLS_PER_REPORT - calls) // share, deadline)
-            calls += used
-            share -= 1
+    landings, used = _read_landings(window_runs, window_start, headers, fetch, default_branch, CALLS_PER_REPORT - calls, deadline)
+    calls += used
     return FleetCiTime(window_start, rows, jobs, landings, calls)
 
 
@@ -211,24 +207,44 @@ def _duration(wall: timedelta) -> str:
 
 
 def _read_landings(
-    name: str, runs: list[_Run], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
-) -> tuple[fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None, int]:
-    """The cost of a sample of the pull requests merged in the window that `runs` has a run of, within `budget` calls: one
-    for the pulls listing, the rest for the first commit and the jobs of the runs of each; None when none was merged."""
+    window_runs: Mapping[str, list[_Run]], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
+) -> tuple[dict[str, fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None], int]:
+    """The cost of a sample of the pull requests merged in the window, per repository with runs, within `budget` calls: one
+    for each repository's pulls listing, then the same number of landings from each, as many as fit; None for a repository
+    with none merged. The requests go out together, since their number is more than the deadline allows one by one."""
+    named = [name for name, runs in window_runs.items() if runs]
+    landings: dict[str, fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None] = {name: fleet_job_time.JobsCut(fleet_job_time.CUT_BY_CAP) for name in named}
+    listed_names = named[:budget]
+    with ThreadPoolExecutor(max_workers=LANDING_WORKERS) as pool:
+        listed = dict(zip(listed_names, pool.map(lambda name: _pulled_landings(name, window_runs[name], window_start, headers, fetch, default_branch, deadline), listed_names), strict=True))
+        candidates = {name: found for name, found in listed.items() if isinstance(found, list) and found}
+        landings.update({name: None if isinstance(found, list) else found for name, found in listed.items() if name not in candidates})
+        chosen = fleet_job_time.fitting_landings(candidates, budget - len(listed_names))
+        tasks = [(name, landing) for name, sample in chosen.items() for landing in sample]
+        read = list(pool.map(lambda task: fleet_job_time.read_landing(task[0], task[1], headers, fetch, deadline), tasks))
+    landings.update(_landing_times(chosen, tasks, read))
+    calls = sum(not isinstance(found, fleet_job_time.JobsCut) for found in listed.values()) + sum(landing.calls for (_, landing), reading in zip(tasks, read, strict=True) if not isinstance(reading, fleet_job_time.JobsCut))
+    return landings, calls
+
+
+def _landing_times(
+    chosen: Mapping[str, list[fleet_job_time.Landing]], tasks: list[tuple[str, fleet_job_time.Landing]], read: list[fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut]
+) -> dict[str, fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut]:
+    """Each repository's landing readings, its means and median."""
+    return {name: fleet_job_time.landing_time([reading for (owner, _), reading in zip(tasks, read, strict=True) if owner == name]) for name in chosen}
+
+
+def _pulled_landings(
+    name: str, runs: list[_Run], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, deadline: RunDeadline
+) -> list[fleet_job_time.Landing] | fleet_job_time.JobsUnread | fleet_job_time.JobsCut:
+    """The merged pull requests of `name` that `runs` has runs of, or why they are not read."""
     if deadline.left() <= 0:
-        return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_TIME), 0
-    if budget < MIN_CALLS_PER_LANDING_READ:
-        return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_CAP), 0
+        return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_TIME)
     try:
         body, _ = fetch(PULLS_URL.format(name=name), headers, _unreadable)
-        merged = _landings(body, runs, window_start, default_branch)
+        return _landings(body, runs, window_start, default_branch)
     except CannotJudge:
-        return fleet_job_time.JobsUnread(fleet_job_time.UNREADABLE), 1
-    if not merged:
-        return None, 1
-    sample = fleet_job_time.evenly(merged, min(len(merged), fleet_job_time.COMMITS_PER_REPOSITORY))
-    reading, used = fleet_job_time.read_landing_time(name, sample, headers, fetch, deadline, budget - 1)
-    return reading, used + 1
+        return fleet_job_time.JobsUnread(fleet_job_time.UNREADABLE)
 
 
 def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_branch: str) -> list[fleet_job_time.Landing]:

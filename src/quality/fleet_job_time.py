@@ -50,6 +50,11 @@ class Landing:
     created: datetime
     merged: datetime
 
+    @property
+    def calls(self) -> int:
+        """The requests reading it takes: its first commit and the jobs of each run."""
+        return len(self.run_ids) + 1
+
 
 @dataclass(frozen=True)
 class LandingTime:
@@ -147,32 +152,42 @@ def read_job_time(
     return JobTime(read, _at_percent(chains, MEDIAN), _at_percent(waits, MEDIAN), _at_percent(queues, QUEUE), _over_limit(durations)), calls
 
 
-def read_landing_time(
-    name: str, landings: Sequence[Landing], headers: Mapping[str, str], fetch: JobsFetch, deadline: RunDeadline, budget: int
-) -> tuple[LandingTime | JobsUnread | JobsCut, int]:
-    """The landings' numbers over those read whole before the deadline and within `budget` calls, and the calls made; a
-    landing with a listing that cannot be read is left out, no landing read is JobsUnread, and none attempted is JobsCut."""
-    minutes: list[timedelta] = []
-    runs: list[int] = []
-    waits: list[timedelta] = []
-    calls = 0
-    for landing in landings:
-        if deadline.left() <= 0 or calls + len(landing.run_ids) + 1 > budget:
+def fitting_landings(candidates: Mapping[str, Sequence[Landing]], budget: int) -> dict[str, list[Landing]]:
+    """The landings to read within `budget` calls: the same number of them, spread evenly, from every repository that has
+    landings, the most of at most ten that all fit; when not even one each fits, one each from the cheapest repositories."""
+    for size in range(COMMITS_PER_REPOSITORY, 0, -1):
+        sample = {name: evenly(landings, min(size, len(landings))) for name, landings in candidates.items()}
+        if sum(landing.calls for landings in sample.values() for landing in landings) <= budget:
+            return sample
+    cheapest = sorted(((evenly(landings, 1)[0], name) for name, landings in candidates.items()), key=lambda pair: (pair[0].calls, pair[1]))
+    fitting: dict[str, list[Landing]] = {}
+    for landing, name in cheapest:
+        if landing.calls > budget:
             break
-        calls += len(landing.run_ids) + 1
-        try:
-            first_commit = _first_commit(fetch(FIRST_COMMIT_URL.format(name=name, number=landing.number), headers, _unreadable)[0])
-            running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, _unreadable)[0]) for run_id in landing.run_ids]
-        except CannotJudge:
-            continue
-        minutes.append(sum(running, timedelta()))
-        runs.append(len(landing.run_ids))
-        waits.append(landing.merged - first_commit)
-    if not calls:
-        return JobsCut(CUT_BY_TIME if deadline.left() <= 0 else CUT_BY_CAP), calls
-    if not minutes:
-        return JobsUnread(UNREADABLE), calls
-    return LandingTime(sum(minutes, timedelta()) / len(minutes), sum(runs) / len(runs), ci_time.nearest_rank(waits, MEDIAN)), calls
+        budget -= landing.calls
+        fitting[name] = [landing]
+    return fitting
+
+
+def read_landing(name: str, landing: Landing, headers: Mapping[str, str], fetch: JobsFetch, deadline: RunDeadline) -> LandingTime | JobsUnread | JobsCut:
+    """What one landing costs: the running time of all its runs' jobs, those runs and the wait from its first commit to
+    its merge; JobsCut when the deadline is spent before its first call and JobsUnread when a listing cannot be read."""
+    if deadline.left() <= 0:
+        return JobsCut(CUT_BY_TIME)
+    try:
+        first_commit = _first_commit(fetch(FIRST_COMMIT_URL.format(name=name, number=landing.number), headers, _unreadable)[0])
+        running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, _unreadable)[0]) for run_id in landing.run_ids]
+    except CannotJudge:
+        return JobsUnread(UNREADABLE)
+    return LandingTime(sum(running, timedelta()), float(len(landing.run_ids)), landing.merged - first_commit)
+
+
+def landing_time(readings: Sequence[LandingTime | JobsUnread | JobsCut]) -> LandingTime | JobsUnread | JobsCut:
+    """The means and the median over the landings read; with none read, JobsCut when the deadline cut one, else JobsUnread."""
+    read = [reading for reading in readings if isinstance(reading, LandingTime)]
+    if not read:
+        return next((reading for reading in readings if isinstance(reading, JobsCut)), JobsUnread(UNREADABLE))
+    return LandingTime(sum((reading.minutes for reading in read), timedelta()) / len(read), sum(reading.runs for reading in read) / len(read), ci_time.nearest_rank([reading.wait for reading in read], MEDIAN))
 
 
 def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[str, str, str]:
