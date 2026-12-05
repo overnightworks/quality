@@ -1155,6 +1155,27 @@ It applies these rules:
 
   Ruled by the operator: the rules are red from the release that ships them, with no report-only phase; `assert` (S101)
   is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13).
+
+  A finding that has no code route is cleared by an entry of `[[marker.allow]]` in `quality/config.toml`: a count of
+  findings in one file, held until a date. quality sets no latest `until`.
+
+  - MARKERALLOW-1: Each entry has exactly `path`, `tool`, `rule`, `count`, `upstream`, `until`, `item`, `date` and `reason`, and one entry stands per `path`, `tool` and `rule`.
+  - MARKERALLOW-2: `path` is the exact tracked path of one file, `tool` is `python-security` or `sonar`, `reason` is one line, and `item` and `date` are the operator's ruling.
+  - MARKERALLOW-3: `rule` is an `S` code other than S603 and S606, the codes of the process owner, for `python-security`, and a Sonar rule key `<repository>:S<digits>`, like `python:S4790`, for `sonar`.
+  - MARKERALLOW-4: `count` is a whole number of at least 1, `upstream` an `https` URL of the issue or documentation that keeps the gap open, and `until` a TOML date without a time.
+  - MARKERALLOW-5: A malformed entry is exit `2`, naming it by its position (`[[marker.allow]] entry 2`); a repeated `path`, `tool` and `rule` is exit `2` too, naming the repeated identity.
+  - MARKERALLOW-6: `quality check` reads the table as its own, so a refused table refuses only `python-security`; the verdict and the door read it with the whole config.
+  - MARKERALLOW-7: A `python-security` entry counts the findings of its `rule` in its `path` that neither the test exemption nor a reasoned `noqa` clears.
+  - MARKERALLOW-8: When their number equals `count` and today (UTC) is no later than `until`, each is cleared and stands as an [`allowed` row](output.md#notes) on its line, which a clean row counts.
+  - MARKERALLOW-9: More than `count`: none is cleared, each stays red, and its fix names `count`.
+  - MARKERALLOW-10: Fewer than `count` but at least one: they are cleared, and the entry is a `can fall` finding at `quality/config.toml`, with the fix to lower `count` to the number found.
+  - MARKERALLOW-11: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it.
+  - MARKERALLOW-12: After `until` each finding is red again, its fact ending `exception ran out on <until> (<item>)`.
+  - MARKERALLOW-13: `can fall` and `unused` are findings, so the run is red.
+  - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it.
+
+  A new entry, a higher `count` and a later `until` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-96 to
+  VERDICT-99). An entry clears quality's finding only, and a caller whose own ruff selects the code still sees it.
 - `python-print` judges:
   - PRINT-1: `T201` (`print`) and `T203` (`pprint`)
   - PRINT-2: from `python-security`'s run, over the same files, with the same deafness to the repository's ruff settings

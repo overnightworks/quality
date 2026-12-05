@@ -24,6 +24,7 @@ from tests.support.architecture import (
 )
 from tests.support.baselines import adapter_table, spec_table, twin_table
 from tests.support.generated_files import generated_config
+from tests.support.marker_allowances import marker_config
 from tests.support.verdict import declaration, gate_config, job, verdict_of
 from tests.support.verdict_renames import moved_in_head
 
@@ -34,6 +35,9 @@ PRESENTATOR = "overnightworks/agent-presentator#371 of 2026-10-21"
 TEST_A, TEST_B = "tests/test_a.py", "tests/test_b.py"
 TEST_OLD, TEST_NEW = "tests/test_old.py", "tests/test_new.py"
 GRADIO = "        reason: gradio caps pillow<13; no image input"
+MARKED = "python-security S307 in src/p/a.py"
+MARKER_REASON = "        reason: the advisory server states only md5"
+LATER_RULING, LATER_UNTIL = datetime.date(2026, 11, 12), datetime.date(2027, 12, 31)
 
 
 def kind(base_config, head_config, baselines=("", ""), imports=(None, None), *, id):
@@ -155,6 +159,10 @@ SELF_DECLARED_KINDS = [
     kind(CHECKS + allowance_config(), CHECKS + allowance_config(until=datetime.date(2027, 7, 31), date=datetime.date(2026, 11, 2)),
          id="an advisory allowance extended"),
     kind(CHECKS, CHECKS + generated_config(), id="a generated file"),
+    kind(CHECKS, CHECKS + marker_config(), id="a marker allowance added"),
+    kind(CHECKS, CHECKS + marker_config(tool="sonar", rule="python:S4790"), id="a sonar entry added"),
+    kind(CHECKS + marker_config(), CHECKS + marker_config(count=2, date=LATER_RULING), id="a marker allowance raised"),
+    kind(CHECKS + marker_config(), CHECKS + marker_config(until=LATER_UNTIL, date=LATER_RULING), id="a marker allowance extended"),
 ]
 PRINTED = {
     "a mandatory job removed": ['    ! mandatory job "B" removed'],
@@ -191,6 +199,12 @@ PRINTED = {
     "a secret allowance added": [f"    ! secret allowance adds api-key in src/app.py{output.SEPARATOR}sha256 aaaaaaaaaaaa"],
     "an advisory allowance added": [f"    ! advisory allowance adds {QWEN} until 2027-01-31 · {PRESENTATOR}", GRADIO],
     "an advisory allowance extended": [f"    ! advisory allowance extends {QWEN} to 2027-07-31 · overnightworks/agent-presentator#371 of 2026-11-02", GRADIO],
+    "a marker allowance added": [f"    ! marker allowance adds {MARKED} · 1 until 2027-06-30 · #768 of 2026-11-11", MARKER_REASON],
+    "a sonar entry added": [
+        "    ! marker allowance adds sonar python:S4790 in src/p/a.py · 1 until 2027-06-30 · #768 of 2026-11-11", MARKER_REASON
+    ],
+    "a marker allowance raised": [f"    ! marker allowance raises {MARKED} to 2 · #768 of 2026-11-12", MARKER_REASON],
+    "a marker allowance extended": [f"    ! marker allowance extends {MARKED} to 2027-12-31 · #768 of 2026-11-12", MARKER_REASON],
     "a generated file": [
         "    ! size leaves out generated file frontend/src/lib/api/types.ts · #174 of 2026-10-30",
         "        reason: written by scripts/generate_types.py, proven by its --check",
@@ -200,7 +214,7 @@ PRINTED = {
 
 @pytest.mark.parametrize(("base_config", "head_config", "baselines", "imports"), UNDECLARED_KINDS + SELF_DECLARED_KINDS)
 def test_each_loosening_stands_under_its_row_as_its_what(request, base_config, head_config, baselines, imports):
-    """VERDICT-53."""
+    """VERDICT-53, VERDICT-96, VERDICT-97, VERDICT-99."""
     lines = printed(judged(base_config, head_config, baselines, imports))
     assert lines == PRINTED[request.node.callspec.id]
 
@@ -235,6 +249,61 @@ def test_a_later_until_without_a_later_date_is_undeclared_with_its_fix():
             "its item and a date after 2026-10-21"
         ),
     ]
+
+
+LATER_DATE_FIX_LINE = "        fix: write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after 2026-11-11"
+UNDECLARED_MARKER_CHANGES = {
+    "a raised count": (
+        {"count": 2}, [f"    ! marker allowance raises {MARKED} to 2", LATER_DATE_FIX_LINE.format(change="higher count")],
+    ),
+    "a later until": (
+        {"until": LATER_UNTIL},
+        [f"    ! marker allowance extends {MARKED} to 2027-12-31", LATER_DATE_FIX_LINE.format(change="later until")],
+    ),
+    "both on the date of the base entry": (
+        {"count": 2, "until": LATER_UNTIL},
+        [
+            f"    ! marker allowance raises {MARKED} to 2", LATER_DATE_FIX_LINE.format(change="higher count"),
+            f"    ! marker allowance extends {MARKED} to 2027-12-31", LATER_DATE_FIX_LINE.format(change="later until"),
+        ],
+    ),
+    "an earlier date": (
+        {"count": 2, "date": datetime.date(2026, 11, 10)},
+        [f"    ! marker allowance raises {MARKED} to 2", LATER_DATE_FIX_LINE.format(change="higher count")],
+    ),
+}
+
+
+@pytest.mark.parametrize(("changes", "lines"), UNDECLARED_MARKER_CHANGES.values(), ids=UNDECLARED_MARKER_CHANGES.keys())
+def test_a_raised_count_or_a_later_until_without_a_later_date_is_undeclared_with_its_fix(changes, lines):
+    """VERDICT-84, VERDICT-97, VERDICT-99: a marker allowance whose count or until the head raises is declared only by a
+    date later than the base entry's; otherwise its line is undeclared, with the later-date fix beneath."""
+    assert printed(judged(CHECKS + marker_config(), CHECKS + marker_config(**changes), ("", ""), (None, None))) == lines
+
+
+MARKER_CHANGES_THAT_LOOSEN_NOTHING = {
+    "a lower count": ({"count": 3}, {"count": 2}),
+    "an earlier until": ({}, {"until": datetime.date(2027, 1, 31)}),
+    "a changed upstream": ({}, {"upstream": "https://example.org/other"}),
+    "a changed reason": ({}, {"reason": "reworded"}),
+    "a changed item": ({}, {"item": "#9"}),
+    "a changed date": ({}, {"date": datetime.date(2026, 12, 1)}),
+    "a deleted entry": ({}, None),
+}
+
+
+@pytest.mark.parametrize(("base", "head"), MARKER_CHANGES_THAT_LOOSEN_NOTHING.values(), ids=MARKER_CHANGES_THAT_LOOSEN_NOTHING.keys())
+def test_a_marker_allowance_loosens_nothing_by_a_lower_count_an_earlier_until_a_changed_text_or_a_deletion(base, head):
+    """VERDICT-98: a lower count, an earlier until, a changed upstream, reason, item or date and a deleted entry loosen nothing."""
+    head_text = "" if head is None else marker_config(**head)
+    assert printed(judged(CHECKS + marker_config(**base), CHECKS + head_text, ("", ""), (None, None))) == []
+
+
+@pytest.mark.parametrize("changes", [{"path": "src/p/b.py"}, {"tool": "sonar", "rule": "python:S4790"}, {"rule": "S324"}], ids=["path", "tool", "rule"])
+def test_a_changed_path_tool_or_rule_is_a_new_marker_allowance(changes):
+    """VERDICT-98: a changed path, tool or rule is a new entry, so it needs its own ruling."""
+    (line, _reason) = printed(judged(CHECKS + marker_config(), CHECKS + marker_config(**changes), ("", ""), (None, None)))
+    assert line.startswith("    ! marker allowance adds ")
 
 
 @pytest.mark.parametrize(
