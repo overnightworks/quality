@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.message import Message
+from itertools import accumulate, takewhile
 
 from quality import ci_time, output
 from quality.deadline import RunDeadline
@@ -160,13 +161,9 @@ def fitting_landings(candidates: Mapping[str, Sequence[Landing]], budget: int) -
         if sum(landing.calls for landings in sample.values() for landing in landings) <= budget:
             return sample
     cheapest = sorted(((evenly(landings, 1)[0], name) for name, landings in candidates.items()), key=lambda pair: (pair[0].calls, pair[1]))
-    fitting: dict[str, list[Landing]] = {}
-    for landing, name in cheapest:
-        if landing.calls > budget:
-            break
-        budget -= landing.calls
-        fitting[name] = [landing]
-    return fitting
+    costs = accumulate(landing.calls for landing, _ in cheapest)
+    fitting = takewhile(lambda pair: pair[1] <= budget, zip(cheapest, costs, strict=True))
+    return {name: [landing] for (landing, name), _ in fitting}
 
 
 def read_landing(name: str, landing: Landing, headers: Mapping[str, str], fetch: JobsFetch, deadline: RunDeadline) -> LandingTime | JobsUnread | JobsCut:
