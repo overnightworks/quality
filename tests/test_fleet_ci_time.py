@@ -416,7 +416,8 @@ def test_at_most_ten_landings_are_sampled_spread_evenly():
     pulls = [pull(number, number * 100 + 50, f"m{number}") for number in range(1, 15)]
     _, fetch = read({"o/a": runs}, pulls={"o/a": pulls})
     asked = {int(url.split("/pulls/")[1].split("/commits")[0]) for url in fetch.urls if "/commits?" in url}
-    assert (len(asked), {1, 14} <= asked) == (10, True)
+    assert len(asked) == 10
+    assert {1, 14} <= asked
 
 
 @pytest.mark.parametrize(
