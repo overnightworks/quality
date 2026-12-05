@@ -4,12 +4,12 @@ import os
 import re
 import shutil
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path, PurePosixPath
 
-from quality import DISTRIBUTION, checkout, installation, process
+from quality import DISTRIBUTION, checkout, installation, layout, process
 from quality.config import SECRETS_ALLOW, Allowance, secret_allowance_entry
 from quality.config_entries import CONFIG_PATH, entry_name
 from quality.deadline import RunDeadline
@@ -57,6 +57,7 @@ MISE_CEILING_VARIABLE = "MISE_CEILING_PATHS"
 ACTIONLINT_CONFIG = Path(__file__).with_name("actionlint.yaml")
 ZIZMOR_CONFIG = Path(__file__).with_name("zizmor.yml")
 GITLEAKS_CONFIG = Path(__file__).with_name("gitleaks.toml")
+TREE_TAG = "tree"  # a rule of quality's own config with this tag judges a tree and never history
 VET_TIMEOUT_SECONDS = 30  # a stalled gitleaks withholds the text and holds no refusal up
 # gitleaks answers clean for a text whose first bytes read as a binary type, so a text never opens with a scanner's bytes.
 VET_OPENING = "scanner stderr\n"
@@ -180,8 +181,70 @@ def scan_secrets(
         commits = process.git(["-C", str(source), "rev-list", "--count", head, "--"], COMMIT_COUNT_FAILURE, git_environment).strip()
         if not (commits.isascii() and commits.isdigit()):
             raise ScannerError(f"{COMMIT_COUNT_FAILURE}: git printed no number")
-        scan = run_gitleaks(binary, scratch, git_environment, source, [f"--log-opts={head}"], allowances, deadline, log)
+        history = run_gitleaks(binary, scratch, git_environment, source, [f"--log-opts={head}"], deadline, log)
+        leaks = [leak for leak in history if leak.allowance.rule not in tree_rules()]
+        tree = _head_tree_leaks(binary, scratch, git_environment, source, head, deadline, log)
+        scan = split_by_allowance([*leaks, *tree], allowances)
         return RuleResult(scan.findings, int(commits), False, (*scan.notes, *scan.unused))
+
+
+@cache
+def tree_rules() -> frozenset[str]:
+    """The ids of the rules quality's own gitleaks config tags `tree`. The report's tags are never read: a rule of
+    gitleaks' defaults that gets the same tag after a pin move must stay a rule of the history."""
+    rules = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8")).get("rules", [])
+    return frozenset(rule["id"] for rule in rules if TREE_TAG in rule.get("tags", []))
+
+
+def _head_tree_leaks(
+    binary: Path, scratch: Path, git_environment: dict[str, str], source: Path, head: str, deadline: RunDeadline,
+    log: ScannerLog,
+) -> list[Finding]:
+    """What the tree-tagged rules find in the tree of `head`. A scratch repository with no commit and that tree as its
+    index makes gitleaks read every file as an addition, so a finding has its real path and no commit."""
+    tree = process.git(["-C", str(source), "rev-parse", "--verify", f"{head}^{{tree}}"], f"cannot resolve the tree of {head}", git_environment).strip()
+    repository = scratch_repository(scratch / "tree", source / "objects", None, tree, git_environment)
+    leaks = run_gitleaks(binary, scratch, git_environment, repository, ["--pre-commit", "--staged"], deadline, log)
+    return without_tree_findings_in_tests([leak for leak in leaks if leak.allowance.rule in tree_rules()], tree_modes(repository, tree, git_environment))
+
+
+def scratch_repository(
+    destination: Path, object_store: Path, head: str | None, tree: str, git_environment: dict[str, str]
+) -> Path:
+    """A repository at `destination` that borrows only the objects of `object_store`, with HEAD at `head` (none for an
+    unborn one) and `tree` as its index, so nothing of the repository it came from can change what gitleaks reads."""
+    def git(*arguments: str) -> None:
+        process.git(["-C", str(destination), *arguments], f"git {arguments[0]} failed in the scratch repository", git_environment)
+
+    process.git(["init", "--quiet", "--template=", str(destination)], "cannot create the scratch repository", git_environment)
+    alternates = destination / ".git" / "objects" / "info" / "alternates"
+    alternates.parent.mkdir(parents=True, exist_ok=True)
+    alternates.write_text(f"{object_store}\n", encoding="utf-8")
+    if head is not None:
+        git("update-ref", "HEAD", head)
+    git("read-tree", tree)
+    return destination
+
+
+def tree_modes(repository: Path, tree: str, git_environment: dict[str, str]) -> dict[str, str]:
+    """Each path of `tree` with its mode, read under `git_environment`: the modes of the tree gitleaks scans, never
+    those of an index the caller's environment names."""
+    listing = process.git(["-C", str(repository), "ls-tree", "-r", "-z", "--end-of-options", tree], "cannot list the scanned tree", git_environment, encoding=None)
+    modes: dict[str, str] = {}
+    for record in filter(None, listing.split(b"\0")):
+        fields, tab, name = os.fsdecode(record).partition("\t")
+        mode = fields.split(" ")[0]
+        if not tab or not checkout.INDEX_MODE.fullmatch(mode):
+            raise ScannerError("cannot read the scanned tree: git ls-tree printed a record quality cannot read")
+        modes[name] = mode
+    return modes
+
+
+def without_tree_findings_in_tests(leaks: list[Finding], modes: Mapping[str, str]) -> list[Finding]:
+    """`leaks` without the findings of a tree-tagged rule in a file `test-import` judges; every other rule's finding in
+    such a file stays."""
+    tests = frozenset(layout.test_import_candidates(modes))
+    return [leak for leak in leaks if not (leak.allowance.rule in tree_rules() and leak.path in tests)]
 
 
 def _judging_arguments(scratch: Path, report: Path) -> list[str]:
@@ -195,14 +258,14 @@ def _judging_arguments(scratch: Path, report: Path) -> list[str]:
 
 def run_gitleaks(
     binary: Path, scratch: Path, git_environment: dict[str, str], source: Path, scope: list[str],
-    allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog = no_log,
-) -> SecretScan:
+    deadline: RunDeadline, log: ScannerLog = no_log,
+) -> list[Finding]:
     # No --redact: the report must carry Secret to be hashed. It lives only in the 0700 scratch directory.
     report = scratch / GITLEAKS_REPORT_NAME
     command = [str(binary), "git", "--no-banner", "--no-color", *scope, *_judging_arguments(scratch, report), "--", str(source)]
     scan = deadline.run_in_own_group(command, git_environment)
     log(GITLEAKS, scan.returncode, scan.stderr)
-    return _split_by_allowance(_reported_leaks(GITLEAKS_SCANNER, report, scan.returncode), allowances)
+    return _reported_leaks(GITLEAKS_SCANNER, report, scan.returncode)
 
 
 def _reported_leaks[T](scanner: _Scanner[T], report: Path, exit_code: int) -> list[T]:
@@ -309,7 +372,7 @@ def _read_report(report: Path) -> str:
         raise ScannerError(f"cannot read the {GITLEAKS} report: not UTF-8 at byte {error.start}") from None
 
 
-def _split_by_allowance(leaks: list[Finding], allowances: dict[Allowance, str]) -> SecretScan:
+def split_by_allowance(leaks: list[Finding], allowances: dict[Allowance, str]) -> SecretScan:
     used = {leak.allowance for leak in leaks}
     allowed = [
         Note(leak.path, NoteEvent.ALLOWED, f"{leak.allowance.rule}{SEPARATOR}{allowances[leak.allowance]}", leak.line)

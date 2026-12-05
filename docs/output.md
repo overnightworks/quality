@@ -118,7 +118,7 @@ rows, by area:
 - `secrets`:
   - ROW-24: a key is a `secret` finding whose fact names gitleaks' rule and, in history, the commit's first eight
     characters, never the value;
-  - ROW-25: a staged key names no commit;
+  - ROW-25: a staged key and a key of a rule judged in HEAD's tree name no commit;
   - ROW-26: its fix is lines to copy.
 - `workflows`:
   - ROW-27: actionlint's finding is `invalid` and zizmor's `insecure`, zizmor's fact naming its audit and its fix

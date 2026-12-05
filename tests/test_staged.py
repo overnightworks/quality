@@ -24,7 +24,7 @@ from tests.support.check import (
 from tests.support.door import CHECK_WORD, STAGED_WORDS, door_in, staged_door
 from tests.support.git_repositories import GIT_IDENTITY, git, head_commit, stage
 from tests.support.scanners import fake_gitleaks, run_deadline, serving
-from tests.support.secrets import FAKE_KEY, HOSTILE_FILE, OTHER_KEY, allow_config
+from tests.support.secrets import FAKE_KEY, HOSTILE_FILE, OTHER_KEY, PYTHON_PROJECT, WEAK_PASSWORD_PROBES, allow_config
 from tests.support.terminal import Terminal, without_sgr
 
 pytestmark = pytest.mark.integration
@@ -105,6 +105,25 @@ def test_a_repository_without_head_is_scanned(unborn_repo, installed_scanners):
     assert staged_door(unborn_repo) == 0
     stage(unborn_repo, {"config.txt": KEY_LINE})
     assert staged_door(unborn_repo) == 1
+
+
+@pytest.mark.scanner
+@pytest.mark.parametrize(
+    ("path", "content", "code"),
+    [
+        ("src/a.py", WEAK_PASSWORD_PROBES["constant named for an admin password"], 1),
+        ("tests/test_a.py", WEAK_PASSWORD_PROBES["constant named for an admin password"], 0),
+        ("tests/fixtures/a.py", WEAK_PASSWORD_PROBES["constant named for an admin password"], 1),
+        ("tests/test_a.py", f"KEY = '{FAKE_KEY}'\n", 1),
+    ],
+    ids=["weak password in src", "weak password in a project's tests", "weak password in a fixture", "key in a project's tests"],
+)
+def test_a_staged_weak_password_is_red_except_in_the_files_test_import_judges(build_repo, installed_scanners, path, content, code):
+    """SECRET-34, SECRET-36, SECRET-38: the tree-tagged rule judges the staged change, with test-import's boundary over the staged paths, and
+    the exemption never covers another rule."""
+    repo = build_repo(PYTHON_PROJECT)
+    stage(repo, {path: content})
+    assert staged_door(repo) == code
 
 
 @pytest.mark.scanner

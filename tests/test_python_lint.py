@@ -132,8 +132,8 @@ def test_a_finding_spanning_lines_is_judged_at_noqa_row(text, is_red):
 @pytest.mark.parametrize(
     ("source", "noqa_rows"),
     [
-        ('password = """\nhunter2\n"""  # noqa: S105 - a fixture value\n', []),
-        ('password = """\nhunter2\n"""\n', ["3"]),
+        ('path = """/tmp/a\nb\n"""  # noqa: S108 - a fixture value\n', []),
+        ('path = """/tmp/a\nb\n"""\n', ["3"]),
         ('x = eval(\n    "1"\n)  # noqa: S307 - a fixture value\n', ["1"]),
     ],
     ids=["noqa at a string's last line", "no noqa on a string", "noqa at a call's last line"],
@@ -145,10 +145,16 @@ def test_ruff_reports_noqa_row_at_the_last_line_of_a_multi_line_string_and_not_o
     assert [re.search(r"end line (\d+)", finding.fix)[1] for finding in verdict.findings] == noqa_rows
 
 
-@pytest.mark.parametrize("code", ["S101", "S105", "S106", "S107", "S311", "S314", "S603", "S607"])
+@pytest.mark.integration
+def test_a_password_text_at_a_name_is_no_python_security_finding(build_repo):
+    """SECURITY-31: S105 is not judged; a password text at a name is the secret scan's."""
+    assert flagged_paths(build_repo({"src/p/a.py": 'password = "hunter2"\n'})) == []
+
+
+@pytest.mark.parametrize("code", ["S101", "S106", "S107", "S311", "S314", "S603", "S607"])
 @pytest.mark.parametrize(("in_tests", "is_red"), [(True, False), (False, True)], ids=["test file", "other file"])
 def test_the_exempt_codes_are_green_only_in_a_test_file(code, in_tests, is_red):
-    """SECURITY-10: S101, S105 to S107, S311, S314, S603 and S607 are exempt in the files test-import judges alone."""
+    """SECURITY-10: S101, S106, S107, S311, S314, S603 and S607 are exempt in the files test-import judges alone."""
     finding = record(code=code, path="tests/test_a.py")
     test_files = frozenset({finding.path}) if in_tests else frozenset()
     assert bool(judged("x\n", finding, test_files)) is is_red

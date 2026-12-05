@@ -28,16 +28,16 @@ def scan_change(path: Path, deadline: RunDeadline, log: scanners.ScannerLog = sc
     object_store = Path(_git_output(path, "rev-parse", "--path-format=absolute", "--git-path", "objects"))
     with process.scratch_directory() as scratch:
         git_environment = process.attribute_free_git_environment(scratch / "home")
-        source = _scratch_repository(scratch / "source", object_store, head, staged_tree, git_environment)
+        source = scanners.scratch_repository(scratch / "source", object_store, head, staged_tree, git_environment)
         # A tree without quality/config.toml allows nothing.
         staged_config = process.read_blob(
             source, staged_tree, CONFIG_PATH, f"cannot look for {CONFIG_PATH} in the staged tree",
             f"{CONFIG_PATH} cannot be read from the staged tree", git_environment,
         )
         allowances = _staged_allowances(staged_config)
-        scan = scanners.run_gitleaks(
-            binary, scratch, git_environment, source, ["--pre-commit", "--staged"], allowances, deadline, log
-        )
+        leaks = scanners.run_gitleaks(binary, scratch, git_environment, source, ["--pre-commit", "--staged"], deadline, log)
+        modes = scanners.tree_modes(source, staged_tree, git_environment)
+        scan = scanners.split_by_allowance(scanners.without_tree_findings_in_tests(leaks, modes), allowances)
         return RuleResult(scan.findings, StagedExtent(_changed_files(source, git_environment)), False, scan.notes)
 
 
@@ -70,18 +70,3 @@ def _caller_git_environment() -> dict[str, str]:
 def _git_output(path: Path, *arguments: str) -> str:
     return process.git(["-C", str(path), *arguments], f"git {arguments[0]} failed", _caller_git_environment()).strip()
 
-
-def _scratch_repository(
-    destination: Path, object_store: Path, head: str | None, staged_tree: str, git_environment: dict[str, str]
-) -> Path:
-    def git(*arguments: str) -> None:
-        process.git(["-C", str(destination), *arguments], f"git {arguments[0]} failed in the scratch repository", git_environment)
-
-    process.git(["init", "--quiet", "--template=", str(destination)], "cannot create the scratch repository", git_environment)
-    alternates = destination / ".git" / "objects" / "info" / "alternates"
-    alternates.parent.mkdir(parents=True, exist_ok=True)
-    alternates.write_text(f"{object_store}\n", encoding="utf-8")
-    if head is not None:
-        git("update-ref", "HEAD", head)
-    git("read-tree", staged_tree)
-    return destination

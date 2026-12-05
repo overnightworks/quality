@@ -48,7 +48,11 @@ from tests.support.scanners import (
 from tests.support.secrets import (
     FAKE_KEY,
     HOSTILE_FILE,
+    NAMES_NOT_PASSWORDS,
     OTHER_KEY,
+    PASSWORD_RULE,
+    PYTHON_PROJECT,
+    WEAK_PASSWORD_PROBES,
     allow_config,
     assert_key_found,
     assert_no_value,
@@ -544,7 +548,8 @@ def test_a_planted_value_reaches_no_stream_of_a_verbose_run(
     repo = build_repo({"quality/config.toml": config_text} if config_text is not None else {})
     code = door_in(repo, CHECK_WORD, "-v", clock=lambda: 0.0)
     printed = capsys.readouterr()
-    assert (code, gitleaks_exit_rows(printed.out)) == (expected[0], [(scanners.GITLEAKS, expected[1])])
+    runs = 1 if expected[0] == 2 else 2  # the history run and the tree pass each print their row; a run that fails ends the scan
+    assert (code, gitleaks_exit_rows(printed.out)) == (expected[0], [(scanners.GITLEAKS, expected[1])] * runs)
     assert_no_value_or_summary(FAKE_KEY, printed.out + printed.err, summary)
     assert (served_scanners / "gitleaks.vetted").exists() == vetted
 
@@ -626,6 +631,84 @@ def test_gitleaks_real_stderr_stands_whole_under_v(build_repo, installed_scanner
     printed = capsys.readouterr()
     block = area_block(printed.out, Area.SECRETS)
     details = [line.detail for line in block if isinstance(line, DetailLine)]
-    assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, fact)]
+    runs = 1 if words == STAGED_WORDS else 2  # the check also runs the tree pass
+    assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, fact)] * runs
     assert any(said in detail for detail in details)
     assert FAKE_KEY not in printed.out + printed.err
+
+
+def secret_findings(repo: Path) -> list[tuple[str, str, str]]:
+    """The secret findings of the repository as (rule, location, fact)."""
+    return [(finding.allowance.rule, finding.location, finding.fact) for finding in rule_findings(repo, Rule.LEAK)]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize("source", WEAK_PASSWORD_PROBES.values(), ids=WEAK_PASSWORD_PROBES.keys())
+def test_a_weak_password_written_into_committed_python_is_a_secret_finding_without_a_commit(build_repo, installed_scanners, source):
+    """SECRET-32: a quoted text at a name whose last word is password, token or secret is found in a `.py` file of
+    HEAD's tree, and its row names no commit."""
+    ((rule, location, fact),) = secret_findings(build_repo({"src/a.py": source}))
+    assert (rule, location, "commit" in fact) == (PASSWORD_RULE, "src/a.py:1", False)
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize("source", NAMES_NOT_PASSWORDS.values(), ids=NAMES_NOT_PASSWORDS.keys())
+def test_a_name_or_a_pattern_at_a_keyword_is_no_weak_password(build_repo, installed_scanners, source):
+    """SECRET-33: a value that joins the keyword to another word, a pattern, or a bare keyword holding itself is clean."""
+    assert secret_findings(build_repo({"src/a.py": source})) == []
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_a_weak_password_in_a_markdown_file_is_clean(build_repo, installed_scanners):
+    """SECRET-32: the rule reads `.py` files alone."""
+    assert secret_findings(build_repo({"docs/a.md": WEAK_PASSWORD_PROBES["constant named for an admin password"]})) == []
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+@pytest.mark.parametrize(
+    ("path", "found"), [("tests/test_a.py", []), ("tests/fixtures/a.py", [PASSWORD_RULE])], ids=["a project's test file", "a project's fixture"]
+)
+def test_a_weak_password_is_clean_in_the_files_test_import_judges_and_red_in_a_fixture(build_repo, installed_scanners, path, found):
+    """SECRET-36, SECRET-38: the tests exemption is test-import's boundary, so `tests/fixtures/` is judged."""
+    repo = build_repo({**PYTHON_PROJECT, path: WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+    assert [rule for rule, _, _ in secret_findings(repo)] == found
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_an_aws_key_in_a_project_test_file_is_red(build_repo, installed_scanners):
+    """SECRET-36: the exemption covers the tree-tagged rule only."""
+    repo = build_repo({**PYTHON_PROJECT, "tests/test_a.py": f"KEY = '{FAKE_KEY}'\n"})
+    assert [rule for rule, _, _ in secret_findings(repo)] == ["aws-access-token"]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_a_weak_password_removed_in_a_later_commit_is_clean_and_a_key_in_an_old_commit_stays_red(build_repo, installed_scanners):
+    """SECRET-34, SECRET-35: the weak-password rule judges HEAD's tree, never history; every other rule still judges the history."""
+    repo = build_repo({"src/a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"], "old.txt": f"aws_access_key_id = {FAKE_KEY}\n"})
+    (repo / "src/a.py").write_text("PASSWORD_FILE = 'none'\n")
+    (repo / "old.txt").write_text("removed\n")
+    commit(repo, "remove both")
+    assert [(rule, location) for rule, location, _ in secret_findings(repo)] == [("aws-access-token", "old.txt:1")]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
+def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_reported_unused(build_repo, installed_scanners):
+    """SECRET-37: one split over both passes, so an entry the tree needs prints one allowed row and no unused row."""
+    value = "sommer2026"
+    repo = build_repo({"src/a.py": f"ADMIN_PASSWORD = '{value}'\n", "quality/config.toml": allow_config((PASSWORD_RULE, "src/a.py", value, "scenario"))})
+    assert (secret_findings(repo), [(note.event, note.location) for note in rule_notes(repo, Rule.LEAK)]) == ([], [(NoteEvent.ALLOWED, "src/a.py:1")])
+
+
+@pytest.mark.integration
+def test_every_tree_tagged_rule_is_one_the_gates_own_config_defines_with_the_tag():
+    """SECRET-35: the history run drops the rules quality's own config tags, read from that file and never from a report."""
+    rules = tomllib.loads(scanners.GITLEAKS_CONFIG.read_text(encoding="utf-8"))["rules"]
+    tagged = {rule["id"] for rule in rules if scanners.TREE_TAG in rule.get("tags", ())}
+    assert (scanners.tree_rules(), PASSWORD_RULE in tagged) == (tagged, True)
