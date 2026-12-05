@@ -2369,7 +2369,7 @@ does not read, and a section whose authority is missing or heads no rule are red
   (FLEET-18); v0.25.0 itself reports only, and FLEET-118 gives the cell of later tags.
 - CITE-7 (retired).
 - CITE-8: **Uncited.** A live ID no test cites is `uncited` at its definition's path and line (`spec ID ST-02 is cited by no
-  test`), fix `cite it at the head of a test`, whatever `quality/baseline.toml` holds.
+  test`), fix naming a test's head and a script's first line after an optional `#!` (CITE-43), whatever `quality/baseline.toml` holds.
 - CITE-25: **Undefined and retired citations.** A citation of an ID defined nowhere is `undefined`, of a retired ID `retired`, at
   the citing test's path and line, one finding per citing test.
 - CITE-26: **Duplicates.** Every definition after an ID's first is `duplicate` at its own path and line, naming the first (`spec
