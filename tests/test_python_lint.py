@@ -2,14 +2,17 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Sequence
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from quality import check, deadline, installation, python_lint, scanners
+from quality.config_allowances import MarkerAllowance, MarkerTool
 from quality.output import SEPARATOR
 from quality.python_lint import LintError, RuffFinding, UnparsablePython
-from quality.report import Note, NoteEvent
+from quality.report import FindingEvent, Note, NoteEvent, RuleResult
 from quality.rules import Rule
 from tests.support.check import check_output as run
 from tests.support.check import (
@@ -22,6 +25,7 @@ from tests.support.check import (
     refusals,
 )
 from tests.support.layout import in_index
+from tests.support.marker_allowances import MARKER, TODAY, marker_allowance
 from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, ruff_entry
 from tests.support.scanners import never_located, nothing_installed
 
@@ -47,9 +51,13 @@ def linted(records: list[RuffFinding], texts: dict[str, str], test_files: frozen
     return python_lint.Lint(tuple(records), texts, test_files)
 
 
+def secured(lint: python_lint.Lint, allowances: Sequence[MarkerAllowance] = (), today: date = TODAY) -> RuleResult:
+    return python_lint.judge_security(lint, allowances, today)
+
+
 def judged(text: str, finding: RuffFinding, test_files: frozenset[str] = frozenset()) -> list[str]:
     """The security findings of one ruff finding, as location and fact."""
-    findings = python_lint.judge_security(linted([finding], {finding.path: text}, test_files)).findings
+    findings = secured(linted([finding], {finding.path: text}, test_files)).findings
     return [f"{item.location} {item.fact}" for item in findings]
 
 
@@ -161,9 +169,64 @@ def test_a_shared_path_or_an_url_open_stays_red_in_a_test_file(code):
     assert judged("x\n", finding, frozenset({finding.path})) != []
 
 
+THE_FILE, ANOTHER_FILE, CONFIG_ROW = "src/p/a.py", "src/p/b.py", "quality/config.toml"
+PLAIN_LINES = "run(argv)\nrun(argv)\n"
+NOQA_ON_LINE_ONE = "run(argv)  # noqa: S307 - argv is fixed words\nrun(argv)\n"
+
+
+def found(line: int = 1, path: str = THE_FILE) -> RuffFinding:
+    """The finding of the code `MARKER` allows."""
+    return record(code=MARKER.rule, line=line, noqa_line=line, path=path)
+
+
+YESTERDAY = TODAY - timedelta(days=1)
+INSECURE_1, INSECURE_2 = (f"{THE_FILE}:1", FindingEvent.INSECURE), (f"{THE_FILE}:2", FindingEvent.INSECURE)
+SECOND_RECORD = found(2)
+CLEARING = {
+    "count met": (PLAIN_LINES, [found(), SECOND_RECORD], {"count": 2}, [], [f"{THE_FILE}:1", f"{THE_FILE}:2"], ""),
+    "until is today": (PLAIN_LINES, [found()], {"until": TODAY}, [], [f"{THE_FILE}:1"], ""),
+    "more than count": (PLAIN_LINES, [found(), SECOND_RECORD], {}, [INSECURE_1, INSECURE_2], [], "at most 1"),
+    "fewer than count": (
+        PLAIN_LINES, [found()], {"count": 3}, [(CONFIG_ROW, FindingEvent.CAN_FALL)], [f"{THE_FILE}:1"], "lower count to 1"
+    ),
+    "no finding": (
+        PLAIN_LINES, [], {}, [(CONFIG_ROW, FindingEvent.UNUSED)], [], "delete its [[marker.allow]] entry from quality/config.toml"
+    ),
+    "until passed": (PLAIN_LINES, [found()], {"until": YESTERDAY}, [INSECURE_1], [], f"exception ran out on {YESTERDAY} (#768)"),
+    "another code in the file": (
+        PLAIN_LINES, [found(), record(line=2, noqa_line=2)], {}, [INSECURE_2], [f"{THE_FILE}:1"], ""
+    ),
+    "another file": (
+        PLAIN_LINES, [found(path=ANOTHER_FILE)], {}, [(CONFIG_ROW, FindingEvent.UNUSED), (f"{ANOTHER_FILE}:1", FindingEvent.INSECURE)], [], ""
+    ),
+    "a noqa-cleared finding is not counted": (NOQA_ON_LINE_ONE, [found(), SECOND_RECORD], {}, [], [f"{THE_FILE}:2"], ""),
+    "a sonar entry": (PLAIN_LINES, [found()], {"tool": MarkerTool.SONAR, "rule": "python:S4790"}, [INSECURE_1], [], ""),
+}
+
+
+@pytest.mark.parametrize(("text", "records", "changes", "rows", "allowed", "needle"), CLEARING.values(), ids=CLEARING.keys())
+def test_an_allowance_clears_exactly_its_count_of_a_rules_findings_in_its_file_until_its_until(text, records, changes, rows, allowed, needle):
+    """MARKERALLOW-7, MARKERALLOW-8, MARKERALLOW-9, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-12, MARKERALLOW-13, MARKERALLOW-14: an entry clears the findings of its rule in its file that no exemption or noqa
+    clears when their number is its count and today is no later than its until, as allowed notes; any other case stays
+    red or is a finding of the entry itself."""
+    lint = linted(records, {THE_FILE: text, ANOTHER_FILE: text})
+    result = secured(lint, [marker_allowance(**changes)], TODAY)
+    assert [(finding.location, finding.event) for finding in result.findings] == rows
+    assert [note.location for note in result.notes] == allowed
+    assert needle in " ".join(f"{finding.fact} {finding.fix}" for finding in result.findings)
+
+
+def test_an_entry_for_a_code_the_test_exemption_clears_is_unused():
+    """MARKERALLOW-7, MARKERALLOW-11: a finding the test exemption clears is not counted, so its entry is unused."""
+    finding = record(code="S105", path="tests/test_a.py")
+    allowance = marker_allowance(path=finding.path, rule=finding.code)
+    result = secured(linted([finding], {finding.path: "x\n"}, frozenset({finding.path})), [allowance])
+    assert [(row.location, row.event) for row in result.findings] == [(CONFIG_ROW, FindingEvent.UNUSED)]
+
+
 @pytest.mark.parametrize(
     ("code", "refusing", "judging"),
-    [("S603", python_lint.judge_security, python_lint.judge_print), ("T201", python_lint.judge_print, python_lint.judge_security)],
+    [("S603", secured, python_lint.judge_print), ("T201", python_lint.judge_print, secured)],
     ids=["security finding", "print finding"],
 )
 def test_a_file_tokenize_cannot_read_refuses_only_the_rule_whose_finding_lies_in_it(code, refusing, judging):
@@ -236,14 +299,12 @@ def test_a_fix_names_the_code_found_and_the_line_its_noqa_must_stand_on():
     """SECURITY-9: a fix names the code found and the line its noqa must stand on."""
     flagged_line, noqa_line = 7, 9
     text = "run(argv)\n" * noqa_line
-    (secured,) = python_lint.judge_security(
-        linted([record(line=flagged_line, noqa_line=noqa_line)], {"src/p/a.py": text})
-    ).findings
-    (other_secured,) = python_lint.judge_security(linted([record(code="S307")], {"src/p/a.py": text})).findings
+    (flagged,) = secured(linted([record(line=flagged_line, noqa_line=noqa_line)], {"src/p/a.py": text})).findings
+    (other_flagged,) = secured(linted([record(code="S307")], {"src/p/a.py": text})).findings
     (printed,) = python_lint.judge_print(linted([record(code="T203")], {"src/p/a.py": text})).findings
-    numbers_without_code = re.findall(r"\d+", secured.fix.replace("S603", ""))
+    numbers_without_code = re.findall(r"\d+", flagged.fix.replace("S603", ""))
     assert numbers_without_code == [str(noqa_line)]
-    assert ("S307" in other_secured.fix, "S603" in other_secured.fix) == (True, False)
+    assert ("S307" in other_flagged.fix, "S603" in other_flagged.fix) == (True, False)
     assert ("T203" in printed.fix, "T201" in printed.fix) == (True, False)
 
 
@@ -256,8 +317,8 @@ def test_an_owner_clears_only_its_own_files_prints_and_never_a_security_finding(
         {"src/p/door.py": owner_text, "src/p/other.py": other_text},
     )
     printed = [finding.location for finding in python_lint.judge_print(lint).findings]
-    secured = [finding.location for finding in python_lint.judge_security(lint).findings]
-    assert (printed, secured) == (["src/p/other.py:1"], ["src/p/door.py:3"])
+    flagged = [finding.location for finding in secured(lint).findings]
+    assert (printed, flagged) == (["src/p/other.py:1"], ["src/p/door.py:3"])
 
 
 @pytest.mark.parametrize(

@@ -720,7 +720,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
     )
     logging_verdict = _judge_logging(inputs, lint)
     judged = {
-        Rule.PYTHON_SECURITY: _judge_lint(lint, python_lint.judge_security),
+        Rule.PYTHON_SECURITY: _attempt(lambda: _judge_lint(lint, lambda linted: python_lint.judge_security(linted, _from_config(inputs.document, ConfigDocument.marker), datetime.now(UTC).date()))),
         Rule.PYTHON_PRINT: _judge_lint(lint, python_lint.judge_print),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(

@@ -1,7 +1,10 @@
+import datetime
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import PurePosixPath
+from urllib.parse import urlsplit
 
 from quality import config_entries
 from quality.config_entries import ONE_LINE_REASON, RULING_KEYS, Ruling, is_exact_file_path
@@ -23,6 +26,12 @@ LAYOUT_ALLOWANCE_HEADING = "[[layout.allow]]"
 PYTHON_ALLOWANCE_HEADING = "[[python.allow]]"
 COMPOSE_ALLOWANCE_HEADING = "[[compose.allow]]"
 WORKFLOW_ALLOWANCE_HEADING = "[[workflow.allow]]"
+MARKER_ALLOWANCE_HEADING = "[[marker.allow]]"
+MARKER_ALLOWANCE_KEYS = {"path", "tool", "rule", "count", "upstream", "until", "item", "date", "reason"}
+# S3's process owner decides these codes, so no exception ends one.
+PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
+PYTHON_SECURITY_CODE = re.compile(r"S\d+")
+SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+")
 ROOT_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     ROOT_ALLOWANCE_HEADING,
     'entry = "specs/"',
@@ -54,6 +63,18 @@ WORKFLOW_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     WORKFLOW_ALLOWANCE_HEADING,
     'file = ".github/workflows/preview.yml"',
     'reason = "it deploys the pull request preview and no check belongs to it"',
+)
+MARKER_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
+    MARKER_ALLOWANCE_HEADING,
+    'path = "src/quality/advisories.py"',
+    'tool = "python-security"',
+    'rule = "S324"',
+    "count = 1",
+    'upstream = "https://github.com/overnightworks/quality/issues/768"',
+    "until = 2027-06-30",
+    'item = "overnightworks/quality#768"',
+    "date = 2026-11-11",
+    'reason = "the advisory server states only md5"',
 )
 
 
@@ -124,6 +145,34 @@ class LayoutAllowance(LayoutEntry):
 
 def declared_paths(allowances: Sequence[LayoutEntry], rule: Rule) -> set[str]:
     return {allowance.path for allowance in allowances if allowance.rule is rule}
+
+
+class MarkerTool(StrEnum):
+    """The tool whose finding a marker allowance counts."""
+
+    PYTHON_SECURITY = "python-security"
+    SONAR = "sonar"
+
+
+@dataclass(frozen=True)
+class MarkerAllowance:
+    """`count` findings of one tool's `rule` in the file `path`, allowed through `until` (inclusive, in UTC) by the
+    ruling of `item` on `date`, while the upstream fact at `upstream` keeps the gap open."""
+
+    path: str
+    tool: MarkerTool
+    rule: str
+    count: int
+    upstream: str
+    until: datetime.date
+    item: str
+    date: datetime.date
+    reason: str
+
+    @property
+    def key(self) -> tuple[str, MarkerTool, str]:
+        """One allowance per file, tool and rule."""
+        return self.path, self.tool, self.rule
 
 
 @dataclass(frozen=True)
@@ -289,3 +338,51 @@ def base_root_entries(root: dict) -> tuple[RootEntry, ...]:
 
 python_allowances = _one_per_field(PYTHON_ALLOWANCE_HEADING, PYTHON_ALLOWANCE_EXAMPLE, _read_python_allowance, "path", "path")
 workflow_allowances = _one_per_field(WORKFLOW_ALLOWANCE_HEADING, WORKFLOW_ALLOWANCE_EXAMPLE, _read_workflow_allowance, "file", "workflow")
+
+
+def _is_https_url(value: object) -> bool:
+    if not config_entries.is_one_line_text(value) or any(character.isspace() for character in value):
+        return False
+    parts = urlsplit(value)
+    return parts.scheme == "https" and bool(parts.netloc)
+
+
+def _read_marker_tool(refuse: Callable[[str], config_entries.ConfigError], tool: object, rule: object) -> MarkerTool:
+    """The tool and the rule it counts: an `S` code for python-security but never one of S3's process owner, a
+    `<repository>:S<digits>` key for sonar."""
+    if tool not in tuple(MarkerTool):
+        raise refuse(f"tool as {' or '.join(MarkerTool)}")
+    known = MarkerTool(tool)
+    if known is MarkerTool.SONAR:
+        if not (isinstance(rule, str) and SONAR_RULE_KEY.fullmatch(rule)):
+            raise refuse("rule as a Sonar rule key, <repository>:S<digits>, like python:S4790")
+    elif not (isinstance(rule, str) and PYTHON_SECURITY_CODE.fullmatch(rule)) or rule in PROCESS_OWNER_CODES:
+        raise refuse(f"rule as an S code, like S324, other than {' and '.join(sorted(PROCESS_OWNER_CODES))}")
+    return known
+
+
+def _read_marker_allowance(entry: object, position: int) -> MarkerAllowance:
+    refuse = config_entries.entry_refusal(MARKER_ALLOWANCE_HEADING, position, MARKER_ALLOWANCE_EXAMPLE)
+    if not isinstance(entry, dict) or set(entry) != MARKER_ALLOWANCE_KEYS:
+        raise refuse("exactly a path, a tool, a rule, a count, an upstream, an until, an item, a date and a reason")
+    path, count, upstream, until = entry["path"], entry["count"], entry["upstream"], entry["until"]
+    if not is_exact_file_path(path):
+        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+    tool = _read_marker_tool(refuse, entry["tool"], entry["rule"])
+    if not (isinstance(count, int) and not isinstance(count, bool) and count >= 1):
+        raise refuse("count as a whole number of at least 1")
+    if not _is_https_url(upstream):
+        raise refuse("upstream as an https URL")
+    if not config_entries.is_date_without_time(until):
+        raise refuse("until as a TOML date without a time")
+    config_entries.refuse_unless_ruled(refuse, entry["item"], entry["date"], entry["reason"])
+    return MarkerAllowance(path, tool, entry["rule"], count, upstream, until, entry["item"], entry["date"], entry["reason"])
+
+
+def marker_allowances(marker: dict) -> tuple[MarkerAllowance, ...]:
+    return config_entries.unique_entries(
+        marker, "allow", MARKER_ALLOWANCE_HEADING, MARKER_ALLOWANCE_EXAMPLE, _read_marker_allowance,
+        lambda allowance: allowance.key,
+        lambda allowance: f"allows {allowance.tool} {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; "
+        "one entry per file, tool and rule",
+    )

@@ -10,6 +10,7 @@ from quality.baseline_file import BASELINE_HEADER, BASELINE_PATH, load_baseline,
 from quality.config_entries import CONFIG_PATH
 from tests.support.baselines import rendered_with_clones
 from tests.support.clones import function as clone_function
+from tests.support.config_refusals import KNOWN_KEYS
 from tests.support.door import DRY_RUN_WORDS, FIX_WORDS, door_in, fixed, judging_at_the_pin, restore_step, tree_of
 from tests.support.generated_files import gate_declaring
 from tests.support.git_repositories import git, head_commit, put, shallow_clone
@@ -358,8 +359,7 @@ def shallow_new_row() -> str:
         ),
         pytest.param(
             a_config_refusal,
-            "  ✗ debt          not checked    quality/config.toml has unknown key nope - only [gate] mandatory_jobs, [gate] legacy, [gate] sonar, [[gate.loosened]], "
-            "[secrets] allow, [[advisories.allow]], [[root.allow]], [[layout.allow]], [[python.allow]], [[compose.allow]], [[workflow.allow]], [[size.generated]], [[spec_citations.foreign]], [[spec_citations.implemented]] and [languages] render_pass exist\n",
+            f"  ✗ debt          not checked    quality/config.toml has unknown key nope - {KNOWN_KEYS}\n",
             repair_rows_error(),
             id="a config refusal",
         ),

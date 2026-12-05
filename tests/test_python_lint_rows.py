@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 from collections.abc import Callable
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from quality import check, cli
-from quality.output import Glyph
+from quality.output import SEPARATOR, Glyph
 from quality.report import FindingEvent, NoteEvent
 from quality.rules import Area, Rule
 from tests.support.check import (
@@ -23,6 +24,7 @@ from tests.support.check import (
     installed_ruff,
 )
 from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
+from tests.support.marker_allowances import MARKER, marker_config
 from tests.support.python_lint import EVAL, EVAL_REASON, OWNER, PRINT, PRINT_REASON, fake_ruff, ruff_entry
 
 
@@ -171,6 +173,45 @@ def test_an_honoured_owner_stands_after_the_findings_and_its_file_keeps_its_secu
     assert rows == [("src/p/door.py:3", FindingEvent.INSECURE), ("src/p/other.py:1", FindingEvent.PRINT_CALL)]
     assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, run.area.notes)
     assert (run.out.splitlines()[0].split()[1], run.code, run.err) == (next(iter(Area)), 1, "")
+
+
+FAR_AWAY = datetime.date(2999, 1, 1)
+LONG_AGO = datetime.date(2020, 1, 1)
+ALLOWED_FACT = f"S307{SEPARATOR}until {FAR_AWAY} ({MARKER.item}){SEPARATOR}{MARKER.reason}"
+MARKED = {
+    "count met": (EVAL * 2, {"count": 2}, 0, [], ["src/p/a.py:1", "src/p/a.py:2"]),
+    "fewer than count": (
+        EVAL * 2, {"count": 3}, 1, [("quality/config.toml", FindingEvent.CAN_FALL)], ["src/p/a.py:1", "src/p/a.py:2"]
+    ),
+    "no finding": ("x = 1\n", {"count": 1}, 1, [("quality/config.toml", FindingEvent.UNUSED)], []),
+    "more than count": (EVAL * 2, {"count": 1}, 1, [("src/p/a.py:1", FindingEvent.INSECURE), ("src/p/a.py:2", FindingEvent.INSECURE)], []),
+    "until passed": (EVAL, {"until": LONG_AGO}, 1, [("src/p/a.py:1", FindingEvent.INSECURE)], []),
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("source", "changes", "code", "rows", "allowed"), MARKED.values(), ids=MARKED.keys())
+def test_an_allowance_stands_as_allowed_rows_and_its_own_findings_as_rows_at_the_config(drive_code, source, changes, code, rows, allowed):
+    """MARKERALLOW-8, MARKERALLOW-9, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-12, MARKERALLOW-13: each cleared finding stands as an `allowed` row on its line after the findings,
+    an entry that clears fewer or none is a `can fall` or `unused` row at the config, and the run is red for them."""
+    entry = marker_config(**{"until": FAR_AWAY} | changes)
+    run = drive_code({"src/p/a.py": source, "quality/config.toml": entry})
+    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == rows
+    assert [note.location for note in run.area.notes] == allowed
+    assert all(note.fact == ALLOWED_FACT for note in run.area.notes)
+    assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, run.area.notes)
+    assert (run.code, run.err) == (code, "")
+
+
+@pytest.mark.integration
+def test_a_refused_marker_table_refuses_only_python_security(drive_code):
+    """MARKERALLOW-6: `quality check` reads the table as its own, so a malformed entry refuses python-security alone and
+    python-print still judges."""
+    run = drive_code({"src/p/a.py": f"{PRINT}\n", "quality/config.toml": marker_config(count=0)})
+    verdicts = {verdict.rule: verdict for verdict in run.area.verdicts}
+    assert verdicts[Rule.PYTHON_SECURITY].refusal is not None
+    assert [finding.event for finding in verdicts[Rule.PYTHON_PRINT].findings] == [FindingEvent.PRINT_CALL]
+    assert run.code == 2
 
 
 @pytest.mark.integration
