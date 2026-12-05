@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import config_entries, deadline, scanners
+from quality import config_entries, deadline, layout, scanners
 from quality.report import Example, FindingEvent, NoteEvent
 from quality.rules import Area, Rule
 from tests.support.check import (
@@ -181,7 +181,7 @@ def test_the_scan_passes_the_gates_own_config(build_repo, served_scanners):
     """SECRET-3: gitleaks is told to use quality's config, not the repository's."""
     fake_gitleaks(served_scanners, on_scan='echo "[]" > "$report"; exit 0')
     repo = build_repo({".gitleaks.toml": "[allowlist]\n"})
-    scanners.scan_secrets(repo, {}, run_deadline())
+    scanners.scan_secrets(repo, {}, layout.test_import_candidates, run_deadline())
     given = (served_scanners / "gitleaks.arguments").read_text().split()
     assert given[given.index("--config") + 1] == str(scanners.GITLEAKS_CONFIG)
 

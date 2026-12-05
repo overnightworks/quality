@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from quality import process, scanners
+from quality import layout, process, scanners
 from quality.config import Allowance, load_staged_secret_allowances
 from quality.config_entries import CONFIG_PATH, ConfigError
 from quality.deadline import RunDeadline
@@ -37,7 +37,7 @@ def scan_change(path: Path, deadline: RunDeadline, log: scanners.ScannerLog = sc
         allowances = _staged_allowances(staged_config)
         leaks = scanners.run_gitleaks(binary, scratch, git_environment, source, ["--pre-commit", "--staged"], deadline, log)
         modes = scanners.tree_modes(source, staged_tree, git_environment)
-        scan = scanners.split_by_allowance(scanners.without_tree_findings_in_tests(leaks, modes), allowances)
+        scan = scanners.split_by_allowance(scanners.without_tree_findings_in_tests(leaks, modes, layout.test_import_candidates), allowances)
         return RuleResult(scan.findings, StagedExtent(_changed_files(source, git_environment)), False, scan.notes)
 
 

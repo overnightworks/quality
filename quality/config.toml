@@ -9,6 +9,6 @@ allow = [
 
 [[gate.loosened]]
 what = "import contract \"quality's layers, top to bottom\" changes layers"
-item = "overnightworks/quality#1310"
-date = 2026-12-05
-reason = "scanners reuses layout's test-import boundary to exempt a tree-tagged rule's findings in test files, so layout moves one layer below its former siblings; a layers change is a loosening"
+item = "overnightworks/quality#1079"
+date = 2026-11-26
+reason = "root_layout reuses layout's manifest names, so it moves one layer above its former siblings; a layers change is a loosening"

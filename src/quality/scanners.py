@@ -4,12 +4,12 @@ import os
 import re
 import shutil
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
 
-from quality import DISTRIBUTION, checkout, installation, layout, process
+from quality import DISTRIBUTION, checkout, installation, process
 from quality.config import SECRETS_ALLOW, Allowance, secret_allowance_entry
 from quality.config_entries import CONFIG_PATH, entry_name
 from quality.deadline import RunDeadline
@@ -145,6 +145,11 @@ class _Scanner[T]:
     arguments: tuple[str, ...] = ()
 
 
+# The tracked paths of a tree, read from its modes, that `test-import` judges as a project's tests. The caller above
+# `layout` owns that boundary and passes it in.
+TestFiles = Callable[[Mapping[str, str]], Iterable[str]]
+
+
 @dataclass(frozen=True)
 class SecretScan:
     """The leaks gitleaks reported that no allowance covers, the notes for the allowed ones, and the notes for the entries
@@ -163,7 +168,7 @@ def prepare_gitleaks(run: process.Run) -> Path:
 
 
 def scan_secrets(
-    root: Path, allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog = no_log
+    root: Path, allowances: dict[Allowance, str], test_files: TestFiles, deadline: RunDeadline, log: ScannerLog = no_log
 ) -> RuleResult:
     deadline.ensure_time_left()
     binary = prepare_gitleaks(deadline.run)
@@ -183,7 +188,7 @@ def scan_secrets(
             raise ScannerError(f"{COMMIT_COUNT_FAILURE}: git printed no number")
         history = run_gitleaks(binary, scratch, git_environment, source, [f"--log-opts={head}"], deadline, log)
         leaks = [leak for leak in history if leak.allowance.rule not in tree_rules()]
-        tree = _head_tree_leaks(binary, scratch, git_environment, source, head, deadline, log)
+        tree = _head_tree_leaks(binary, scratch, git_environment, source, head, test_files, deadline, log)
         scan = split_by_allowance([*leaks, *tree], allowances)
         return RuleResult(scan.findings, int(commits), False, (*scan.notes, *scan.unused))
 
@@ -197,15 +202,16 @@ def tree_rules() -> frozenset[str]:
 
 
 def _head_tree_leaks(
-    binary: Path, scratch: Path, git_environment: dict[str, str], source: Path, head: str, deadline: RunDeadline,
-    log: ScannerLog,
+    binary: Path, scratch: Path, git_environment: dict[str, str], source: Path, head: str, test_files: TestFiles,
+    deadline: RunDeadline, log: ScannerLog,
 ) -> list[Finding]:
     """What the tree-tagged rules find in the tree of `head`. A scratch repository with no commit and that tree as its
     index makes gitleaks read every file as an addition, so a finding has its real path and no commit."""
     tree = process.git(["-C", str(source), "rev-parse", "--verify", f"{head}^{{tree}}"], f"cannot resolve the tree of {head}", git_environment).strip()
     repository = scratch_repository(scratch / "tree", source / "objects", None, tree, git_environment)
     leaks = run_gitleaks(binary, scratch, git_environment, repository, ["--pre-commit", "--staged"], deadline, log)
-    return without_tree_findings_in_tests([leak for leak in leaks if leak.allowance.rule in tree_rules()], tree_modes(repository, tree, git_environment))
+    kept = [leak for leak in leaks if leak.allowance.rule in tree_rules()]
+    return without_tree_findings_in_tests(kept, tree_modes(repository, tree, git_environment), test_files)
 
 
 def scratch_repository(
@@ -236,10 +242,10 @@ def tree_modes(repository: Path, tree: str, git_environment: dict[str, str]) -> 
         raise ScannerError("cannot read the scanned tree: git ls-tree printed a record quality cannot read") from None
 
 
-def without_tree_findings_in_tests(leaks: list[Finding], modes: Mapping[str, str]) -> list[Finding]:
+def without_tree_findings_in_tests(leaks: list[Finding], modes: Mapping[str, str], test_files: TestFiles) -> list[Finding]:
     """`leaks` without the findings of a tree-tagged rule in a file `test-import` judges; every other rule's finding in
     such a file stays."""
-    tests = frozenset(layout.test_import_candidates(modes))
+    tests = frozenset(test_files(modes))
     return [leak for leak in leaks if not (leak.allowance.rule in tree_rules() and leak.path in tests)]
 
 
@@ -488,10 +494,10 @@ def scan_workflows(
 
 
 def check_secrets(
-    root: Path, allowances: dict[Allowance, str], deadline: RunDeadline, log: ScannerLog
+    root: Path, allowances: dict[Allowance, str], test_files: TestFiles, deadline: RunDeadline, log: ScannerLog
 ) -> RuleResult:
     try:
-        return scan_secrets(root, allowances, deadline, log)
+        return scan_secrets(root, allowances, test_files, deadline, log)
     except process.ProcessError as error:
         raise CannotJudge(str(error)) from error
 

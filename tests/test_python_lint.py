@@ -224,7 +224,7 @@ def test_an_allowance_clears_exactly_its_count_of_a_rules_findings_in_its_file_u
 
 def test_an_entry_for_a_code_the_test_exemption_clears_is_unused():
     """MARKERALLOW-7, MARKERALLOW-11: a finding the test exemption clears is not counted, so its entry is unused."""
-    finding = record(code="S105", path="tests/test_a.py")
+    finding = record(code="S106", path="tests/test_a.py")
     allowance = marker_allowance(path=finding.path, rule=finding.code)
     result = secured(linted([finding], {finding.path: "x\n"}, frozenset({finding.path})), [allowance])
     assert [(row.location, row.event) for row in result.findings] == [(CONFIG_ROW, FindingEvent.UNUSED)]
