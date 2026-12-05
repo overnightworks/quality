@@ -379,7 +379,7 @@ def landing_cells(reading, name="o/a"):
 
 
 def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_its_pull_request_and_its_push_run():
-    """FLEET-152, FLEET-154, FLEET-155, FLEET-156, FLEET-157: a red run and a cancelled run count, a job that never started does not."""
+    """FLEET-152, FLEET-154, FLEET-155, FLEET-156, FLEET-157, FLEET-163: a red run and a cancelled run count, a job that never started does not."""
     runs = [
         run("a1", created=0, updated=200, conclusion="failure", branch="pr-7", run_id=1),
         run("a2", created=300, updated=400, conclusion="cancelled", branch="pr-7", run_id=2),
@@ -406,7 +406,7 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
 
 
 def test_a_landing_has_only_the_pull_request_runs_of_its_branch_from_its_opening_to_its_merge():
-    """FLEET-160: GitHub empties `pull_requests` of a merged pull request's runs, so its branch and lifetime match them; a push run of the branch and a run of an earlier pull request on that name are not its own."""
+    """FLEET-160, FLEET-163: GitHub empties `pull_requests` of a merged pull request's runs, so its branch and lifetime match them; a push run of the branch and a run of an earlier pull request on that name are not its own."""
     runs = [
         run("early", created=100, run_id=1, branch="pr-7"),
         run("own", created=600, run_id=2, branch="pr-7"),
@@ -441,7 +441,7 @@ def test_at_most_ten_landings_are_sampled_spread_evenly():
     ids=["listing fails", "listing shorter than its total"],
 )
 def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_stay(jobs, listed_beyond):
-    """FLEET-154."""
+    """FLEET-154, FLEET-163."""
     runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {**jobs, 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, listed_beyond=listed_beyond, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
@@ -454,7 +454,7 @@ def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_
     ids=["commits read fails", "no commit listed", "no author date"],
 )
 def test_a_landing_whose_first_commit_cannot_be_read_is_left_out_and_the_others_stay(answer):
-    """FLEET-154."""
+    """FLEET-154, FLEET-163."""
     runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {1: [job("tests", ran=600)], 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, commit_answers={7: answer}, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
