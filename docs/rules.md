@@ -1977,7 +1977,7 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-4: **One group.** In an entry, the first group for version updates whose `patterns` match `overnightworks/quality` and whose `exclude-patterns` do not must have a pattern holding every `overnightworks/quality*` name (`overnightworks/*` and `*` do) and no `update-types`.
 - DEPENDABOT-5: **No cooldown.** A `cooldown` holds quality's dependencies out only by an `exclude` pattern holding every `overnightworks/quality*` name, or an `include` matching none; any other cooldown is a gap.
 - DEPENDABOT-6: **One finding.** Each `github-actions` entry is judged; the first that falls short is the one finding, with one clause per gap and the lines that supply those gaps.
-- DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
+- DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, or a tracked workflow missing on disk, is exit `2` naming the file.
 - DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
 
 Not covered, named: the entry's `directory` and `directories`; a `dependency-type` or `ignore` that keeps quality out of the update; a cooldown whose days are all 0; a second ecosystem such as `uv`.

@@ -94,7 +94,7 @@ def lines_to_copy(repo: Path) -> str:
         pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),
         pytest.param({CALLER: NO_CALL}, 0, id="no call of quality, with no file at all"),
         pytest.param({CALLER: calling("overnightworks/quality/.github/workflows/codeql.yml@" + COMMIT)}, 0, id="a call of CodeQL alone, with no file at all"),
-        pytest.param({**calls_with(UNREADABLE, "./.github/workflows/gate.yml")}, 0, id="a local call, with a dependabot.yml that is no YAML"),
+        pytest.param(calls_with(UNREADABLE, "./.github/workflows/gate.yml"), 0, id="a local call, with a dependabot.yml that is no YAML"),
         pytest.param({CALLER: NO_CALL, DEPENDABOT: UNREADABLE}, 0, id="no call of quality, with a dependabot.yml that is no YAML"),
     ],
 )
