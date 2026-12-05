@@ -155,7 +155,7 @@ def test_the_exempt_codes_are_green_only_in_a_test_file(code, in_tests, is_red):
 
 
 @pytest.mark.parametrize("code", ["S108", "S301", "S310"])
-def test_a_shared_path_or_an_url_open_stays_red_in_a_test_file(code):
+def test_a_shared_path_a_pickle_load_or_an_url_open_stays_red_in_a_test_file(code):
     """SECURITY-11: S108, S301 and S310 are not exempt in tests."""
     finding = record(code=code, path="tests/test_a.py")
     assert judged("x\n", finding, frozenset({finding.path})) != []
