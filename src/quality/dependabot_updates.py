@@ -27,22 +27,26 @@ INDENT = "  "
 
 
 class Gap(NamedTuple):
-    """What an entry lacks, in words, and the lines that supply it, as they stand in an entry."""
+    """What an entry lacks, in words, what to do with the lines that supply it, and the lines, as they stand in an entry."""
 
     fact: str
+    action: str
     lines: tuple[str, ...]
 
 
 NOT_EVERY_DAY = Gap(
     "does not update every day of the week",
+    "replace its schedule, or add it where it has none",
     ("schedule:", f"{INDENT}interval: {CRON_INTERVAL}", f'{INDENT}cronjob: "{CRONJOB}"'),
 )
 NOT_GROUPED = Gap(
     f"has no one group of {DEPENDENCIES}",
+    "put the quality group first under its groups, which Dependabot reads in order, or add groups where it has none",
     ("groups:", f"{INDENT}quality:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{DEPENDENCIES}"'),
 )
 IN_COOLDOWN = Gap(
     f"holds {DEPENDENCIES} in a cooldown",
+    "add the item to the exclude list of its cooldown, which keeps its other settings",
     ("cooldown:", f"{INDENT}exclude:", f'{INDENT * 2}- "{DEPENDENCIES}"'),
 )
 ENTRY_HEAD = (f"- package-ecosystem: {ECOSYSTEM}", f"{INDENT}directory: /")
@@ -167,8 +171,8 @@ def _judged(text: str | None) -> Finding | None:
         gaps = _gaps(document, DEPENDABOT_CONFIG, entry)
         if gaps:
             fact = output.SEPARATOR.join(f"the {ECOSYSTEM} entry {gap.fact}" for gap in gaps)
-            replaced = ", ".join(gap.lines[0].rstrip(":") for gap in gaps)
-            label = f"put these lines into the {ECOSYSTEM} entry of {DEPENDABOT_CONFIG} in place of the entry's own {replaced}"
+            actions = "; ".join(gap.action for gap in gaps)
+            label = f"in the {ECOSYSTEM} entry of {DEPENDABOT_CONFIG}, take these lines in order: {actions}"
             return _finding(fact, line, label, tuple(copied for gap in gaps for copied in gap.lines))
     return None
 

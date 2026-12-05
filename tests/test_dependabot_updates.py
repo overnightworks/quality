@@ -182,21 +182,24 @@ def test_the_lines_the_finding_prints_for_a_missing_file_or_entry_make_it_right_
     assert judged_again(calls_with(filled.format(lines=lines, indented=indent(lines, "  ")))) == []
 
 
+OTHER_GROUP = "  other:\n    patterns:\n      - requests\n"
+DEFAULT_DAYS = "  default-days: 7\n"
+
+
 @pytest.mark.parametrize(
-    "sections",
+    ("sections", "fixed"),
     [
-        pytest.param((GROUPED,), id="the schedule"),
-        pytest.param((EVERY_DAY, covered("requests")), id="the group"),
-        pytest.param((), id="the schedule and the group"),
-        pytest.param((EVERY_DAY, GROUPED, cooldown("default-days: 7")), id="the cooldown"),
+        pytest.param((GROUPED,), lambda lines: (lines, GROUPED), id="the schedule, replaced"),
+        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP), lambda lines: (EVERY_DAY, lines + OTHER_GROUP), id="the group, put first among the groups the entry keeps"),
+        pytest.param((EVERY_DAY,), lambda lines: (EVERY_DAY, lines), id="the group, added where the entry has none"),
+        pytest.param((), lambda lines: (lines,), id="the schedule and the group, with no cooldown"),
+        pytest.param((EVERY_DAY, GROUPED, cooldown("default-days: 7")), lambda lines: (EVERY_DAY, GROUPED, lines + DEFAULT_DAYS), id="the cooldown, which keeps its days"),
     ],
 )
-def test_the_lines_the_finding_prints_for_an_entry_make_it_right_in_place_of_the_sections_they_name(build_repo, judged_again, sections):
-    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks, which the entry holds in place of the sections of the same keys."""
+def test_the_lines_the_finding_prints_for_an_entry_make_it_right_where_the_label_puts_them(build_repo, judged_again, sections, fixed):
+    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks; the schedule they hold is replaced, the group goes first and the cooldown's exclude is added, so the entry's other keys, a cooldown's days included, stay."""
     lines = lines_to_copy(build_repo(calls_with(entry(*sections))))
-    keys = {line for line in lines.splitlines() if not line.startswith(" ")}
-    kept = [section for section in sections if section.splitlines()[0] not in keys]
-    assert judged_again(calls_with(entry(*kept, lines))) == []
+    assert judged_again(calls_with(entry(*fixed(lines)))) == []
 
 
 def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
