@@ -1,8 +1,0 @@
-claim_id = "c2cfbefb78d948ce9df34300fe25cf8d"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "01e75a4b815da3261149a7cb6b85785dd40e9971"
-branch = "claude/issue-1270-uncited-fix-script-form"
-scope = ["docs/output.md", "docs/rules.md", "src/quality/spec_citations.py", "tests/test_spec_citations.py"]
-opened_commit = "43b0afa083806981dbd3a7315bfaa22f8951ddb3"
-whole_reason = "One printed fix: its owner, the documents that quote it and its pinning test change together."
