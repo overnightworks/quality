@@ -1973,7 +1973,7 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 
 - DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other, a local call and a CodeQL call alone included, is not, with no file read.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file or the entry; `.yaml` is not read.
-- DEPENDABOT-3: **Daily.** An entry whose `schedule` has no `interval: daily` is one `missing` finding at the entry's line.
+- DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
 - DEPENDABOT-4: **One group.** In an entry, the first group for version updates whose `patterns` match `overnightworks/quality` and whose `exclude-patterns` do not must have a pattern holding every `overnightworks/quality*` name (`overnightworks/*` and `*` do) and no `update-types`.
 - DEPENDABOT-5: **No cooldown.** A `cooldown` holds quality's dependencies out only by an `exclude` pattern holding every `overnightworks/quality*` name, or an `include` matching none; any other cooldown is a gap.
 - DEPENDABOT-6: **One finding.** Each `github-actions` entry is judged; the first that falls short is the one finding, with one clause per gap and the lines that supply those gaps.

@@ -225,7 +225,7 @@ checks it; the standard's trigger is the first release that carries the rule, wh
 
 ### The Dependabot entry
 
-A caller that pins the gate or the install action lets Dependabot move the pins, so its `.github/dependabot.yml` carries a `github-actions` entry that updates daily, puts every `overnightworks/quality*` dependency into one group and keeps them out of any cooldown. `dependabot-updates` ([rules](rules.md)) judges it; a release then reaches each caller as one grouped pull request within a day, ahead of `pin-lag`'s 3 days.
+A caller that pins the gate or the install action lets Dependabot move the pins, so its `.github/dependabot.yml` carries a `github-actions` entry that updates every day of the week (`interval: cron` with a `cronjob` whose day fields are `* * *`, because Dependabot's `daily` skips Saturday and Sunday), puts every `overnightworks/quality*` dependency into one group and keeps them out of any cooldown. `dependabot-updates` ([rules](rules.md)) judges it; a release then reaches each caller as one grouped pull request within a day, ahead of `pin-lag`'s 3 days.
 
 ```yaml
 version: 2
@@ -233,7 +233,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: cron
+      cronjob: "0 5 * * *"
     cooldown:
       default-days: 7
       exclude:
