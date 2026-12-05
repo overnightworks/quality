@@ -502,7 +502,7 @@ def gitleaks_exit_rows(printed: str) -> list[tuple[str, str]]:
     return [(line.location, line.row.fact) for line in area_block(printed, Area.SECRETS) if isinstance(line, NoteLine) and line.row.event is NoteEvent.EXITED]
 
 
-def recorded_leak_with(edited_report, **fields: str) -> Path:
+def recorded_leak_with(edited_report, **fields: object) -> Path:
     """The recorded gitleaks report with these fields of its one leak set."""
     return edited_report("gitleaks-finding.json", lambda report: report[0].update(fields))
 
