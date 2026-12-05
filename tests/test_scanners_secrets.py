@@ -680,6 +680,15 @@ def test_a_weak_password_is_clean_in_the_files_test_import_judges_and_red_in_a_f
 
 @pytest.mark.integration
 @pytest.mark.scanner
+def test_the_files_test_import_judges_are_those_of_the_scanned_tree_not_of_the_index(build_repo, installed_scanners):
+    """SECRET-38: a project file staged and not committed makes no committed test file a project's, so the probe stays red."""
+    repo = build_repo({"tests/test_a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+    stage(repo, PYTHON_PROJECT)
+    assert [rule for rule, _, _ in secret_findings(repo)] == [PASSWORD_RULE]
+
+
+@pytest.mark.integration
+@pytest.mark.scanner
 def test_an_aws_key_in_a_project_test_file_is_red(build_repo, installed_scanners):
     """SECRET-36: the exemption covers the tree-tagged rule only."""
     repo = build_repo({**PYTHON_PROJECT, "tests/test_a.py": f"KEY = '{FAKE_KEY}'\n"})
