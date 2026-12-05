@@ -353,12 +353,12 @@ def test_the_weekly_ci_time_is_a_third_table_and_leaves_the_exit_as_it_is(capsys
     )
     assert printed.code == 0, printed.err
     third = printed.out.split("**CI time, last 7 days")[1].splitlines()
-    assert third[0] == " · 4 API calls**"
+    assert third[0] == " · 5 API calls**"
     assert third[2:6] == [
-        "| Repo | Commits | Median | p90 | Breach | Red | Red on main | Re-runs | Green on re-run | Jobs sampled | Chain | Waiting | Queue p90 | Over 12 min |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-        "| o/alpha | 2 | 1m00s | 3m00s | none | 50 % (1 of 2) | — | 0 | 0 | 2 | 53s | 7s | 7s | none |",
-        "| o/beta | 0 | — | — | — | — | — | — | — | — | — | — | — | — |",
+        "| Repo | Commits | Median | p90 | Breach | Red | Red on main | Re-runs | Green on re-run | Jobs sampled | Chain | Waiting | Queue p90 | Over 12 min | Minutes per landing | Runs per landing | Landing wait |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| o/alpha | 2 | 1m00s | 3m00s | none | 50 % (1 of 2) | — | 0 | 0 | 2 | 53s | 7s | 7s | none | — | — | — |",
+        "| o/beta | 0 | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |",
     ]
     assert "| o/alpha | 2 | 1m00s |" in summary.read_text()
 
@@ -369,7 +369,7 @@ def test_re_runs_and_those_green_on_re_run_print_in_the_ci_time_table_and_leave_
     listing = Listing({"o": listed(("o/alpha",))}, runs={"o/alpha": runs_of(("x", "2026-11-05T10:00:00Z", "2026-11-05T10:01:00Z", "success"), attempt=2)})
     printed = report_in(write_organizations(tmp_path / "fleet", ["o"]), capsys, monkeypatch, ticks(*range(8)), fetch_listing=listing)
     assert printed.code == 0, printed.err
-    assert "| o/alpha | 1 | 1m00s | 1m00s | none | 0 % (0 of 1) | — | 1 | 1 | — | — | — | — | — |" in printed.out
+    assert "| o/alpha | 1 | 1m00s | 1m00s | none | 0 % (0 of 1) | — | 1 | 1 | — | — | — | — | — | — | — | — |" in printed.out
 
 
 def test_a_repository_whose_runs_cannot_be_read_is_a_partly_read_row_and_the_exit_stays(capsys, monkeypatch, tmp_path, public):
@@ -386,8 +386,8 @@ def test_a_repository_whose_runs_cannot_be_read_is_a_partly_read_row_and_the_exi
     assert "  ✗ o/alpha  " in printed.err
     assert "partly read    cannot read CI time" in printed.err
     assert printed.err.splitlines()[-1].startswith("✓ 2 of 2 repositories measured")
-    assert "| o/alpha | partly read · cannot read CI time | — | — | — | — | — | — | — | — | — | — | — | — |" in printed.out
-    assert "| o/beta | 1 | 1m00s | 1m00s | none | 0 % (0 of 1) | — | 0 | 0 | 1 | 53s | 7s | 7s | none |" in printed.out
+    assert "| o/alpha | partly read · cannot read CI time | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |" in printed.out
+    assert "| o/beta | 1 | 1m00s | 1m00s | none | 0 % (0 of 1) | — | 0 | 0 | 1 | 53s | 7s | 7s | none | — | — | — |" in printed.out
 
 
 def slow_week() -> Answer:

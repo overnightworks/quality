@@ -1,6 +1,7 @@
 """The jobs of the last-ended runs of a sample of a repository's commits: the median chain of jobs waiting on each other
 and the median wait that is left of the commit's wall, the 90th percentile of the time a job waited for a runner, counted
-apart from its running time, and every job whose running time is above twelve minutes at the 90th percentile."""
+apart from its running time, and every job whose running time is above twelve minutes at the 90th percentile; and the
+jobs of every run of a sample of its landings: the minutes a landing costs, its runs and the wait from first commit to merge."""
 
 import json
 from collections import defaultdict
@@ -14,7 +15,9 @@ from quality.deadline import RunDeadline
 from quality.report import CannotJudge
 
 COMMITS_PER_REPOSITORY = 10
-JOBS_URL = "https://api.github.com/repos/{name}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+JOBS_URL = "https://api.github.com/repos/{name}/actions/runs/{run_id}/jobs?filter={attempts}&per_page=100"
+FIRST_COMMIT_URL = "https://api.github.com/repos/{name}/pulls/{number}/commits?per_page=1"
+LATEST, ALL = "latest", "all"
 JOB_LIMIT = timedelta(minutes=12)
 NOT_RAN = frozenset({"skipped", "cancelled"})
 FEWEST_SAMPLES_PER_JOB = 5
@@ -35,6 +38,27 @@ class CommitToSample:
     run_id: int
     created: datetime
     wall: timedelta
+
+
+@dataclass(frozen=True)
+class Landing:
+    """A pull request merged in the report's window: its number, the runs of its pull request and its merge commit's push
+    run, the moment its first run was created and the moment it merged."""
+
+    number: int
+    run_ids: tuple[int, ...]
+    created: datetime
+    merged: datetime
+
+
+@dataclass(frozen=True)
+class LandingTime:
+    """What the sampled landings come to: the mean running time of every started job of all their runs,
+    the mean number of those runs and the median from the first commit of the pull request to its merge."""
+
+    minutes: timedelta
+    runs: float
+    wait: timedelta
 
 
 @dataclass(frozen=True)
@@ -83,8 +107,8 @@ def sample_size(commits_available: int, budget: int, repositories: int) -> int:
     return min(commits_available, COMMITS_PER_REPOSITORY, budget // max(repositories, 1))
 
 
-def evenly(commits: Sequence[CommitToSample], size: int) -> list[CommitToSample]:
-    """`size` of the commits spread evenly over their creation order."""
+def evenly[Sampled: (CommitToSample, Landing)](commits: Sequence[Sampled], size: int) -> list[Sampled]:
+    """`size` of the commits or landings spread evenly over their creation order."""
     ordered = sorted(commits, key=lambda commit: commit.created)
     return [ordered[(2 * position + 1) * len(ordered) // (2 * size)] for position in range(size)]
 
@@ -104,7 +128,7 @@ def read_job_time(
             break
         calls += 1
         try:
-            body, _ = fetch(JOBS_URL.format(name=name, run_id=commit.run_id), headers, _unreadable)
+            body, _ = fetch(JOBS_URL.format(name=name, run_id=commit.run_id, attempts=LATEST), headers, _unreadable)
             listed, timed = _listed_jobs(body)
         except CannotJudge:
             continue
@@ -121,6 +145,46 @@ def read_job_time(
     if not read:
         return JobsUnread(UNREADABLE), calls
     return JobTime(read, _at_percent(chains, MEDIAN), _at_percent(waits, MEDIAN), _at_percent(queues, QUEUE), _over_limit(durations)), calls
+
+
+def read_landing_time(
+    name: str, landings: Sequence[Landing], headers: Mapping[str, str], fetch: JobsFetch, deadline: RunDeadline, budget: int
+) -> tuple[LandingTime | JobsUnread | JobsCut, int]:
+    """The landings' numbers over those read whole before the deadline and within `budget` calls, and the calls made; a
+    landing with a listing that cannot be read is left out, no landing read is JobsUnread, and none attempted is JobsCut."""
+    minutes: list[timedelta] = []
+    runs: list[int] = []
+    waits: list[timedelta] = []
+    calls = 0
+    for landing in landings:
+        if deadline.left() <= 0 or calls + len(landing.run_ids) + 1 > budget:
+            break
+        calls += len(landing.run_ids) + 1
+        try:
+            first_commit = _first_commit(fetch(FIRST_COMMIT_URL.format(name=name, number=landing.number), headers, _unreadable)[0])
+            running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, _unreadable)[0]) for run_id in landing.run_ids]
+        except CannotJudge:
+            continue
+        minutes.append(sum(running, timedelta()))
+        runs.append(len(landing.run_ids))
+        waits.append(landing.merged - first_commit)
+    if not calls:
+        return JobsCut(CUT_BY_TIME if deadline.left() <= 0 else CUT_BY_CAP), calls
+    if not minutes:
+        return JobsUnread(UNREADABLE), calls
+    return LandingTime(sum(minutes, timedelta()) / len(minutes), sum(runs) / len(runs), ci_time.nearest_rank(waits, MEDIAN)), calls
+
+
+def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[str, str, str]:
+    """The minutes, the runs and the wait of a landing under their columns; a repository without a landing shows dashes
+    and one the call cap or the deadline left unsampled says so."""
+    if isinstance(reading, JobsCut):
+        return (reading.reason,) * 3
+    if isinstance(reading, JobsUnread):
+        return (reading.reason, DASH, DASH)
+    if reading is None:
+        return (DASH,) * 3
+    return (_duration(reading.minutes), f"{reading.runs:.1f}", _duration(reading.wait))
 
 
 def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, str, str, str, str]:
@@ -153,7 +217,11 @@ def _listed_jobs(body: bytes) -> tuple[list[_ListedJob], list[tuple[str, timedel
     anything else is unreadable."""
     try:
         listed, timed = [], []
-        for entry in json.loads(body)["jobs"]:
+        page = json.loads(body)
+        entries = page["jobs"]
+        if page.get("total_count", 0) > len(entries):
+            raise _unreadable(ValueError(page["total_count"]))
+        for entry in entries:
             created, started, completed = (ci_time.parsed_moment(entry.get(key)) for key in ("created_at", "started_at", "completed_at"))
             if not isinstance(entry["name"], str):
                 raise _unreadable(ValueError(entry))
@@ -166,6 +234,22 @@ def _listed_jobs(body: bytes) -> tuple[list[_ListedJob], list[tuple[str, timedel
         return listed, timed
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise _unreadable(error) from error
+
+
+def _running(body: bytes) -> timedelta:
+    """The running time of every job of a listing that started, a cancelled one included."""
+    return sum((job.completed_at - job.started_at for job in _listed_jobs(body)[0] if job.started_at and job.completed_at), timedelta())
+
+
+def _first_commit(body: bytes) -> datetime:
+    """The moment the oldest commit of a pull request was authored; anything else is unreadable."""
+    try:
+        authored = ci_time.parsed_moment(json.loads(body)[0]["commit"]["author"]["date"])
+    except (ValueError, KeyError, IndexError, TypeError, RecursionError) as error:
+        raise _unreadable(error) from error
+    if authored is None:
+        raise _unreadable(ValueError(body))
+    return authored
 
 
 def _over_limit(durations: Mapping[str, list[timedelta]]) -> tuple[tuple[str, timedelta], ...]:

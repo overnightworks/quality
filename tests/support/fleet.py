@@ -154,6 +154,7 @@ class Listing:
     answers: dict[str, Answer]
     runs: dict[str, Answer] = field(default_factory=dict)
     rules: dict[str, Answer] = field(default_factory=dict)
+    pulls: dict[str, Answer] = field(default_factory=dict)
     requests: list[tuple[str, dict[str, str]]] = field(default_factory=list)
     runs_requests: list[tuple[str, dict[str, str]]] = field(default_factory=list)
     ordered: list[tuple[str, dict[str, str]]] = field(default_factory=list)
@@ -164,6 +165,8 @@ class Listing:
             return json.dumps({"total_count": 1, "jobs": [JOB]}).encode(), Message()
         if "/rules/branches/" in url:
             return self._answered(self.rules.get(url.split("/repos/")[1].split("/rules/")[0], REQUIRES_THE_VERDICT), unreadable)
+        if "/pulls?" in url:
+            return self._answered(self.pulls.get(url.split("/repos/")[1].split("/pulls")[0], Answer(b"[]")), unreadable)
         if "/repos/" in url:
             self.runs_requests.append((url, dict(headers)))
             return self._runs_answer(url, unreadable)
