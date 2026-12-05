@@ -388,6 +388,21 @@ def test_the_github_fetcher_sends_the_token_and_reads_the_jobs_page(stub_server)
     assert (fetch_jobs(origin), heard[0]["Authorization"]) == (CHECKS_GREEN, "Bearer t")
 
 
+def test_a_next_page_of_another_scheme_is_not_opened_and_the_token_goes_nowhere(stub_server):
+    """VERDICT-36: a Link header that names `file:` as the next page is refused as the jobs `CannotJudge`, and the token went only to the first page."""
+    first_page = json.dumps({"total_count": 2, "jobs": [json.loads(CHECKS_GREEN)["jobs"][0]]})
+    origin, heard = stub_server(reply(200, first_page.encode(), Link='<file:///etc/passwd>; rel="next"'))
+    read_page, asked = verdict.github_fetcher("t"), []
+
+    def fetch(url):
+        asked.append(url)
+        return read_page(url if len(asked) > 1 else origin + "/jobs")  # the first read goes to the stub, the next page as named
+
+    with pytest.raises(CannotJudge, match="could not reach GitHub at file:///etc/passwd"):
+        verdict.read_jobs("o/r", "1", fetch)
+    assert [request["Authorization"] for request in heard] == ["Bearer t"]
+
+
 def test_a_truncated_jobs_page_cannot_be_judged(stub_server):
     """VERDICT-20: a body cut short is cannot judge, which the verdict reports as exit 2."""
     origin, _ = stub_server(reply(200, b"abcd", Content_Length="100"))
