@@ -13,6 +13,7 @@ import pytest
 
 from quality import config_entries, deadline, layout, scanners
 from quality.report import Example, FindingEvent, NoteEvent
+from quality.repository import TomlError
 from quality.rules import Area, Rule
 from tests.support.check import (
     CopyLine,
@@ -720,3 +721,15 @@ def test_a_default_rule_a_report_tags_tree_stays_judged_in_the_history(build_rep
     fake_gitleaks(served_scanners, on_scan=f'cp \'{leak}\' "$report"; exit {scanners.GITLEAKS_LEAKS_FOUND}')
     (finding,) = rule_findings(build_repo({}), Rule.LEAK)
     assert (RECORDED_RULE in finding.fact, RECORDED_COMMIT[:8] in finding.fact) == (True, True)
+
+
+def test_a_gitleaks_config_that_does_not_parse_is_a_toml_error(tmp_path, monkeypatch):
+    broken = tmp_path / "gitleaks.toml"
+    broken.write_text("[[rules\n", encoding="utf-8")
+    monkeypatch.setattr(scanners, "GITLEAKS_CONFIG", broken)
+    scanners.tree_rules.cache_clear()
+    try:
+        with pytest.raises(TomlError):
+            scanners.tree_rules()
+    finally:
+        scanners.tree_rules.cache_clear()
