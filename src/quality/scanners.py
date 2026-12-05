@@ -3,7 +3,6 @@ import json
 import os
 import re
 import shutil
-import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
@@ -30,6 +29,7 @@ from quality.report import (
     printable,
     shell_word,
 )
+from quality.repository import parse_toml
 from quality.rules import Rule
 
 GITLEAKS = "gitleaks"
@@ -93,8 +93,7 @@ class PinnedTool:
 
 
 def pinned_tool(name: str) -> PinnedTool:
-    with (MANIFEST_DIRECTORY / MANIFEST_FILE).open("rb") as handle:
-        tools = tomllib.load(handle)["tools"]
+    tools = parse_toml((MANIFEST_DIRECTORY / MANIFEST_FILE).read_text(encoding="utf-8"))["tools"]
     (key,) = (key for key in tools if key.rsplit("/", 1)[-1] == name)
     return PinnedTool(key, tools[key])
 
@@ -197,7 +196,7 @@ def scan_secrets(
 def tree_rules() -> frozenset[str]:
     """The ids of the rules quality's own gitleaks config tags `tree`. The report's tags are never read: a rule of
     gitleaks' defaults that gets the same tag after a pin move must stay a rule of the history."""
-    rules = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8")).get("rules", [])
+    rules = parse_toml(GITLEAKS_CONFIG.read_text(encoding="utf-8")).get("rules", [])
     return frozenset(rule["id"] for rule in rules if TREE_TAG in rule.get("tags", []))
 
 
