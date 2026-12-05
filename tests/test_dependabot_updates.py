@@ -90,6 +90,10 @@ def lines_to_copy(repo: Path) -> str:
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/*"'))), 1, id="a group of the whole organisation"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality*"'))), 1, id="a cooldown that excludes quality"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", "  - requests"))), 1, id="a cooldown that includes other dependencies only"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/*"'))), 1, id="a group of every path of quality's pins"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}))), 1, id="a group that excludes the bare repository name, which no pin carries"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/other/*"'))), 1, id="a cooldown that includes another repository's paths only"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality/*"'))), 1, id="a cooldown that excludes the paths of both pins"),
         pytest.param(calls_with(clean_entry() + "  - package-ecosystem: uv\n    directory: /\n"), 1, id="another ecosystem beside it"),
         pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),
         pytest.param({CALLER: NO_CALL}, 0, id="no call of quality, with no file at all"),
@@ -110,6 +114,10 @@ HIDDEN_FIRST = (
     'groups:\n  taking:\n    patterns:\n      - "overnightworks/*"\n    update-types: [minor]\n'
     '  quality:\n    patterns:\n      - "overnightworks/quality*"\n'
 )
+HIDDEN_INSTALL_FIRST = (
+    'groups:\n  taking:\n    patterns:\n      - "overnightworks/quality/.github/actions/*"\n    update-types: [major]\n'
+    '  quality:\n    patterns:\n      - "overnightworks/quality*"\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -128,13 +136,17 @@ HIDDEN_FIRST = (
         pytest.param(calls_with(entry(EVERY_DAY)), ENTRY_LINE, id="no group"),
         pytest.param(calls_with(entry(EVERY_DAY, covered("requests"))), ENTRY_LINE, id="a group of other dependencies"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality"'))), ENTRY_LINE, id="a group of the one name, not of every name that starts with it"),
-        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}))), ENTRY_LINE, id="a group that excludes quality"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality/.github/actions/*"]'}))), ENTRY_LINE, id="a group that excludes the install action"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"update-types": "[minor, patch]"}))), ENTRY_LINE, id="a group that takes some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"applies-to": "security-updates"}))), ENTRY_LINE, id="a group of security updates only"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
+        pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_INSTALL_FIRST)), ENTRY_LINE, id="an earlier group that takes the install action with some bumps only"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a group of the gate's path alone"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7"))), ENTRY_LINE, id="a cooldown for every dependency"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", "  - requests"))), ENTRY_LINE, id="a cooldown that excludes other dependencies only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/*"'))), ENTRY_LINE, id="a cooldown that includes quality"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a cooldown that includes the gate's path"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a cooldown that excludes the gate's path only"),
         pytest.param(calls_with(clean_entry() + "  - package-ecosystem: github-actions\n    directory: /other\n"), 12, id="a second github-actions entry that falls short"),
     ],
 )
@@ -240,4 +252,4 @@ def test_the_checkout_of_quality_holds_no_finding_of_the_rule_and_no_switch_turn
     """DEPENDABOT-8: quality's own workflows call its gate by their own file, so the rule judges nothing of them, and the rule is judged in every run."""
     root = Path(__file__).parents[1]
     result = dependabot_updates.check_dependabot_updates(root, checkout.tracked_files(root))
-    assert (result.findings, RULE.release.switch) == ([], Switch.ALWAYS)
+    assert (result.findings, result.extent, RULE.release.switch) == ([], 0, Switch.ALWAYS)

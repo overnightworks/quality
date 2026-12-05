@@ -15,8 +15,8 @@ from quality.report import Example, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 
 ECOSYSTEM = "github-actions"
-DEPENDENCY = checkout.GATE_REPOSITORY
-DEPENDENCIES = f"{DEPENDENCY}*"
+DEPENDENCIES = f"{checkout.GATE_REPOSITORY}*"
+DEPENDENCY_NAMES = tuple(f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH))
 CRON_INTERVAL = "cron"
 EVERY_DAY_FIELDS = ("*", "*", "*")
 CRONJOB = " ".join(("0", "5", *EVERY_DAY_FIELDS))
@@ -53,9 +53,8 @@ def _matches(pattern: str, name: str) -> bool:
     return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), name) is not None
 
 
-def _covers(pattern: str) -> bool:
-    """Whether the pattern holds every dependency that `DEPENDENCIES` names, the star standing for any suffix."""
-    return _matches(pattern, DEPENDENCIES)
+def _matches_any(patterns: tuple[str, ...], name: str) -> bool:
+    return any(_matches(pattern, name) for pattern in patterns)
 
 
 def _texts(document: workflow_document.Document, name: str, node: Node | None) -> tuple[str, ...]:
@@ -90,40 +89,33 @@ def _group(document: workflow_document.Document, name: str, node: Node) -> Group
     )
 
 
-def _is_grouped(group: Group) -> bool:
-    """Whether the group takes every bump of every dependency `DEPENDENCIES` names."""
-    return (
-        any(_covers(pattern) for pattern in group.patterns)
-        and not any(_matches(pattern, DEPENDENCY) for pattern in group.excluded)
-        and not group.limits_bumps
-    )
-
-
-def _claims(group: Group) -> bool:
-    """Whether the group takes the dependency quality's calls name: Dependabot gives a dependency to the first group that does."""
-    return (
-        group.applies_to in (None, VERSION_UPDATES)
-        and any(_matches(pattern, DEPENDENCY) for pattern in group.patterns)
-        and not any(_matches(pattern, DEPENDENCY) for pattern in group.excluded)
-    )
+def _claims(group: Group, name: str) -> bool:
+    """Whether the group takes the dependency: Dependabot gives a dependency to the first group that does."""
+    return group.applies_to in (None, VERSION_UPDATES) and _matches_any(group.patterns, name) and not _matches_any(group.excluded, name)
 
 
 def _in_one_group(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
+    """Whether one group, the first to claim each name of `DEPENDENCY_NAMES`, claims them all and takes every bump."""
     groups = workflow_document.mapping_values(workflow_document.guarded(name, document, entry.get("groups")))
-    claiming = next((group for group in (_group(document, name, node) for node in groups.values()) if _claims(group)), None)
-    return claiming is not None and _is_grouped(claiming)
+    listed = [_group(document, name, node) for node in groups.values()]
+    first = {next((index for index, group in enumerate(listed) if _claims(group, dependency)), None) for dependency in DEPENDENCY_NAMES}
+    (index,) = first if len(first) == 1 else (None,)
+    return index is not None and not listed[index].limits_bumps
 
 
 def _in_cooldown(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
-    """Whether a cooldown holds the dependency: not where its `include` leaves it out, nor where its `exclude` holds every name of `DEPENDENCIES`."""
+    """Whether a cooldown holds the dependencies: not where its `include` leaves out every name of `DEPENDENCY_NAMES`, nor where its `exclude` holds them all."""
     cooldown = workflow_document.guarded(name, document, entry.get("cooldown"))
     if cooldown is None:
         return False
     settings = workflow_document.mapping_values(cooldown)
     included = settings.get("include")
-    if included is not None and not any(_matches(pattern, DEPENDENCY) for pattern in _texts(document, name, included)):
-        return False
-    return not any(_covers(pattern) for pattern in _texts(document, name, settings.get("exclude")))
+    if included is not None:
+        patterns = _texts(document, name, included)
+        if not any(_matches_any(patterns, dependency) for dependency in DEPENDENCY_NAMES):
+            return False
+    excluded = _texts(document, name, settings.get("exclude"))
+    return not all(_matches_any(excluded, dependency) for dependency in DEPENDENCY_NAMES)
 
 
 def _runs_every_day(schedule: dict[str, Node]) -> bool:
