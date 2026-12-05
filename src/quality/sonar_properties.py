@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from quality import output, repository
-from quality.checkout import require_unchanged_tracked_files, tracked_files
+from quality.checkout import DEPENDABOT_CONFIG, require_unchanged_tracked_files, tracked_files
 from quality.config import runs_sonar
 from quality.config_entries import CONFIG_PATH, ConfigError
 from quality.report import FIX_THEN_RERUN, PUSH_THE_FIX, CannotJudge, Instruction, Reason, config_refusal
@@ -29,7 +29,6 @@ from quality.sonar import (
 # Sonar's own sensor drops this rule only when its scanner has indexed a bot config, which a pull-request analysis
 # of an unchanged file and a repository that leaves `.github` out of `sonar.sources` do not do. The gate applies
 # the same test everywhere, through the scan's arguments.
-DEPENDABOT_CONFIG = ".github/dependabot.yml"
 DEPENDABOT_EXCEPTION_RULE = "docker:S8431"
 IGNORE_CRITERIA_KEY = "sonar.issue.ignore.multicriteria"
 IGNORE_CRITERION_PREFIX = "e"

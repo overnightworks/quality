@@ -26,6 +26,7 @@ INDEX_MODE = re.compile(r"[0-7]{6}")
 NO_REPOSITORY_SENTENCE = b"fatal: not a git repository (or any"
 GITHUB = "https://github.com/"
 GATE_REPOSITORY = "overnightworks/quality"
+DEPENDABOT_CONFIG = ".github/dependabot.yml"
 GATE_URL = f"{GITHUB}{GATE_REPOSITORY}"
 RELEASE_TAGS_SECONDS = 60
 # The commit's time of an annotated tag (the `*` fields name the object it points at) or of a lightweight one.

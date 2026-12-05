@@ -1990,6 +1990,19 @@ v0.17.0 on, and on main, the cell reads `enforced` where the clone declares the 
 
 Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.md#joined-coverage)): a join through pytest-cov's `--cov-append` or behind a script; whether the joining job needs every job that writes data; inputs named by directory; the shard count; an input that is missing or cannot be read; pytest-cov in a run that holds part of a configuration's data (rule 2); a join in a workflow a pull request reaches only through `workflow_call`; a combine and its report in different jobs; JavaScript joins.
 
+`dependabot-updates`, in the `workflows` area, holds that Dependabot can move the pins of quality's gate and install action: the caller's `github-actions` entry in `.github/dependabot.yml` is the one [the gate document](gate.md#the-dependabot-entry) shows. It first ships in v0.34.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+- DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other is not, with no file read: local calls, CodeQL calls alone and workflows gone from disk call nothing.
+- DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file (to create and commit) or the entry; `.yaml` is not read.
+- DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
+- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, whether or not the caller pins CodeQL, without `update-types`.
+- DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; a cooldown that holds any of the three names is a gap.
+- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is the one finding, one clause per gap, with its lines and where they go: replace `schedule`, first under `groups`, in the `exclude` of `cooldown`; other keys, `default-days` included, stay.
+- DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
+- DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
+
+Not covered, named: the entry's `directory` and `directories`; a `dependency-type` or `ignore` that keeps quality out of the update; the days of a cooldown, so that one with `default-days: 0` still holds quality in a cooldown and is a gap; a duplicate key inside the entry, which is not refused; a second ecosystem such as `uv`.
+
 - LITERAL-15: The `literal-text` rule, in the `files` area, turns every literal text of a covered repository's pages into a finding: the
   texts a person reads that the markup holds itself instead of taking them from a catalog.
 - LITERAL-17: A repository is covered as for `catalog-check` (the same read of the root `pyproject.toml`, CATALOG-1), so a repository

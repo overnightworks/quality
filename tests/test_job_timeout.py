@@ -19,6 +19,7 @@ from tests.support.check import (
 from tests.support.check import check_output as run
 from tests.support.door import FIX_WORDS, PinnedJudging, door_in
 from tests.support.job_workflows import ON_PULL_REQUEST, STEPS, first_job_line, job, workflow
+from tests.support.workflow_calls import DEPENDABOT_OF_A_CALLER, GATE_CALL
 from tests.support.workflow_scripts import WORKFLOW
 
 pytestmark = pytest.mark.integration
@@ -30,7 +31,6 @@ CALLED = ".github/workflows/x.yml"
 SET_FIX = "set timeout-minutes to a number of at most 15"
 LOWER_FIX = "lower timeout-minutes to 15 or less"
 RECORD_FIX = f"{LOWER_FIX}, or run quality check --fix to record it"
-GATE_CALL = f"  gate:\n    uses: overnightworks/quality/.github/workflows/gate.yml@{'a' * 40}\n"
 CONCURRENCY = (
     "concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}\n"
     "  cancel-in-progress: ${{ github.event.pull_request.number != null }}\n"
@@ -384,7 +384,7 @@ def test_the_three_kinds_of_finding_print_in_the_debt_area_with_their_facts_and_
 
 def test_a_conforming_repository_is_clean_under_every_rule(build_repo, capsys):
     """TIMEOUT-5: a limit of fifteen in a pull-request workflow is clean in the whole run."""
-    code, output = run(capsys, build_repo({WORKFLOW: workflow(top=CONCURRENCY, jobs=job(limit="15") + GATE_CALL)}))
+    code, output = run(capsys, build_repo({WORKFLOW: workflow(top=CONCURRENCY, jobs=job(limit="15") + GATE_CALL), **DEPENDABOT_OF_A_CALLER}))
     assert (code, is_clean(output)) == (0, True), output
 
 

@@ -21,6 +21,7 @@ from quality import (
     compose,
     coverage_floor,
     coverage_join,
+    dependabot_updates,
     env_file,
     fleet_sources,
     job_timeout,
@@ -636,20 +637,17 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
 
 def _judge_imports(inputs: RunInputs) -> AreaVerdict:
     read = inputs.import_contracts
-    judged = {
+    return _area_verdict(Area.IMPORTS, {
         Rule.IMPORT_CONTRACT: _judge_read(read, check_import_contract),
         Rule.ADAPTER_IMPORT: _judge_read(read, partial(check_adapter_imports, inputs)),
         Rule.INTEGRATION_MARKER: _judge_read(read, partial(check_integration_marker, inputs)),
-    }
-    return _area_verdict(Area.IMPORTS, judged)
+    })
 
 
 def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     leak = _scanned(
-        inputs.running,
-        Area.SECRETS,
-        scanners.GITLEAKS,
+        inputs.running, Area.SECRETS, scanners.GITLEAKS,
         lambda: scanners.check_secrets(inputs.root, _from_config(inputs.document, ConfigDocument.secrets), inputs.deadline, log),
     )
     return _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)
@@ -677,6 +675,7 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
         inputs.root, inputs.tracked, lambda: _from_config(inputs.document, ConfigDocument.render_pass_job), lambda: _from_config(inputs.document, ConfigDocument.mandatory_jobs),
     ))
     judged[Rule.COVERAGE_JOIN] = _attempt(lambda: coverage_join.check_coverage_join(inputs.root, inputs.tracked, lambda: _from_config(inputs.document, ConfigDocument.mandatory_jobs)))
+    judged[Rule.DEPENDABOT_UPDATES] = _attempt(lambda: dependabot_updates.check_dependabot_updates(inputs.root, inputs.tracked))
     return _area_verdict(Area.WORKFLOWS, judged, runs)
 
 
