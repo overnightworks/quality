@@ -37,7 +37,7 @@ class Signer:
 
     def gpg(self, *arguments: str, stdin: bytes | None = None) -> bytes:
         command = ["gpg", "--homedir", str(self.home), "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", *arguments]
-        done = subprocess.run(command, check=False, capture_output=True, input=stdin)  # noqa: S603 - a fixed argv of a test
+        done = subprocess.run(command, check=False, capture_output=True, input=stdin)
         if done.returncode:
             pytest.fail(f"{shlex.join(command)} exited {done.returncode}: {done.stderr.decode(errors='replace')}", pytrace=False)
         return done.stdout
@@ -75,7 +75,7 @@ def make_signer() -> Iterator[Callable[..., Signer]]:
 
     yield make
     for home in homes:
-        subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "all"], check=False, capture_output=True)  # noqa: S607, S603 - stops the agent the signing started
+        subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "all"], check=False, capture_output=True)
         shutil.rmtree(home, ignore_errors=True)
 
 

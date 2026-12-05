@@ -6,6 +6,7 @@ from quality.report import FindingEvent
 from quality.rules import Rule
 from quality.run_script_rule import UNREADABLE_FACT
 from tests.support.check import check_output, check_result, rule_findings, rule_notes
+from tests.support.workflow_calls import DEPENDABOT_OF_A_CALLER, GATE_CALL
 
 pytestmark = pytest.mark.integration
 
@@ -32,7 +33,6 @@ COVERED_MAKEFILE = (
 MISSING = (WORKFLOWS_DIRECTORY, None, FindingEvent.MISSING, MISSING_FACT)
 MISSING_LINE = f"! {WORKFLOWS_DIRECTORY} missing {MISSING_FACT}"
 DECLARED = 'dependencies = ["overnightworks-design[catalogs]>=1"]'
-GATE_CALL = f"  gate:\n    uses: overnightworks/quality/.github/workflows/gate.yml@{'a' * 40}\n"
 HEAD = (
     "on: {on}\npermissions: {{}}\n"
     "concurrency:\n  group: ${{{{ github.workflow }}}}-${{{{ github.event.pull_request.number || github.run_id }}}}\n"
@@ -106,7 +106,7 @@ def normalised(out: str) -> list[str]:
 def test_a_covered_repository_without_a_call_gets_one_missing_finding_and_exit_one(build_repo, capsys, body):
     """CATALOG-1, CATALOG-5, CATALOG-10, CATALOG-25: the declaration in any of the three places, with the name spelt another
     way; one row at the workflows folder with no line, its fix, no note beside it."""
-    repo = build_repo({"pyproject.toml": pyproject(body), WORKFLOW: workflow("make lint")})
+    repo = build_repo({"pyproject.toml": pyproject(body), WORKFLOW: workflow("make lint"), **DEPENDABOT_OF_A_CALLER})
     code, out = check_output(capsys, repo)
     assert code == 1
     assert rows(repo) == [MISSING]
@@ -323,6 +323,7 @@ def test_a_make_goal_that_reaches_the_check_in_the_makefile_is_clean(build_repo,
             "pyproject.toml": pyproject(DECLARED),
             WORKFLOW: workflow("make lint"),
             MAKEFILE: COVERED_MAKEFILE,
+            **DEPENDABOT_OF_A_CALLER,
         }
     )
     code, _ = check_output(capsys, repo)

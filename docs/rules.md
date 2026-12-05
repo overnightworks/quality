@@ -1159,6 +1159,27 @@ It applies these rules:
   Ruled by the operator: the rules are red from the release that ships them, with no report-only phase; `assert` (S101)
   is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13); „das ziel war ja kein
   noqa und kein nosonar etc!“ and „der geheimnisscan sollte dann von quality kommen“.
+
+  A finding that has no code route is cleared by an entry of `[[marker.allow]]` in `quality/config.toml`: a count of
+  findings in one file, held until a date. quality sets no latest `until`.
+
+  - MARKERALLOW-1: Each entry has exactly `path`, `tool`, `rule`, `count`, `upstream`, `until`, `item`, `date` and `reason`, and one entry stands per `path`, `tool` and `rule`.
+  - MARKERALLOW-2: `path` is the exact tracked path of one file, `tool` is `python-security` or `sonar`, `reason` is one line, and `item` and `date` are the operator's ruling.
+  - MARKERALLOW-3: `rule` is an `S` code other than S603 and S606, the codes of the process owner, for `python-security`, and a Sonar rule key `<repository>:S<digits>`, like `python:S4790`, for `sonar`.
+  - MARKERALLOW-4: `count` is a whole number of at least 1, `upstream` an `https` URL of the issue or documentation that keeps the gap open, and `until` a TOML date without a time.
+  - MARKERALLOW-5: A malformed entry is exit `2`, naming it by its position (`[[marker.allow]] entry 2`); a repeated `path`, `tool` and `rule` is exit `2` too, naming the repeated identity.
+  - MARKERALLOW-6: `quality check` reads the table as its own, so a refused table refuses only `python-security`; the verdict and the door read it with the whole config.
+  - MARKERALLOW-7: A `python-security` entry counts the findings of its `rule` in its `path` that neither the test exemption nor a reasoned `noqa` clears.
+  - MARKERALLOW-8: When their number equals `count` and today (UTC) is no later than `until`, each is cleared and stands as an [`allowed` row](output.md#notes) on its line, which a clean row counts.
+  - MARKERALLOW-9: More than `count`: none is cleared, each stays red, and its fix names `count`.
+  - MARKERALLOW-10: Fewer than `count` but at least one: they are cleared, and the entry is a `can fall` finding at `quality/config.toml`, with the fix to lower `count` to the number found.
+  - MARKERALLOW-11: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it.
+  - MARKERALLOW-12: After `until` each finding is red again, its fact ending `exception ran out on <until> (<item>)`.
+  - MARKERALLOW-13: `can fall` and `unused` are findings, so the run is red.
+  - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it.
+
+  A new entry, a higher `count` and a later `until` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-96 to
+  VERDICT-99). An entry clears quality's finding only, and a caller whose own ruff selects the code still sees it.
 - `python-print` judges:
   - PRINT-1: `T201` (`print`) and `T203` (`pprint`)
   - PRINT-2: from `python-security`'s run, over the same files, with the same deafness to the repository's ruff settings
@@ -1999,6 +2020,19 @@ v0.17.0 on, and on main, the cell reads `enforced` where the clone declares the 
 - COVJOIN-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
 Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.md#joined-coverage)): a join through pytest-cov's `--cov-append` or behind a script; whether the joining job needs every job that writes data; inputs named by directory; the shard count; an input that is missing or cannot be read; pytest-cov in a run that holds part of a configuration's data (rule 2); a join in a workflow a pull request reaches only through `workflow_call`; a combine and its report in different jobs; JavaScript joins.
+
+`dependabot-updates`, in the `workflows` area, holds that Dependabot can move the pins of quality's gate and install action: the caller's `github-actions` entry in `.github/dependabot.yml` is the one [the gate document](gate.md#the-dependabot-entry) shows. It first ships in v0.34.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+
+- DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other is not, with no file read: local calls, CodeQL calls alone and workflows gone from disk call nothing.
+- DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file (to create and commit) or the entry; `.yaml` is not read.
+- DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
+- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, whether or not the caller pins CodeQL, without `update-types`.
+- DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; a cooldown that holds any of the three names is a gap.
+- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is the one finding, one clause per gap, with its lines and where they go: replace `schedule`, first under `groups`, in the `exclude` of `cooldown`; other keys, `default-days` included, stay.
+- DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
+- DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
+
+Not covered, named: the entry's `directory` and `directories`; a `dependency-type` or `ignore` that keeps quality out of the update; the days of a cooldown, so that one with `default-days: 0` still holds quality in a cooldown and is a gap; a duplicate key inside the entry, which is not refused; a second ecosystem such as `uv`.
 
 - LITERAL-15: The `literal-text` rule, in the `files` area, turns every literal text of a covered repository's pages into a finding: the
   texts a person reads that the markup holds itself instead of taking them from a catalog.

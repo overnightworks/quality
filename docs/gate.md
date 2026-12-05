@@ -70,7 +70,7 @@ Each line has a reason:
 - CALLER-5: **The `check` job runs the whole `quality check`.** `gate.yml` has no input for an area, and a test pins the step's words. A job that names areas says so in its verdict (`✓ clean · 1 area`); a selected-area job is not evidence of a whole check.
 - **`secrets: SONAR_TOKEN`** (needed while SonarCloud runs; a repository with `[gate] sonar = false` passes none) and the optional **`with: coverage-artifact`** are described under
   [`quality sonar findings`](sonar.md#quality-sonar-findings) and [Coverage on new code](sonar.md#coverage-on-new-code).
-- **`uses:` pins a commit** (`@<commit sha> # v<tag>`). The comment is load-bearing: a local `quality` reads the release from it, so it names the commit's own tag. Dependabot bumps it where the repository's `.github/dependabot.yml` enables the `github-actions` ecosystem. There is no copier and no own token that writes to all repositories: quality
+- **`uses:` pins a commit** (`@<commit sha> # v<tag>`). The comment is load-bearing: a local `quality` reads the release from it, so it names the commit's own tag. Dependabot bumps it through [the entry](#the-dependabot-entry) the repository's `.github/dependabot.yml` carries. There is no copier and no own token that writes to all repositories: quality
   carries plain version tags and Dependabot opens the bump pull requests, and quality's own action pins move the same way, so a caller receives current actions with each quality tag.
 - **The install action sets up uv without a cache.**
   - CALLER-15: The install action sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
@@ -223,6 +223,30 @@ no loosening event exists for it. Any other key, or a value that is not a non-em
 **[Gate currency](https://github.com/overnightworks/marketplace/blob/main/docs/standards.md#standards):** "every caller keeps its gate pin within 3 days of each quality release". `pin-lag` ([rules](rules.md))
 checks it; the standard's trigger is the first release that carries the rule, which each caller pins within 3 days.
 
+### The Dependabot entry
+
+A caller that pins the gate or the install action lets Dependabot move the pins, so its `.github/dependabot.yml` carries a `github-actions` entry that updates every day of the week (`interval: cron` with a `cronjob` whose day fields are `* * *`, because Dependabot's `daily` skips Saturday and Sunday), puts every `overnightworks/quality*` dependency into one group and keeps them out of any cooldown. `dependabot-updates` ([rules](rules.md)) judges it; a release then reaches each caller as one grouped pull request within a day, ahead of `pin-lag`'s 3 days.
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 5 * * *"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "overnightworks/quality*"
+    groups:
+      quality:
+        patterns:
+          - "overnightworks/quality*"
+```
+
+The `cooldown` block is the caller's own choice for its other actions; without one nothing is excluded. A caller whose group holds every action (`patterns: ["*"]`) is grouped too.
+
 ### Declared loosenings
 
 - VERDICT-52: A pull request that loosens the gate declares each loosening in its `quality/config.toml`, one
@@ -271,6 +295,8 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
+The base side of an advisory or marker allowance is read in full, `count`, `until` and `date` included, unlike root and layout
+entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
@@ -279,12 +305,16 @@ entry; the door reads an entry's form, never its item.
 - VERDICT-65: An earlier
   `until`, a changed `reason`, `item` or `date`, and a deleted allowance loosen nothing; a changed `id` or `lock` is a
   new allowance.
-- VERDICT-84: An allowance whose `until` the head moves later is declared only when its `date` is later than the base entry's `date`; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until` beneath.
+- VERDICT-84: An advisory or marker allowance whose `until` the head moves later is declared only by a `date` later than the base entry's; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until`.
+- VERDICT-96: A marker allowance (`[[marker.allow]]`) declares its own loosening with its own `item` and `date`. An entry whose `path`, `tool` and `rule` the base lacks prints `marker allowance adds <tool> <rule> in <path> · <count> until <until> · <item> of <date>`.
+- VERDICT-97: A higher `count` prints `marker allowance raises <tool> <rule> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
+- VERDICT-98: A lower `count`, an earlier `until`, a changed `upstream`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `tool` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-99: A later `until` prints `marker allowance extends <tool> <rule> in <path> to <until>`, declared as VERDICT-97 holds.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
   The verdict and the door read the whole config, so
-  [a malformed `[secrets]` or `[advisories]` entry](rules.md) is exit `2` there too.
+  [a malformed `[secrets]`, `[advisories]` or `[marker]` entry](rules.md) is exit `2` there too.
 - VERDICT-71: A secret allowance (`[[secrets.allow]]` or an inline `allow = [...]` list, see the `secret` rule under `quality check`)
   is a loosening with no `item` and `date` of its own, since its entry carries none and no `until` brings it back to red.
   A head `(rule, file, secret_sha256)` the base lacks prints
@@ -390,7 +420,7 @@ the gate the same commit. A step that deliberately checks against another pin us
 - INSTALL-9: A repository that pins the action but calls no gate has no gate pin (PIN-8); a `$/` call of the action, as in quality's own gate, is no pin.
 
 An ungrouped Dependabot bump of one of the two pins stays red until the other joins it, so a repository that pins both
-groups quality's references in its `.github/dependabot.yml`. Trust: a checkout is bound to the commit by its hash; a
+groups quality's references in [its Dependabot entry](#the-dependabot-entry). Trust: a checkout is bound to the commit by its hash; a
 release wheel is bound to its tag by GitHub's immutable release and quality's release run
 ([ARCHITECTURE](ARCHITECTURE.md), Trust).
 

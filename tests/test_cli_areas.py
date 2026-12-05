@@ -128,7 +128,7 @@ def test_a_refusal_outside_the_named_areas_changes_nothing(build_repo, capsys, f
         pytest.param(Area.WORKFLOWS, ("modes", "sources"), id="workflows"),
         pytest.param(Area.SECRETS, ("modes", "sources"), id="secrets"),
         pytest.param(Area.DEPENDENCIES, ("sources",), id="dependencies"),
-        pytest.param(Area.CODE, ("document", "sources"), id="code"),
+        pytest.param(Area.CODE, ("sources",), id="code"),
         pytest.param(Area.DEBT, ("modes",), id="debt"),
         pytest.param(Area.FILES, ("sources",), id="files"),
     ],

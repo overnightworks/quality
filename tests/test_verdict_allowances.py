@@ -11,6 +11,7 @@ from quality.verdict import judge, loosening_lines
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Table
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
+from tests.support.marker_allowances import marker_config
 from tests.support.verdict import declaration, gate_config, job
 
 CHECKS = gate_config("checks")
@@ -146,6 +147,14 @@ def test_a_head_that_still_declares_the_old_name_adds_the_new_one(table):
     renames = Renames({table.first: table.second}, frozenset({table.second}))
     head = CHECKS + table.entry(table.first) + table.entry(table.second)
     assert judged(CHECKS + table.entry(table.first), head, renames) == undeclared(table, table.second)
+
+
+def test_a_file_git_renamed_does_not_move_a_marker_entry():
+    """VERDICT-98: a marker entry does not follow a git rename, so the entry at the new path is added and needs a new ruling."""
+    renames = Renames({"src/p/a.py": "src/p/b.py"}, frozenset({"src/p/b.py"}))
+    printed, _stale, blocked, _green = judged(CHECKS + marker_config(), CHECKS + marker_config(path="src/p/b.py"), renames)
+    assert [line.startswith("marker allowance adds ") for line, _below in printed] == [True]
+    assert blocked is False
 
 
 def test_a_root_directory_declared_under_a_new_name_is_an_add():
