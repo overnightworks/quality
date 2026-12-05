@@ -1,0 +1,8 @@
+claim_id = "4d0297a13eb44f2e9fac677ea9306bc0"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "80047a4d94c4f50d8260dd21d19d53b1bcc189b2"
+branch = "claude/issue-1320-program-owner-entries"
+scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/rules.md", "quality/config.toml", "scripts/build_wheel_set.py", "scripts/verify_release.py", "src/quality/check.py", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/naming.py", "src/quality/process.py", "src/quality/program_owners.py", "src/quality/python_lint.py", "tests/scripts/test_build_wheel_set.py", "tests/scripts/test_verify_release.py", "tests/test_config.py", "tests/test_naming.py", "tests/test_program_owners.py", "tests/test_python_lint.py", "tests/test_python_lint_rows.py", "tests/test_verdict_loosenings.py"]
+opened_commit = "49c420ec570b6405e383ead7dbe75bb0a2f68f4e"
+whole_reason = "One owner table, its one-program rule, the one-file rule and quality's own move to them change together: the table and the rule ship in the one release E1's door waits for, and quality's markers go in the change that makes them unnecessary."
