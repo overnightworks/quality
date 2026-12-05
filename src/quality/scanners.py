@@ -230,14 +230,10 @@ def tree_modes(repository: Path, tree: str, git_environment: dict[str, str]) -> 
     """Each path of `tree` with its mode, read under `git_environment`: the modes of the tree gitleaks scans, never
     those of an index the caller's environment names."""
     listing = process.git(["-C", str(repository), "ls-tree", "-r", "-z", "--end-of-options", tree], "cannot list the scanned tree", git_environment, encoding=None)
-    modes: dict[str, str] = {}
-    for record in filter(None, listing.split(b"\0")):
-        fields, tab, name = os.fsdecode(record).partition("\t")
-        mode = fields.split(" ")[0]
-        if not tab or not checkout.INDEX_MODE.fullmatch(mode):
-            raise ScannerError("cannot read the scanned tree: git ls-tree printed a record quality cannot read")
-        modes[name] = mode
-    return modes
+    try:
+        return checkout.modes_of_listing(listing)
+    except ValueError:
+        raise ScannerError("cannot read the scanned tree: git ls-tree printed a record quality cannot read") from None
 
 
 def without_tree_findings_in_tests(leaks: list[Finding], modes: Mapping[str, str]) -> list[Finding]:
