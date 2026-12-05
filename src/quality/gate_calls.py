@@ -38,6 +38,7 @@ GATE_PATH = f"{WORKFLOW_DIRECTORY}/gate.yml"
 CODEQL_PATH = f"{WORKFLOW_DIRECTORY}/codeql.yml"
 INSTALL_PATH = ".github/actions/install"
 RELEASE_COMMENT = re.compile(rf"\s+# ?(?P<release>{RELEASE_TAG.pattern})\s*")
+SHORT_COMMIT = 7
 LINE_BREAKS = re.compile("[\r\n\x85\u2028\u2029]")
 PIN_FORM = "as docs/gate.md shows: @<commit sha> # v<tag>"
 NOT_PINNED_STEP = Instruction(f"pin the gate {PIN_FORM}")
@@ -110,12 +111,13 @@ def _release_after(text: str, uses: ScalarNode) -> str | None:
 
 def calls_of(uses: str, target: str, caller: str, release: str | None) -> list[Call]:
     """The calls `uses`, standing in the workflow file `caller`, makes of quality's `target`, a workflow file or an
-    action directory given as its path from the repository's root."""
+    action directory given as its path from the repository's root; a slash after the path still names it, as the path of
+    a pin that zizmor refuses but whose release disagreement the refusal names."""
     if uses in (f"{prefix}{target}" for prefix in LOCAL_PREFIXES):
         return [Call(None, caller, release)]
     file, _, ref = uses.partition("@")
     owner_and_repository, separator, rest = file.partition(f"/{target}")
-    matches = bool(separator) and not rest and owner_and_repository.lower() == GATE_REPOSITORY
+    matches = bool(separator) and rest in ("", "/") and owner_and_repository.lower() == GATE_REPOSITORY
     return [Call(ref, caller, release)] if matches and ref else []
 
 
@@ -187,7 +189,20 @@ def gate_pin_of(texts: Mapping[str, str | Unread], is_quality: bool) -> GateStat
     ordered = sorted(pins.items(), key=lambda pin: (release_order(pin[0][1]), pin[0][0]))
     (commit, release), workflows_pinning = ordered[0]
     if len(ordered) > 1:
-        (_, other), other_workflows = ordered[1]
-        fact = f"the workflows pin {release} in {min(workflows_pinning)} and {other} in {min(other_workflows)}"
-        return UnknownGatePin(Reason(fact, (Instruction("pin one release in every workflow"),)))
+        return UnknownGatePin(Reason(_two_pins_words(ordered[0], ordered[1]), (Instruction("pin one release in every workflow"),)))
     return GatePin(commit, release, tuple(sorted(set(workflows_pinning))))
+
+
+def _pin_words(release: str, commit: str | None) -> str:
+    """The release, with its short commit beside it where another pin names the same release at another commit."""
+    return release if commit is None else f"{release} ({commit[:SHORT_COMMIT]})"
+
+
+def _two_pins_words(first: tuple[tuple[str, str], list[str]], second: tuple[tuple[str, str], list[str]]) -> str:
+    """The refusal's fact for two pins, each with its earliest workflow; a release both name by comment shows its commit."""
+    (commit, release), workflows = first
+    (other_commit, other), other_workflows = second
+    same_release = release == other
+    pinned = _pin_words(release, commit if same_release else None)
+    other_pinned = _pin_words(other, other_commit if same_release else None)
+    return f"the workflows pin {pinned} in {min(workflows)} and {other_pinned} in {min(other_workflows)}"
