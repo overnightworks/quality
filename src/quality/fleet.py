@@ -52,7 +52,6 @@ from quality.fleet_matrix import (
     EVERY_RELEASE_ENFORCES,
     IMPORT_LINTER_CONFIG,
     MATRIX_COLUMNS,
-    SHORT_COMMIT,
     SWITCHED_RULES,
     TABLE_OF_SWITCH,
     VERDICT_COLUMN,
@@ -373,7 +372,7 @@ def measure_repository(name: str, time_left: float, verdict: branch_rules.Requir
     units = clones.units_of(sources, name)
     pairs = clones.summarise_pairs(clones.file_pairs(units).pairs)
     counted = suites.count_suites(tracked, sources)
-    commit = head[:SHORT_COMMIT]
+    commit = head[:gate_calls.SHORT_COMMIT]
     languages, areas = ratchet.language_lines(tree), ratchet.summarise(tree)
     return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict)
 

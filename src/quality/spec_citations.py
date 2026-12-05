@@ -229,7 +229,7 @@ def _findings(tree: Tree) -> list[Finding]:
     """The uncited IDs, the undefined and retired citations, the later definitions of an ID, the declarations that conflict
     or match nothing and what the Markdown sections and forms leave."""
     uncited = [
-        _finding(tree.definitions[identifier][0].site, FindingEvent.UNCITED, f"spec ID {identifier} is cited by no test", "cite it at the head of a test")
+        _finding(tree.definitions[identifier][0].site, FindingEvent.UNCITED, f"spec ID {identifier} is cited by no test", "cite it at the head of a test, or in a script as a comment on its first line after an optional #! line")
         for identifier in sorted(tree.uncited, key=lambda each: tree.definitions[each][0].site)
     ]
     cited = [

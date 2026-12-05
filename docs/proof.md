@@ -16,7 +16,7 @@ Flow and probe tests that share one running app turn flaky when more workers hit
 
 ## The limits
 
-No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, nobody, as Where the standard bends says; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
+No CI job runs longer than 15 minutes, every pull request shows its CI time, and a repository whose weekly median exceeds 10 minutes breaches the standard. A breach stays a breach whatever its cause; the report's `Breach` cell names who acts: `chain`, the repository's head; `waiting`, nobody, as Where the standard bends says; each head keeps the jobs its own workflows start. Every job runs on every pull request; no job is skipped because of the paths a change touches. Inside one mandatory job, a probe layer may run only the parts its declared paths reach, plus one part that reconciles the whole tree; an unknown path runs every part; the full matrix runs nightly on main and on demand. The verdict checks it for a mandatory job: one that was skipped is red (VERDICT-8, `docs/gate.md`); the skip of a non-mandatory job is not machine-read.
 
 ## The rules a machine checks
 
