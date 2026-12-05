@@ -1,6 +1,6 @@
 # Rules
 
-Ruled by the operator; all three are required even where the caller pins no CodeQL call.
+Ruled by the operator.
 
 Reference for the engineer or operator who needs the exact behaviour of `quality check`.
 
@@ -1974,9 +1974,9 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other is not, with no file read: local calls, CodeQL calls alone and workflows gone from disk call nothing.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file (to create and commit) or the entry; `.yaml` is not read.
 - DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
-- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, without `update-types`.
+- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, whether or not the caller pins CodeQL, without `update-types`.
 - DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; a cooldown that holds any of the three names is a gap.
-- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is the one finding, one clause per gap, with the lines that supply what it lacks and a label saying where each goes: they replace the entry's `schedule` or add it, go first under its `groups` or add `groups`, and add quality to the `exclude` of its `cooldown`; the entry's other keys, a cooldown's `default-days` included, stay.
+- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is the one finding, one clause per gap, with its lines and where they go: replace `schedule`, first under `groups`, in the `exclude` of `cooldown`; other keys, `default-days` included, stay.
 - DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
 - DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
 
