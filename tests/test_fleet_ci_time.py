@@ -405,7 +405,7 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
 
 
 def test_a_landing_has_only_the_pull_request_runs_of_its_branch_from_its_opening_to_its_merge():
-    """FLEET-152, FLEET-153: GitHub empties `pull_requests` of a merged pull request's runs, so its branch and lifetime match them; a push run of the branch and a run of an earlier pull request on that name are not its own."""
+    """FLEET-160: GitHub empties `pull_requests` of a merged pull request's runs, so its branch and lifetime match them; a push run of the branch and a run of an earlier pull request on that name are not its own."""
     runs = [
         run("early", created=100, run_id=1, branch="pr-7"),
         run("own", created=600, run_id=2, branch="pr-7"),

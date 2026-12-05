@@ -392,7 +392,8 @@ percentile, the slowest first, or `none`.
 - FLEET-141: A commit is left out when one of its runs was cancelled after a newer run of the same workflow on the same branch was created; a run cancelled otherwise counts.
 - FLEET-142: A sampled commit whose run gives no chain is left out of `Chain` and `Waiting`.
 - FLEET-143: A sampled commit whose jobs listing cannot be read, or lists fewer than its `total_count` of jobs, is left out of the jobs sample, and `Jobs sampled` counts the commits whose listing was read.
-- FLEET-152: After the jobs sample, the report reads one listing of the closed pull requests and samples at most 10 merged into the default branch since the window began that have a pull_request run in the window, spread evenly; a run is a pull request's when it ran on the pull request's head branch between its opening and its merge, because GitHub empties `pull_requests` of the runs of a merged pull request.
+- FLEET-152: After the jobs sample, the report reads one listing of the closed pull requests and samples at most 10 merged into the default branch since the window began that have a pull_request run in the window, spread evenly.
+- FLEET-160: A run is a pull request's when it ran on the pull request's head branch between its opening and its merge, because GitHub empties `pull_requests` of the runs of a merged pull request.
 - FLEET-153: For each sampled landing the report reads its first commit and the jobs listing of every attempt of each of those runs created in the window and of its merge commit's push run, while its deadline allows.
 - FLEET-154: A landing whose reads do not all fit the calls the report's cap of 600 leaves, or one of whose reads fails or lists fewer than its `total_count` of jobs, is left out.
 - FLEET-155: `Minutes per landing` is the mean over the sampled landings of the running time, completion less start, of every job of those runs that started, green, red and cancelled alike, queue time excluded.

@@ -236,13 +236,7 @@ def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_bra
     in `runs`, each with its pull_request runs on its head branch created from its opening to its merge, and its merge
     commit's push run; a merged pull request's own `pull_requests` field is empty, so the branch and the lifetime
     stand for it. Anything else is unreadable."""
-    by_branch: dict[str, list[_Run]] = defaultdict(list)
-    pushes: dict[str, list[_Run]] = defaultdict(list)
-    for run in filter(lambda run: run.finished, runs):
-        if run.event == PUSH and run.branch == default_branch:
-            pushes[run.sha].append(run)
-        elif run.event == PULL_REQUEST:
-            by_branch[run.branch].append(run)
+    by_branch, pushes = _finished_runs_by_branch_and_push(runs, default_branch)
     try:
         landings = []
         for entry in json.loads(body):
@@ -260,6 +254,18 @@ def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_bra
         return landings
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise _unreadable(error) from error
+
+
+def _finished_runs_by_branch_and_push(runs: list[_Run], default_branch: str) -> tuple[dict[str, list[_Run]], dict[str, list[_Run]]]:
+    """The finished pull_request runs by their branch and the finished push runs of the default branch by their commit."""
+    by_branch: dict[str, list[_Run]] = defaultdict(list)
+    pushes: dict[str, list[_Run]] = defaultdict(list)
+    for run in filter(lambda run: run.finished, runs):
+        if run.event == PUSH and run.branch == default_branch:
+            pushes[run.sha].append(run)
+        elif run.event == PULL_REQUEST:
+            by_branch[run.branch].append(run)
+    return by_branch, pushes
 
 
 def _read_repository(
