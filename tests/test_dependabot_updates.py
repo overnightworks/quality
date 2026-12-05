@@ -182,24 +182,35 @@ def test_the_lines_the_finding_prints_for_a_missing_file_or_entry_make_it_right_
     assert judged_again(calls_with(filled.format(lines=lines, indented=indent(lines, "  ")))) == []
 
 
-OTHER_GROUP = "  other:\n    patterns:\n      - requests\n"
+OTHER_GROUP = '  other:\n    patterns:\n      - "*"\n    update-types: [minor]\n'
 DEFAULT_DAYS = "  default-days: 7\n"
+SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"})
 
 
 @pytest.mark.parametrize(
-    ("sections", "fixed"),
+    ("sections", "fixed", "says", "does_not_say"),
     [
-        pytest.param((GROUPED,), lambda lines: (lines, GROUPED), id="the schedule, replaced"),
-        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP), lambda lines: (EVERY_DAY, lines + OTHER_GROUP), id="the group, put first among the groups the entry keeps"),
-        pytest.param((EVERY_DAY,), lambda lines: (EVERY_DAY, lines), id="the group, added where the entry has none"),
-        pytest.param((), lambda lines: (lines,), id="the schedule and the group, with no cooldown"),
-        pytest.param((EVERY_DAY, GROUPED, cooldown("default-days: 7")), lambda lines: (EVERY_DAY, GROUPED, lines + DEFAULT_DAYS), id="the cooldown, which keeps its days"),
+        pytest.param((GROUPED,), lambda lines: (lines, GROUPED), ("replace its schedule",), ("groups", "cooldown"), id="the schedule, replaced"),
+        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP), lambda lines: (EVERY_DAY, lines + OTHER_GROUP), ("first under its groups",), ("schedule", "cooldown"), id="the group, put first among the groups the entry keeps"),
+        pytest.param((EVERY_DAY, SHORT_GROUP), lambda lines: (EVERY_DAY, lines), ("first under its groups, which Dependabot reads in order",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
+        pytest.param((EVERY_DAY,), lambda lines: (EVERY_DAY, lines), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
+        pytest.param((), lambda lines: (lines,), ("replace its schedule", "first under its groups"), ("cooldown",), id="the schedule and the group, with no cooldown"),
+        pytest.param(
+            (EVERY_DAY, GROUPED, cooldown("default-days: 7")),
+            lambda lines: (EVERY_DAY, GROUPED, lines + DEFAULT_DAYS),
+            ("the exclude list of its cooldown",),
+            ("replace", "schedule", "groups"),
+            id="the cooldown, which keeps its days",
+        ),
     ],
 )
-def test_the_lines_the_finding_prints_for_an_entry_make_it_right_where_the_label_puts_them(build_repo, judged_again, sections, fixed):
-    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks; the schedule they hold is replaced, the group goes first and the cooldown's exclude is added, so the entry's other keys, a cooldown's days included, stay."""
-    lines = lines_to_copy(build_repo(calls_with(entry(*sections))))
-    assert judged_again(calls_with(entry(*fixed(lines)))) == []
+def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_right(build_repo, judged_again, sections, fixed, says, does_not_say):
+    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks and says where they go: the schedule is replaced, the group goes first in place of one of its name and the cooldown's exclude is added to, so the entry's other keys, a cooldown's days included, stay."""
+    repo = build_repo(calls_with(entry(*sections)))
+    (found,) = rule_findings(repo, RULE)
+    assert isinstance(found.fix, Example)
+    lines = lines_to_copy(repo)
+    assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
 
 
 def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
