@@ -1,0 +1,217 @@
+"""What `dependabot-updates` decides: a repository that calls quality's gate or install action pinned has a Dependabot `github-actions` entry that updates daily, groups quality's dependencies in one group and keeps them out of any cooldown."""
+
+from pathlib import Path
+from textwrap import indent
+
+import pytest
+
+from quality import checkout, dependabot_updates
+from quality.report import Example, FindingEvent
+from quality.rules import Rule, Switch
+from tests.support.check import (
+    assert_finding_vocabulary,
+    check_output,
+    fix_label_and_lines,
+    refusals,
+    rows_of,
+    rule_findings,
+    rule_verdict,
+)
+from tests.support.git_repositories import make_repo
+
+pytestmark = pytest.mark.integration
+
+RULE = Rule.DEPENDABOT_UPDATES
+CALLER = ".github/workflows/ci.yml"
+DEPENDABOT = ".github/dependabot.yml"
+COMMIT = "a" * 40
+PINNED_GATE = f"overnightworks/quality/.github/workflows/gate.yml@{COMMIT}"
+PINNED_INSTALL = f"overnightworks/quality/.github/actions/install@{COMMIT}"
+ENTRY_LINE = 3
+DAILY = "schedule:\n  interval: daily\n"
+GROUPED = 'groups:\n  quality:\n    patterns:\n      - "overnightworks/quality*"\n'
+HEAD = "- package-ecosystem: github-actions\n  directory: /\n"
+UNREADABLE = "updates: [\n"
+OTHER_ECOSYSTEM = "version: 2\nupdates:\n  - package-ecosystem: uv\n    directory: /\n"
+
+
+def calling(uses: str = PINNED_GATE) -> str:
+    """A workflow whose one job calls `uses`: a reusable workflow, or an action as a step."""
+    job = f"    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n" if "/actions/" in uses else f"    uses: {uses}\n"
+    return f"on: pull_request\npermissions: {{}}\nconcurrency:\n  group: g\n  cancel-in-progress: false\njobs:\n  quality:\n{job}"
+
+
+def entry(*sections: str) -> str:
+    """A `.github/dependabot.yml` whose `github-actions` entry holds the sections, each a block of its own keys."""
+    return "version: 2\nupdates:\n" + indent(HEAD, "  ") + indent("".join(sections), "    ")
+
+
+def calls_with(dependabot: str | None, uses: str = PINNED_GATE) -> dict[str, str]:
+    return {CALLER: calling(uses), **({} if dependabot is None else {DEPENDABOT: dependabot})}
+
+
+def covered(*patterns: str, **keys: str) -> str:
+    """A `groups:` block of one group `quality` with the patterns and the further keys, each key's value a scalar or a one-line list."""
+    lines = "".join(f"      - {pattern}\n" for pattern in patterns) if patterns else ""
+    more = "".join(f"    {key}: {value}\n" for key, value in keys.items())
+    return f"groups:\n  quality:\n    patterns:\n{lines}{more}"
+
+
+def cooldown(*settings: str) -> str:
+    return "cooldown:\n" + "".join(f"  {setting}\n" for setting in settings)
+
+
+def clean_entry(*extra: str) -> str:
+    return entry(DAILY, GROUPED, *extra)
+
+
+def rows(repo: Path) -> list[tuple[str, int | None, FindingEvent]]:
+    return [(found.path, found.line, found.event) for found in rule_findings(repo, RULE)]
+
+
+def lines_to_copy(repo: Path) -> str:
+    (found,) = rule_findings(repo, RULE)
+    assert isinstance(found.fix, Example)
+    return "\n".join(found.fix.lines) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "extent"),
+    [
+        pytest.param(calls_with(clean_entry()), 1, id="a daily, grouped entry with no cooldown"),
+        pytest.param(calls_with(clean_entry(), PINNED_INSTALL), 1, id="the install action as the only call"),
+        pytest.param(calls_with(entry(DAILY, covered('"*"'))), 1, id="a group of every action"),
+        pytest.param(calls_with(entry(DAILY, covered('"overnightworks/*"'))), 1, id="a group of the whole organisation"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality*"'))), 1, id="a cooldown that excludes quality"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", "  - requests"))), 1, id="a cooldown that includes other dependencies only"),
+        pytest.param(calls_with(clean_entry() + "  - package-ecosystem: uv\n    directory: /\n"), 1, id="another ecosystem beside it"),
+        pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),
+        pytest.param({CALLER: "on: push\npermissions: {}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"}, 0, id="no call of quality, with no file at all"),
+        pytest.param({CALLER: calling("overnightworks/quality/.github/workflows/codeql.yml@" + COMMIT)}, 0, id="a call of CodeQL alone, with no file at all"),
+    ],
+)
+def test_a_right_entry_is_clean_and_a_repository_that_pins_no_gate_or_install_action_is_not_judged(build_repo, files, extent):
+    """DEPENDABOT-1, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5: a right entry is no finding at extent 1; a local call, CodeQL's file alone or no call at all is no caller, so no file is no finding at extent 0."""
+    repo = build_repo(files)
+    assert (rows(repo), rule_verdict(repo, RULE).extent) == ([], extent)
+
+
+HIDDEN_FIRST = (
+    'groups:\n  taking:\n    patterns:\n      - "overnightworks/*"\n    update-types: [minor]\n'
+    '  quality:\n    patterns:\n      - "overnightworks/quality*"\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("files", "line"),
+    [
+        pytest.param(calls_with(None), None, id="no file"),
+        pytest.param(calls_with(OTHER_ECOSYSTEM), None, id="no github-actions entry"),
+        pytest.param(calls_with(""), None, id="an empty file"),
+        pytest.param(calls_with(entry(GROUPED)), ENTRY_LINE, id="no schedule"),
+        pytest.param(calls_with(entry(DAILY.replace("daily", "weekly"), GROUPED)), ENTRY_LINE, id="a weekly schedule"),
+        pytest.param(calls_with(entry(DAILY)), ENTRY_LINE, id="no group"),
+        pytest.param(calls_with(entry(DAILY, covered("requests"))), ENTRY_LINE, id="a group of other dependencies"),
+        pytest.param(calls_with(entry(DAILY, covered('"overnightworks/quality"'))), ENTRY_LINE, id="a group of the one name, not of every name that starts with it"),
+        pytest.param(calls_with(entry(DAILY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}))), ENTRY_LINE, id="a group that excludes quality"),
+        pytest.param(calls_with(entry(DAILY, covered('"*"', **{"update-types": "[minor, patch]"}))), ENTRY_LINE, id="a group that takes some bumps only"),
+        pytest.param(calls_with(entry(DAILY, covered('"*"', **{"applies-to": "security-updates"}))), ENTRY_LINE, id="a group of security updates only"),
+        pytest.param(calls_with(entry(DAILY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7"))), ENTRY_LINE, id="a cooldown for every dependency"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", "  - requests"))), ENTRY_LINE, id="a cooldown that excludes other dependencies only"),
+        pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/*"'))), ENTRY_LINE, id="a cooldown that includes quality"),
+        pytest.param(calls_with(clean_entry() + "  - package-ecosystem: github-actions\n    directory: /other\n"), 11, id="a second github-actions entry that falls short"),
+    ],
+)
+def test_an_entry_that_does_not_move_quality_s_pins_daily_in_one_group_is_one_missing_finding(build_repo, files, line):
+    """DEPENDABOT-1, DEPENDABOT-2, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5: each way the file or an entry falls short is one `missing` finding, at the entry's line where there is one."""
+    assert rows(build_repo(files)) == [(DEPENDABOT, line, FindingEvent.MISSING)]
+
+
+@pytest.fixture
+def judged_again(tmp_path):
+    """Judges `files` in a repository of its own beside the one the test built, so a fix can be tried on a copy."""
+
+    def judge(files: dict[str, str]) -> list[tuple[str, int | None, FindingEvent]]:
+        directory = tmp_path / "again"
+        directory.mkdir()
+        return rows(make_repo(directory, files))
+
+    return judge
+
+
+@pytest.mark.parametrize(
+    ("original", "filled"),
+    [
+        pytest.param(None, "{lines}", id="no file"),
+        pytest.param(OTHER_ECOSYSTEM, OTHER_ECOSYSTEM + "{indented}", id="no github-actions entry"),
+    ],
+)
+def test_the_lines_the_finding_prints_for_a_missing_file_or_entry_make_it_right_as_they_stand(build_repo, judged_again, original, filled):
+    """DEPENDABOT-2: the example for a missing file is the file, and for a missing entry the entry, and each clears the rule."""
+    lines = lines_to_copy(build_repo(calls_with(original)))
+    assert judged_again(calls_with(filled.format(lines=lines, indented=indent(lines, "  ")))) == []
+
+
+@pytest.mark.parametrize(
+    "sections",
+    [
+        pytest.param((GROUPED,), id="the schedule"),
+        pytest.param((DAILY, covered("requests")), id="the group"),
+        pytest.param((), id="the schedule and the group"),
+        pytest.param((DAILY, GROUPED, cooldown("default-days: 7")), id="the cooldown"),
+    ],
+)
+def test_the_lines_the_finding_prints_for_an_entry_make_it_right_in_place_of_the_sections_they_name(build_repo, judged_again, sections):
+    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks, which the entry holds in place of the sections of the same keys."""
+    lines = lines_to_copy(build_repo(calls_with(entry(*sections))))
+    keys = {line for line in lines.splitlines() if not line.startswith(" ")}
+    kept = [section for section in sections if section.splitlines()[0] not in keys]
+    assert judged_again(calls_with(entry(*kept, lines))) == []
+
+
+def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
+    """DEPENDABOT-6: an entry that fails all three requirements is one finding naming each of them, in one fact."""
+    (found,) = rule_findings(build_repo(calls_with(entry(cooldown("default-days: 7")))), RULE)
+    assert (found.fact.count("the github-actions entry"), "daily" in found.fact, "overnightworks/quality*" in found.fact, "cooldown" in found.fact) == (3, True, True, True)
+
+
+def test_the_door_prints_the_finding_with_its_fix_and_exits_one(build_repo, capsys):
+    """DEPENDABOT-2, DEPENDABOT-6: the red row at the file carries the fact and the lines to copy, and the run is exit 1."""
+    repo = build_repo(calls_with(None))
+    code, output = check_output(capsys, repo)
+    (found,) = rule_findings(repo, RULE)
+    (row,) = rows_of(output, found)
+    label, copied = fix_label_and_lines(found)
+    assert (row.event, row.fact, row.fix, row.copy) == (found.event, found.fact, label, tuple(line.strip() for line in copied))
+    assert_finding_vocabulary(found)
+    assert code == 1
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({**calls_with(None), DEPENDABOT: UNREADABLE}, id="a file that is no YAML"),
+        pytest.param(calls_with("x: &a [1]\nupdates: *a\n"), id="an alias that could hide an entry"),
+        pytest.param(calls_with(clean_entry("<<: {interval: weekly}\n")), id="a merge key that could hide a key"),
+    ],
+)
+def test_a_dependabot_file_quality_cannot_read_refuses_the_rule_naming_the_file(build_repo, capsys, files):
+    """DEPENDABOT-7: a file that is no YAML, or whose alias or merge key could hide what the rule reads, refuses the rule naming the file, and the run is exit 2."""
+    repo = build_repo(files)
+    assert DEPENDABOT in refusals(repo)[RULE]
+    assert check_output(capsys, repo)[0] == 2
+
+
+def test_a_workflow_that_cannot_be_read_refuses_the_rule_naming_the_file(build_repo, capsys):
+    """DEPENDABOT-7: a workflow that is no YAML leaves the calls unknown and refuses the rule naming it, and the run is exit 2."""
+    repo = build_repo({CALLER: "on: pull_request\njobs: [\n"})
+    assert CALLER in refusals(repo)[RULE]
+    assert check_output(capsys, repo)[0] == 2
+
+
+def test_the_checkout_of_quality_holds_no_finding_of_the_rule_and_no_switch_turns_it_off():
+    """DEPENDABOT-8: quality's own workflows call its gate by their own file, so the rule judges nothing of them, and the rule is judged in every run."""
+    root = Path(__file__).parents[1]
+    result = dependabot_updates.check_dependabot_updates(root, checkout.tracked_files(root))
+    assert (result.findings, RULE.release.switch) == ([], Switch.ALWAYS)

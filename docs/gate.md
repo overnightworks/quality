@@ -70,7 +70,7 @@ Each line has a reason:
 - CALLER-5: **The `check` job runs the whole `quality check`.** `gate.yml` has no input for an area, and a test pins the step's words. A job that names areas says so in its verdict (`✓ clean · 1 area`); a selected-area job is not evidence of a whole check.
 - **`secrets: SONAR_TOKEN`** (needed while SonarCloud runs; a repository with `[gate] sonar = false` passes none) and the optional **`with: coverage-artifact`** are described under
   [`quality sonar findings`](sonar.md#quality-sonar-findings) and [Coverage on new code](sonar.md#coverage-on-new-code).
-- **`uses:` pins a commit** (`@<commit sha> # v<tag>`). The comment is load-bearing: a local `quality` reads the release from it, so it names the commit's own tag. Dependabot bumps it where the repository's `.github/dependabot.yml` enables the `github-actions` ecosystem. There is no copier and no own token that writes to all repositories: quality
+- **`uses:` pins a commit** (`@<commit sha> # v<tag>`). The comment is load-bearing: a local `quality` reads the release from it, so it names the commit's own tag. Dependabot bumps it through [the entry](#the-dependabot-entry) the repository's `.github/dependabot.yml` carries. There is no copier and no own token that writes to all repositories: quality
   carries plain version tags and Dependabot opens the bump pull requests, and quality's own action pins move the same way, so a caller receives current actions with each quality tag.
 - **The install action sets up uv without a cache.**
   - CALLER-15: The install action sets up uv with its Actions cache off (`enable-cache: false`), so no entry an earlier job or run saved reaches a step that runs quality, and the job saves none.
@@ -222,6 +222,29 @@ no loosening event exists for it. Any other key, or a value that is not a non-em
 
 **[Gate currency](https://github.com/overnightworks/marketplace/blob/main/docs/standards.md#standards):** "every caller keeps its gate pin within 3 days of each quality release". `pin-lag` ([rules](rules.md))
 checks it; the standard's trigger is the first release that carries the rule, which each caller pins within 3 days.
+
+### The Dependabot entry
+
+A caller that pins the gate or the install action lets Dependabot move the pins, so its `.github/dependabot.yml` carries a `github-actions` entry that updates daily, puts every `overnightworks/quality*` dependency into one group and keeps them out of any cooldown. `dependabot-updates` ([rules](rules.md)) judges it; a release then reaches each caller as one grouped pull request within a day, ahead of `pin-lag`'s 3 days.
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+      exclude:
+        - "overnightworks/quality*"
+    groups:
+      quality:
+        patterns:
+          - "overnightworks/quality*"
+```
+
+The `cooldown` block is the caller's own choice for its other actions; without one nothing is excluded. A caller whose group holds every action (`patterns: ["*"]`) is grouped too.
 
 ### Declared loosenings
 
@@ -390,7 +413,7 @@ the gate the same commit. A step that deliberately checks against another pin us
 - INSTALL-9: A repository that pins the action but calls no gate has no gate pin (PIN-8); a `$/` call of the action, as in quality's own gate, is no pin.
 
 An ungrouped Dependabot bump of one of the two pins stays red until the other joins it, so a repository that pins both
-groups quality's references in its `.github/dependabot.yml`. Trust: a checkout is bound to the commit by its hash; a
+groups quality's references in [its Dependabot entry](#the-dependabot-entry). Trust: a checkout is bound to the commit by its hash; a
 release wheel is bound to its tag by GitHub's immutable release and quality's release run
 ([ARCHITECTURE](ARCHITECTURE.md), Trust).
 
