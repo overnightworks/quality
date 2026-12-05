@@ -1,0 +1,8 @@
+claim_id = "9bcf6a3a509b455f8053013d2ac262b5"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "d589b13aaf631dbc816f681843ce3a79b5dfab7d"
+branch = "claude/issue-1318-one-baseline-read"
+scope = ["src/quality/baseline_fix.py", "src/quality/check.py", "tests/test_check.py", "tests/test_cli_fix.py"]
+opened_commit = "ee7ebe449706aadc4752086ae02c76b7da7a4f41"
+whole_reason = "one invariant across the owner set and its reader; two production files"
