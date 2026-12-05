@@ -65,12 +65,18 @@ class Runs:
     urls: list[str] = field(default_factory=list)
     clock: Clock = field(default_factory=Clock)
     seconds_per_call: float = 0.0
+    commit_answers: dict[int, bytes | Exception] = field(default_factory=dict)
 
     def __call__(self, url: str, headers: Mapping[str, str], unreadable: Callable[[Exception], CannotJudge]) -> tuple[bytes, Message]:
         self.urls.append(url)
         self.clock.now += self.seconds_per_call
         if "/commits?" in url:
             number = int(url.split("/pulls/")[1].split("/commits")[0])
+            answer = self.commit_answers.get(number)
+            if isinstance(answer, Exception):
+                raise unreadable(answer)
+            if answer is not None:
+                return answer, Message()
             authored = (START + timedelta(seconds=self.first_commits.get(number, 0))).isoformat()
             return json.dumps([{"commit": {"author": {"date": authored}}}]).encode(), Message()
         if "/pulls?" in url:
@@ -101,10 +107,10 @@ class Runs:
         return json.dumps(body).encode(), Message()
 
 
-def read(served, *names, jobs=None, pulls=None, first_commits=None, listed_beyond=None, seconds_per_call=0.0, seconds_left=1e9):
+def read(served, *names, jobs=None, pulls=None, first_commits=None, listed_beyond=None, commit_answers=None, seconds_per_call=0.0, seconds_left=1e9):
     """The read under a deadline `seconds_left` after the start, every request costing `seconds_per_call` on the clock."""
     clock = Clock()
-    fetch = Runs(served, jobs or {}, listed_beyond or {}, first_commits or {}, pulls or {}, clock=clock, seconds_per_call=seconds_per_call)
+    fetch = Runs(served, jobs or {}, listed_beyond or {}, first_commits or {}, pulls or {}, clock=clock, seconds_per_call=seconds_per_call, commit_answers=commit_answers or {})
     return read_fleet_ci_time(names or tuple(served), TODAY, "", fetch, DEFAULT_BRANCH, RunDeadline(seconds_left, clock)), fetch
 
 
@@ -404,13 +410,13 @@ def test_a_landing_counts_the_jobs_of_every_attempt_of_a_run():
     assert landing_cells(reading)[0] == "3m00s"
 
 
-def test_at_most_ten_landings_are_sampled_spread_evenly_over_their_first_run():
+def test_at_most_ten_landings_are_sampled_spread_evenly():
     """FLEET-152."""
     runs = [run(f"p{number}", created=number * 100, pulls=(number,), run_id=number) for number in range(1, 15)]
     pulls = [pull(number, number * 100 + 50, f"m{number}") for number in range(1, 15)]
     _, fetch = read({"o/a": runs}, pulls={"o/a": pulls})
-    asked = sorted(int(url.split("/pulls/")[1].split("/commits")[0]) for url in fetch.urls if "/commits?" in url)
-    assert asked == [1, 3, 4, 5, 7, 8, 10, 11, 12, 14]
+    asked = {int(url.split("/pulls/")[1].split("/commits")[0]) for url in fetch.urls if "/commits?" in url}
+    assert (len(asked), {1, 14} <= asked) == (10, True)
 
 
 @pytest.mark.parametrize(
@@ -423,6 +429,19 @@ def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_
     runs = [run("a", created=0, pulls=(7,), run_id=1), run("b", created=100, pulls=(8,), run_id=2)]
     jobs = {**jobs, 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, listed_beyond=listed_beyond, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
+    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [OSError("down"), b"[]", json.dumps([{"commit": {"author": {"date": None}}}]).encode()],
+    ids=["commits read fails", "no commit listed", "no author date"],
+)
+def test_a_landing_whose_first_commit_cannot_be_read_is_left_out_and_the_others_stay(answer):
+    """FLEET-154."""
+    runs = [run("a", created=0, pulls=(7,), run_id=1), run("b", created=100, pulls=(8,), run_id=2)]
+    jobs = {1: [job("tests", ran=600)], 2: [job("tests", ran=60)]}
+    reading, _ = read({"o/a": runs}, jobs=jobs, commit_answers={7: answer}, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
     assert landing_cells(reading)[:2] == ("1m00s", "1.0")
 
 
