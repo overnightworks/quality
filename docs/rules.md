@@ -1163,7 +1163,7 @@ It applies these rules:
   - MARKERALLOW-2: `path` is the exact tracked path of one file, `tool` is `python-security` or `sonar`, `reason` is one line, and `item` and `date` are the operator's ruling.
   - MARKERALLOW-3: `rule` is an `S` code other than S603 and S606, the codes of the process owner, for `python-security`, and a Sonar rule key `<repository>:S<digits>`, like `python:S4790`, for `sonar`.
   - MARKERALLOW-4: `count` is a whole number of at least 1, `upstream` an `https` URL of the issue or documentation that keeps the gap open, and `until` a TOML date without a time.
-  - MARKERALLOW-5: A malformed entry, or a repeated `path`, `tool` and `rule`, is exit `2`, naming the entry by its position (`[[marker.allow]] entry 2`).
+  - MARKERALLOW-5: A malformed entry is exit `2`, naming it by its position (`[[marker.allow]] entry 2`); a repeated `path`, `tool` and `rule` is exit `2` too, naming the repeated identity.
   - MARKERALLOW-6: `quality check` reads the table as its own, so a refused table refuses only `python-security`; the verdict and the door read it with the whole config.
   - MARKERALLOW-7: A `python-security` entry counts the findings of its `rule` in its `path` that neither the test exemption nor a reasoned `noqa` clears.
   - MARKERALLOW-8: When their number equals `count` and today (UTC) is no later than `until`, each is cleared and stands as an [`allowed` row](output.md#notes) on its line, which a clean row counts.
