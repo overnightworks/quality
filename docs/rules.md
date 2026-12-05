@@ -1175,8 +1175,7 @@ It applies these rules:
   - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it.
 
   A new entry, a higher `count` and a later `until` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-96 to
-  VERDICT-99). No caller holds an entry, so no caller's verdict changes; an entry clears quality's finding only, and a
-  caller whose own ruff selects the code still sees it.
+  VERDICT-99). An entry clears quality's finding only, and a caller whose own ruff selects the code still sees it.
 - `python-print` judges:
   - PRINT-1: `T201` (`print`) and `T203` (`pprint`)
   - PRINT-2: from `python-security`'s run, over the same files, with the same deafness to the repository's ruff settings
