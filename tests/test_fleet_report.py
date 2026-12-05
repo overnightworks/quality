@@ -355,10 +355,10 @@ def test_the_weekly_ci_time_is_a_third_table_and_leaves_the_exit_as_it_is(capsys
     third = printed.out.split("**CI time, last 7 days")[1].splitlines()
     assert third[0] == " · 5 API calls**"
     assert third[2:6] == [
-        "| Repo | Commits | Median | p90 | Breach | Red | Red on main | Re-runs | Green on re-run | Jobs sampled | Chain | Waiting | Queue p90 | Over 12 min | Minutes per landing | Runs per landing | Landing wait |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-        "| o/alpha | 2 | 1m00s | 3m00s | none | 50 % (1 of 2) | — | 0 | 0 | 2 | 53s | 7s | 7s | none | — | — | — |",
-        "| o/beta | 0 | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |",
+        "| Repo | Commits | Median | p90 | Breach | Red | Red on main | Re-runs | Green on re-run | Jobs sampled | Chain | Waiting | Queue p90 | Over 12 min | Landings sampled | Minutes per landing | Runs per landing | Landing wait |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| o/alpha | 2 | 1m00s | 3m00s | none | 50 % (1 of 2) | — | 0 | 0 | 2 | 53s | 7s | 7s | none | — | — | — | — |",
+        "| o/beta | 0 | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |",
     ]
     assert "| o/alpha | 2 | 1m00s |" in summary.read_text()
 

@@ -141,10 +141,10 @@ def read_one(landing, deadline_seconds=1e9):
 
 
 def test_the_landings_read_are_averaged_and_one_the_deadline_cut_leaves_the_others_standing():
-    """FLEET-155, FLEET-156, FLEET-157."""
+    """FLEET-155, FLEET-156, FLEET-157, FLEET-163: the landings column counts only those read."""
     first, second = (read_one(landing) for landing in landings_of(1, 2))
     mean = landing_time([first, second, JobsCut(CUT_BY_TIME)])
-    assert (mean.minutes, mean.runs, mean.wait) == (seconds(60), 1.0, seconds(600))
+    assert (mean.minutes, mean.runs, mean.wait, mean.landings) == (seconds(60), 1.0, seconds(600), 2)
 
 
 def test_a_landing_the_deadline_spent_before_its_first_call_is_cut_by_the_time_limit():

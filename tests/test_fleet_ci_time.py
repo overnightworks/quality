@@ -192,7 +192,7 @@ def test_the_calls_of_the_whole_report_are_capped_and_the_repository_it_stops_is
     reading, fetch = read(served)
     assert (reading.calls, len(fetch.urls)) == (CALLS_PER_REPORT, CALLS_PER_REPORT)
     assert reading.rows[f"o/r{CALLS_PER_REPORT // 30}"] == PartlyRead(f"{29} pages read")
-    assert table_cells("o/r0", reading)[-8:] == ("not sampled · call cap",) * 8
+    assert table_cells("o/r0", reading)[-9:] == ("not sampled · call cap",) * 9
 
 
 def test_a_run_without_a_head_branch_counts_in_neither_red_cell_of_the_default_branch_and_does_not_hide_the_repository():
@@ -357,7 +357,7 @@ def test_the_deadline_stops_a_runs_read_and_the_repository_is_partly_read_with_t
 
 def test_a_jobs_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
     reading, fetch = read({"o/a": [run("x", run_id=1)]}, seconds_per_call=5, seconds_left=5)
-    assert (table_cells("o/a", reading)[-8:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 8, 1, 1)
+    assert (table_cells("o/a", reading)[-9:], reading.calls, len(fetch.urls)) == (("not sampled · time limit",) * 9, 1, 1)
 
 
 def test_a_jobs_sample_the_deadline_stops_midway_shows_the_runs_it_read():
@@ -375,7 +375,7 @@ def pull(number, merged, merge_sha=None, base=DEFAULT_BRANCH, opened=-10**6):
 
 
 def landing_cells(reading, name="o/a"):
-    return table_cells(name, reading)[-3:]
+    return table_cells(name, reading)[-4:]
 
 
 def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_its_pull_request_and_its_push_run():
@@ -402,7 +402,7 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
     }
     pulls = [pull(7, 1000, "m7"), pull(8, 2600, "m8"), pull(9, None), pull(10, 1500, "gone", base="release"), pull(11, -10**7, "old"), pull(12, 1200, "runless")]
     reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": pulls}, first_commits={7: -200, 8: 1800})
-    assert landing_cells(reading) == ("5m05s", "2.5", "13m20s")
+    assert landing_cells(reading) == ("2", "5m05s", "2.5", "13m20s")
 
 
 def test_a_landing_has_only_the_pull_request_runs_of_its_branch_from_its_opening_to_its_merge():
@@ -415,14 +415,14 @@ def test_a_landing_has_only_the_pull_request_runs_of_its_branch_from_its_opening
     ]
     jobs = {number: [job("tests", ran=60)] for number in (1, 2, 3, 4)}
     reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": [pull(7, 800, opened=500)]})
-    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+    assert landing_cells(reading)[:3] == ("1", "1m00s", "1.0")
 
 
 def test_a_landing_counts_the_jobs_of_every_attempt_of_a_run():
     """FLEET-153."""
     jobs = {(1, "latest"): [job("tests", ran=60)], (1, "all"): [job("tests", ran=60), job("tests", ran=120)]}
     reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, jobs=jobs, pulls={"o/a": [pull(7, 500)]})
-    assert landing_cells(reading)[0] == "3m00s"
+    assert landing_cells(reading)[1] == "3m00s"
 
 
 def test_at_most_ten_landings_are_sampled_spread_evenly():
@@ -445,7 +445,7 @@ def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_
     runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {**jobs, 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, listed_beyond=listed_beyond, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
-    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+    assert landing_cells(reading)[:3] == ("1", "1m00s", "1.0")
 
 
 @pytest.mark.parametrize(
@@ -458,19 +458,19 @@ def test_a_landing_whose_first_commit_cannot_be_read_is_left_out_and_the_others_
     runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {1: [job("tests", ran=600)], 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, commit_answers={7: answer}, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
-    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+    assert landing_cells(reading)[:3] == ("1", "1m00s", "1.0")
 
 
 def test_a_repository_none_of_whose_landings_jobs_can_be_read_shows_cannot_read_jobs():
     """FLEET-158."""
     reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, jobs={1: OSError("down")}, pulls={"o/a": [pull(7, 500)]})
-    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—", "—")
 
 
 def test_a_repository_without_a_merged_pull_request_shows_dashes_for_its_landings():
     """FLEET-158."""
     reading, _ = read({"o/a": [run("a", run_id=1)]}, pulls={"o/a": [pull(7, None)]})
-    assert landing_cells(reading) == ("—",) * 3
+    assert landing_cells(reading) == ("—",) * 4
 
 
 @pytest.mark.parametrize(
@@ -481,14 +481,14 @@ def test_a_repository_without_a_merged_pull_request_shows_dashes_for_its_landing
 def test_a_repository_whose_pulls_listing_holds_an_unreadable_entry_shows_cannot_read_jobs(entry):
     """FLEET-158."""
     reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": [entry]})
-    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—", "—")
 
 
 @pytest.mark.parametrize("failure", [OSError("down"), ValueError("bad")], ids=["request", "answer"])
 def test_a_repository_whose_landings_cannot_be_read_shows_cannot_read_jobs(failure):
     """FLEET-158."""
     reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": failure})
-    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—", "—")
 
 
 def test_the_landings_of_the_repositories_the_call_cap_leaves_nothing_for_are_not_sampled_and_the_cap_holds():
@@ -497,13 +497,13 @@ def test_the_landings_of_the_repositories_the_call_cap_leaves_nothing_for_are_no
     served = {name: [run(f"{name}-{number}", created=number, run_id=number, branch="pr-1") for number in range(30)] for name in names}
     pulls = {name: [pull(1, 10, "x")] for name in names}
     reading, fetch = read(served, pulls=pulls)
-    assert (landing_cells(reading, names[-1]), reading.calls, len(fetch.urls)) == (("not sampled · call cap",) * 3, CALLS_PER_REPORT, CALLS_PER_REPORT)
+    assert (landing_cells(reading, names[-1]), reading.calls, len(fetch.urls)) == (("not sampled · call cap",) * 4, CALLS_PER_REPORT, CALLS_PER_REPORT)
 
 
 def test_a_landing_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
     """FLEET-159."""
     reading, fetch = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": [pull(7, 500)]}, seconds_per_call=5, seconds_left=10)
-    assert (landing_cells(reading), len(fetch.urls)) == (("not sampled · time limit",) * 3, 2)
+    assert (landing_cells(reading), len(fetch.urls)) == (("not sampled · time limit",) * 4, 2)
 
 
 def test_the_requests_of_two_landings_are_in_flight_together():
@@ -519,7 +519,7 @@ def test_the_requests_of_two_landings_are_in_flight_together():
         return answers(url, headers, unreadable)
 
     reading = read_fleet_ci_time(("o/a",), TODAY, "", fetch, DEFAULT_BRANCH, RunDeadline(1e9, clock))
-    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
+    assert landing_cells(reading)[:3] == ("2", "1m00s", "1.0")
 
 
 def jobs_read(fetch):

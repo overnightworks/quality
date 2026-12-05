@@ -369,7 +369,7 @@ What the command does not do:
 - FLEET-42: then the same rows as a repo × rule matrix,
 - FLEET-104: then under
   `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Breach`, `Red`,
-  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90`, `Over 12 min` and the landing columns.
+  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90`, `Over 12 min` and the landing columns, `Landings sampled` first.
 
 A commit is the unit, except in `Re-runs` and `Green on re-run`, which count runs. One commit fans out into several
 runs: the runs created in the 7 days before the report's day over the events `pull_request` and `push`, grouped by head
@@ -394,6 +394,7 @@ percentile, the slowest first, or `none`.
 - FLEET-143: A sampled commit whose jobs listing cannot be read, or lists fewer than its `total_count` of jobs, is left out of the jobs sample, and `Jobs sampled` counts the commits whose listing was read.
 - FLEET-152: After the jobs sample, the report reads one listing of the closed pull requests of each repository and samples from those merged into the default branch since the window began that have a pull_request run in the window, spread evenly.
 - FLEET-161: The sample has the same size in every repository, the most of up to 10 landings that all fit the calls the cap leaves, and one landing from each of the cheapest repositories when not even that fits.
+- FLEET-163: `Landings sampled` is the number of landings the other landing cells are over, so a cell over one landing does not read as a mean.
 - FLEET-162: The requests of the landing columns go out together, because the deadline does not allow their number one by one.
 - FLEET-160: A run is a pull request's when it ran on the pull request's head branch between its opening and its merge, because GitHub empties `pull_requests` of the runs of a merged pull request.
 - FLEET-153: For each sampled landing the report reads its first commit and the jobs listing of every attempt of each of those runs created in the window and of its merge commit's push run, while its deadline allows.
@@ -401,8 +402,8 @@ percentile, the slowest first, or `none`.
 - FLEET-155: `Minutes per landing` is the mean over the sampled landings of the running time, completion less start, of every job of those runs that started, green, red and cancelled alike, queue time excluded.
 - FLEET-156: `Runs per landing` is the mean over the sampled landings of the number of those runs, the push run included, to one decimal.
 - FLEET-157: `Landing wait` is the median over the sampled landings of the time from the pull request's first commit to its merge.
-- FLEET-158: A repository with no landing shows dashes in the three landing columns, and one none of whose landings could be read shows `cannot read jobs`.
-- FLEET-159: A repository whose landings the call cap or the deadline left unread shows `not sampled · call cap` or `not sampled · time limit` in all three landing columns.
+- FLEET-158: A repository with no landing shows dashes in the four landing columns, and one none of whose landings could be read shows `cannot read jobs`.
+- FLEET-159: A repository whose landings the call cap or the deadline left unread shows `not sampled · call cap` or `not sampled · time limit` in all four landing columns.
 
 A repository none of whose jobs listings can be read shows `cannot read jobs`, one whose runs were read but whose jobs the cap left no call for shows `not sampled · call cap` in all five jobs cells, and one whose jobs the deadline stopped before the first call shows `not sampled · time limit`. The report reads
 runs without a page cap per repository, within its 600 calls; a repository the cap stops shows `partly read` and the pages

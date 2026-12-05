@@ -31,7 +31,7 @@ MEDIAN, P90 = 50, 90
 LANDING_WORKERS = 6
 COLUMNS = (
     "Repo", "Commits", "Median", "p90", "Breach", "Red", "Red on main", "Re-runs", "Green on re-run", "Jobs sampled", "Chain", "Waiting", "Queue p90", "Over 12 min",
-    "Minutes per landing", "Runs per landing", "Landing wait",
+    "Landings sampled", "Minutes per landing", "Runs per landing", "Landing wait",
 )
 PARTLY_READ = "partly read"
 DASH = "—"

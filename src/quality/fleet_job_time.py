@@ -60,11 +60,13 @@ class Landing:
 @dataclass(frozen=True)
 class LandingTime:
     """What the sampled landings come to: the mean running time of every started job of all their runs,
-    the mean number of those runs and the median from the first commit of the pull request to its merge."""
+    the mean number of those runs and the median from the first commit of the pull request to its merge,
+    over `landings` landings."""
 
     minutes: timedelta
     runs: float
     wait: timedelta
+    landings: int
 
 
 @dataclass(frozen=True)
@@ -176,7 +178,7 @@ def read_landing(name: str, landing: Landing, headers: Mapping[str, str], fetch:
         running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, _unreadable)[0]) for run_id in landing.run_ids]
     except CannotJudge:
         return JobsUnread(UNREADABLE)
-    return LandingTime(sum(running, timedelta()), float(len(landing.run_ids)), landing.merged - first_commit)
+    return LandingTime(sum(running, timedelta()), float(len(landing.run_ids)), landing.merged - first_commit, 1)
 
 
 def landing_time(readings: Sequence[LandingTime | JobsUnread | JobsCut]) -> LandingTime | JobsUnread | JobsCut:
@@ -184,19 +186,19 @@ def landing_time(readings: Sequence[LandingTime | JobsUnread | JobsCut]) -> Land
     read = [reading for reading in readings if isinstance(reading, LandingTime)]
     if not read:
         return next((reading for reading in readings if isinstance(reading, JobsCut)), JobsUnread(UNREADABLE))
-    return LandingTime(sum((reading.minutes for reading in read), timedelta()) / len(read), sum(reading.runs for reading in read) / len(read), ci_time.nearest_rank([reading.wait for reading in read], MEDIAN))
+    return LandingTime(sum((reading.minutes for reading in read), timedelta()) / len(read), sum(reading.runs for reading in read) / len(read), ci_time.nearest_rank([reading.wait for reading in read], MEDIAN), sum(reading.landings for reading in read))
 
 
-def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[str, str, str]:
-    """The minutes, the runs and the wait of a landing under their columns; a repository without a landing shows dashes
+def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[str, str, str, str]:
+    """The landings read, their minutes, runs and wait under their columns; a repository without a landing shows dashes
     and one the call cap or the deadline left unsampled says so."""
     if isinstance(reading, JobsCut):
-        return (reading.reason,) * 3
+        return (reading.reason,) * 4
     if isinstance(reading, JobsUnread):
-        return (reading.reason, DASH, DASH)
+        return (reading.reason, DASH, DASH, DASH)
     if reading is None:
-        return (DASH,) * 3
-    return (_duration(reading.minutes), f"{reading.runs:.1f}", _duration(reading.wait))
+        return (DASH,) * 4
+    return (str(reading.landings), _duration(reading.minutes), f"{reading.runs:.1f}", _duration(reading.wait))
 
 
 def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, str, str, str, str]:

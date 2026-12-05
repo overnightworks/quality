@@ -467,8 +467,9 @@ def run_report(
     pins = release_tags_or_none(tags)
     lags = {} if isinstance(tags, ReleaseTagsError) else pin_lag.lags_of(tags.committed, now)
     run_deadline = RunDeadline(started + REPORT_DEADLINE_SECONDS, clock)
-    # One worker, so the requests stay serial; the rules are read before the first clone so each row's glyph is final
-    # when it prints, and the CI time beside the clones, which wait on git alone.
+    # One report-level worker, so the rules read and the CI-time read stay serial with each other (the landing reads
+    # overlap inside the CI-time reader); the rules are read before the first clone so each row's glyph is final when
+    # it prints, and the CI time beside the clones, which wait on git alone.
     with ThreadPoolExecutor(max_workers=1) as worker:
         requirements = worker.submit(branch_rules.read_requirements, names, token, fetch_listing, checkout.DEFAULT_BRANCH, run_deadline)
         reading = worker.submit(
