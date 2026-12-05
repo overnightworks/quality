@@ -1,0 +1,8 @@
+claim_id = "8bf2e26cd6874fccb5a5aa799b3e8772"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "418a32da49ec559fe97e77778775d48d650f3e6b"
+branch = "claude/issue-1288-report-minutes-per-landing"
+scope = ["docs/commands.md", "docs/proof.md", "src/quality/fleet.py", "src/quality/fleet_ci_time.py", "src/quality/fleet_job_time.py", "tests/test_fleet_ci_time.py", "tests/test_fleet_job_time.py", "tests/test_fleet_report.py", "tests/test_fleet_report_shape.py"]
+opened_commit = "b73ff4cfee7bc8df68f82183ee42486441fc9820"
+whole_reason = "One report measure: its reader, its columns, their spec lines and the tests pinning FLEET-104's header move together."
