@@ -670,11 +670,17 @@ def test_a_weak_password_in_a_markdown_file_is_clean(build_repo, installed_scann
 @pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize(
-    ("path", "found"), [("tests/test_a.py", []), ("tests/fixtures/a.py", [PASSWORD_RULE])], ids=["a project's test file", "a project's fixture"]
+    ("path", "content", "found"),
+    [
+        ("tests/test_a.py", WEAK_PASSWORD_PROBES["constant named for an admin password"], []),
+        ("tests/fixtures/a.py", WEAK_PASSWORD_PROBES["constant named for an admin password"], [PASSWORD_RULE]),
+        ("tests/test_a.py", f"KEY = '{FAKE_KEY}'\n", ["aws-access-token"]),
+    ],
+    ids=["a weak password in a project's test file is clean", "a weak password in a project's fixture is red", "an aws key in a project's test file is red"],
 )
-def test_a_weak_password_is_clean_in_the_files_test_import_judges_and_red_in_a_fixture(build_repo, installed_scanners, path, found):
-    """SECRET-36, SECRET-38: the tests exemption is test-import's boundary, so `tests/fixtures/` is judged."""
-    repo = build_repo({**PYTHON_PROJECT, path: WEAK_PASSWORD_PROBES["constant named for an admin password"]})
+def test_the_tests_exemption_is_test_imports_boundary_and_covers_the_tree_tagged_rule_only(build_repo, installed_scanners, path, content, found):
+    """SECRET-36, SECRET-38: `tests/fixtures/` is judged, and the exemption covers the tree-tagged rule only."""
+    repo = build_repo({**PYTHON_PROJECT, path: content})
     assert [rule for rule, _, _ in secret_findings(repo)] == found
 
 
@@ -685,14 +691,6 @@ def test_the_files_test_import_judges_are_those_of_the_scanned_tree_not_of_the_i
     repo = build_repo({"tests/test_a.py": WEAK_PASSWORD_PROBES["constant named for an admin password"]})
     stage(repo, PYTHON_PROJECT)
     assert [rule for rule, _, _ in secret_findings(repo)] == [PASSWORD_RULE]
-
-
-@pytest.mark.integration
-@pytest.mark.scanner
-def test_an_aws_key_in_a_project_test_file_is_red(build_repo, installed_scanners):
-    """SECRET-36: the exemption covers the tree-tagged rule only."""
-    repo = build_repo({**PYTHON_PROJECT, "tests/test_a.py": f"KEY = '{FAKE_KEY}'\n"})
-    assert [rule for rule, _, _ in secret_findings(repo)] == ["aws-access-token"]
 
 
 @pytest.mark.integration
