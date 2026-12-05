@@ -21,6 +21,15 @@ def test_the_gates_owner_and_repository_names_are_read_whatever_their_case():
     assert gate_calls.calls_of(uses, gate_calls.GATE_PATH, ".github/workflows/ci.yml", "v1.0.0") == [gate_calls.Call("v1", ".github/workflows/ci.yml", "v1.0.0")]
 
 
+@pytest.mark.parametrize("slash", ["", "/"])
+def test_a_slash_after_the_action_path_is_still_the_action(slash):
+    """INSTALL-8: a `uses:` path with a trailing slash is read as the action, so a release disagreement through it is named."""
+    uses = f"{checkout.GATE_REPOSITORY}/{gate_calls.INSTALL_PATH}{slash}@{'5e' * 20}"
+    assert gate_calls.calls_of(uses, gate_calls.INSTALL_PATH, ".github/workflows/ci.yml", "v0.10.0") == [
+        gate_calls.Call("5e" * 20, ".github/workflows/ci.yml", "v0.10.0")
+    ]
+
+
 def gate_uses(ref: str) -> str:
     return f"{checkout.GATE_REPOSITORY}/.github/workflows/gate.yml@{ref}"
 
@@ -149,6 +158,14 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
             id="two pins",
         ),
         pytest.param(
+            {"ci.yml": "{pinned}", "nightly.yml": "{same_release_other_commit}"}, (), (), (),
+            lambda commit: unknown(
+                "the workflows pin v0.10.0 (4d4d4d4d) in .github/workflows/nightly.yml and v0.10.0 (5e5e5e5e) in .github/workflows/ci.yml",
+                "pin one release in every workflow",
+            ),
+            id="two commits under one release comment name both commits",
+        ),
+        pytest.param(
             {"ci.yml": "{pinned_with_action}"}, (), (), (), lambda commit: gate_calls.GatePin(commit, "v0.10.0", (".github/workflows/ci.yml",)),
             id="the install action at the gate's commit and release",
         ),
@@ -213,6 +230,7 @@ def test_the_gate_pin_of_a_checkout_is_one_state(build_repo, files, remotes, set
         "upper_pinned": jobs(f"{gate_uses(commit.upper())} # v0.10.0"),
         "aliased": jobs(f"&pin {gate_uses(commit)} # v0.10.0", "*pin # v0.9.2"),
         "block_aliased": f"on: push\nx-pin: &pin |-\n  {gate_uses(commit)}\njobs:\n  job0:\n    uses: *pin # v0.9.2\n",
+        "same_release_other_commit": jobs(f"{gate_uses(older)} # v0.10.0"),
         "older": jobs(f"{gate_uses(older)} # v0.9.2"),
         "branch": jobs(f"{gate_uses('main')} # v0.10.0"),
         "bare": jobs(gate_uses(commit)),
