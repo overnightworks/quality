@@ -48,7 +48,7 @@ def calls_of(calls) -> list[str]:
         pytest.param(Area.FILES, [], id="files"),
         pytest.param(Area.DEBT, [], id="debt"),
         pytest.param(Area.IMPORTS, [], id="imports"),
-        pytest.param(Area.SECRETS, [scanners.GITLEAKS], id="secrets"),
+        pytest.param(Area.SECRETS, [scanners.GITLEAKS] * 2, id="secrets"),
         pytest.param(Area.WORKFLOWS, [scanners.ACTIONLINT, scanners.ZIZMOR], id="workflows"),
         pytest.param(Area.DEPENDENCIES, [scanners.OSV_SCANNER], id="dependencies"),
         pytest.param(Area.CODE, [scanners.RUFF], id="code"),
@@ -205,7 +205,7 @@ def test_a_selected_scanner_vets_its_stderr_without_judging_another_area(
 @pytest.mark.parametrize(
     ("area", "started"),
     [
-        pytest.param(Area.SECRETS, [scanners.GITLEAKS], id="secrets"),
+        pytest.param(Area.SECRETS, [scanners.GITLEAKS] * 2, id="secrets"),
         pytest.param(Area.WORKFLOWS, [scanners.ACTIONLINT, scanners.ZIZMOR], id="workflows"),
     ],
 )
