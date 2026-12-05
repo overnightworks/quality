@@ -1,8 +1,0 @@
-claim_id = "7d6c64b7fcba491e93edcd82bd270658"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "dbb10ab9338fe36748ab0656744939ebe26c100d"
-branch = "claude/issue-1310-weak-password-tree-pass"
-scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/rules.md", "src/quality/gitleaks.toml", "src/quality/process.py", "src/quality/python_lint.py", "src/quality/report.py", "src/quality/scanners.py", "src/quality/sonar.py", "src/quality/staged.py", "tests/test_handed_files.py", "tests/test_python_lint.py", "tests/test_scanners_secrets.py", "tests/test_staged.py"]
-opened_commit = "fd4ba66c5d1991838ffab2e1ddd522f0cd6ad340"
-whole_reason = "S105's job moves to the secret scan in one change, so no release leaves a weak password at a name judged by neither."
