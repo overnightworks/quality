@@ -212,7 +212,7 @@ def test_an_allowance_clears_exactly_its_count_of_a_rules_findings_in_its_file_u
     lint = linted(records, {THE_FILE: text, ANOTHER_FILE: text})
     result = secured(lint, [marker_allowance(**changes)], TODAY)
     assert [(finding.location, finding.event) for finding in result.findings] == rows
-    assert [note.location for note in result.notes] == allowed
+    assert [(note.location, note.event) for note in result.notes] == [(location, NoteEvent.ALLOWED) for location in allowed]
     assert needle in " ".join(f"{finding.fact} {finding.fix}" for finding in result.findings)
 
 

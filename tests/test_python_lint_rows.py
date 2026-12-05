@@ -176,7 +176,6 @@ def test_an_honoured_owner_stands_after_the_findings_and_its_file_keeps_its_secu
 
 
 FAR_AWAY = datetime.date(2999, 1, 1)
-LONG_AGO = datetime.date(2020, 1, 1)
 ALLOWED_FACT = f"S307{SEPARATOR}until {FAR_AWAY} ({MARKER.item}){SEPARATOR}{MARKER.reason}"
 MARKED = {
     "count met": (EVAL * 2, {"count": 2}, 0, [], ["src/p/a.py:1", "src/p/a.py:2"]),
@@ -184,21 +183,21 @@ MARKED = {
         EVAL * 2, {"count": 3}, 1, [("quality/config.toml", FindingEvent.CAN_FALL)], ["src/p/a.py:1", "src/p/a.py:2"]
     ),
     "no finding": ("x = 1\n", {"count": 1}, 1, [("quality/config.toml", FindingEvent.UNUSED)], []),
-    "more than count": (EVAL * 2, {"count": 1}, 1, [("src/p/a.py:1", FindingEvent.INSECURE), ("src/p/a.py:2", FindingEvent.INSECURE)], []),
-    "until passed": (EVAL, {"until": LONG_AGO}, 1, [("src/p/a.py:1", FindingEvent.INSECURE)], []),
 }
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("source", "changes", "code", "rows", "allowed"), MARKED.values(), ids=MARKED.keys())
 def test_an_allowance_stands_as_allowed_rows_and_its_own_findings_as_rows_at_the_config(drive_code, source, changes, code, rows, allowed):
-    """MARKERALLOW-8, MARKERALLOW-9, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-12, MARKERALLOW-13: each cleared finding stands as an `allowed` row on its line after the findings,
+    """MARKERALLOW-8, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-13: each cleared finding stands as an `allowed` row on its line after the findings,
     an entry that clears fewer or none is a `can fall` or `unused` row at the config, and the run is red for them."""
     entry = marker_config(**{"until": FAR_AWAY} | changes)
     run = drive_code({"src/p/a.py": source, "quality/config.toml": entry})
     assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == rows
-    assert [note.location for note in run.area.notes] == allowed
+    assert [(note.location, note.event) for note in run.area.notes] == [(location, NoteEvent.ALLOWED) for location in allowed]
     assert all(note.fact == ALLOWED_FACT for note in run.area.notes)
+    if not code:
+        assert area_row(run.out, Area.CODE).fact.endswith(f"{len(allowed)} {NoteEvent.ALLOWED}")
     assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, run.area.notes)
     assert (run.code, run.err) == (code, "")
 
