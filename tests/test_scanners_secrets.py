@@ -707,8 +707,9 @@ def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_rep
 
 
 @pytest.mark.integration
-def test_every_tree_tagged_rule_is_one_the_gates_own_config_defines_with_the_tag():
-    """SECRET-35: the history run drops the rules quality's own config tags, read from that file and never from a report."""
-    rules = tomllib.loads(scanners.GITLEAKS_CONFIG.read_text(encoding="utf-8"))["rules"]
-    tagged = {rule["id"] for rule in rules if scanners.TREE_TAG in rule.get("tags", ())}
-    assert (scanners.tree_rules(), PASSWORD_RULE in tagged) == (tagged, True)
+def test_a_default_rule_a_report_tags_tree_stays_judged_in_the_history(build_repo, served_scanners, edited_report):
+    """SECRET-35: the history run drops the rules quality's own config tags, never those a report's tags name."""
+    leak = recorded_leak_with(edited_report, Tags=[scanners.TREE_TAG])
+    fake_gitleaks(served_scanners, on_scan=f'cp \'{leak}\' "$report"; exit {scanners.GITLEAKS_LEAKS_FOUND}')
+    (finding,) = rule_findings(build_repo({}), Rule.LEAK)
+    assert (RECORDED_RULE in finding.fact, RECORDED_COMMIT[:8] in finding.fact) == (True, True)
