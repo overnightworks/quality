@@ -1,7 +1,0 @@
-claim_id = "5593fa0e88ac4a9184297ec6225af7c1"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "01e75a4b815da3261149a7cb6b85785dd40e9971"
-branch = "claude/issue-1179-merge-runbook-aco-land"
-scope = ["docs/runbooks/merge.md"]
-opened_commit = "ab30205c907da4a2e51aef7e7dd52cc1dbe6f580"
