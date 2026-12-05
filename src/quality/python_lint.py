@@ -15,12 +15,19 @@ from pathlib import Path
 
 from packaging.version import Version
 
-from quality import layout, process, ratchet, repository, scanners
-from quality.config_allowances import MARKER_ALLOWANCE_HEADING, MarkerAllowance, MarkerTool
+from quality import layout, process, program_owners, ratchet, repository, scanners
+from quality.config_allowances import (
+    MARKER_ALLOWANCE_HEADING,
+    PROCESS_OWNER_CODES,
+    PROGRAM_OWNER_HEADING,
+    MarkerAllowance,
+    MarkerTool,
+    ProgramOwner,
+)
 from quality.config_entries import CONFIG_PATH, delete_entry_fix
 from quality.deadline import RunDeadline
 from quality.output import SEPARATOR
-from quality.report import Finding, FindingEvent, Note, NoteEvent, RuleResult
+from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
 from quality.rules import Rule
 
 SECURITY_FAMILY = "S"
@@ -70,11 +77,12 @@ class RuffFinding:
 
 @dataclass(frozen=True)
 class Lint:
-    """One ruff run: its findings, the text of every judged file, and which of them are test files."""
+    """One ruff run: its findings, the text of every judged file, which of them are test files and which are one-file programs."""
 
     records: tuple[RuffFinding, ...]
     texts: Mapping[str, str]
     test_files: frozenset[str]
+    one_file_programs: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -145,27 +153,41 @@ def lint(
     texts = {name: file.text for name, file in files.items()}
     test_files = frozenset(layout.test_import_candidates(modes))
     if not files:
-        return Lint((), texts, test_files)  # nothing to lint: skip locating ruff and its version check
+        return Lint((), texts, test_files, frozenset())  # nothing to lint: skip locating ruff and its version check
     paths = {name: file.path for name, file in files.items()}
-    return Lint(tuple(_run_ruff(root, paths, target, locate_ruff, deadline, log)), texts, test_files)
+    records = tuple(_run_ruff(root, paths, target, locate_ruff, deadline, log))
+    return Lint(records, texts, test_files, program_owners.one_file_programs(modes, texts, test_files))
 
 
-def judge_security(lint: Lint, allowances: Sequence[MarkerAllowance], today: date) -> RuleResult:
-    """The `S` records that stay red: an exempt code in a test file is green, and so is one whose noqa_row carries a
-    reasoned noqa naming it. An allowance of `python-security` clears the records of its rule in its file that neither
-    clears, all of them when there are at most its `count` and `today` is no later than its `until`. Findings are
-    sorted by path, line and code; the extent counts every file ruff judged."""
-    uncleared = _uncleared_security(lint)
+def judged(lint: Lint | CannotJudge, judge: Callable[[Lint], RuleResult]) -> RuleResult | CannotJudge:
+    """One rule's verdict on the shared run; a run that cannot judge refuses every rule, a judge's own refusal only its rule."""
+    if isinstance(lint, CannotJudge):
+        return lint
+    try:
+        return judge(lint)
+    except LintError as error:
+        return CannotJudge(str(error))
+
+
+def judge_security(lint: Lint, allowances: Sequence[MarkerAllowance], owners: Sequence[ProgramOwner], today: date) -> RuleResult:
+    """The `S` records that stay red: an exempt code in a test file is green, so is one whose noqa_row carries a
+    reasoned noqa naming it, and so are S603 and S606 in a file that owns the processes of its program, by entry or as a
+    one-file program, each such file standing as one note and each entry that owns nothing as a finding. An allowance of
+    `python-security` clears the records of its rule in its file that none of these clears, all of them when there are
+    at most its `count` and `today` is no later than its `until`. Findings are sorted by path, line and code; the extent
+    counts every file ruff judged."""
+    program = program_owners.ProgramOwners(tuple(owners), lint.one_file_programs)
+    uncleared, owned = _without_process_owners(program, _uncleared_security(lint))
     counted = [
         Counted(allowance, tuple(record for record in uncleared if (record.path, record.code) == (allowance.path, allowance.rule)))
         for allowance in allowances
         if allowance.tool is MarkerTool.PYTHON_SECURITY
     ]
-    owners = {record: entry for entry in counted for record in entry.records}
-    findings: list[Finding] = []
-    notes: list[Note] = []
+    counting = {record: entry for entry in counted for record in entry.records}
+    findings: list[Finding] = program.unused(program_owners.PROCESS, Rule.PYTHON_SECURITY, owned)
+    notes: list[Note] = list(owned.values())
     for record in uncleared:
-        entry = owners.get(record)
+        entry = counting.get(record)
         if entry is not None and entry.clears(today):
             held = f"until {entry.allowance.until} ({entry.allowance.item})"
             notes.append(Note(record.path, NoteEvent.ALLOWED, SEPARATOR.join((record.code, held, entry.allowance.reason)), record.line))
@@ -173,6 +195,19 @@ def judge_security(lint: Lint, allowances: Sequence[MarkerAllowance], today: dat
             findings.append(_security_finding(record, entry, today))
     findings += [finding for entry in counted if (finding := _entry_finding(entry, today)) is not None]
     return RuleResult(_sorted(findings), len(lint.texts), False, tuple(notes))
+
+
+def _without_process_owners(program: program_owners.ProgramOwners, records: Sequence[RuffFinding]) -> tuple[list[RuffFinding], dict[str, Note]]:
+    """The records no process owner clears, and the note of each file whose owner cleared one."""
+    remaining: list[RuffFinding] = []
+    owned: dict[str, Note] = {}
+    for record in records:
+        note = program.note(program_owners.PROCESS, record.path) if record.code in PROCESS_OWNER_CODES else None
+        if note is None:
+            remaining.append(record)
+        else:
+            owned[record.path] = note
+    return remaining, owned
 
 
 def _uncleared_security(lint: Lint) -> list[RuffFinding]:
@@ -188,26 +223,35 @@ def _uncleared_security(lint: Lint) -> list[RuffFinding]:
     return uncleared
 
 
-def judge_print(lint: Lint) -> RuleResult:
+def judge_print(lint: Lint, owners: Sequence[ProgramOwner]) -> RuleResult:
     """The `T20` records an output owner of their file or a reasoned noqa at noqa_row does not clear, and each owner:
-    a note where it clears a finding, a finding where it clears none. Only a file with a print record or an owner
-    prefix is tokenized."""
+    a note where it clears a finding, a finding where it clears none. The owner of a file is its comment, an entry of
+    `owners` or the file itself as a one-file program; the last two clear what the comment and the noqa leave, and an
+    entry that clears nothing is a finding. Only a file with a print record or an owner prefix is tokenized."""
     records: dict[str, list[RuffFinding]] = {}
     for record in _family(lint, PRINT_FAMILY):
         records.setdefault(record.path, []).append(record)
     owning = {name for name, text in lint.texts.items() if OWNER_PREFIX in text}
+    program = program_owners.ProgramOwners(tuple(owners), lint.one_file_programs)
     findings: list[Finding] = []
     notes: list[Note] = []
+    cleared: set[str] = set()
     for name in sorted(records.keys() | owning):
-        file_findings, file_notes = _judge_prints(name, _comment_tokens(name, lint.texts[name]), records.get(name, []))
+        owner = program.note(program_owners.OUTPUT, name)
+        file_findings, file_notes = _judge_prints(name, _comment_tokens(name, lint.texts[name]), records.get(name, []), owner)
         findings += file_findings
         notes += file_notes
+        if owner in file_notes:
+            cleared.add(name)
+    findings += program.unused(program_owners.OUTPUT, Rule.PYTHON_PRINT, cleared)
     return RuleResult(_sorted(findings), len(lint.texts), False, tuple(notes))
 
 
-def _judge_prints(name: str, tokens: Sequence[tokenize.TokenInfo], records: Sequence[RuffFinding]) -> tuple[list[Finding], list[Note]]:
-    owners = [owner for token in tokens if (owner := _output_owner(token)) is not None]
-    owned = {code for owner in owners for code in owner.noqa.codes}
+def _judge_prints(
+    name: str, tokens: Sequence[tokenize.TokenInfo], records: Sequence[RuffFinding], owner: Note | None
+) -> tuple[list[Finding], list[Note]]:
+    comment_owners = [comment for token in tokens if (comment := _output_owner(token)) is not None]
+    owned = {code for comment in comment_owners for code in comment.noqa.codes}
     comments = _line_comments(tokens)
     findings = [
         _print_finding(record)
@@ -215,8 +259,10 @@ def _judge_prints(name: str, tokens: Sequence[tokenize.TokenInfo], records: Sequ
         if record.code not in owned and not _cleared_by_noqa(record.code, comments.get(record.noqa_line, ""))
     ]
     found = {record.code for record in records}
-    notes = [_owner_note(name, owner) for owner in owners if owner.noqa.codes & found]
-    findings += [_stale_owner(name, owner) for owner in owners if not owner.noqa.codes & found]
+    notes = [_owner_note(name, comment) for comment in comment_owners if comment.noqa.codes & found]
+    if owner is not None and findings:
+        findings, notes = [], [*notes, owner]
+    findings += [_stale_owner(name, comment) for comment in comment_owners if not comment.noqa.codes & found]
     return findings, notes
 
 
@@ -277,7 +323,9 @@ def _reasoned_noqa(directive: str) -> ReasonedNoqa | None:
 def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -> Finding:
     fact = f"{record.code} {record.message}"
     fix = (
-        f"remove the cause, or where it is deliberate end line {record.noqa_line} with "
+        f"start the process through the program's one process owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}"
+        if record.code in PROCESS_OWNER_CODES
+        else f"remove the cause, or where it is deliberate end line {record.noqa_line} with "
         f"`# noqa: {record.code} - <reason>`, a reason with a letter and no comma"
     )
     if entry is not None:
@@ -310,8 +358,7 @@ def _entry_finding(entry: Counted, today: date) -> Finding | None:
 def _print_finding(record: RuffFinding) -> Finding:
     return Finding(
         Rule.PYTHON_PRINT, record.path, record.line, f"{record.code} {record.message}",
-        f"write through the program's one output owner; in that owner's file, declare it on a line of its own with "
-        f"`# ruff: noqa: {record.code} - <reason>`, a reason with a letter and no comma",
+        f"write through the program's one output owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}; a one-file program owns its output",
         event=FindingEvent.PRINT_CALL,
     )
 

@@ -27,6 +27,10 @@ PYTHON_ALLOWANCE_HEADING = "[[python.allow]]"
 COMPOSE_ALLOWANCE_HEADING = "[[compose.allow]]"
 WORKFLOW_ALLOWANCE_HEADING = "[[workflow.allow]]"
 MARKER_ALLOWANCE_HEADING = "[[marker.allow]]"
+PROGRAM_OWNER_HEADING = "[[program.owner]]"
+PROGRAM_OWNER_KEYS = {"program", "reason"}
+PROGRAM_OWNER_PATH_KEYS = ("output", "process")
+PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]+")
 MARKER_ALLOWANCE_KEYS = {"path", "tool", "rule", "count", "upstream", "until", "item", "date", "reason"}
 # S3's process owner decides these codes, so no exception ends one.
 PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
@@ -75,6 +79,12 @@ MARKER_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     'item = "overnightworks/quality#768"',
     "date = 2026-11-11",
     'reason = "the advisory server states only md5"',
+)
+PROGRAM_OWNER_EXAMPLE: config_entries.ExampleLines = (
+    PROGRAM_OWNER_HEADING,
+    'program = "quality"',
+    'process = "src/quality/process.py"',
+    'reason = "every process of the quality command starts here"',
 )
 
 
@@ -194,6 +204,18 @@ class WorkflowAllowance:
     path with the reason it stands outside them."""
 
     file: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class ProgramOwner:
+    """The one output owner and the one process owner of a program, a command of a `[project.scripts]`, as the exact tracked
+    paths of their files, at least one of the two, and why; `position` is the entry's place in the config."""
+
+    position: int
+    program: str
+    output: str | None
+    process: str | None
     reason: str
 
 
@@ -390,3 +412,33 @@ def marker_allowances(marker: dict) -> tuple[MarkerAllowance, ...]:
         lambda allowance: f"allows {allowance.tool} {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; "
         "one entry per file, tool and rule",
     )
+
+
+def _read_program_owner(entry: object, position: int) -> ProgramOwner:
+    refuse = config_entries.entry_refusal(PROGRAM_OWNER_HEADING, position, PROGRAM_OWNER_EXAMPLE)
+    paths = set(PROGRAM_OWNER_PATH_KEYS)
+    if not isinstance(entry, dict) or not PROGRAM_OWNER_KEYS <= set(entry) <= PROGRAM_OWNER_KEYS | paths or paths.isdisjoint(entry):
+        raise refuse("exactly a program, a reason and an output or a process, or both")
+    if not (isinstance(entry["program"], str) and PROGRAM_NAME.fullmatch(entry["program"])):
+        raise refuse("program as a command of a [project.scripts], like quality")
+    for key in PROGRAM_OWNER_PATH_KEYS:
+        if key in entry and not is_exact_file_path(entry[key]):
+            raise refuse(f"{key} as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+    if not config_entries.is_one_line_text(entry["reason"]):
+        raise refuse(ONE_LINE_REASON)
+    return ProgramOwner(position, entry["program"], entry.get("output"), entry.get("process"), entry["reason"])
+
+
+def program_owners(program: dict) -> tuple[ProgramOwner, ...]:
+    """The `[[program.owner]]` entries, one per program: a second entry for one program is refused naming both."""
+    owners: dict[str, ProgramOwner] = {}
+    for position, entry in config_entries.numbered_entries(program, "owner", PROGRAM_OWNER_HEADING, PROGRAM_OWNER_EXAMPLE):
+        owner = _read_program_owner(entry, position)
+        if (first := owners.get(owner.program)) is not None:
+            raise config_entries.ConfigError(
+                f"{config_entries.CONFIG_PATH} {PROGRAM_OWNER_HEADING} entries {first.position} and {position} both name "
+                f"program = {config_entries.toml_string(owner.program)}; one entry per program",
+                PROGRAM_OWNER_EXAMPLE,
+            )
+        owners[owner.program] = owner
+    return tuple(owners.values())

@@ -23,9 +23,9 @@ The gate runs all seven ([gate](gate.md#gateyml)).
 - CHECK-9: An error in one table of `quality/config.toml` refuses only the rules that read that table; a file that cannot be read, is not TOML or holds an unknown table refuses every rule that reads it.
 - CHECK-10: `quality check` reads `[gate]` only for `mandatory_jobs`, leniently; every other `[gate]` value is the verdict's to judge.
 
-Two statements hold for each of six declaration tables of `quality/config.toml` and the rule that reads it:
-`[[compose.allow]]`, `[[root.allow]]`, `[[layout.allow]]`, `[[python.allow]]`, `[[workflow.allow]]` and
-`[[spec_citations.foreign]]`. A config reader older than the rule refuses its table as an unknown key. In the four tables other than
+Two statements hold for each of seven declaration tables of `quality/config.toml` and the rule that reads it:
+`[[compose.allow]]`, `[[root.allow]]`, `[[layout.allow]]`, `[[python.allow]]`, `[[workflow.allow]]`,
+`[[spec_citations.foreign]]` and `[[program.owner]]`. A config reader older than the rule refuses its table as an unknown key. In the five tables other than
 `[[root.allow]]` and `[[layout.allow]]` a declaration is no loosening, so `quality verdict` asks for no `[[gate.loosened]]`
 entry; an added `[[root.allow]]` or `[[layout.allow]]` entry is one, which [the verdict](gate.md#declared-loosenings)
 judges (VERDICT-76).
@@ -1107,7 +1107,8 @@ It applies these rules:
     effect.
   - SECURITY-8: Each finding stands as a [row](output.md#rows) under the `code` row, `! src/a.py:12  insecure  S307 Use
     of possibly insecure function; ...`,
-  - SECURITY-9: and its `fix:` names the line its noqa must stand on, ruff's `noqa_row`.
+  - SECURITY-9: and its `fix:` names the line its noqa must stand on, ruff's `noqa_row`; the fix of S603 and S606 names the
+    process owner instead (OWNER-16).
   - SECURITY-10: In the files `test-import` judges (every `.py` under a Python project's `tests/`, outside `fixtures/`)
     S101, S106, S107, S311, S314, S603 and S607 are exempt;
   - SECURITY-11: S108 (a shared path breaks test isolation), S301, S310 and every other code stay red there,
@@ -1122,6 +1123,7 @@ It applies these rules:
   - SECURITY-16: and a second directive behind a reasoned one, bare or reasoned (`# noqa: S603 - why  # noqa: E501`),
     since ruff reads only a line's first directive.
   - SECURITY-17: ruff itself honours the reasoned form, so a caller's own ruff stays quiet.
+  - SECURITY-32: S603 and S606 are green too in a file that owns the processes of its program (OWNER-14); S607 and every shell code stay red there.
 
   A caller whose ruff selects none of a family (S or T20) lists exactly that family in `lint.external`, which keeps its
   RUF100 from calling the gate's noqa unused; a caller whose ruff selects a family (for example `select = ["ALL"]`)
@@ -1210,13 +1212,37 @@ It applies these rules:
   - PRINT-16: python-print reads the comments of each file with a print finding or the text `# ruff:`, and one whose
     comments Python's tokenizer cannot read leaves python-print alone `cannot judge`.
 
+  A program's output owner and process owner are one `[[program.owner]]` entry of `quality/config.toml`, and a one-file
+  program owns both with no entry. `python-print` reads the output owner, `python-security` the process owner.
+
+  - OWNER-1: An entry has `program`, `reason`, and `output`, `process` or both: the exact tracked path of the program's one output owner and of its one process owner.
+  - OWNER-2: `program` is a command of a tracked `pyproject.toml`'s `[project.scripts]`, a path has no folder, pattern, `..` or absolute form, and `reason` is one line.
+  - OWNER-3: A malformed entry, an unknown or missing key and an entry with neither `output` nor `process` are exit `2`, naming the entry by its position (`[[program.owner]] entry 2`).
+  - OWNER-4: A second entry for one `program` is exit `2` naming both entries by position. A PRINT-7 comment is no entry, so two comment owners in one program stay allowed.
+  - OWNER-5: An entry whose `program` no tracked `pyproject.toml` declares leaves `python-print` and `python-security` `cannot judge`, naming the entry and the program.
+  - OWNER-6: A one-file program is a tracked `.py` file with a top-level `if __name__ == "__main__":`, outside every package, that no file `test-import` does not judge imports.
+  - OWNER-7: Outside every package means no tracked `__init__.py` in its folder and no package `test-layout` finds, a package without `__init__.py` included (PRIVATE-3).
+  - OWNER-8: A module's names are its file stem and each dotted path that ends in it (`scripts/x.py`: `x`, `scripts.x`); an import naming one counts, so a name read too widely leaves a finding red.
+  - OWNER-9: An import by a file `test-import` judges does not count: a test that imports a script to call its functions makes it no library.
+  - OWNER-10: An output owner, an entry's `output` file or a one-file program, clears every `T20` finding that PRINT-6 and PRINT-7 leave in its own file.
+  - OWNER-11: It stands as one `allowed` row after the findings, `· src/shop/door.py  allowed  output owner of shop · <reason>` for an entry and `· scripts/sync.py  allowed  one-file program` by rule, which a clean row counts.
+  - OWNER-12: A rule owner that clears nothing prints nothing, and a PRINT-7 comment in a one-file program still clears its codes and keeps its own row (PRINT-14).
+  - OWNER-13: The fix of a `T20` finding names the table: write through the program's one output owner, named in `[[program.owner]]` of `quality/config.toml`; a one-file program owns its output.
+  - OWNER-14: A process owner, an entry's `process` file or a one-file program, clears S603 and S606 in its own file, never S607 or another code and nothing outside its file.
+  - OWNER-15: It stands as one `allowed` row, `process owner of <program> · <reason>` for an entry and `one-file program` by rule, which a clean row counts.
+  - OWNER-16: The fix of S603 and S606 names the table: start the process through the program's one process owner, named in `[[program.owner]]` of `quality/config.toml`.
+  - OWNER-17: An entry whose `output` file has no `T20` finding to clear, or whose `process` file has no S603 or S606, is `unused` at `quality/config.toml`, with the fix to delete that key.
+  - OWNER-18: An entry whose file of that key is a one-file program is `unused` too, with the fact `<path> is a one-file program and owns its output` (`processes` for a `process`).
+  - OWNER-19: An entry is a declaration like the other tables at the top of this page, so `quality verdict` asks for no `[[gate.loosened]]` entry.
+  - OWNER-20: `quality check` reads the table as its own: a refused table refuses only `python-print` and `python-security`.
+
   No configuration switches the rule off, and an owner or noqa asks `quality verdict` for no `[[gate.loosened]]` entry.
   Not judged, and waiting for usage evidence: `sys.stdout.write` and `sys.stderr.write` (ruff's TID251 would flag every
   reference to the streams, `logging.StreamHandler(sys.stderr)` included, for a bypass nobody has used; reopened when a
   landing outside `tests/` replaces a `print` with a direct stream write), and `print(..., file=<variable>)`, which ruff
   does not report as T201.
 
-  Ruled by the operator: a program's one output owner declares itself in its code (PRINT-7), never in a path list.
+  Ruled by the operator: a CLI's one output owner is one named per-file exception, never a path allowlist.
 - `private-name` judges:
   - PRIVATE-1: every tracked regular `.py` file. In each, every import statement Python's parser finds, in a function or under `if TYPE_CHECKING:` too, and every attribute chain, string and call named below.
   - PRIVATE-2: A private name begins with an underscore, is longer than `_` and is no dunder. `_send` and `__cache` are private; `_`, `__all__` and `__version__` are not.

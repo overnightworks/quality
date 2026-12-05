@@ -15,8 +15,6 @@ absent or empty; the version is the one the built quality wheel carries, so a ta
 Exit 0 builds the set; a refusal prints `Refused:` with the command that failed, leaves `dist` as it found it and exits 1.
 """
 
-# ruff: noqa: T201 - this script prints what it built and why it refuses as its one output
-
 import argparse
 import hashlib
 import re
@@ -67,7 +65,7 @@ def run(command: Sequence[str | Path], cwd: Path | None = None) -> str:
     """The standard output of `command`; a command that does not exit 0 is a refusal with its own words."""
     words = [str(word) for word in command]
     try:
-        done = subprocess.run(words, cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603 - argv is built here and never a shell
+        done = subprocess.run(words, cwd=cwd, capture_output=True, text=True, check=False)
     except FileNotFoundError:
         raise Refused(f"`{words[0]}` is not on PATH") from None
     if done.returncode != 0:

@@ -1,0 +1,116 @@
+import pytest
+
+from quality import layout, program_owners
+from quality.report import CannotJudge, Unparsable
+from tests.support.python_lint import program_owner
+
+GUARDED = 'def main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n'
+PROJECT = {"pyproject.toml": "[project]\nname = 'p'\n"}
+
+
+def one_file_programs(files: dict[str, str]) -> set[str]:
+    modes = {path: "100644" for path in files}
+    texts = {path: text for path, text in files.items() if path.endswith(".py")}
+    return set(program_owners.one_file_programs(modes, texts, layout.test_import_candidates(modes)))
+
+
+@pytest.mark.parametrize(
+    ("files", "programs"),
+    [
+        ({"scripts/x.py": GUARDED}, {"scripts/x.py"}),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "x = 1\n"}, {"scripts/x.py"}),
+        ({"scripts/x.py": GUARDED, "tests/scripts/test_x.py": "import x\n", **PROJECT}, {"scripts/x.py"}),
+        ({"scripts/x.py": GUARDED, "tests/scripts/test_x.py": "from scripts import x\n", **PROJECT}, {"scripts/x.py"}),
+        ({"tests/support/child.py": GUARDED, "tests/test_child.py": "import child\n", **PROJECT}, {"tests/support/child.py"}),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "def main():\n    import z\n"}, {"scripts/x.py"}),
+        ({"scripts/x.py": "x = 1\n"}, set()),
+        ({"scripts/x.py": 'def main():\n    if __name__ == "__main__":\n        pass\n'}, set()),
+        ({"scripts/x.py": 'if __name__ != "__main__":\n    pass\n'}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "import x\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "from scripts import x\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "import scripts.x\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "from scripts.x import main\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "from . import x\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "from .x import main\n"}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "def main():\n    import x\n"}, set()),
+        ({"scripts/x.py": GUARDED, "tests/fixtures/y.py": "import x\n", **PROJECT}, set()),
+        ({"scripts/x.py": GUARDED, "src/p/y.py": "import x\n", **PROJECT}, set()),
+        ({"scripts/x.py": GUARDED, "scripts/__init__.py": ""}, set()),
+        ({"src/p/cli.py": GUARDED, "src/p/__init__.py": "", **PROJECT}, set()),
+        ({"src/p/cli.py": GUARDED, **PROJECT}, set()),
+        ({"src/p/sub/cli.py": GUARDED, **PROJECT}, set()),
+    ],
+    ids=[
+        "a guarded script",
+        "beside an unrelated script",
+        "imported by a test as a name",
+        "imported by a test as a dotted name",
+        "a guarded child under tests, imported by a test",
+        "imported by no module that names it",
+        "no guard",
+        "a guard inside a function",
+        "a guard that is no guard",
+        "imported by a sibling script",
+        "imported from its folder by a sibling",
+        "imported by its dotted name",
+        "imported for its names by its dotted name",
+        "imported by a relative from-import",
+        "imported by a relative module import",
+        "imported inside a function",
+        "imported by a file under fixtures",
+        "imported by a package module",
+        "in a folder with an __init__.py",
+        "a package module with a guard",
+        "a module of a package without an __init__.py",
+        "a module of a nested package",
+    ],
+)
+def test_a_guarded_script_outside_every_package_that_no_module_imports_is_a_one_file_program(files, programs):
+    """OWNER-6, OWNER-7, OWNER-8, OWNER-9: a one-file program has a top-level `__main__` guard, lies outside every package and is imported by no file
+    that `test-import` does not judge; an import by a test does not count and a name that might be the file's does."""
+    assert one_file_programs(files) == programs
+
+
+@pytest.mark.parametrize(
+    "files",
+    [{"scripts/x.py": "if __name__ == '__main__':\n    pass\ndef (:\n"}, {"scripts/x.py": GUARDED, "scripts/y.py": "def (:\n"}],
+    ids=["a guarded script Python cannot parse", "an importer Python cannot parse"],
+)
+def test_a_module_python_cannot_parse_is_unparsable(files):
+    """OWNER-6: the files the rule reads are read as Python reads them, and one it cannot parse is `unparsable`."""
+    with pytest.raises(Unparsable, match="is not valid Python"):
+        one_file_programs(files)
+
+
+def pyprojects() -> dict[str, bytes]:
+    return {"pyproject.toml": b'[project]\nname = "p"\n[project.scripts]\ntool = "p:main"\n', "sub/pyproject.toml": b"[tool.x]\n"}
+
+
+def test_an_entry_names_a_command_of_a_tracked_pyproject():
+    """OWNER-2: an entry whose program is a key of some tracked `[project.scripts]` is read."""
+    program_owners.require_declared([program_owner(program="tool", process="a.py")], pyprojects)
+
+
+def test_an_entry_for_a_program_no_pyproject_declares_cannot_be_judged_and_names_the_entry():
+    """OWNER-5: an entry whose program no tracked `[project.scripts]` declares is `cannot judge`, naming the entry and the program."""
+    with pytest.raises(CannotJudge) as refusal:
+        program_owners.require_declared([program_owner(program="tool", process="a.py"), program_owner(position=2, program="other")], pyprojects)
+    assert refusal.value.reason.fact == (
+        'quality/config.toml [[program.owner]] entry 2 names program = "other", '
+        "which no tracked pyproject.toml declares in [project.scripts]"
+    )
+
+
+def test_a_config_without_an_entry_reads_no_pyproject():
+    """OWNER-5: the pyprojects are read only for a config that has an entry."""
+
+    def unread() -> dict[str, bytes]:
+        raise AssertionError("a pyproject was read")
+
+    program_owners.require_declared([], unread)
+
+
+def test_a_pyproject_python_cannot_read_is_unparsable_for_an_entry():
+    """OWNER-5: a tracked `pyproject.toml` that is no TOML cannot be searched for the program of an entry."""
+    with pytest.raises(Unparsable, match="pyproject.toml is not UTF-8 TOML"):
+        program_owners.require_declared([program_owner(program="tool")], lambda: {"pyproject.toml": b"x = [\n"})

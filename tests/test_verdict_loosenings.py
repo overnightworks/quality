@@ -25,6 +25,7 @@ from tests.support.architecture import (
 from tests.support.baselines import adapter_table, spec_table, twin_table
 from tests.support.generated_files import generated_config
 from tests.support.marker_allowances import marker_config
+from tests.support.python_lint import program_config
 from tests.support.verdict import declaration, gate_config, job, verdict_of
 from tests.support.verdict_renames import moved_in_head
 
@@ -297,6 +298,11 @@ def test_a_marker_allowance_loosens_nothing_by_a_lower_count_an_earlier_until_a_
     """VERDICT-98: a lower count, an earlier until, a changed upstream, reason, item or date and a deleted entry loosen nothing."""
     head_text = "" if head is None else marker_config(**head)
     assert printed(judged(CHECKS + marker_config(**base), CHECKS + head_text, ("", ""), (None, None))) == []
+
+
+def test_an_added_program_owner_entry_loosens_nothing():
+    """OWNER-19: an entry is a declaration of the no-loosening family, so the verdict asks for no [[gate.loosened]] entry."""
+    assert printed(judged(CHECKS, CHECKS + program_config(), ("", ""), (None, None))) == []
 
 
 @pytest.mark.parametrize("changes", [{"path": "src/p/b.py"}, {"tool": "sonar", "rule": "python:S4790"}, {"rule": "S324"}], ids=["path", "tool", "rule"])

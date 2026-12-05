@@ -303,7 +303,7 @@ def run(
     is written to its stdin."""
     with _failures_as_process_errors(command):
         try:
-            return subprocess.run(  # noqa: S603 - callers pass an argv list and never a shell
+            return subprocess.run(
                 command, capture_output=True, encoding=encoding, check=False, cwd=cwd, env=env, timeout=timeout,
                 input=input_text,
             )
@@ -330,7 +330,7 @@ def run_bounded_in_own_group(
     `every_second` hears the whole seconds passed, once a second while the command runs. `input_text` is written to its
     stdin, which is the caller's own where there is none.
     """
-    with _failures_as_process_errors(command), subprocess.Popen(  # noqa: S603 - callers pass an argv list and never a shell
+    with _failures_as_process_errors(command), subprocess.Popen(
         command, stdin=None if input_text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         encoding=encoding, env=env, cwd=cwd, start_new_session=True,
     ) as process:
@@ -368,7 +368,7 @@ def replace_process(executable: Path, arguments: Sequence[str], environment: Map
     its exit and its death by a signal are the exit. Python opens every other descriptor close-on-exec (PEP 446), so
     only the standard streams pass, each as it is. Nothing is flushed here: the caller's streams are the caller's."""
     try:
-        os.execve(executable, [str(executable), *arguments], dict(environment))  # noqa: S606 - the process becomes the prepared quality by design
+        os.execve(executable, [str(executable), *arguments], dict(environment))
     except OSError as error:
         raise ProcessError(error.strerror or str(error)) from error
 

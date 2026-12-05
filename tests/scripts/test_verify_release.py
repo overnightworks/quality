@@ -148,3 +148,12 @@ def test_the_script_exits_2_for_an_unexpected_command_line_argument(release_chec
     done = run_script(release_checkout, "v0.0.1")
     assert done.returncode == 2
     assert done.stdout == ""
+
+
+@pytest.mark.integration
+def test_the_script_fails_loudly_where_the_path_holds_no_git(release_checkout, tmp_path):
+    """RELEASE-13: git is the executable `shutil.which` finds, so a PATH without it stops the build with its own words."""
+    done = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT)], cwd=release_checkout, env={"PATH": str(tmp_path)}, capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, "FileNotFoundError: git is not on PATH" in done.stderr) == (1, True)

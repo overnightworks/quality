@@ -25,7 +25,16 @@ from tests.support.check import (
 )
 from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
 from tests.support.marker_allowances import MARKER, marker_config
-from tests.support.python_lint import EVAL, EVAL_REASON, OWNER, PRINT, PRINT_REASON, fake_ruff, ruff_entry
+from tests.support.python_lint import (
+    EVAL,
+    EVAL_REASON,
+    OWNER,
+    PRINT,
+    PRINT_REASON,
+    fake_ruff,
+    program_config,
+    ruff_entry,
+)
 
 
 @dataclass(frozen=True)
@@ -122,7 +131,7 @@ def test_a_code_finding_ends_in_no_full_stop_and_names_no_rule_id(drive_code):
     ("files", "fix_follows"),
     [
         ({"src/p/a.py": f"{PRINT}\n{PRINT}\n"}, [False, True]),
-        ({"src/p/a.py": f"{PRINT}\nfrom pprint import pprint\npprint(1)\n"}, [True, True]),
+        ({"src/p/a.py": f"{PRINT}\nfrom pprint import pprint\npprint(1)\n"}, [False, True]),
         ({"src/p/a.py": f"{EVAL}{EVAL}"}, [True, True]),
         ({"src/p/a.py": 'eval("1"); eval("2")\n'}, [False, True]),
         ({"src/p/a.py": EVAL, "src/p/b.py": EVAL}, [False, True]),
@@ -357,3 +366,70 @@ def test_a_file_that_opens_with_a_byte_order_mark_is_judged(drive_code):
     (finding,) = run.area.findings
     assert (finding.location, run.code, run.err) == ("src/p/a.py:1", 1, "")
     assert finding.location in run.out
+
+
+COMMANDS = {"pyproject.toml": '[project]\nname = "p"\n[project.scripts]\ntool = "p.cli:main"\n'}
+SCRIPT_BODY = f'"""Runs it."""\n\nimport subprocess\nimport sys\n\nargv = sys.argv[1:]\nsubprocess.run(argv, check=False)\n{PRINT}\n'
+SCRIPT_GUARD = 'if __name__ == "__main__":\n    pass\n'
+PROCESS_BODY = "import subprocess\n\nargv = ['true']\nsubprocess.run(argv, check=False)\n"
+ENTRY_REASON = "it starts every process"
+OWNED = {
+    "a one-file program": (
+        {"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD}, [], [("scripts/run_it.py", "one-file program")] * 2,
+    ),
+    "a process entry": (
+        {**COMMANDS, "src/p/process.py": PROCESS_BODY, "quality/config.toml": program_config()}, [],
+        [("src/p/process.py", f"process owner of tool{SEPARATOR}{ENTRY_REASON}")],
+    ),
+    "an output entry": (
+        {**COMMANDS, "src/p/cli.py": f"{PRINT}\n", "quality/config.toml": program_config(process=None, output="src/p/cli.py")}, [],
+        [("src/p/cli.py", f"output owner of tool{SEPARATOR}{ENTRY_REASON}")],
+    ),
+    "an entry that clears nothing": (
+        {**COMMANDS, "src/p/process.py": "x = 1\n", "quality/config.toml": program_config()},
+        [("quality/config.toml", FindingEvent.UNUSED)], [],
+    ),
+    "an entry for a one-file program": (
+        {**COMMANDS, "scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "quality/config.toml": program_config(process="scripts/run_it.py")},
+        [("quality/config.toml", FindingEvent.UNUSED)], [("scripts/run_it.py", "one-file program")] * 2,
+    ),
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("files", "rows", "allowed"), OWNED.values(), ids=OWNED.keys())
+def test_an_owner_stands_as_an_allowed_row_and_an_entry_that_clears_nothing_as_an_unused_row_at_the_config(drive_code, files, rows, allowed):
+    """OWNER-11, OWNER-15, OWNER-17, OWNER-18, ROW-42: each honoured owner, by entry or by rule, stands as one `allowed` row on its
+    file, which a clean row counts; an entry that clears nothing is an `unused` row at the config."""
+    run = drive_code(files)
+    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == rows
+    assert [(note.path, note.fact) for note in run.area.notes] == allowed
+    if not rows:
+        assert extent_counts(area_row(run.out, Area.CODE).fact)[-1] == len(allowed)
+    assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, run.area.notes)
+    assert run.err == ""
+
+
+@pytest.mark.integration
+def test_a_script_another_script_imports_is_no_one_file_program_and_its_findings_stay_red(drive_code):
+    """OWNER-6, OWNER-8: a script that a module imports owns nothing by rule, so its print and process start are red."""
+    run = drive_code({"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "scripts/other.py": '"""Uses it."""\n\nimport run_it\n'})
+    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == [
+        ("scripts/run_it.py:7", FindingEvent.INSECURE), ("scripts/run_it.py:8", FindingEvent.PRINT_CALL)
+    ]
+    assert run.area.notes == ()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "config",
+    [program_config(program="other"), program_config(program="")],
+    ids=["a program no pyproject declares", "a malformed entry"],
+)
+def test_a_program_table_that_cannot_be_read_refuses_only_python_print_and_python_security(drive_code, config):
+    """OWNER-3, OWNER-5, OWNER-20: an entry that names no declared command, or is malformed, refuses python-print and python-security
+    alone; the other rules of the area still judge."""
+    run = drive_code({**COMMANDS, "src/p/process.py": PROCESS_BODY, "quality/config.toml": config})
+    verdicts = {verdict.rule: verdict for verdict in run.area.verdicts}
+    assert [verdicts[rule].refusal is not None for rule in (Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME)] == [True, True, False]
+    assert run.code == 2
