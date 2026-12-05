@@ -1,0 +1,8 @@
+claim_id = "51ae6c046daf4b279d7d7301ec64f725"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "597b99cd2eafaf355c199f10ee7ba4c8386f1269"
+branch = "claude/issue-1317-forbidden-io-imports"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/quality/repository.py", "src/quality/scanners.py", "tests/test_repository.py", "tests/test_scanners.py", "tests/test_scanners_secrets.py"]
+opened_commit = "70daad539cd62ce028a60ab2bddd091f78766e43"
+whole_reason = "Three forbidden contracts, scanners' move onto the TOML owner and the owner sentences in ARCHITECTURE.md must agree in one change, or quality's own import check goes red."
