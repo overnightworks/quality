@@ -1,7 +1,0 @@
-claim_id = "cb47887c871e48d58ba1b9d75d9b60b3"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "418a32da49ec559fe97e77778775d48d650f3e6b"
-branch = "claude/issue-1285-proof-path-scoping"
-scope = ["docs/proof.md"]
-opened_commit = "aeea5a63f7dbdc707ddadeef92fa3e7b19260843"
