@@ -637,17 +637,20 @@ def _judge_debt(inputs: RunInputs) -> AreaVerdict:
 
 def _judge_imports(inputs: RunInputs) -> AreaVerdict:
     read = inputs.import_contracts
-    return _area_verdict(Area.IMPORTS, {
+    judged = {
         Rule.IMPORT_CONTRACT: _judge_read(read, check_import_contract),
         Rule.ADAPTER_IMPORT: _judge_read(read, partial(check_adapter_imports, inputs)),
         Rule.INTEGRATION_MARKER: _judge_read(read, partial(check_integration_marker, inputs)),
-    })
+    }
+    return _area_verdict(Area.IMPORTS, judged)
 
 
 def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     leak = _scanned(
-        inputs.running, Area.SECRETS, scanners.GITLEAKS,
+        inputs.running,
+        Area.SECRETS,
+        scanners.GITLEAKS,
         lambda: scanners.check_secrets(inputs.root, _from_config(inputs.document, ConfigDocument.secrets), inputs.deadline, log),
     )
     return _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)

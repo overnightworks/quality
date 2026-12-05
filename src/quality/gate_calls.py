@@ -65,11 +65,6 @@ class Workflows:
     unreadable: tuple[str, ...]
     absent: tuple[str, ...]
 
-    @property
-    def unknown(self) -> tuple[str, ...]:
-        """The workflows whose calls are unknown: those that cannot be read and those tracked but gone from the disk."""
-        return (*self.unreadable, *self.absent)
-
 
 def workflows_of(texts: Mapping[str, str | Unread]) -> Workflows:
     """Parses each workflow text as data, never running anything, and keeps its job-level reusable calls and its steps
@@ -177,8 +172,8 @@ def gate_pin_of(texts: Mapping[str, str | Unread], is_quality: bool) -> GateStat
     """What these workflow texts pin of quality's gate; a call of the repository's own gate.yml counts only in quality's
     repository, which `is_quality` says this is."""
     workflows = workflows_of(texts)
-    if workflows.unknown:
-        name = workflows.unknown[0]
+    if workflows.unreadable or workflows.absent:
+        name = (*workflows.unreadable, *workflows.absent)[0]
         return UnknownGatePin(Reason(f"cannot read {name}, so the gate pin is unknown", (Instruction(f"fix {name}"),)))
     if is_quality and any(call.ref is None for call in workflows.gate):
         return OwnGate()

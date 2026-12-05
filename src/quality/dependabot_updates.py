@@ -174,7 +174,7 @@ def check_dependabot_updates(root: Path, tracked: list[str]) -> RuleResult:
     """The `.github/dependabot.yml` of a repository whose workflows call quality's gate or install action pinned, judged;
     the extent is 1 for such a repository, 0 for any other."""
     workflows = gate_calls.read_workflows(root, tracked)
-    for name in workflows.unknown:
+    for name in workflows.unreadable:
         raise workflow_document.unreadable(name, "the workflow cannot be read, so its calls to quality are unknown")
     if not any(call.ref is not None for call in (*workflows.gate, *workflows.install)):
         return RuleResult([], 0, False)

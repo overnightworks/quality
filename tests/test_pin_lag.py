@@ -14,6 +14,7 @@ from tests.support.check import area_finding_rows, is_clean, refused, rule_findi
 from tests.support.door import STAGED_WORDS, fixed
 from tests.support.git_repositories import make_repo, stage, tag_release
 from tests.support.github_remote import with_github_remote
+from tests.support.workflow_calls import DEPENDABOT_OF_A_CALLER
 
 pytestmark = pytest.mark.integration
 
@@ -26,7 +27,7 @@ HOURS_OF_MARGIN = timedelta(hours=5)
 
 def gate_call(release: str) -> dict[str, str]:
     uses = f"{checkout.GATE_REPOSITORY}/.github/workflows/gate.yml@{'5e' * 20} # {release}"
-    return {WORKFLOW_FILE: f"on: push\npermissions: {{}}\njobs:\n  gate:\n    uses: {uses}\n"}
+    return {WORKFLOW_FILE: f"on: push\npermissions: {{}}\njobs:\n  gate:\n    uses: {uses}\n", **DEPENDABOT_OF_A_CALLER}
 
 
 def install_call(release: str) -> str:

@@ -245,12 +245,12 @@ def test_a_workflow_that_cannot_be_read_refuses_the_rule_naming_the_file(build_r
     assert check_output(capsys, repo)[0] == 2
 
 
-def test_a_workflow_tracked_but_missing_on_disk_refuses_the_rule_naming_the_file(build_repo, capsys):
-    """DEPENDABOT-7: a tracked workflow that is gone from the disk leaves the calls unknown and refuses the rule naming it, and the run is exit 2."""
-    repo = build_repo(calls_with(clean_entry()))
+def test_a_workflow_tracked_but_missing_on_disk_is_no_call_and_leaves_the_rule_judging_nothing(build_repo, capsys):
+    """DEPENDABOT-1: a tracked workflow that is gone from the disk calls nothing, so the repository is not judged and the run is clean."""
+    repo = build_repo(calls_with(None))
     (repo / CALLER).unlink()
-    assert CALLER in refusals(repo)[RULE]
-    assert check_output(capsys, repo)[0] == 2
+    assert (rule_findings(repo, RULE), RULE in refusals(repo)) == ([], False)
+    assert check_output(capsys, repo)[0] == 0
 
 
 def test_the_checkout_of_quality_holds_no_finding_of_the_rule_and_no_switch_turns_it_off():
