@@ -1092,7 +1092,7 @@ It applies these rules:
     in quality's `pyproject.toml` that serves its own lint too):
   - SECURITY-2: the ruff binary of quality's installation, never one on `PATH`,
   - SECURITY-3: at [the pinned version](commands.md#scanners), runs `ruff check --isolated --no-cache --ignore-noqa
-    --select S,T20 --target-version py314 --output-format json -- <files>`, in batches below the argument limit,
+    --select S,T20 --ignore S105 --target-version py314 --output-format json -- <files>`, in batches below the argument limit,
   - SECURITY-4: and writes nothing into the checkout.
 
   That one run serves `python-print` too.
@@ -1109,7 +1109,7 @@ It applies these rules:
     of possibly insecure function; ...`,
   - SECURITY-9: and its `fix:` names the line its noqa must stand on, ruff's `noqa_row`.
   - SECURITY-10: In the files `test-import` judges (every `.py` under a Python project's `tests/`, outside `fixtures/`)
-    S101, S105 to S107, S311, S314, S603 and S607 are exempt;
+    S101, S106, S107, S311, S314, S603 and S607 are exempt;
   - SECURITY-11: S108 (a shared path breaks test isolation), S301, S310 and every other code stay red there,
   - SECURITY-12: and `tests/fixtures/` and `src/` get no exemption.
   - SECURITY-13: A finding is green only when the line at ruff's `noqa_row` (the last line of a multi-line string)
@@ -1153,8 +1153,12 @@ It applies these rules:
     non-UTF-8 source (a latin-1 file with non-ASCII bytes stays `cannot judge`), since ruff reads UTF-8 only; a stale
     reasoned noqa, which ruff's RUF100 finds.
 
+  - SECURITY-31: S105 is not judged: a password text at a name is the secret rule's, whose
+    `password-literal` finds it, so no noqa stands for it.
+
   Ruled by the operator: the rules are red from the release that ships them, with no report-only phase; `assert` (S101)
-  is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13).
+  is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13); „das ziel war ja kein
+  noqa und kein nosonar etc!“ and „der geheimnisscan sollte dann von quality kommen“.
 
   A finding that has no code route is cleared by an entry of `[[marker.allow]]` in `quality/config.toml`: a count of
   findings in one file, held until a date. quality sets no latest `until`.
@@ -1416,6 +1420,7 @@ It applies these rules:
     a rename list that came with a warning, is exit `2`.
 
 - SECRET-1: The `secret` rule scans the whole history reachable from `HEAD` with gitleaks (a key removed later is still found;
+  the rules tagged `tree` (SECRET-34) are the one exception),
 - SECRET-2: other branches the checkout fetched are not scanned),
 - SECRET-3: always with quality's own config
   (`src/quality/gitleaks.toml`): the repository's `.gitleaks.toml`, `.gitleaksignore` and `gitleaks:allow` comments have
@@ -1445,7 +1450,7 @@ reason = "fixture value"
 
 A red finding is
 [the row](output.md#rows) `! <path:line>  secret  gitleaks rule <rule> · commit <sha8> · value not shown` (in the
-staged change without the commit). Under it stands
+staged change and for a rule tagged `tree`, without the commit). Under it stands
 `fix: rotate it; if it is no secret, allow it in quality/config.toml with a reason:` and the entry's lines,
 [the sha256 whole on its line](output.md#length), so the entry is copied from the output with a reason added.
 
@@ -1455,8 +1460,8 @@ staged change without the commit). Under it stands
 - SECRET-23: a duplicate `(rule, file, secret_sha256)`
 - SECRET-24: and the old `fingerprint` form are exit `2`.
 - SECRET-25: [The clean row](output.md#area-rows) counts the
-  commits reachable from `HEAD` that gitleaks scans (`✓ secrets  clean  412 commits`); a count git cannot give is exit
-  `2`.
+  commits reachable from `HEAD` that gitleaks scans (`✓ secrets  clean  412 commits`), HEAD's tree among them; a count
+  git cannot give is exit `2`.
 
 - SECRET-4: A missing `quality/config.toml` means no allowances: the scan still runs and its findings are red.
 - SECRET-5: Only a
@@ -1498,6 +1503,32 @@ values, so it is shown only as the vet allows ([the vet](output.md#the-vet)); th
 
 [`quality check secrets --staged`](commands.md#quality-check-secrets---staged) prints the allowed rows and no unused
 row: one change cannot tell a stale entry from one the history still needs.
+
+- SECRET-32: The rule `password-literal` finds, in a `.py` file, a quoted text assigned to or compared with a name whose
+  last word is password, pwd, passphrase, token, secret or secret key.
+
+`ADMIN_PASSWORD = 'sommer2026'`, `config['password'] = 'admin123'`, `if password == 'letmein'` and
+`login(password='geheim')` are found. The rule has no entropy test, because a weak password has none.
+
+- SECRET-33: It skips a value that joins the keyword to another word (`GITHUB_TOKEN`, `missing-token`), a pattern, and an
+  upper-case keyword name holding itself in lower case (`SECRET = "secret"`).
+- SECRET-34: A rule tagged `tree` in quality's `gitleaks.toml` judges HEAD's tree, within the commits SECRET-25 counts,
+  and the staged change; never history.
+- SECRET-35: The history run drops exactly the rule ids quality's own `gitleaks.toml` tags `tree`, read from that file
+  and never from a report; every other rule keeps judging the whole history.
+- SECRET-36: A finding of a tree-tagged rule in a file `test-import` judges is dropped, in the tree and in the staged
+  change; another rule's finding there stays red.
+- SECRET-37: One allowance split judges both passes, so an entry for a `password-literal` value is reported unused only
+  when neither pass matched it.
+- SECRET-38: `tests/fixtures/` is judged, and the paths and modes the boundary reads come from the scanned tree.
+- SECRET-39: `quality secrets` keeps a tree-tagged finding in a handed file whatever folder it came from, since a copy
+  keeps only its file name.
+
+Not judged, and waiting for usage evidence: a weak password that stood only in a past commit; one in an uncommitted
+file, which the staged change and the commit judge; a name ending in `pass` or holding the keyword before another word
+(`DB_PASS`, `PASSWORD_DEFAULT`), `PASSWORD = 'password'`, a value that joins the keyword to a word (`'top-secret'`), a
+one-letter value, `'letmein' == password`, `str('admin123')` and `{"password": "admin123"}`; a handed test file, whose
+folder `quality secrets` does not know.
 
 - WORKFLOW-1: The `workflow-lint` rule (actionlint) and the `workflow-security` rule (zizmor, `--offline`) judge every tracked `.yml`
   and `.yaml` file directly under `.github/workflows/` that the tree holds,

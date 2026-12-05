@@ -9,6 +9,25 @@ from tests.support.door import check_door
 
 FAKE_KEY = "AKIA" + "QYLPMTYX3QZ5ABCD"  # assembled so quality's own scan stays green
 OTHER_KEY = "AKIA" + "QYLPMTYX3QZ5WXYZ"  # a second assembled key, to prove another value stays red
+PASSWORD_RULE = "password-literal"
+WEAK_PASSWORD_PROBES = {
+    "constant named for a database password": "DATABASE_PASSWORD = 'admin123'\n",
+    "constant named for an admin password": "ADMIN_PASSWORD = 'sommer2026'\n",
+    "constant with a noqa comment for the old rule": "ADMIN_PASSWORD = 'sommer2026'  # noqa: S105 - reason\n",
+    "constant named for a token": "API_TOKEN = 'changeme'\n",
+    "dictionary item": "config['password'] = 'admin123'\n",
+    "comparison": "if password == 'letmein':\n    pass\n",
+    "keyword argument": "client.login(user='admin', password='geheim')\n",
+}
+NAMES_NOT_PASSWORDS = {
+    "environment variable name": 'JOB_TOKEN_VARIABLE = "GITHUB_TOKEN"\n',
+    "enum member holding itself": 'SECRET = "secret"\n',
+    "header name": 'TOKEN_HEADER = "X-Board-Token"\n',
+    "refusal word": 'REFUSED = "missing-token"\n',
+    "key named after itself": 'resume_token = "resume_token"\n',
+    "pattern": '_PENDING_SECRET: Final = r"[A-Za-z0-9_-]{43}"\n',
+}
+PYTHON_PROJECT = {"pyproject.toml": "[project]\nname = 'scenario'\n"}  # makes tests/ a Python project's, which test-import judges
 HOSTILE_FILE = 'k\x1b"\u202e.txt'  # a file name with an escape, a quote and a bidi override
 UNKNOWN_TABLE_CONFIG = '[gate]\nmandatory_jobs = ["checks"]\n[future]\nkey = 1\n'
 UNKNOWN_KEY_CONFIGS = pytest.mark.parametrize(
