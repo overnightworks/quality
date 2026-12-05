@@ -268,28 +268,36 @@ def test_a_can_fall_finding_names_the_fix_command_as_its_fix(build_repo, capsys,
 
 
 
+@dataclass(frozen=True)
+class Unreadable:
+    files: dict[str, str]
+    event: str
+
+
 SPEC_CITATION_ALSO_READS_IT = "not checked"
 ONLY_THE_JOB_LIMITS_READ_IT = "not fixed"
 UNREADABLE_WORKFLOWS = {
-    "no YAML": ({BROKEN: "on: [pull_request\njobs: {"}, SPEC_CITATION_ALSO_READS_IT),
-    "an alias hides the jobs": ({BROKEN: "x: &j\n  e2e: 1\non: pull_request\njobs: *j\n"}, SPEC_CITATION_ALSO_READS_IT),
-    "a local call names an untracked workflow": (
-        {BROKEN: workflow(jobs=f"  e2e:\n    uses: ./{CALLED}\n")}, ONLY_THE_JOB_LIMITS_READ_IT,
+    "no YAML": Unreadable({BROKEN: "on: [pull_request\njobs: {"}, SPEC_CITATION_ALSO_READS_IT),
+    "an alias hides the jobs": Unreadable(
+        {BROKEN: "x: &j\n  e2e: 1\non: pull_request\njobs: *j\n"}, SPEC_CITATION_ALSO_READS_IT
+    ),
+    "a local call names an untracked workflow": Unreadable(
+        {BROKEN: workflow(jobs=f"  e2e:\n    uses: ./{CALLED}\n")}, ONLY_THE_JOB_LIMITS_READ_IT
     ),
 }
 
 
-@pytest.mark.parametrize(("unreadable", "event"), UNREADABLE_WORKFLOWS.values(), ids=UNREADABLE_WORKFLOWS.keys())
-def test_a_workflow_that_cannot_be_read_refuses_the_whole_fix_while_an_entry_is_held(build_repo, capsys, unreadable, event):
+@pytest.mark.parametrize("unreadable", UNREADABLE_WORKFLOWS.values(), ids=UNREADABLE_WORKFLOWS.keys())
+def test_a_workflow_that_cannot_be_read_refuses_the_whole_fix_while_an_entry_is_held(build_repo, capsys, unreadable):
     """TIMEOUT-23, TIMEOUT-26: the dry run and the fix refuse alike with the file named, and nothing is written, the
     size entries and the job entries included; a refusal another rule shares is the check's, not only the fix's."""
-    files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "30")), **unreadable}
+    files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "30")), **unreadable.files}
     repo = build_repo({**files, BASELINE_PATH: ceiling({"e2e": 40}, size=80)})
     before = tree_of(repo)
     run = dry_run_then_fix(capsys, repo)
     assert (run.planned_code, run.code, tree_of(repo)) == (2, 2, before)
     for printed in (run.planned, run.done):
-        assert f"✗ debt {event} cannot read {BROKEN}" in squashed(printed), printed
+        assert f"✗ debt {unreadable.event} cannot read {BROKEN}" in squashed(printed), printed
 
 
 NO_CEILING_FILE = None
@@ -307,7 +315,7 @@ def test_a_workflow_that_cannot_be_read_does_not_block_the_size_fix_where_no_job
     """TIMEOUT-23, TIMEOUT-26, TIMEOUT-30: a workflow the fix cannot read lowers nothing and refuses nothing, so the size file is
     recorded or lowered, in the dry run too, and the rule alone reports the file; a recording of the job table is
     skipped there, so no job table is written."""
-    files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "20")), **UNREADABLE_WORKFLOWS["no YAML"][0]}
+    files = {SIZE_FILE: long_function(70), WORKFLOW: workflow(jobs=job("e2e", "20")), **UNREADABLE_WORKFLOWS["no YAML"].files}
     repo = build_repo(files if held is NO_CEILING_FILE else {**files, BASELINE_PATH: held})
     run = dry_run_then_fix(capsys, repo)
     assert (run.code, (repo / BASELINE_PATH).read_text(), "not fixed" in run.done, f"cannot read {BROKEN}" in run.done) == (
