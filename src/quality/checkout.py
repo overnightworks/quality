@@ -26,6 +26,7 @@ INDEX_MODE = re.compile(r"[0-7]{6}")
 NO_REPOSITORY_SENTENCE = b"fatal: not a git repository (or any"
 GITHUB = "https://github.com/"
 GATE_REPOSITORY = "overnightworks/quality"
+DEPENDABOT_CONFIG = ".github/dependabot.yml"
 GATE_URL = f"{GITHUB}{GATE_REPOSITORY}"
 RELEASE_TAGS_SECONDS = 60
 # The commit's time of an annotated tag (the `*` fields name the object it points at) or of a lightweight one.
@@ -109,14 +110,23 @@ def require_unchanged_tracked_files(root: Path, step: Step) -> None:
 def index_modes(root: Path) -> dict[str, str]:
     """Each tracked path's index mode; the index is the only source of a mode, and a link is never followed."""
     listing = _git_listing(root, ["ls-files", "-z", "-s", "--"])
+    try:
+        return modes_of_listing(listing.stdout)
+    except ValueError:
+        raise CannotJudge(f"git ls-files -s printed an index record quality cannot read in {root}") from None
+
+
+def modes_of_listing(listing: bytes) -> dict[str, str]:
+    """Each path of a NUL-separated `ls-files -s` or `ls-tree` listing with its mode, which stands first in the three
+    fields before the tab; raises ValueError for a record that is no such line."""
     modes: dict[str, str] = {}
-    for record in listing.stdout.split(b"\0"):
+    for record in listing.split(b"\0"):
         if not record:
             continue
         fields, tab, name = os.fsdecode(record).partition("\t")
         parts = fields.split(" ")
         if not tab or len(parts) != 3 or not INDEX_MODE.fullmatch(parts[0]):
-            raise CannotJudge(f"git ls-files -s printed an index record quality cannot read in {root}")
+            raise ValueError("a listing record is not <mode> <field> <field> <tab> <path>")
         modes[name] = parts[0]
     return modes
 

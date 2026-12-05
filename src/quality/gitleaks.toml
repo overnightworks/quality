@@ -10,3 +10,29 @@ description = "secret_sha256 values of quality/config.toml"
 condition = "AND"
 paths = ['''^quality/config\.toml$''']
 regexes = ['''^[0-9a-f]{64}$''']
+
+# A weak password written into Python code: a quoted text assigned to, or compared with, a name whose last word reads
+# as a password, token or secret. No entropy, because a weak password has none; the shape of name and value decides.
+[[rules]]
+id = "password-literal"
+description = "A quoted text assigned to or compared with a name whose last word is password, pwd, passphrase, token, secret or secret key"
+regex = '''(?i)(?:\b|_)(?:pas+wo?r?d|passphrase|pwd|token|secrete?|secret_?key)['"]?\]?(?:\s*:\s*[\w.\[\], |]{1,40}?)?\s*(?:==|!=|=)\s*\(?\s*[rbu]{0,2}['"]([^'"\n]{1,100})['"]'''
+path = '''\.py$'''
+secretGroup = 1
+keywords = ["pas", "pwd", "token", "secret"]
+tags = ["tree"]
+
+# A value that joins the keyword to another word names a thing (resume_token, X-Board-Token, missing-token,
+# GITHUB_TOKEN), and a value with a pattern's syntax describes a secret's shape.
+[[rules.allowlists]]
+description = "a value that is the keyword joined to another word, or a pattern"
+regexes = [
+    '''(?i)(?:^|[-_.:/+ ])(?:pas+wo?r?d|pass|pwd|token|secrete?)[-_.:/+ ]|[-_.:/+ ](?:pas+wo?r?d|pass|pwd|token|secrete?)$''',
+    '''\][*+?{]|\\[dDsSwW]''',
+]
+
+# An enum member or constant whose value is its own name in lower case (SECRET = "secret") is a word, not a password.
+[[rules.allowlists]]
+description = "a bare upper-case keyword name holding itself in lower case"
+regexTarget = "match"
+regexes = ['''^(?:PASSWORD(?:\s*:[^=]*)?\s*=\s*['"]password|SECRET(?:\s*:[^=]*)?\s*=\s*['"]secret|TOKEN(?:\s*:[^=]*)?\s*=\s*['"]token)['"]$''']

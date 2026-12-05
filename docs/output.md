@@ -118,7 +118,7 @@ rows, by area:
 - `secrets`:
   - ROW-24: a key is a `secret` finding whose fact names gitleaks' rule and, in history, the commit's first eight
     characters, never the value;
-  - ROW-25: a staged key names no commit;
+  - ROW-25: a staged key and a key of a rule judged in HEAD's tree name no commit;
   - ROW-26: its fix is lines to copy.
 - `workflows`:
   - ROW-27: actionlint's finding is `invalid` and zizmor's `insecure`, zizmor's fact naming its audit and its fix
@@ -139,6 +139,7 @@ rows, by area:
   a `pin-lag` finding is `behind` at the first workflow that pins the gate, with no line (`pins <release> · lacks <release> of
   <date> UTC`), its fix naming the newest release and the form of the pin ([rules](rules.md));
   a `coverage-join` finding is `missing` at a job that combines coverage data and reports it without being a mandatory job (`job <id> joins coverage data and is not a mandatory job`), its fix naming the job's name and `[gate] mandatory_jobs` ([rules](rules.md));
+  a `dependabot-updates` finding is `missing` at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`, `no github-actions entry`) or at a `github-actions` entry's line (`the github-actions entry does not update every day of the week`, `the github-actions entry has no one group of overnightworks/quality*`, `the github-actions entry holds overnightworks/quality* in a cooldown`, joined by ` · `), its fix the lines to copy ([rules](rules.md));
   - ROW-28: an actionlint finding names the scanner and holds its message whole as its one detail line;
   - ROW-29: a row with a finding or
     a refusal does not say `offline audits only`;
@@ -659,6 +660,10 @@ Ruled by the operator:
   ✓ secrets       clean          2 commits
     · gitleaks  exited  0
       | 10:40PM INF 2 commits scanned.
+      | 10:40PM INF no leaks found
+    · gitleaks  exited  0
+      | 10:40PM INF 0 commits scanned.
+      | 10:40PM INF scanned ~204 bytes (204 bytes) in 362ms
       | 10:40PM INF no leaks found
   ✓ workflows     clean          1 workflow · offline audits only
     · actionlint  exited  0

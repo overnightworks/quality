@@ -20,7 +20,7 @@ EXIT_INTERRUPTED = 128 + signal.SIGINT
 # A hook runner or `timeout` sends SIGTERM; a closed terminal or a dropped SSH connection sends SIGHUP; SIGQUIT is Ctrl-backslash.
 UNWOUND_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 # The token GitHub's API gets from the job; git that reaches the network anonymously never holds it.
-JOB_TOKEN_VARIABLE = "GITHUB_TOKEN"  # noqa: S105 - names an environment variable and holds no secret
+JOB_TOKEN_VARIABLE = "GITHUB_TOKEN"
 NEVER_PROMPT = MappingProxyType({"GIT_TERMINAL_PROMPT": "0"})
 
 
