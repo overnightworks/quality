@@ -340,6 +340,15 @@ def test_git_failing_on_the_staged_allow_list_is_exit_2_in_its_words(
     assert f"{expected}: git exited 1" in capsys.readouterr().out
 
 
+def test_a_tree_listing_quality_cannot_read_is_exit_2_in_its_words(build_repo, installed_scanners, fake_git, capsys):
+    """The test-import boundary of a staged tree stands on git's listing of it, so a record that is no listing line refuses the scan."""
+    repo = build_repo({"README": "hello\n"})
+    stage(repo, {"a.py": "pass\n"})
+    fake_git(r"""case " $* " in *" ls-tree -r "*) printf 'no-tab\0'; exit 0;; esac""")
+    assert staged_door(repo) == 2
+    assert "cannot read the scanned tree" in capsys.readouterr().out
+
+
 @pytest.mark.scanner
 def test_a_repository_folder_that_starts_with_a_dash_is_scanned_as_a_folder(tmp_path, installed_scanners):
     """A folder named `-C` is a repository, never a git option, so its staged key is red."""
