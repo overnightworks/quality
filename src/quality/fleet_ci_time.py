@@ -108,7 +108,6 @@ class _Run:
     finished: bool
     conclusion: str | None
     attempt: int
-    pulls: tuple[int, ...]
 
 
 def api_headers(token: str) -> dict[str, str]:
@@ -234,21 +233,29 @@ def _read_landings(
 
 def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_branch: str) -> list[fleet_job_time.Landing]:
     """The pull requests of the listing merged into the default branch since the window began that have a finished run
-    in `runs`, each with those runs and its merge commit's push run; anything else is unreadable."""
-    by_pull: dict[int, list[_Run]] = defaultdict(list)
+    in `runs`, each with its pull_request runs on its head branch created from its opening to its merge, and its merge
+    commit's push run; a merged pull request's own `pull_requests` field is empty, so the branch and the lifetime
+    stand for it. Anything else is unreadable."""
+    by_branch: dict[str, list[_Run]] = defaultdict(list)
     pushes: dict[str, list[_Run]] = defaultdict(list)
     for run in filter(lambda run: run.finished, runs):
         if run.event == PUSH and run.branch == default_branch:
             pushes[run.sha].append(run)
-        for number in run.pulls:
-            by_pull[number].append(run)
+        elif run.event == PULL_REQUEST:
+            by_branch[run.branch].append(run)
     try:
         landings = []
         for entry in json.loads(body):
             merged = ci_time.parsed_moment(entry["merged_at"])
-            if merged is None or merged < window_start or entry["base"]["ref"] != default_branch or not by_pull[entry["number"]]:
+            if merged is None or merged < window_start or entry["base"]["ref"] != default_branch:
                 continue
-            landed = [*by_pull[entry["number"]], *pushes[entry["merge_commit_sha"]]]
+            opened = ci_time.parsed_moment(entry["created_at"])
+            if opened is None:
+                raise _unreadable(ValueError(entry))
+            own = [run for run in by_branch[entry["head"]["ref"]] if opened <= run.created <= merged]
+            if not own:
+                continue
+            landed = [*own, *pushes[entry["merge_commit_sha"]]]
             landings.append(fleet_job_time.Landing(entry["number"], tuple(run.run_id for run in landed), min(run.created for run in landed), merged))
         return landings
     except (ValueError, KeyError, TypeError, RecursionError) as error:
@@ -329,8 +336,7 @@ def _run(entry: Mapping[str, object], created: datetime) -> _Run | None:
     if updated is None or not numbers_typed or not isinstance(sha, str) or not isinstance(branch, str):
         raise _unreadable(ValueError(entry))
     conclusion = entry["conclusion"]
-    pulls = tuple(pull["number"] for pull in entry.get("pull_requests") or [])
-    return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt, pulls)
+    return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt)
 
 
 def _counted_commits(runs: list[_Run]) -> list[list[_Run]]:

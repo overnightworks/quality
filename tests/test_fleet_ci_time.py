@@ -34,7 +34,7 @@ SEARCH_RESULT_LIMIT = 1000
 PAGE_SIZE = 100
 
 
-def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1, workflow_id=1, pulls=()):
+def run(sha, created=0, updated=60, event="pull_request", status="completed", conclusion="success", branch="feature", run_id=None, attempt=1, workflow_id=1):
     """A workflow run of `sha` on `branch` whose moments are seconds after START; without a `run_id` it gets one derived from its other fields."""
     return {
         "id": crc32(repr((sha, created, updated, event, status, conclusion, branch, attempt, workflow_id)).encode()) if run_id is None else run_id,
@@ -45,7 +45,7 @@ def run(sha, created=0, updated=60, event="pull_request", status="completed", co
         "status": status,
         "conclusion": conclusion,
         "run_attempt": attempt,
-        "pull_requests": [{"number": number} for number in pulls],
+        "pull_requests": [],
         "created_at": (START + timedelta(seconds=created)).isoformat(),
         "updated_at": (START + timedelta(seconds=updated)).isoformat(),
     }
@@ -366,10 +366,11 @@ def test_a_jobs_sample_the_deadline_stops_midway_shows_the_runs_it_read():
     assert (reading.jobs["o/a"].commits, reading.calls, len(fetch.urls)) == (2, 3, 3)
 
 
-def pull(number, merged, merge_sha=None, base=DEFAULT_BRANCH):
-    """An entry of the closed pulls listing merged `merged` seconds after START, or closed unmerged when that is None."""
+def pull(number, merged, merge_sha=None, base=DEFAULT_BRANCH, opened=-10**6):
+    """An entry of the closed pulls listing from branch `pr-<number>`, opened `opened` and merged `merged` seconds after
+    START, or closed unmerged when that is None."""
     merged_at = None if merged is None else (START + timedelta(seconds=merged)).isoformat()
-    return {"number": number, "merged_at": merged_at, "merge_commit_sha": merge_sha, "base": {"ref": base}}
+    return {"number": number, "created_at": (START + timedelta(seconds=opened)).isoformat(), "merged_at": merged_at, "merge_commit_sha": merge_sha, "base": {"ref": base}, "head": {"ref": f"pr-{number}"}}
 
 
 def landing_cells(reading, name="o/a"):
@@ -379,14 +380,14 @@ def landing_cells(reading, name="o/a"):
 def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_its_pull_request_and_its_push_run():
     """FLEET-152, FLEET-154, FLEET-155, FLEET-156, FLEET-157: a red run and a cancelled run count, a job that never started does not."""
     runs = [
-        run("a1", created=0, updated=200, conclusion="failure", pulls=(7,), run_id=1),
-        run("a2", created=300, updated=400, conclusion="cancelled", pulls=(7,), run_id=2),
+        run("a1", created=0, updated=200, conclusion="failure", branch="pr-7", run_id=1),
+        run("a2", created=300, updated=400, conclusion="cancelled", branch="pr-7", run_id=2),
         run("m7", created=1000, updated=1100, event="push", branch=DEFAULT_BRANCH, run_id=3),
-        run("b1", created=2000, updated=2100, pulls=(8,), run_id=4),
+        run("b1", created=2000, updated=2100, branch="pr-8", run_id=4),
         run("m8", created=2600, updated=2700, event="push", branch=DEFAULT_BRANCH, run_id=5),
-        run("elsewhere", created=100, updated=200, pulls=(9,), run_id=6),
-        run("other base", created=100, updated=200, pulls=(10,), run_id=7),
-        run("old", created=100, updated=200, pulls=(11,), run_id=8),
+        run("elsewhere", created=100, updated=200, branch="pr-9", run_id=6),
+        run("other base", created=100, updated=200, branch="pr-10", run_id=7),
+        run("old", created=100, updated=200, branch="pr-11", run_id=8),
     ]
     never_started = {"name": "late", "conclusion": "cancelled", "created_at": START.isoformat(), "started_at": None, "completed_at": START.isoformat()}
     jobs = {
@@ -398,21 +399,34 @@ def test_a_landing_costs_the_running_time_of_every_started_job_of_every_run_of_i
         7: [job("tests", ran=5000)],
         8: [job("tests", ran=5000)],
     }
-    pulls = [pull(7, 1000, "m7"), pull(8, 2600, "m8"), pull(9, None), pull(10, 1500, "gone", base="release"), pull(11, -10**7, "old")]
+    pulls = [pull(7, 1000, "m7"), pull(8, 2600, "m8"), pull(9, None), pull(10, 1500, "gone", base="release"), pull(11, -10**7, "old"), pull(12, 1200, "runless")]
     reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": pulls}, first_commits={7: -200, 8: 1800})
     assert landing_cells(reading) == ("5m05s", "2.5", "13m20s")
+
+
+def test_a_landing_has_only_the_pull_request_runs_of_its_branch_from_its_opening_to_its_merge():
+    """FLEET-152, FLEET-153: GitHub empties `pull_requests` of a merged pull request's runs, so its branch and lifetime match them; a push run of the branch and a run of an earlier pull request on that name are not its own."""
+    runs = [
+        run("early", created=100, run_id=1, branch="pr-7"),
+        run("own", created=600, run_id=2, branch="pr-7"),
+        run("pushed", created=650, run_id=3, event="push", branch="pr-7"),
+        run("late", created=900, run_id=4, branch="pr-7"),
+    ]
+    jobs = {number: [job("tests", ran=60)] for number in (1, 2, 3, 4)}
+    reading, _ = read({"o/a": runs}, jobs=jobs, pulls={"o/a": [pull(7, 800, opened=500)]})
+    assert landing_cells(reading)[:2] == ("1m00s", "1.0")
 
 
 def test_a_landing_counts_the_jobs_of_every_attempt_of_a_run():
     """FLEET-153."""
     jobs = {(1, "latest"): [job("tests", ran=60)], (1, "all"): [job("tests", ran=60), job("tests", ran=120)]}
-    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, jobs=jobs, pulls={"o/a": [pull(7, 500)]})
+    reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, jobs=jobs, pulls={"o/a": [pull(7, 500)]})
     assert landing_cells(reading)[0] == "3m00s"
 
 
 def test_at_most_ten_landings_are_sampled_spread_evenly():
     """FLEET-152."""
-    runs = [run(f"p{number}", created=number * 100, pulls=(number,), run_id=number) for number in range(1, 15)]
+    runs = [run(f"p{number}", created=number * 100, branch=f"pr-{number}", run_id=number) for number in range(1, 15)]
     pulls = [pull(number, number * 100 + 50, f"m{number}") for number in range(1, 15)]
     _, fetch = read({"o/a": runs}, pulls={"o/a": pulls})
     asked = {int(url.split("/pulls/")[1].split("/commits")[0]) for url in fetch.urls if "/commits?" in url}
@@ -427,7 +441,7 @@ def test_at_most_ten_landings_are_sampled_spread_evenly():
 )
 def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_stay(jobs, listed_beyond):
     """FLEET-154."""
-    runs = [run("a", created=0, pulls=(7,), run_id=1), run("b", created=100, pulls=(8,), run_id=2)]
+    runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {**jobs, 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, listed_beyond=listed_beyond, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
     assert landing_cells(reading)[:2] == ("1m00s", "1.0")
@@ -440,7 +454,7 @@ def test_a_landing_whose_jobs_listing_cannot_be_read_is_left_out_and_the_others_
 )
 def test_a_landing_whose_first_commit_cannot_be_read_is_left_out_and_the_others_stay(answer):
     """FLEET-154."""
-    runs = [run("a", created=0, pulls=(7,), run_id=1), run("b", created=100, pulls=(8,), run_id=2)]
+    runs = [run("a", created=0, branch="pr-7", run_id=1), run("b", created=100, branch="pr-8", run_id=2)]
     jobs = {1: [job("tests", ran=600)], 2: [job("tests", ran=60)]}
     reading, _ = read({"o/a": runs}, jobs=jobs, commit_answers={7: answer}, pulls={"o/a": [pull(7, 500), pull(8, 600)]})
     assert landing_cells(reading)[:2] == ("1m00s", "1.0")
@@ -448,7 +462,7 @@ def test_a_landing_whose_first_commit_cannot_be_read_is_left_out_and_the_others_
 
 def test_a_repository_none_of_whose_landings_jobs_can_be_read_shows_cannot_read_jobs():
     """FLEET-158."""
-    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, jobs={1: OSError("down")}, pulls={"o/a": [pull(7, 500)]})
+    reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, jobs={1: OSError("down")}, pulls={"o/a": [pull(7, 500)]})
     assert landing_cells(reading) == ("cannot read jobs", "—", "—")
 
 
@@ -458,17 +472,28 @@ def test_a_repository_without_a_merged_pull_request_shows_dashes_for_its_landing
     assert landing_cells(reading) == ("—",) * 3
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [{}, {**pull(7, 500), "created_at": None}],
+    ids=["entry lacks its fields", "pull request has no opening"],
+)
+def test_a_repository_whose_pulls_listing_holds_an_unreadable_entry_shows_cannot_read_jobs(entry):
+    """FLEET-158."""
+    reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": [entry]})
+    assert landing_cells(reading) == ("cannot read jobs", "—", "—")
+
+
 @pytest.mark.parametrize("failure", [OSError("down"), ValueError("bad")], ids=["request", "answer"])
 def test_a_repository_whose_landings_cannot_be_read_shows_cannot_read_jobs(failure):
     """FLEET-158."""
-    reading, _ = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": failure})
+    reading, _ = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": failure})
     assert landing_cells(reading) == ("cannot read jobs", "—", "—")
 
 
 def test_the_landings_of_the_repositories_the_call_cap_leaves_nothing_for_are_not_sampled_and_the_cap_holds():
     """FLEET-154, FLEET-159."""
     names = [f"o/r{number}" for number in range(61)]
-    served = {name: [run(f"{name}-{number}", created=number, run_id=number, pulls=(1,)) for number in range(30)] for name in names}
+    served = {name: [run(f"{name}-{number}", created=number, run_id=number, branch="pr-1") for number in range(30)] for name in names}
     pulls = {name: [pull(1, 10, "x")] for name in names}
     reading, fetch = read(served, pulls=pulls)
     assert (landing_cells(reading, names[-1]), reading.calls, len(fetch.urls)) == (("not sampled · call cap",) * 3, CALLS_PER_REPORT, CALLS_PER_REPORT)
@@ -476,7 +501,7 @@ def test_the_landings_of_the_repositories_the_call_cap_leaves_nothing_for_are_no
 
 def test_a_landing_sample_the_deadline_stops_before_its_first_call_is_not_sampled_for_the_time_limit():
     """FLEET-159."""
-    reading, fetch = read({"o/a": [run("a", pulls=(7,), run_id=1)]}, pulls={"o/a": [pull(7, 500)]}, seconds_per_call=5, seconds_left=10)
+    reading, fetch = read({"o/a": [run("a", branch="pr-7", run_id=1)]}, pulls={"o/a": [pull(7, 500)]}, seconds_per_call=5, seconds_left=10)
     assert (landing_cells(reading), len(fetch.urls)) == (("not sampled · time limit",) * 3, 2)
 
 

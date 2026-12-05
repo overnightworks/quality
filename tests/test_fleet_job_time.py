@@ -9,11 +9,15 @@ import pytest
 from quality.deadline import RunDeadline
 from quality.fleet_job_time import (
     COMMITS_PER_REPOSITORY,
+    CUT_BY_CAP,
     CommitToSample,
+    JobsCut,
     JobsUnread,
     JobTime,
+    Landing,
     evenly,
     read_job_time,
+    read_landing_time,
     sample_size,
     table_cells,
 )
@@ -97,6 +101,27 @@ def test_a_repository_none_of_whose_listings_can_be_read_shows_cannot_read_jobs(
     """FLEET-143: the paragraph after it."""
     reading, calls = read(page, page)
     assert (reading, calls) == (JobsUnread("cannot read jobs"), 2)
+
+
+def read_landings(*landings, budget):
+    """The read of landings of one run each, every first commit authored at START and every run of 60 seconds of one job, within `budget` calls."""
+    commit = json.dumps([{"commit": {"author": {"date": START.isoformat()}}}]).encode()
+
+    def fetch(url, headers, unreadable):
+        return (commit if "/commits?" in url else json.dumps({"jobs": [job(ran=60)]}).encode()), Message()
+
+    return read_landing_time("o/a", [Landing(number, (number,), START, START + timedelta(seconds=600)) for number in landings], {}, fetch, RunDeadline(1e9, Clock()), budget)
+
+
+def test_a_landing_that_does_not_fit_the_budget_is_cut_by_the_call_cap_and_costs_no_call():
+    """FLEET-154, FLEET-159."""
+    assert read_landings(1, budget=1) == (JobsCut(CUT_BY_CAP), 0)
+
+
+def test_the_landings_after_the_one_that_fills_the_budget_are_left_unread():
+    """FLEET-154."""
+    reading, calls = read_landings(1, 2, budget=3)
+    assert (reading.landings, calls) == (1, 2)
 
 
 def seconds(count):
