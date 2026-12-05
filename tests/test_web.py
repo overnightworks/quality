@@ -203,6 +203,9 @@ REFUSED_URLS = [
     pytest.param("data:text/plain,hello", id="data"),
     pytest.param("unserved://database", id="unknown scheme"),
     pytest.param("/etc/passwd", id="no scheme"),
+    pytest.param("http:/a.example/x://evil.example/p", id="host only after a later separator"),
+    pytest.param("https:/a.example/?next=http://elsewhere.invalid/", id="next page named in the query"),
+    pytest.param("http://[::1/x", id="unparsable host"),
 ]
 
 

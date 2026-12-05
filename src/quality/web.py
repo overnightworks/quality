@@ -46,10 +46,17 @@ class RedirectRefusingHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _request(url: str, headers: Mapping[str, str]) -> urllib.request.Request:
-    """The request for `url`, built only for `http` and `https`; any other scheme is a `URLError` before a request exists.
-    Each permitted scheme is the literal its url is built from, which is what lets a reader see that nothing else is opened."""
-    locator = url.partition("://")[2]
-    match urllib.parse.urlsplit(url).scheme:  # urlsplit reads the scheme case-insensitively
+    """The request for `url`, built only for `http` and `https`; any other scheme, or a url that does not continue its scheme
+    with `//`, is a `URLError` before a request exists. Each permitted scheme is the literal its url is built from, which is
+    what lets a reader see that nothing else is opened."""
+    try:
+        scheme = urllib.parse.urlsplit(url).scheme  # urlsplit reads the scheme case-insensitively
+    except ValueError as error:
+        raise urllib.error.URLError(error) from error
+    if url[: len(scheme) + 3].lower() != f"{scheme}://":
+        raise urllib.error.URLError("only an http or https url with a host is opened")
+    locator = url[len(scheme) + 3 :]
+    match scheme:
         case "https":
             return urllib.request.Request(f"https://{locator}", headers=dict(headers))
         case "http":
