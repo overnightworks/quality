@@ -75,6 +75,7 @@ UNREADABLE_PAGES = [
     pytest.param(json.dumps({"jobs": [{"name": "x"}]}).encode(), id="job lacks its moments"),
     pytest.param(json.dumps({"jobs": [{**job(), "name": 7}]}).encode(), id="job name is no string"),
     pytest.param(json.dumps({"jobs": [{**job(), "started_at": None}]}).encode(), id="job has not started"),
+    pytest.param(json.dumps({"total_count": 2, "jobs": [job()]}).encode(), id="listing shorter than its total"),
 ]
 
 
