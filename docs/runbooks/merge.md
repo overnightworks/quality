@@ -33,8 +33,9 @@ completed and the only unsuccessful ones are `quality / verdict`, alone or with 
    reason, the legacy count, the method, and last the `landing` row: the work item or the issue-less kind the merge commit
    ends with).
 2. Run `aco land <pr> --head <sha>`: it runs `quality merge <owner/repo>#<pr> --head <sha>` itself, once, and prints the
-   door's rows and `next:` lines unchanged. Never run `quality merge` yourself. It merges only that head: a pull request
-   that has a new head stops at `! head  moved`, so have the new head reviewed first. One pull request per run; name the
+   door's rows and `next:` lines unchanged. Never run `quality merge` without `--dry-run` yourself. It merges only that head: a
+   pull request with a new head is refused by `aco land` before any write (`head is <actual>, not the reviewed <reviewed>`),
+   or by the door at `! head  moved` when it moves during the run, so have the new head reviewed first. One pull request per run; name the
    next after it. Where `aco land` refuses with `quality merge exited <code>`, follow the door's `next:` lines, the
    `quality_gate` one first.
 
@@ -48,9 +49,9 @@ install that answers `no command restore-gate` is older than the door that ran: 
 
 ## Escalate
 
-- The command refuses (exit `1`, nothing changed) and names a reason that is not yours to remove, for example a verdict
+- The command refuses (the door's exit `1`, nothing changed) and names a reason that is not yours to remove, for example a verdict
   that is red for an undeclared loosening: the pull request is not a case for this door; fix the pull request.
-- The command exits `2`: do what `next:` names; where it says `may be merged`, read the pull request on GitHub before
+- The command exits `2` (the door's codes show in aco's `quality merge exited <code>` line): do what `next:` names; where it says `may be merged`, read the pull request on GitHub before
   running the door again.
 - A refusal you think is wrong: open an idea in overnightworks/quality with the command's output as evidence; quality's
   head answers it.
