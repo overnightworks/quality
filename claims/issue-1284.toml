@@ -3,6 +3,6 @@ agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
 role = "builder"
 base = "418a32da49ec559fe97e77778775d48d650f3e6b"
 branch = "claude/issue-1284-dependabot-quality-group"
-scope = ["docs/gate.md", "docs/rules.md", "src/quality", "tests"]
+scope = ["docs/gate.md", "docs/output.md", "docs/rules.md", "pyproject.toml", "src/quality", "tests"]
 opened_commit = "b85a177f38ab65884f1099e6f9909b46b2907d67"
 whole_reason = "One rule: its reader, its finding, its spec lines and the gate.md sentence callers follow move together."
