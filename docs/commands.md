@@ -369,7 +369,7 @@ What the command does not do:
 - FLEET-42: then the same rows as a repo × rule matrix,
 - FLEET-104: then under
   `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Breach`, `Red`,
-  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90`, `Over 12 min` and the landing columns, `Landings sampled` first.
+  `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90`, `Over 12 min` and the landing columns.
 
 A commit is the unit, except in `Re-runs` and `Green on re-run`, which count runs. One commit fans out into several
 runs: the runs created in the 7 days before the report's day over the events `pull_request` and `push`, grouped by head
