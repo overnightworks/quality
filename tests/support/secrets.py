@@ -13,6 +13,7 @@ PASSWORD_RULE = "password-literal"
 WEAK_PASSWORD_PROBES = {
     "constant named for a database password": "DATABASE_PASSWORD = 'admin123'\n",
     "constant named for an admin password": "ADMIN_PASSWORD = 'sommer2026'\n",
+    "constant with a noqa comment for the old rule": "ADMIN_PASSWORD = 'sommer2026'  # noqa: S105 - reason\n",
     "constant named for a token": "API_TOKEN = 'changeme'\n",
     "dictionary item": "config['password'] = 'admin123'\n",
     "comparison": "if password == 'letmein':\n    pass\n",

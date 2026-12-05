@@ -1497,11 +1497,11 @@ row: one change cannot tell a stale entry from one the history still needs.
   and never from a report; every other rule keeps judging the whole history.
 - SECRET-36: A finding of a tree-tagged rule in a file `test-import` judges is dropped, in the tree and in the staged
   change; another rule's finding there stays red.
+- SECRET-37: One allowance split judges both passes, so an entry for a `password-literal` value is reported unused only
+  when neither pass matched it.
 - SECRET-38: `tests/fixtures/` is judged, and the paths and modes the boundary reads come from the scanned tree.
 - SECRET-39: `quality secrets` keeps a tree-tagged finding in a handed file whatever folder it came from, since a copy
   keeps only its file name.
-- SECRET-37: One allowance split judges both passes, so an entry for a `password-literal` value is reported unused only
-  when neither pass matched it.
 
 Not judged, and waiting for usage evidence: a weak password that stood only in a past commit; one in an uncommitted
 file, which the staged change and the commit judge; a name ending in `pass` or holding the keyword before another word

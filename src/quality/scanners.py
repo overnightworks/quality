@@ -261,7 +261,9 @@ def run_gitleaks(
     command = [str(binary), "git", "--no-banner", "--no-color", *scope, *_judging_arguments(scratch, report), "--", str(source)]
     scan = deadline.run_in_own_group(command, git_environment)
     log(GITLEAKS, scan.returncode, scan.stderr)
-    return _reported_leaks(GITLEAKS_SCANNER, report, scan.returncode)
+    leaks = _reported_leaks(GITLEAKS_SCANNER, report, scan.returncode)
+    report.unlink()
+    return leaks
 
 
 def _reported_leaks[T](scanner: _Scanner[T], report: Path, exit_code: int) -> list[T]:
