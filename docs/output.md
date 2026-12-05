@@ -656,6 +656,10 @@ Ruled by the operator:
     · gitleaks  exited  0
       | 10:40PM INF 2 commits scanned.
       | 10:40PM INF no leaks found
+    · gitleaks  exited  0
+      | 10:40PM INF 0 commits scanned.
+      | 10:40PM INF scanned ~204 bytes (204 bytes) in 362ms
+      | 10:40PM INF no leaks found
   ✓ workflows     clean          1 workflow · offline audits only
     · actionlint  exited  0
     · zizmor  exited  0
