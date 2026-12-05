@@ -19,6 +19,7 @@ from quality.report import CannotJudge
 # A server that accepts the connection and then stops answering must not hang the job.
 REQUEST_TIMEOUT_SECONDS = 30
 READ_CHUNK_BYTES = 1 << 16
+OPENED_SCHEMES = frozenset({"http", "https"})
 DEADLINE_SPENT = "the deadline is spent"
 _TRANSIENT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 _TRANSIENT_CONNECTION_ERRORS = (
@@ -45,32 +46,23 @@ class RedirectRefusingHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _request(url: str, headers: Mapping[str, str]) -> urllib.request.Request:
-    """The request for `url`, built only for `http` and `https`; any other scheme, or a url that does not continue its scheme
-    with `//`, is a `URLError` before a request exists. Each permitted scheme is the literal its url is built from, which is
-    what lets a reader see that nothing else is opened."""
+def _refuse_unless_http_or_https(url: str) -> None:
+    """A `URLError` for a url whose scheme is not `http` or `https`, or that does not continue its scheme with `//`."""
     try:
         scheme = urllib.parse.urlsplit(url).scheme  # urlsplit reads the scheme case-insensitively
     except ValueError as error:
         raise urllib.error.URLError(error) from error
-    if url[: len(scheme) + 3].lower() != f"{scheme}://":
+    if scheme not in OPENED_SCHEMES or url[len(scheme) : len(scheme) + 3] != "://":
         raise urllib.error.URLError("only an http or https url with a host is opened")
-    locator = url[len(scheme) + 1 :]
-    match scheme:
-        case "https":
-            return urllib.request.Request(f"https:{locator}", headers=dict(headers))
-        case "http":
-            return urllib.request.Request(f"http:{locator}", headers=dict(headers))
-        case _:
-            raise urllib.error.URLError("only http and https are opened")
 
 
 @contextmanager
 def _opened(url: str, headers: Mapping[str, str], timeout: float) -> Iterator[http.client.HTTPResponse]:
     """The open response at `url`, a redirect refused: its status comes as an `HTTPError`; a scheme but http and https is refused."""
-    request = _request(url, headers)
+    _refuse_unless_http_or_https(url)
     opener = urllib.request.build_opener(RedirectRefusingHandler())
-    with opener.open(request, timeout=timeout) as response:
+    opener.addheaders = [*headers.items(), *opener.addheaders]  # the first header of a name is sent, so the caller's outranks the default
+    with opener.open(url, timeout=timeout) as response:
         yield response
 
 
