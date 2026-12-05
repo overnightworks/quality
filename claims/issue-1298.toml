@@ -1,0 +1,8 @@
+claim_id = "fb35c065e79e41d3ba835744e117cca9"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "747a667ed2e385af2d1184b49abb07d99a7b2919"
+branch = "claude/issue-1298-allow-entries-counted-dated"
+scope = ["docs/ARCHITECTURE.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "src/quality/check.py", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/loosenings.py", "src/quality/python_lint.py", "tests/test_config.py", "tests/test_python_lint.py", "tests/test_python_lint_rows.py", "tests/test_verdict_allowances.py", "tests/test_verdict_loosenings.py"]
+opened_commit = "398a2b2b2807a0271335ff21ae24eca70d5998d1"
+whole_reason = "One exception table: its reader, its one judge that clears by it, and its loosening lines change together, or an entry is read and nothing judges it."
