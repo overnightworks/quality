@@ -648,9 +648,7 @@ def _judge_secrets(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     leak = _scanned(
         inputs.running, Area.SECRETS, scanners.GITLEAKS,
-        lambda: scanners.check_secrets(
-            inputs.root, _from_config(inputs.document, ConfigDocument.secrets), layout.test_import_candidates, inputs.deadline, log
-        ),
+        lambda: scanners.check_secrets(inputs.root, _from_config(inputs.document, ConfigDocument.secrets), layout.test_import_candidates, inputs.deadline, log),
     )
     return _area_verdict(Area.SECRETS, {Rule.LEAK: leak}, runs)
 
