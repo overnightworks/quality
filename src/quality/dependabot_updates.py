@@ -132,7 +132,7 @@ def _runs_every_day(schedule: dict[str, Node]) -> bool:
     if _scalar(schedule, "interval") != CRON_INTERVAL:
         return False
     fields = (_scalar(schedule, "cronjob") or "").split()
-    return len(fields) == CRON_FIELDS and tuple(fields[2:]) == EVERY_DAY_FIELDS
+    return tuple(fields[2:]) == EVERY_DAY_FIELDS
 
 
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
