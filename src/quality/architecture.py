@@ -731,10 +731,15 @@ def _refined(contract: Contract, graph: grimp.ImportGraph, read: ContractsRead) 
         external_imports.refine(graph, package, names, {importer: _statements_of(read, importer) for importer in importers})
 
 
+def tracked_file(read: ContractsRead, module: str) -> str | None:
+    """The tracked `.py` or `__init__.py` of a module of a root package, None where git tracks neither."""
+    place = _module_place(read.roots[module.partition(".")[0]], module)
+    return next((path for path in (f"{place}.py", f"{place}/{PACKAGE_INIT}") if path in read.tracked), None)
+
+
 def _statements_of(read: ContractsRead, module: str) -> list[python_imports.Statement]:
     """The import statements of the tracked file of a module of a root package."""
-    place = _module_place(read.roots[module.partition(".")[0]], module)
-    path = next((path for path in (f"{place}.py", f"{place}/{PACKAGE_INIT}") if path in read.tracked), None)
+    path = tracked_file(read, module)
     if path is None:
         raise ContractError(f"module {module} cannot be examined: git tracks no file for it")
     content = checkout_files.read_bytes(read.root, path)
