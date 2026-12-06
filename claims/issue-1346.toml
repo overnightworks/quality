@@ -3,6 +3,6 @@ agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
 role = "builder"
 base = "e266c44ff5a5aed8f6b7e8fe99f4bb26f26249ae"
 branch = "claude/issue-1346-no-file-line-limit"
-scope = ["docs/commands.md", "docs/rules.md", "quality/baseline.toml", "src/quality/baseline_file.py", "src/quality/fleet.py", "src/quality/ratchet.py", "tests"]
+scope = ["docs/commands.md", "docs/rules.md", "quality/baseline.toml", "src/quality/baseline_file.py", "src/quality/baseline_fix.py", "src/quality/fleet.py", "src/quality/ratchet.py", "tests"]
 opened_commit = "d56e2a67ba0fca59ef999be66242907b42af2278"
 whole_reason = "Removing one metric touches its measurer, its baseline reader, the fleet report, the docs and every test that pins the 800 literal; split, the gate would measure a metric its docs no longer state."
