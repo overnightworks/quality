@@ -429,7 +429,7 @@ COUNTS = [
                  [("tests/core", FindingEvent.NEW_DEBT, "1 marked module imports an adapter · ceiling 0")], id="a directory with no entry"),
     pytest.param({CORE_TEST: MARKED}, {},
                  [("tests/core", FindingEvent.NEW_DEBT, "1 marked module imports an adapter · ceiling 0")], id="no baseline file holds 0"),
-    pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[file_lines]\n"},
+    pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[clones]\n"},
                  [("tests/core", FindingEvent.NEW_DEBT, "1 marked module imports an adapter · ceiling 0")], id="a baseline without the table holds 0"),
     pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: adapter_table({"tests/core": 3})},
                  [(BASELINE_PATH, FindingEvent.CAN_FALL, "tests/core · 1 marked module imports an adapter · ceiling 3")], id="below the held count"),

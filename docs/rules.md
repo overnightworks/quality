@@ -109,18 +109,17 @@ It applies these rules:
   interpolation (COMPOSE-14), is a finding unless `quality/config.toml` declares its file and service
   (COMPOSE-16, COMPOSE-17).
 - `size`:
-  - SIZE-1: every tracked file of Python, TypeScript (`.ts` `.tsx` `.mts` `.cts`), JavaScript (`.js` `.jsx` `.mjs`
-    `.cjs`), Svelte, Vue or CSS (`.css`) is measured by its lines,
-  - SIZE-2: and no other file is,
+  - SIZE-1: every tracked file of Python, TypeScript (`.ts`), JavaScript (`.js` `.mjs`), Svelte or Vue is measured,
+  - SIZE-2: and no other file is (a `.tsx`, `.jsx`, `.mts`, `.cts`, `.cjs` or `.css` file included),
   - SIZE-3: and every
-    tracked `.py`, `.ts`, `.js`, `.mjs`, `.svelte` and `.vue` file also by its functions with
-    [lizard](https://github.com/terryyin/lizard): a file from 800 lines, a named function from 60 lines and a named
+    tracked `.py`, `.ts`, `.js`, `.mjs`, `.svelte` and `.vue` file by its functions with
+    [lizard](https://github.com/terryyin/lizard): a named function from 60 lines and a named
     function with a CCN above 15 are debt, [counted apart](commands.md#quality-report) for production and tests
     (a path under `test/` or `tests/`; Python also `conftest.py`, `test_*.py`, `*_test.py`; TypeScript and JavaScript
     also `__tests__/`, `*.test.*`, `*.spec.*`, `*.test-d.*` and `*.spec-d.*`).
 
   Ruled by the operator:
-  - GENERATED-1: a file that `quality/config.toml` declares generated is left out of the `size` rule; a minified or generated file the repository does not declare is counted by its lines like any other
+  - GENERATED-1: a file that `quality/config.toml` declares generated is left out of the `size` rule; a minified or generated file the repository does not declare is measured like any other
     (SIZE-1):
 
   ```toml
@@ -132,7 +131,7 @@ It applies these rules:
   reason = "written by scripts/generate_types.py, proven by its --check"
   ```
 
-  - GENERATED-2: A declared file's lines, functions and CCN are neither judged (GENERATED-1), counted in the not-recorded row's count
+  - GENERATED-2: A declared file's functions and CCN are neither judged (GENERATED-1), counted in the not-recorded row's count
   - GENERATED-3: nor recorded by `quality check --fix`.
   - GENERATED-4: A declared Python file that Python cannot parse
     is left out likewise: the `size` rule names no note for it and is not refused by it.
@@ -154,8 +153,8 @@ It applies these rules:
   Only `quality/config.toml` declares: `.gitattributes`, `linguist-generated`
   included, plays no part.
 
-  - GENERATED-10: A baseline entry left under a declared file's path can fall (`file is left out as generated · ceiling 850 lines`)
-    until `quality check --fix` drops it (`dropped  file is left out as generated`).
+  - GENERATED-10: A baseline entry left under a declared file's path can fall (`function big is left out as generated · ceiling 70 lines`)
+    until `quality check --fix` drops it (`dropped  function big is left out as generated`).
 
   Only the `size`
   rule leaves the file out: `clone` and the report still read it. quality cannot see what the declared job runs.
@@ -173,9 +172,9 @@ It applies these rules:
   hold it (of two on the same lines, the one lizard lists first), and a named function inside another adds nothing to
   the outer one. The measurement has these limits. A test pins each of the first five, so a lizard release that changes
   one fails the pull request that moves the pin; the last two are not pinned:
-  - `.tsx`, `.jsx`, `.mts`, `.cts` and `.cjs` are counted by lines only.
+  - `.tsx`, `.jsx`, `.mts`, `.cts` and `.cjs` are not measured.
   - A function written in Svelte or Vue markup is not measured.
-  - A callback no named function holds counts nowhere, and only the 800-line file limit holds it.
+  - A callback no named function holds counts nowhere, and nothing holds it.
   - An arrow under a quoted or computed key reads as anonymous.
   - Six misreadings of lizard stand: a statement that calls a function named `type` ends the function there; `as` with an
     object type over several lines ends an expression-bodied arrow there; an arrow whose parameters, or a function whose
@@ -220,6 +219,10 @@ It applies these rules:
   - SIZE-13: The reason names the case: a file without
     read permission is `cannot read locked.py: [Errno 13] ...`, a file behind a directory without permission is
     `cannot reach pkg/m.py: [Errno 13] ...`.
+  - SIZE-14: A `[file_lines]` table in `quality/baseline.toml`, which an earlier release wrote, is read and ignored
+    whatever it holds, malformed included: no exit `2`, no finding, and no loosening whatever either side holds.
+  - SIZE-15: `quality check debt --fix` rewrites `quality/baseline.toml` without that table (`rewritten`, FIX-16), and its
+    dry run says `to rewrite`.
   - CEILING-1: A tracked file missing from disk
     (deleted but not staged, left out by a sparse checkout, or a dangling symlink) is skipped, and its entries stand,
     unjudged, while the index tracks it.
@@ -228,17 +231,17 @@ It applies these rules:
   - CEILING-3: A table this quality does not know (`has an unknown table [future]; quality <version> knows ccn, …`) is not
     told that: a newer quality may have written it, so the head is told to run its gate's pinned release.
   - CEILING-4: With `quality/baseline.toml`, the tree on disk must hold the baseline: a new violation, an entry that grew and an
-    entry above its measured value are findings, each a row under the [debt row](output.md#area-rows): `new debt`
-    (`file has 800 lines · debt from 800 lines`, fix: split the file below 800 lines),
+    entry above its measured value are findings, each a row under the [debt row](output.md#area-rows): `new debt`,
   - CEILING-5: `grew`
     (`function read_rows has 71 lines · ceiling 64`, fix: bring it back to 64 lines or below)
   - CEILING-6: and `can fall`
-    (`file has 742 lines · ceiling 766`, fix: `quality check --fix`);
+    (`function read_rows has 62 lines · ceiling 64`, fix: `quality check --fix`);
   - CEILING-7: an entry whose path the index no longer
     tracks, or whose Python or script file is measured without the function, can fall after the measured rows, with no line
-    (`file is gone · ceiling 802 lines`, `function total is gone · ceiling CCN 19`, fix: `quality check --fix`);
+    (`function total is gone · ceiling CCN 19`, fix: `quality check --fix`);
   - CEILING-8: an entry with no measurement otherwise (a tracked file missing from disk, a function entry under a file
-    of a suffix measured by lines only) stands and counts in the [clean row](output.md#area-rows)'s
+    of a suffix the rule does not read) stands
+  - CEILING-10: and counts in the [clean row](output.md#area-rows)'s
     `ceiling held · N entries, M clone pairs`, followed by `, K job limits` when the held `[job_minutes]` table holds
     jobs (TIMEOUT-34).
   - FIX-1: [`quality check debt --fix`](commands.md#quality-check---fix) (`--fix` takes no `--staged` and needs `debt` among the
@@ -249,13 +252,13 @@ It applies these rules:
   - FIX-3: It only lowers: each held entry falls to its measured value
     (`lowered`, `function total CCN 19 → 17`)
   - FIX-4: and goes where the measured value is no longer debt (`dropped`,
-    `file 805 → 790 lines · debt from 800 lines`);
+    `function read_rows 65 → 59 lines · debt from 60 lines`);
   - FIX-5: an entry that grew stays a finding, its `fix:` adding
     `a raise is a hand edit and a declared loosening`,
   - FIX-6: a new one stays a finding
   - FIX-7: with its usual `fix:`,
     and the rest still falls.
-  - FIX-8: An entry `check` calls gone or left out as generated goes (`dropped  file is gone`),
+  - FIX-8: An entry `check` calls gone or left out as generated goes (`dropped  function read_rows is gone`),
     counted among the lowered;
   - FIX-9: a held pair the tree lost goes (`dropped`, `pair ... is gone`),
   - FIX-10: and a new

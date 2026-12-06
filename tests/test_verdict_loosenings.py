@@ -89,10 +89,6 @@ def printed(judged_verdict) -> list[str]:
     return [line for line in lines if line.startswith("    ")]
 
 
-def file_lines(path, count):
-    return f'[file_lines]\n"{path}" = {count}\n'
-
-
 def symbol(metric, path, name, count):
     return f'[{metric}."{path}"]\n"{name}" = {count}\n'
 
@@ -118,9 +114,7 @@ UNDECLARED_KINDS = [
     kind(gate_config("checks", "B"), CHECKS, id="a mandatory job removed"),
     kind(gate_config("checks", legacy="fail"), CHECKS, id="legacy lowered"),
     kind(CHECKS, CHECKS + "sonar = false\n", id="sonar off"),
-    kind(CHECKS, CHECKS, (file_lines("src/a.py", 820), None), id="the baseline removed"),
-    kind(CHECKS, CHECKS, ("", file_lines("src/a.py", 820)), id="a file ceiling added"),
-    kind(CHECKS, CHECKS, (file_lines("src/shop/orders.py", 766), file_lines("src/shop/orders.py", 790)), id="a file ceiling raised"),
+    kind(CHECKS, CHECKS, (symbol("function_lines", "src/a.py", "f", 70), None), id="the baseline removed"),
     kind(CHECKS, CHECKS, ("", symbol("function_lines", "src/a.py", "f", 70)), id="a function ceiling added"),
     kind(CHECKS, CHECKS, ("", symbol("function_lines", "src/a.ts", "f", 60)), id="a script function ceiling added"),
     kind(CHECKS, CHECKS, (symbol("function_lines", "src/shop/orders.py", "place_order", 64),
@@ -170,8 +164,6 @@ PRINTED = {
     "legacy lowered": ["    ! legacy fail → report"],
     "sonar off": ["    ! sonar true → false"],
     "the baseline removed": ["    ! quality/baseline.toml removed"],
-    "a file ceiling added": ["    ! size baseline adds file_lines src/a.py 820"],
-    "a file ceiling raised": ["    ! size baseline raises file_lines src/shop/orders.py 766 -> 790"],
     "a function ceiling added": ["    ! size baseline adds function_lines src/a.py f 70"],
     "a script function ceiling added": ["    ! size baseline adds function_lines src/a.ts f 60"],
     "a function ceiling raised": ["    ! size baseline raises function_lines src/shop/orders.py place_order 64 -> 71"],
@@ -322,8 +314,8 @@ def test_a_changed_path_tool_or_rule_is_a_new_marker_allowance(changes):
         pytest.param((jobs(e2e=40, other=20), jobs(e2e=40)), [], id="an entry dropped"),
         pytest.param(("", ""), [], id="neither side holds the table"),
         pytest.param(
-            (file_lines("src/a.py", 800), file_lines("src/a.py", 820) + jobs(e2e=40)),
-            ["    ! size baseline raises file_lines src/a.py 800 -> 820"],
+            (symbol("function_lines", "src/a.py", "f", 70), symbol("function_lines", "src/a.py", "f", 80) + jobs(e2e=40)),
+            ["    ! size baseline raises function_lines src/a.py f 70 -> 80"],
             id="adoption beside a size entry that rises",
         ),
         pytest.param(
@@ -367,8 +359,8 @@ def test_the_doors_read_of_a_session_option_agrees_with_its_direction(option, be
             id="a base with clones, a raise",
         ),
         pytest.param(
-            (file_lines("src/a.py", 800) + jobs(e2e=40), file_lines("src/a.py", 820) + jobs(e2e=45)),
-            ["    ! size baseline raises file_lines src/a.py 800 -> 820", f"    ! job limit baseline raises {CI} e2e 40 -> 45"],
+            (symbol("function_lines", "src/a.py", "f", 70) + jobs(e2e=40), symbol("function_lines", "src/a.py", "f", 80) + jobs(e2e=45)),
+            ["    ! size baseline raises function_lines src/a.py f 70 -> 80", f"    ! job limit baseline raises {CI} e2e 40 -> 45"],
             id="a size raise before a job raise",
         ),
         pytest.param(
@@ -428,10 +420,13 @@ def test_a_job_limit_typo_in_a_declaration_matches_nothing_and_leaves_the_raise_
         pytest.param((None, spec_table("ST-01")), id="a spec table beside no base file"),
         pytest.param(("spec_citations = 3\n", ""), id="a malformed spec table in the base"),
         pytest.param(("", '[spec_citations]\nuncited = "ST-01"\n'), id="a malformed spec table in the head"),
+        pytest.param(('[file_lines]\n"src/a.py" = 820\n', ""), id="a file table held in the base and gone from the head"),
+        pytest.param(('[file_lines]\n"src/a.py" = 820\n', '[file_lines]\n"src/a.py" = 900\n"src/b.py" = 810\n'), id="a file count raised and a file added"),
+        pytest.param(("", '[file_lines]\n"src/a.py" = "many"\n'), id="a malformed file table in the head"),
     ],
 )
 def test_a_retired_table_is_ignored_so_whatever_it_holds_loosens_nothing(baselines):
-    """LITERAL-16, CITE-28: the table is read and ignored, so no change of it, a malformed one included, is a loosening or exit 2."""
+    """SIZE-14, LITERAL-16, CITE-28: the table is read and ignored, so no change of it, a malformed one included, is a loosening or exit 2."""
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == []
 
 

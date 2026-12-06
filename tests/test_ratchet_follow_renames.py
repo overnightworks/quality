@@ -24,7 +24,6 @@ from tests.support.door import FIX_WORDS, door_in
 from tests.support.git_repositories import make_repo
 from tests.support.source_code import (
     branchy_function,
-    long_file,
     long_function,
     method,
     typescript_file,
@@ -41,9 +40,9 @@ QUOTED_PATH = 'src/straße "q".py'
             {Key(Metric.CCN, "a.py", "f"): 18, Key(Metric.FUNCTION_LINES, "a.py", "f"): 65},
             [RaisedEntry(Key(Metric.CCN, "a.py", "f"), 16, 18)],
         ),
-        ({Key(Metric.FILE_LINES, "a.py"): 900}, {Key(Metric.FILE_LINES, "a.py"): 900}, []),
-        ({Key(Metric.FILE_LINES, "a.py"): 900}, {}, []),
-        ({}, {Key(Metric.FILE_LINES, "b.py"): 800}, [RaisedEntry(Key(Metric.FILE_LINES, "b.py"), None, 800)]),
+        ({Key(Metric.FUNCTION_LINES, "a.py", "f"): 90}, {Key(Metric.FUNCTION_LINES, "a.py", "f"): 90}, []),
+        ({Key(Metric.FUNCTION_LINES, "a.py", "f"): 90}, {}, []),
+        ({}, {Key(Metric.FUNCTION_LINES, "b.py", "f"): 70}, [RaisedEntry(Key(Metric.FUNCTION_LINES, "b.py", "f"), None, 70)]),
         (
             {Key(Metric.CCN, "a.py", "f"): 16},
             {Key(Metric.CCN, "b.py", "f"): 16},
@@ -196,7 +195,7 @@ def test_a_key_with_quotes_or_unicode_matches_itself_exactly():
 @pytest.mark.integration
 def test_a_tree_with_typescript_holds_the_same_python_baseline(tmp_path):
     """SIZE-4: a file of another language adds no Python entry and moves none."""
-    python_only = {"src/b.py": long_file(810) + method(61), "src/a.py": branchy_function(17) + long_function(62)}
+    python_only = {"src/b.py": method(61), "src/a.py": branchy_function(17) + long_function(62)}
     mixed = {**python_only, "src/ui.ts": typescript_file(100), "src/Card.svelte": typescript_file(30)}
     written = []
     for name, files in (("python", python_only), ("mixed", mixed)):

@@ -51,7 +51,7 @@ from tests.support.source_code import (
 
 WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
 HEADER = (
-    "| Repo | Commit | Languages | Lines prod / test | test:prod | Files ≥ 800 prod / test | Functions ≥ 60 prod / test "
+    "| Repo | Commit | Languages | Lines prod / test | test:prod | Functions ≥ 60 prod / test "
     "| CCN \\> 15 prod / test | Clone pairs prod / test | Note |"
 )
 # 3 + 5 * 7 + 2 = 40 tokens: `arguments`, `arg`, `ID`, seven `Assign, Name, ID, Name, ID` and two `Pass`
@@ -65,28 +65,27 @@ def test_a_public_repo_is_one_row_of_commit_lines_ratio_and_debt(fleet_report, p
     code, output = fleet_report(name)
     assert code == 0, output
     assert row(output, "o/alpha") == [
-        name, head_commit(remotes / name)[:7], "Python 8", "3 / 5", "1.67", "0 / 0", "0 / 0", "0 / 0", "0 / 0", ""
+        name, head_commit(remotes / name)[:7], "Python 8", "3 / 5", "1.67", "0 / 0", "0 / 0", "0 / 0", ""
     ]
 
 
 @pytest.mark.integration
 def test_debt_is_counted_from_the_size_rules_thresholds(fleet_report, public):
-    """FLEET-86: files of 800 lines, functions of 60 and CCN 16 are debt; one less is not."""
+    """FLEET-86: functions of 60 lines and CCN 16 are debt, one less is not, and a file of any length is none."""
     name = public(
         "edges",
         {
-            "src/file_799.py": long_file(799),
-            "src/file_800.py": long_file(800),
+            "src/file_2000.py": long_file(2000),
             "src/function_59.py": long_function(59),
             "src/function_60.py": long_function(60),
             "src/ccn_15.py": branchy_function(15),
             "src/ccn_16.py": branchy_function(16),
-            "tests/test_big.py": long_file(800),
+            "tests/test_big.py": long_file(2000),
         },
     )
     code, output = fleet_report(name)
     assert code == 0, output
-    assert row(output, "o/edges")[5:8] == ["1 / 1", "1 / 0", "1 / 0"]
+    assert row(output, "o/edges")[5:7] == ["1 / 0", "1 / 0"]
 
 
 @pytest.mark.integration
@@ -136,8 +135,8 @@ def test_blank_and_comment_lines_count_whatever_the_line_ending(fleet_report, pu
 @pytest.mark.parametrize(
     ("files", "cells"),
     [
-        ({"tests/test_a.py": "x = 1\n"}, ["0 / 1", "—", "0 / 0", "0 / 0", "0 / 0"]),
-        ({"README.md": "# no python\n"}, ["0 / 0", "—", "0 / 0", "0 / 0", "0 / 0"]),
+        ({"tests/test_a.py": "x = 1\n"}, ["0 / 1", "—", "0 / 0", "0 / 0"]),
+        ({"README.md": "# no python\n"}, ["0 / 0", "—", "0 / 0", "0 / 0"]),
     ],
     ids=["tests only", "no Python"],
 )
@@ -145,7 +144,7 @@ def test_without_production_lines_the_ratio_is_a_dash(fleet_report, public, file
     """FLEET-77, FLEET-85: a file of no size-rule language adds no line, and no production lines gives a dash."""
     code, output = fleet_report(public("sparse", files))
     assert code == 0, output
-    assert row(output, "o/sparse")[3:8] == cells
+    assert row(output, "o/sparse")[3:7] == cells
 
 
 LANGUAGES_CELL = 2
@@ -167,14 +166,14 @@ PYTHON_100 = {"src/app.py": long_file(100), "tests/test_app.py": long_file(20)}
                 "frontend/app.css": "a { color: red; }\n" * 400,
                 "frontend/index.html": "<p>hi</p>\n" * 400,
             },
-            "TypeScript 1,210 · CSS 400 · Python 120 · Svelte 30 · JavaScript 5",
+            "TypeScript 1,210 · Python 120 · Svelte 30 · JavaScript 5",
         ),
         ({"a.vue": long_file(5), "b.svelte": long_file(5), "c.js": long_file(5)}, "JavaScript 5 · Svelte 5 · Vue 5"),
         ({"README.md": "# nothing measured\n", "run.sh": "echo hi\n"}, "—"),
     ],
     ids=[
         "a Python-only repository",
-        "each language with production and tests together, largest first, no shell or HTML",
+        "each language with production and tests together, largest first, no shell, HTML or stylesheet",
         "equal lines are ordered by name",
         "no measured file",
     ],
@@ -188,17 +187,17 @@ def test_the_languages_cell_lists_each_measured_language_largest_first(fleet_rep
 
 @pytest.mark.integration
 def test_the_lines_columns_and_the_function_columns_count_a_typescript_file_like_a_python_one(fleet_report, public):
-    """FLEET-77, FLEET-84, FLEET-86: a 1,210-line .ts is a production file from 800 lines, and its 1,208-line
+    """FLEET-77, FLEET-84, FLEET-86: a 1,210-line .ts counts its lines like a Python file, and its 1,208-line
     function is function debt."""
     files = {"src/api.ts": typescript_function(1208) + typescript_file(2), "tests/api.spec.ts": typescript_file(10)}
     code, output = fleet_report(public("typed", files))
     assert code == 0, output
-    assert row(output, "o/typed")[3:8] == ["1,210 / 10", "0.01", "1 / 0", "1 / 0", "0 / 0"]
+    assert row(output, "o/typed")[3:7] == ["1,210 / 10", "0.01", "1 / 0", "0 / 0"]
 
 
 @pytest.mark.integration
 def test_a_minified_bundle_counts_its_one_line_and_nothing_is_said_to_be_skipped(fleet_report, public):
-    """FLEET-78, FLEET-80: a minified bundle counts its one line, so it is no file from 800 lines."""
+    """FLEET-78, FLEET-80: a minified bundle counts its one line."""
     code, output = fleet_report(public("bundled", {"dist/index.js": minified_bundle()}))
     assert code == 0, output
     cells = row(output, "o/bundled")
@@ -237,7 +236,7 @@ def test_an_unparsable_file_is_counted_but_never_named(fleet_report, public):
     code, output = fleet_report(public("broken", {"src/secret_name.py": "def (:\n", "src/ok.py": "a = 1\n"}))
     assert code == 0, output
     assert row(output, "o/broken")[3] == "2 / 0"
-    assert row(output, "o/broken")[9] == "1 file not valid Python"
+    assert row(output, "o/broken")[8] == "1 file not valid Python"
     assert "secret_name" not in output
 
 
@@ -452,7 +451,7 @@ def test_the_heading_names_date_and_version(fleet_report, public):
     match = re.fullmatch(rf"\*\*Fleet report, (\S+), quality {re.escape(__version__)}\*\*", heading)
     assert match, heading
     assert match.group(1) in {before.isoformat(), after.isoformat()}
-    assert (blank, header, separator) == ("", HEADER, "|---" * 10 + "|")
+    assert (blank, header, separator) == ("", HEADER, "|---" * 9 + "|")
 
 
 @pytest.mark.integration
@@ -691,7 +690,7 @@ def test_the_clone_pairs_cell_counts_a_pair_as_test_only_when_both_sides_are_tes
     """FLEET-87, FLEET-88: a function copied between two files is one pair; it is a test pair if both are tests."""
     code, output = fleet_report(public("twins", files))
     assert code == 0, output
-    assert row(output, "o/twins")[8] == pairs
+    assert row(output, "o/twins")[7] == pairs
 
 
 @pytest.mark.integration

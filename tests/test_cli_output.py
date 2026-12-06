@@ -43,6 +43,7 @@ from tests.support.layout import UNCOVERED_CODE_RULE_COUNT, UNCOVERED_FILES_RULE
 from tests.support.merge import ONE_JOB
 from tests.support.scanners import fake_scanner, lacking
 from tests.support.secrets import FAKE_KEY, allow_config
+from tests.support.source_code import long_function
 from tests.support.terminal import Terminal, without_sgr
 
 pytestmark = pytest.mark.integration
@@ -256,17 +257,17 @@ def test_an_unused_allowance_with_a_control_character_prints_escaped(build_repo,
 
 def test_a_lowered_entry_for_a_file_with_a_control_character_prints_escaped(build_repo, capsys):
     """MASK-4, MASK-6: the lowered row names the file escaped."""
-    held = '[file_lines]\n"src/esc\\u001bape.py" = 900\n\n[clones]\n'
-    repo = build_repo({"src/esc\x1bape.py": "x = 1\n" * 810, BASELINE_PATH: held})
+    held = '[function_lines."src/esc\\u001bape.py"]\nlong_one = 90\n\n[clones]\n'
+    repo = build_repo({"src/esc\x1bape.py": long_function(70), BASELINE_PATH: held})
     code, lines = door_lines(capsys, *FIX_WORDS, cwd=repo)
     assert code == 0
-    assert "    ✓ src/esc\\x1bape.py  lowered  file 900 → 810 lines" in lines
+    assert "    ✓ src/esc\\x1bape.py:1  lowered  function long_one 90 → 70 lines" in lines
     assert_every_line_starts_with_the_door(lines)
 
 
 def test_a_fix_refusal_for_a_file_that_is_not_utf8_prints_its_surrogate_escaped(build_repo, capsys):
     """MASK-3, MASK-5, MASK-10: the invalid-UTF-8 branch is one escaped refusal row, exit 2."""
-    repo = build_repo({"src/lat\udce9.py": "x = 1\n" * 810})
+    repo = build_repo({"src/lat\udce9.py": long_function(70)})
     code, lines = door_lines(capsys, *FIX_WORDS, cwd=repo)
     assert code == 2
     assert "  ✗ debt          not fixed      src/lat\\udce9.py is not valid UTF-8, so quality/baseline.toml cannot hold it" in lines
@@ -301,7 +302,7 @@ def test_a_clean_run_has_seven_clean_rows_in_area_order_and_the_verdict(build_re
     entries and pairs of the ceiling file, the imports row its contracts, the secrets row its commits, the workflows
     row its workflow files and the offline audits, the dependencies row its lockfiles and packages, the code row its
     rules and Python files; the run ends in one verdict line on stdout."""
-    tracked = {**CLEAN_FILES, **KEPT_CONTRACT, "src/big.py": "x = 1\n" * 800, BASELINE_PATH: '[file_lines]\n"src/big.py" = 800\n\n[clones]\n'}
+    tracked = {**CLEAN_FILES, **KEPT_CONTRACT, "src/big.py": long_function(70), BASELINE_PATH: '[function_lines."src/big.py"]\nlong_one = 70\n\n[clones]\n'}
     repo = build_repo(tracked)
     code, out, err = frame_run(capsys, repo)
     files_row = headers(out)[0]
@@ -324,7 +325,7 @@ def test_a_clean_run_has_seven_clean_rows_in_area_order_and_the_verdict(build_re
 def test_a_run_without_a_baseline_notes_the_debt_as_not_recorded_and_says_it_is_not_enforced(build_repo, capsys):
     """ROW-40, CLOSING-8, CLOSING-30: with no ceiling file the debt row counts the entries over the thresholds and ends in
     the mode measured only, the verdict says `debt ceiling measured, not enforced` and the exit is 0."""
-    repo = build_repo({**CLEAN_FILES, **KEPT_CONTRACT, "src/big.py": "x = 1\n" * 800})
+    repo = build_repo({**CLEAN_FILES, **KEPT_CONTRACT, "src/big.py": long_function(70)})
     code, out, err = frame_run(capsys, repo)
     fact = area_fact("\n".join(out), Area.DEBT)
     assert (code, err) == (0, [])

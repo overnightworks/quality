@@ -44,7 +44,6 @@ from tests.support.source_code import (
     long_file,
     long_function,
     method,
-    minified_bundle,
     typescript_branchy_function,
     typescript_file,
     typescript_function,
@@ -60,11 +59,11 @@ EMPTY_BASELINE = ""
 def test_without_a_baseline_the_debt_row_counts_the_entries_a_first_recording_writes(build_repo, capsys):
     """SIZE-3, SIZE-6, SIZE-7, ROW-40: with no baseline the debt row counts the entries over the thresholds, a first
     recording writes as many, and the exit is unchanged."""
-    repo = build_repo({"src/big.py": long_file(800) + long_function(60) + branchy_function(16), "tests/test_big.py": long_file(900)})
+    repo = build_repo({"src/big.py": long_function(60) + branchy_function(16), "tests/test_big.py": long_function(70)})
     code, output = run(capsys, repo)
     assert code == 0, output
-    assert leading_count(area_fact(output, "debt")) == 4
-    assert recorded_entries(repo) == 4
+    assert leading_count(area_fact(output, "debt")) == 3
+    assert recorded_entries(repo) == 3
 
 
 SOURCE_NAME = "src/source.py"
@@ -165,7 +164,6 @@ HELD_TS_64 = '[function_lines."src/a.ts"]\nbig = 64\n'
 @pytest.mark.parametrize(
     ("files", "baseline", "path", "line", "event", "values"),
     [
-        ({"src/big.py": long_file(800)}, EMPTY_BASELINE, "src/big.py", None, FindingEvent.NEW_DEBT, (str(debt_from(Metric.FILE_LINES)),)),
         ({"src/a.py": method(60)}, EMPTY_BASELINE, "src/a.py", 2, FindingEvent.NEW_DEBT, ("Holder.long_one", str(debt_from(Metric.FUNCTION_LINES)))),
         ({"src/a.py": branchy_function(16)}, EMPTY_BASELINE, "src/a.py", 1, FindingEvent.NEW_DEBT, ("branchy", str(debt_from(Metric.CCN)))),
         ({"src/a.py": long_function(71)}, HELD_70, "src/a.py", 1, FindingEvent.GREW, ("long_one", "71", "70")),
@@ -176,7 +174,6 @@ HELD_TS_64 = '[function_lines."src/a.ts"]\nbig = 64\n'
         ({"src/a.ts": typescript_function(61)}, HELD_TS_64, "src/a.ts", 1, FindingEvent.CAN_FALL, ("big", "61", "64")),
     ],
     ids=[
-        "new-file-from-800-lines",
         "new-function-from-60-lines",
         "new-ccn-above-15",
         "grown-entry",
@@ -225,17 +222,9 @@ def test_bringing_a_grown_function_back_to_its_held_value_clears_the_finding(bui
     assert (code, is_clean(output)) == (0, True), output
 
 
-@pytest.mark.parametrize(
-    "files",
-    [
-        {"src/a.py": long_file(799)},
-        {"src/a.py": long_function(59) + branchy_function(15)},
-    ],
-    ids=["file-just-below-800-lines", "functions-just-below-60-lines-and-ccn-15"],
-)
-def test_below_the_thresholds_is_clean(build_repo, capsys, files):
-    """SIZE-3: a file of 799 lines, a function of 59 lines and a CCN of 15 are no debt."""
-    code, output = run(capsys, build_repo({**files, BASELINE_PATH: ""}))
+def test_below_the_thresholds_is_clean(build_repo, capsys):
+    """SIZE-3: a function of 59 lines and a CCN of 15 are no debt."""
+    code, output = run(capsys, build_repo({"src/a.py": long_function(59) + branchy_function(15), BASELINE_PATH: ""}))
     assert code == 0, output
     assert is_clean(output)
 
@@ -312,7 +301,7 @@ def test_a_tracked_file_the_filesystem_refuses_to_reach_cannot_be_judged(build_r
 
 @pytest.mark.parametrize(
     "content",
-    [f"[file_lines]\n\"src/a.py\" = {'9' * 5000}\n", f"a = {'[' * 5000}{']' * 5000}\n"],
+    [f"[ccn.\"src/a.py\"]\nf = {'9' * 5000}\n", f"a = {'[' * 5000}{']' * 5000}\n"],
     ids=["oversized integer", "nested too deep"],
 )
 def test_a_size_baseline_the_toml_reader_gives_up_on_cannot_be_judged(build_repo, capsys, content):
@@ -360,7 +349,7 @@ def test_a_first_recording_writes_the_measured_debt_sorted_and_check_then_holds_
     """FIX-11: the first `quality check debt --fix` writes sorted TOML keyed by path and qualified symbol."""
     repo = build_repo(
         {
-            "src/b.py": long_file(810) + method(61),
+            "src/b.py": method(61),
             "src/a.py": branchy_function(17) + long_function(62),
             "src/small.py": "x = 1\n",
         }
@@ -369,11 +358,10 @@ def test_a_first_recording_writes_the_measured_debt_sorted_and_check_then_holds_
     written = (repo / BASELINE_PATH).read_text(encoding="utf-8")
     assert tomllib.loads(written) == {
         "ccn": {"src/a.py": {"branchy": 17}},
-        "file_lines": {"src/b.py": 810 + 61 + 1},
         "function_lines": {"src/a.py": {"long_one": 62}, "src/b.py": {"Holder.long_one": 61}},
         "clones": {"src/a.py": {"long_one": [["src/b.py", "Holder.long_one"]]}},
     }
-    assert written.index("[ccn") < written.index("[file_lines]") < written.index('[function_lines."src/a.py"]')
+    assert written.index("[ccn") < written.index('[function_lines."src/a.py"]')
     assert written.index('[function_lines."src/a.py"]') < written.index('[function_lines."src/b.py"]')
     capsys.readouterr()
     code, output = run(capsys, repo)
@@ -419,7 +407,7 @@ def test_fixing_twice_yields_the_same_file(build_repo):
 
 @pytest.mark.parametrize(
     "baseline",
-    ["[file_lines\n", '[file_lines]\n"src/a.py" = "many"\n'],
+    ["[ccn\n", '[ccn."src/a.py"]\nbranchy = "many"\n'],
     ids=["not-toml", "not-a-count"],
 )
 def test_an_unreadable_baseline_cannot_be_judged(build_repo, capsys, baseline):
@@ -439,7 +427,7 @@ def test_an_unknown_baseline_table_states_the_fact_and_sends_the_head_to_its_pin
     repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "[future]\n"})
     code, output = run(capsys, repo)
     assert (code, list(refusals(repo))) == (2, [Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT])
-    assert f"{BASELINE_PATH} has an unknown table [future]; quality {__version__} knows ccn, file_lines, function_lines, clones" in output
+    assert f"{BASELINE_PATH} has an unknown table [future]; quality {__version__} knows ccn, function_lines, clones" in output
     assert output.count("run the quality release your gate pins") == 1, output
     assert "rewrite it" not in output
 
@@ -492,10 +480,9 @@ def test_a_fix_the_filesystem_refuses_cannot_be_judged(build_repo, capsys, block
 )
 def test_a_written_baseline_holds_any_utf8_path(build_repo, capsys, path):
     """Whatever the path, the written baseline is TOML that the check then holds."""
-    repo = build_repo({path: long_file(810) + long_function(62)})
+    repo = build_repo({path: long_function(62)})
     assert door_in(repo, *FIX_WORDS) == 0
     assert tomllib.loads((repo / BASELINE_PATH).read_text(encoding="utf-8")) == {
-        "file_lines": {path: 810 + 62},
         "function_lines": {path: {"long_one": 62}},
         "clones": {},
     }
@@ -506,7 +493,7 @@ def test_a_written_baseline_holds_any_utf8_path(build_repo, capsys, path):
 
 def test_a_path_that_is_not_utf8_cannot_be_written_into_the_baseline(build_repo, capsys):
     """TOML holds only Unicode, so a non-UTF-8 file name is exit 2, never a baseline the check cannot read."""
-    repo = build_repo({"src/latin\udce9.py": long_file(810)})
+    repo = build_repo({"src/latin\udce9.py": long_function(70)})
     assert door_in(repo, *FIX_WORDS) == 2
     assert "src/latin\\udce9.py is not valid UTF-8" in capsys.readouterr().out
     assert not (repo / BASELINE_PATH).exists()
@@ -550,8 +537,8 @@ def test_a_path_that_is_not_utf8_cannot_be_written_into_the_baseline(build_repo,
 
 @pytest.fixture
 def repo_with_debt_below_src(build_repo) -> Path:
-    """A repository whose root baseline holds nothing, with a 900-line file in src."""
-    return build_repo({BASELINE_PATH: EMPTY_BASELINE, "src/big.py": long_file(900)})
+    """A repository whose root baseline holds nothing, with a 90-line function in src."""
+    return build_repo({BASELINE_PATH: EMPTY_BASELINE, "src/big.py": long_function(90)})
 
 
 def test_check_from_a_subfolder_judges_the_whole_repository_by_its_root_baseline(repo_with_debt_below_src, capsys):
@@ -559,18 +546,18 @@ def test_check_from_a_subfolder_judges_the_whole_repository_by_its_root_baseline
     line names the checkout."""
     code = door_in(repo_with_debt_below_src / "src", CHECK_WORD)
     output = (captured := capsys.readouterr()).out + captured.err
-    assert (code, [row.event for row in finding_rows(output, "src/big.py")], str(repo_with_debt_below_src) in output) == (1, [FindingEvent.NEW_DEBT], False), output
+    assert (code, [row.event for row in finding_rows(output, "src/big.py:1")], str(repo_with_debt_below_src) in output) == (1, [FindingEvent.NEW_DEBT], False), output
 
 
 def test_a_fix_from_a_subfolder_lowers_the_root_baseline(build_repo, capsys):
     """FIX-1: the fix started in a subfolder lowers the root baseline; a stray src/quality/baseline.toml is neither
     read nor touched."""
-    repo = build_repo({BASELINE_PATH: '[file_lines]\n"src/big.py" = 950\n\n[clones]\n', "src/big.py": long_file(900)})
+    repo = build_repo({BASELINE_PATH: '[function_lines."src/big.py"]\nlong_one = 95\n\n[clones]\n', "src/big.py": long_function(90)})
     stray = repo / "src/quality/baseline.toml"
     stray.parent.mkdir()
     stray.write_text("# stray\n")
     assert door_in(repo / "src", *FIX_WORDS) == 0
-    assert (load_baseline((repo / BASELINE_PATH).read_text()).size, stray.read_text()) == ({Key(Metric.FILE_LINES, "src/big.py"): 900}, "# stray\n")
+    assert (load_baseline((repo / BASELINE_PATH).read_text()).size, stray.read_text()) == ({Key(Metric.FUNCTION_LINES, "src/big.py", "long_one"): 90}, "# stray\n")
 
 
 NOT_UTF8 = b"\xff"
@@ -592,15 +579,13 @@ def test_a_baseline_that_is_not_utf8_is_malformed_and_names_the_restore_step_onc
     assert (output.count("restore quality/baseline.toml from git, or repair it by hand"), "rewrite it with" in output) == (1, False), output
 
 
-@pytest.mark.parametrize("suffix", ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "svelte", "vue", "css"])
-def test_a_file_of_every_table_language_is_new_debt_from_800_lines_against_a_baseline(build_repo, capsys, suffix):
-    """SIZE-1, SIZE-3: against a baseline a file of any measured language is new debt at 1210 lines, not at 799."""
-    path = f"frontend/src/lib/api/types.{suffix}"
-    repo = build_repo({"src/a.py": "x = 1\n", path: typescript_file(1210), "frontend/small." + suffix: typescript_file(799), BASELINE_PATH: EMPTY_BASELINE})
+@pytest.mark.parametrize("suffix", ["py", "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "svelte", "vue", "css"])
+def test_a_file_of_any_length_is_no_finding_against_a_baseline(build_repo, capsys, suffix):
+    """SIZE-1, SIZE-3: a file of any measured language or suffix is no finding by its length, however long."""
+    content = long_file(2000) if suffix == "py" else typescript_file(2000)
+    repo = build_repo({"src/a.py": "x = 1\n", f"src/long.{suffix}": content, BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
-    (finding,) = rule_findings(repo, Rule.SIZE)
-    assert (code, finding.path, finding.event, "1210" in finding.fact) == (1, path, FindingEvent.NEW_DEBT, True), output
-    assert len(rows_of(output, finding)) == 1
+    assert (code, rule_findings(repo, Rule.SIZE)) == (0, []), output
 
 
 @pytest.mark.parametrize("name", ["tool.rs", "run.sh", "app.scss", "app.less", "index.html", "notes.md"])
@@ -609,28 +594,6 @@ def test_a_file_of_a_language_the_table_lacks_is_never_debt(build_repo, capsys, 
     repo = build_repo({f"src/{name}": "line\n" * 2000, BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
     assert (code, rule_findings(repo, Rule.SIZE)) == (0, []), output
-
-
-@pytest.mark.parametrize(
-    ("bundle", "expected_code", "expected_named"),
-    [(minified_bundle(), 0, 0), ("var a=1;\n" * 800, 1, 1)],
-    ids=["a one-line bundle is no finding", "an 800-line minified file is new debt"],
-)
-def test_a_minified_file_is_counted_by_its_lines_like_any_other(build_repo, capsys, bundle, expected_code, expected_named):
-    """SIZE-1, SIZE-3: a minified file is counted by its lines like any other: a one-line bundle has one line, an
-    800-line one is new debt."""
-    repo = build_repo({"src/dist/index.js": bundle, BASELINE_PATH: EMPTY_BASELINE})
-    result, output = run(capsys, repo)
-    assert (result, [finding.path for finding in rule_findings(repo, Rule.SIZE)]) == (expected_code, ["src/dist/index.js"] * expected_named), output
-
-
-def test_a_first_recording_holds_a_file_of_another_language_as_an_ordinary_entry(build_repo):
-    """SIZE-1: a first recording holds a TypeScript file from 800 lines as an ordinary `[file_lines]` entry."""
-    path = "frontend/src/lib/api/types.ts"
-    repo = build_repo({"src/a.py": long_function(70), path: typescript_file(1210)})
-    assert door_in(repo, *FIX_WORDS) == 0
-    assert tomllib.loads((repo / BASELINE_PATH).read_text(encoding="utf-8"))["file_lines"] == {path: 1210}
-
 
 
 

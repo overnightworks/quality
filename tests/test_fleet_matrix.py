@@ -315,7 +315,7 @@ def test_the_report_cell_for_test_layout_is_read_from_the_clone(fleet_report, ga
 
 def test_a_malformed_baseline_makes_the_gates_own_clone_cell_unreadable_and_the_run_red(fleet_report, gate_clone):
     """FLEET-24, FLEET-26: the cell owns the failure."""
-    broken = {**caller("./.github/workflows/gate.yml"), baseline_file.BASELINE_PATH: "[file_lines\n"}
+    broken = {**caller("./.github/workflows/gate.yml"), baseline_file.BASELINE_PATH: "[clones\n"}
     result, output = fleet_report(gate_clone(broken), tags=first_releases())
     assert result == 2, output
     assert cell(output, GATE_REPOSITORY, "clone") == "cannot read quality/baseline.toml"
@@ -375,7 +375,7 @@ def test_a_malformed_baseline_makes_the_gates_own_clone_cell_unreadable_and_the_
 
 @pytest.mark.parametrize(
     ("baseline", "words"),
-    [("[test_twins]\n", "enforced"), ("[file_lines]\n", "report-only"), ("[test_twins\n", "cannot read quality/baseline.toml")],
+    [("[test_twins]\n", "enforced"), ("[clones]\n", "report-only"), ("[test_twins\n", "cannot read quality/baseline.toml")],
     ids=["a table", "a baseline without it", "a baseline that cannot be read"],
 )
 def test_the_gates_own_clone_reads_the_test_twin_cell_from_its_baseline_on_main(fleet_report, gate_clone, baseline, words):
@@ -385,7 +385,7 @@ def test_the_gates_own_clone_reads_the_test_twin_cell_from_its_baseline_on_main(
     assert cell(output, GATE_REPOSITORY, Rule.TEST_TWIN.value) == words, output
 
 
-@pytest.mark.parametrize("baseline", ["[spec_citations]\n", "[file_lines]\n", "[spec_citations\n"], ids=["a table", "a baseline without it", "a baseline that cannot be read"])
+@pytest.mark.parametrize("baseline", ["[spec_citations]\n", "[clones]\n", "[spec_citations\n"], ids=["a table", "a baseline without it", "a baseline that cannot be read"])
 def test_the_gates_own_clone_reads_the_spec_citation_cell_as_enforced_on_main_whatever_its_baseline_holds(fleet_report, gate_clone, baseline):
     """FLEET-144: no table switches the rule on main, and an unreadable baseline changes nothing."""
     files = {baseline_file.BASELINE_PATH: baseline}
@@ -549,7 +549,7 @@ def test_a_malformed_size_baseline_is_named_in_the_size_cell_only_where_the_cell
     fleet_report, public, pin, code, size
 ):
     """FLEET-18, FLEET-21, FLEET-22, FLEET-24, FLEET-26."""
-    broken = {**pinned_gate(pin), baseline_file.BASELINE_PATH: "[file_lines\n"}
+    broken = {**pinned_gate(pin), baseline_file.BASELINE_PATH: "[clones\n"}
     result, output = fleet_report(public("sized", broken), tags=first_releases())
     assert result == code, output
     assert cell(output, "o/sized", "size") == size

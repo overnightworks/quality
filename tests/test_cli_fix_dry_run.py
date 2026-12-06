@@ -14,7 +14,7 @@ from tests.support.config_refusals import KNOWN_KEYS
 from tests.support.door import DRY_RUN_WORDS, FIX_WORDS, door_in, fixed, judging_at_the_pin, restore_step, tree_of
 from tests.support.generated_files import gate_declaring
 from tests.support.git_repositories import git, head_commit, put, shallow_clone
-from tests.support.source_code import branchy_function, long_file, long_function
+from tests.support.source_code import branchy_function, long_function
 from tests.support.terminal import Terminal, by_role, without_sgr
 
 pytestmark = pytest.mark.integration
@@ -45,10 +45,10 @@ def moved_with_git(build_repo) -> Path:
 
 
 def a_fall_beside_a_move(build_repo) -> Path:
-    held = rendered_with_clones('[function_lines."src/old.py"]\nlong_one = 70\n\n[file_lines]\n"src/big.py" = 850\n')
-    repo = build_repo({"src/old.py": long_function(70), "src/big.py": long_file(850), BASELINE_PATH: held})
+    held = rendered_with_clones('[ccn."src/big.py"]\nbranchy = 20\n\n[function_lines."src/old.py"]\nlong_one = 70\n')
+    repo = build_repo({"src/old.py": long_function(70), "src/big.py": branchy_function(20), BASELINE_PATH: held})
     git(repo, "mv", "src/old.py", "src/new.py")
-    put(repo / "src/big.py", long_file(830))
+    put(repo / "src/big.py", branchy_function(18))
     return repo
 
 
@@ -68,8 +68,8 @@ def a_rename_over_a_stale_target_that_is_generated(build_repo) -> Path:
 
 
 def a_move_beside_a_grown_entry(build_repo) -> Path:
-    held = rendered_with_clones('[function_lines."src/old.py"]\nlong_one = 70\n\n[file_lines]\n"src/other.py" = 810\n')
-    repo = build_repo({"src/old.py": long_function(70), "src/other.py": long_file(850), BASELINE_PATH: held})
+    held = rendered_with_clones('[ccn."src/other.py"]\nbranchy = 19\n\n[function_lines."src/old.py"]\nlong_one = 70\n')
+    repo = build_repo({"src/old.py": long_function(70), "src/other.py": branchy_function(20), BASELINE_PATH: held})
     git(repo, "mv", "src/old.py", "src/new.py")
     return repo
 
@@ -85,18 +85,18 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
             id="lowered",
         ),
         pytest.param(
-            holding({"src/a.py": long_file(790), BASELINE_PATH: rendered_with_clones('[file_lines]\n"src/a.py" = 805\n')}),
+            holding({"src/a.py": long_function(59), BASELINE_PATH: rendered_with_clones('[function_lines."src/a.py"]\nlong_one = 65\n')}),
             "  ~ debt          1 to lower     quality/baseline.toml\n"
-            "    ~ src/a.py  drop  file 805 → 790 lines · debt from 800 lines\n"
+            "    ~ src/a.py:1  drop  function long_one 65 → 59 lines · debt from 60 lines\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
             id="below the threshold",
         ),
         pytest.param(
-            holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones('[file_lines]\n"src/legacy.py" = 802\n')}),
+            holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones('[function_lines."src/legacy.py"]\nlong_one = 80\n')}),
             "  ~ debt          1 to lower     quality/baseline.toml\n"
-            "    ~ src/legacy.py  drop  file is gone · was 802 lines\n"
+            "    ~ src/legacy.py  drop  function long_one is gone · was 80 lines\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
-            id="a gone file",
+            id="a gone function",
         ),
         pytest.param(
             holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones('[ccn."src/legacy.py"]\nbranchy = 19\n')}),
@@ -132,8 +132,8 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
         pytest.param(
             a_fall_beside_a_move,
             "  ~ debt          1 to lower     quality/baseline.toml\n"
-            "    ~ src/new.py  move   function long_one 70 lines from src/old.py\n"
-            "    ~ src/big.py  lower  file 850 → 830 lines\n"
+            "    ~ src/new.py    move   function long_one 70 lines from src/old.py\n"
+            "    ~ src/big.py:1  lower  function branchy CCN 20 → 18\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
             id="a fall beside a move",
         ),
@@ -159,15 +159,15 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
         pytest.param(
             a_move_beside_a_grown_entry,
             "  ! debt          1 finding      1 to move · quality/baseline.toml\n"
-            "    ! src/other.py  grew  file has 850 lines · ceiling 810\n"
-            "      fix: bring it back to 810 lines or below; a raise is a hand edit and a declared loosening\n"
-            "    ~ src/new.py    move  function long_one 70 lines from src/old.py\n"
+            "    ! src/other.py:1  grew  function branchy has CCN 20 · ceiling 19\n"
+            "      fix: bring it back to CCN 19 or below; a raise is a hand edit and a declared loosening\n"
+            "    ~ src/new.py      move  function long_one 70 lines from src/old.py\n"
             "! 1 finding in 1 area · 1 ceiling entry would move · nothing written · <1s\n",
             id="a move beside a finding",
         ),
         pytest.param(
             holding({
-                "src/a.py": "x = 1\n", BASELINE_PATH: "[file_lines]\n",
+                "src/a.py": "x = 1\n", BASELINE_PATH: "",
                 "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d"),
             }),
             "  ~ debt          to record      1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
@@ -202,9 +202,9 @@ def test_a_dry_run_names_each_change_and_writes_nothing(build_repo, capsys, arra
 
 
 def three_entries_that_can_fall(build_repo) -> Path:
-    """A function that shrank, a file that shrank and a file that is gone."""
-    held = rendered_with_clones('[ccn."src/cart.py"]\nbranchy = 19\n\n[file_lines]\n"src/orders.py" = 826\n"src/legacy.py" = 802\n')
-    return build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_file(812), BASELINE_PATH: held})
+    """A function whose CCN fell, a function that shrank and a function whose file is gone."""
+    held = rendered_with_clones('[ccn."src/cart.py"]\nbranchy = 19\n\n[function_lines."src/legacy.py"]\nlong_one = 80\n\n[function_lines."src/orders.py"]\nlong_one = 70\n')
+    return build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_function(65), BASELINE_PATH: held})
 
 
 def test_a_dry_run_plans_the_entries_the_fix_then_lowers(build_repo, capsys):
@@ -212,16 +212,16 @@ def test_a_dry_run_plans_the_entries_the_fix_then_lowers(build_repo, capsys):
     repo = three_entries_that_can_fall(build_repo)
     planned = (
         "  ~ debt          3 to lower     quality/baseline.toml\n"
-        "    ~ src/cart.py:1  lower  function branchy CCN 19 → 17\n"
-        "    ~ src/orders.py  lower  file 826 → 812 lines\n"
-        "    ~ src/legacy.py  drop   file is gone · was 802 lines\n"
+        "    ~ src/cart.py:1    lower  function branchy CCN 19 → 17\n"
+        "    ~ src/orders.py:1  lower  function long_one 70 → 65 lines\n"
+        "    ~ src/legacy.py    drop   function long_one is gone · was 80 lines\n"
         "~ dry run · 3 ceiling entries would fall · nothing written · <1s\n"
     )
     done = (
         "  ✓ debt          lowered        3 entries · quality/baseline.toml\n"
-        "    ✓ src/cart.py:1  lowered  function branchy CCN 19 → 17\n"
-        "    ✓ src/orders.py  lowered  file 826 → 812 lines\n"
-        "    ✓ src/legacy.py  dropped  file is gone\n"
+        "    ✓ src/cart.py:1    lowered  function branchy CCN 19 → 17\n"
+        "    ✓ src/orders.py:1  lowered  function long_one 70 → 65 lines\n"
+        "    ✓ src/legacy.py    dropped  function long_one is gone\n"
         "✓ clean · ceiling lowered by 3 entries · 1 area · <1s\n"
     )
     assert fixed(capsys, repo, *DRY_RUN_WORDS) == (1, planned, "")
@@ -256,21 +256,21 @@ def a_ceiling_git_holds(build_repo, elsewhere) -> Path:
 
 
 def a_ceiling_that_is_no_toml(build_repo, elsewhere) -> Path:
-    return build_repo({"src/a.py": long_function(62), BASELINE_PATH: "[file_lines\n"})
+    return build_repo({"src/a.py": long_function(62), BASELINE_PATH: "[ccn\n"})
 
 
 def a_file_that_does_not_parse(build_repo, elsewhere) -> Path:
-    return build_repo({"src/a.py": long_function(62), "src/broken.py": "def broken(:\n", BASELINE_PATH: rendered_with_clones("[file_lines]\n")})
+    return build_repo({"src/a.py": long_function(62), "src/broken.py": "def broken(:\n", BASELINE_PATH: rendered_with_clones("")})
 
 
 def a_clones_table_git_holds(build_repo, elsewhere) -> Path:
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("[file_lines]\n")})
-    put(repo / BASELINE_PATH, "[file_lines]\n")
+    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("")})
+    put(repo / BASELINE_PATH, "")
     return repo
 
 
 def a_path_no_ceiling_can_hold(build_repo, elsewhere) -> Path:
-    return build_repo({"src/a.py": "x = 1\n", os.fsdecode(b"src/\xff.py"): long_file(850)})
+    return build_repo({"src/a.py": "x = 1\n", os.fsdecode(b"src/\xff.py"): long_function(70)})
 
 
 def a_path_no_ceiling_can_hold_beside_a_held_ceiling(build_repo, elsewhere) -> Path:
@@ -279,18 +279,18 @@ def a_path_no_ceiling_can_hold_beside_a_held_ceiling(build_repo, elsewhere) -> P
             "src/a.py": "x = 1\n",
             "tests/test_a.py": clone_function("run", "a", "b"),
             os.fsdecode(b"tests/test_b\xff.py"): clone_function("check", "c", "d"),
-            BASELINE_PATH: "[file_lines]\n",
+            BASELINE_PATH: "",
         }
     )
 
 
 def a_config_refusal(build_repo, elsewhere) -> Path:
-    return build_repo({"src/a.py": long_function(62), CONFIG_PATH: "nope = 1\n", BASELINE_PATH: rendered_with_clones("[file_lines]\n")})
+    return build_repo({"src/a.py": long_function(62), CONFIG_PATH: "nope = 1\n", BASELINE_PATH: rendered_with_clones("")})
 
 
 def a_committed_ceiling_that_does_not_parse_repaired_in_the_tree(build_repo, elsewhere) -> Path:
-    repo = build_repo({"src/a.py": long_function(62), BASELINE_PATH: "[file_lines\n"})
-    put(repo / BASELINE_PATH, rendered_with_clones("[file_lines]\n"))
+    repo = build_repo({"src/a.py": long_function(62), BASELINE_PATH: "[ccn\n"})
+    put(repo / BASELINE_PATH, rendered_with_clones(""))
     return repo
 
 
@@ -324,7 +324,7 @@ def shallow_new_row() -> str:
         ),
         pytest.param(
             a_ceiling_that_is_no_toml,
-            "  ✗ debt          not checked    quality/baseline.toml is not valid TOML (Expected ']' at the end of a table declaration (at line 1, column 12))\n",
+            "  ✗ debt          not checked    quality/baseline.toml is not valid TOML (Expected ']' at the end of a table declaration (at line 1, column 5))\n",
             restore_error(),
             id="no TOML",
         ),
@@ -332,9 +332,9 @@ def shallow_new_row() -> str:
             a_clones_table_git_holds,
             "  ✗ debt          not fixed      quality/baseline.toml lost its [clones] table, which git holds\n", restore_error(), id="a clones table git holds",
         ),
-        pytest.param(shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: "[file_lines]\n"}), shallow_new_row(), unshallow_error(), id="shallow, a ceiling without a table"),
+        pytest.param(shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: ""}), shallow_new_row(), unshallow_error(), id="shallow, a ceiling without a table"),
         pytest.param(
-            shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("[file_lines]\n")}),
+            shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("")}),
             "  ✗ debt          not fixed      this clone is shallow, so git cannot show where quality/baseline.toml last changed\n",
             unshallow_error(),
             id="shallow, the lineage",
@@ -366,7 +366,7 @@ def shallow_new_row() -> str:
         pytest.param(
             a_committed_ceiling_that_does_not_parse_repaired_in_the_tree,
             "  ✗ debt          not fixed      the ceiling at its last commit {commit}: quality/baseline.toml is not valid TOML "
-            "(Expected ']' at the end of a table declaration (at line 1, column 12))\n"
+            "(Expected ']' at the end of a table declaration (at line 1, column 5))\n"
             "    ! src/a.py:1  new debt  function long_one has 62 lines · debt from 60 lines\n"
             "      fix: split the function below 60 lines\n",
             "error: 1 of 1 area could not check · 1 finding, 1 of them in those areas\n"
@@ -524,14 +524,14 @@ def test_at_a_terminal_a_dry_run_paints_each_glyph_and_the_verdict_in_one_colour
     assert (code, roles) == (1, printed)
 
 
-ENTRIES = '[function_lines."src/a.py"]\n"long_one" = 62\n\n[file_lines]\n"src/b.py" = 850\n'
+ENTRIES = '[function_lines."src/a.py"]\n"long_one" = 62\n\n[ccn."src/b.py"]\n"branchy" = 19\n'
 OLD_HEADER = "# Measured by `quality baseline write`.\n"
-TWO_TABLES_APART = '[function_lines."src/a.py"]\n"long_one" = 62\n\n\n[file_lines]\n"src/b.py" = 850\n'
-TABLES_OUT_OF_ORDER = '[function_lines."src/a.py"]\n"long_one" = 62\n\n[file_lines]\n"src/b.py" = 850\n\n[clones]\n'
+TWO_TABLES_APART = '[function_lines."src/a.py"]\n"long_one" = 62\n\n\n[ccn."src/b.py"]\n"branchy" = 19\n'
+TABLES_OUT_OF_ORDER = '[function_lines."src/a.py"]\n"long_one" = 62\n\n[ccn."src/b.py"]\n"branchy" = 19\n\n[clones]\n'
 
 
 def stale_ceiling(build_repo, held: str) -> Path:
-    return build_repo({"src/a.py": long_function(62), "src/b.py": long_file(850), BASELINE_PATH: held})
+    return build_repo({"src/a.py": long_function(62), "src/b.py": branchy_function(19), BASELINE_PATH: held})
 
 
 @pytest.mark.parametrize(

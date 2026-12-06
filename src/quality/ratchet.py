@@ -1,10 +1,9 @@
-"""The `size` rule: lines per file of every tracked file in a table language, and lines and CCN per function of
-every tracked Python, TypeScript, JavaScript, Svelte and Vue file, held by a baseline; the baseline file itself,
-`quality/baseline.toml`, is `baseline_file`'s.
+"""The `size` rule: lines and CCN per function of every tracked Python, TypeScript, JavaScript, Svelte and Vue file,
+held by a baseline; the baseline file itself, `quality/baseline.toml`, is `baseline_file`'s.
 
 lizard measures; Python's own `ast` only names each function by its qualified symbol (`Class.method`), which
 lizard leaves unqualified. Both read the same text, decoded from the file's bytes the way Python reads source.
-The script files' functions are `ratchet_scripts`'; the other suffixes of the table are counted by lines only.
+The script files' functions are `ratchet_scripts`'; a file's physical lines are counted for the report, never judged.
 """
 
 import ast
@@ -47,7 +46,6 @@ TEST_DIRECTORIES = frozenset({"test", "tests"})
 RUNNER_TEST_DIRECTORIES = TEST_DIRECTORIES | {"__tests__"}
 RUNNER_TEST_WORDS = frozenset({"test", "spec", "test-d", "spec-d"})
 
-FILE_LINES_FROM = 800
 FUNCTION_LINES_FROM = 60
 CCN_ABOVE = 15
 
@@ -55,7 +53,6 @@ CCN_ABOVE = 15
 def debt_from(metric: Metric) -> int:
     return {
         Metric.CCN: CCN_ABOVE + 1,
-        Metric.FILE_LINES: FILE_LINES_FROM,
         Metric.FUNCTION_LINES: FUNCTION_LINES_FROM,
     }[metric]
 
@@ -71,20 +68,18 @@ def describe_value(metric: Metric, value: int) -> str:
 def fix_for(metric: Metric) -> str:
     return {
         Metric.CCN: f"split its branches until its CCN is {CCN_ABOVE} or less",
-        Metric.FILE_LINES: f"split the file below {FILE_LINES_FROM} lines",
         Metric.FUNCTION_LINES: f"split the function below {FUNCTION_LINES_FROM} lines",
     }[metric]
 
 
 class Language(Enum):
-    """A language the `size` rule counts: its lines everywhere, its functions where a reader names them."""
+    """A language whose files the tools read by suffix: the `size` rule measures those whose functions lizard or Python reads."""
 
     PYTHON = "Python"
     TYPESCRIPT = "TypeScript"
     JAVASCRIPT = "JavaScript"
     SVELTE = "Svelte"
     VUE = "Vue"
-    CSS = "CSS"
 
     @property
     def suffixes(self) -> frozenset[str]:
@@ -94,7 +89,6 @@ class Language(Enum):
             Language.JAVASCRIPT: frozenset({".js", ".jsx", ".mjs", ".cjs"}),
             Language.SVELTE: frozenset({".svelte"}),
             Language.VUE: frozenset({".vue"}),
-            Language.CSS: frozenset({".css"}),
         }[self]
 
     def is_test_file(self, path: PurePosixPath) -> bool:
@@ -145,6 +139,10 @@ def language_of(name: str) -> Language | None:
     return LANGUAGE_OF_SUFFIX.get(PurePosixPath(name).suffix)
 
 
+def measured_language(name: str) -> Language:
+    return LANGUAGE_OF_SUFFIX[PurePosixPath(name).suffix]
+
+
 def read_sources(root: Path, tracked: list[str]) -> dict[str, bytes]:
     """The tracked files of a table language on disk: a tracked file absent from it (deleted, sparse, a dangling link)
     is not read."""
@@ -188,9 +186,10 @@ def function_source(path: str) -> FunctionSource | None:
 
 @dataclass(frozen=True)
 class TreeMeasurement:
-    """Every file's lines, and the functions of every Python file Python can parse and every script file that is
-    UTF-8 and not nested too deeply; `unparsable` maps the rest of those files to why."""
+    """Every measured file's physical lines, and the functions of every Python file Python can parse and every script
+    file that is UTF-8 and not nested too deeply; `unparsable` maps the rest of those files to why."""
 
+    lines: dict[str, int]
     measurements: Measurements
     unparsable: dict[str, Unparsed]
 
@@ -206,11 +205,13 @@ class TreeMeasurement:
 
 
 def measure(sources: dict[str, bytes]) -> TreeMeasurement:
-    """A file's lines are counted in its bytes, so a file Python cannot decode still has them."""
+    """The files whose functions are read are measured; a file's lines are counted in its bytes, so a file Python
+    cannot decode still has them."""
+    measured = {path: source for path, source in sources.items() if function_source(path)}
+    lines = {path: len(source.splitlines()) for path, source in measured.items()}
     measurements: Measurements = {}
     unparsable: dict[str, Unparsed] = {}
-    for path, source in sources.items():
-        measurements[Key(Metric.FILE_LINES, path)] = Measured(len(source.splitlines()), None)
+    for path, source in measured.items():
         kind = function_source(path)
         try:
             functions = dict(_functions_of(path, source))
@@ -219,7 +220,7 @@ def measure(sources: dict[str, bytes]) -> TreeMeasurement:
             unparsable[path] = Unparsed(FunctionSource.SCRIPT_TOO_DEEP if too_deep else kind, str(error))
             continue
         measurements.update(functions)
-    return TreeMeasurement(measurements, unparsable)
+    return TreeMeasurement(lines, measurements, unparsable)
 
 
 def _unreadable_errors(source: FunctionSource | None) -> tuple[type[Exception], ...]:
@@ -231,13 +232,10 @@ def _unreadable_errors(source: FunctionSource | None) -> tuple[type[Exception], 
 
 def _functions_of(path: str, source: bytes) -> Iterator[tuple[Key, Measured]]:
     """The file's functions, once its text is read; lizard's own errors surface when the result is consumed."""
-    match function_source(path):
-        case FunctionSource.PYTHON:
-            text = python_text(source)
-            return _function_measurements(path, text, ast.parse(text, filename=path))
-        case FunctionSource.SCRIPT:
-            return _script_measurements(path, PurePosixPath(path).suffix, source.decode("utf-8"))
-    return iter(())
+    if function_source(path) is FunctionSource.PYTHON:
+        text = python_text(source)
+        return _function_measurements(path, text, ast.parse(text, filename=path))
+    return _script_measurements(path, PurePosixPath(path).suffix, source.decode("utf-8"))
 
 
 def _script_measurements(path: str, suffix: str, text: str) -> Iterator[tuple[Key, Measured]]:
@@ -298,7 +296,7 @@ def debt(measurements: Measurements) -> SizeEntries:
 
 @dataclass(frozen=True)
 class AreaSummary:
-    """One area's physical lines and, per metric, how many files or functions are debt."""
+    """One area's physical lines and, per metric, how many functions are debt."""
 
     lines: int
     debt: dict[Metric, int]
@@ -307,34 +305,31 @@ class AreaSummary:
 def summarise(tree: TreeMeasurement) -> dict[Area, AreaSummary]:
     lines: Counter[Area] = Counter()
     debts: Counter[tuple[Area, Metric]] = Counter()
+    for path, count in tree.lines.items():
+        lines[area_of(path)] += count
     for key, measured in tree.measurements.items():
-        area = area_of(key.path)
-        if key.metric is Metric.FILE_LINES:
-            lines[area] += measured.value
         if is_debt(key.metric, measured.value):
-            debts[area, key.metric] += 1
+            debts[area_of(key.path), key.metric] += 1
     return {area: AreaSummary(lines[area], {metric: debts[area, metric] for metric in Metric}) for area in Area}
 
 
 def language_lines(tree: TreeMeasurement) -> dict[Language, int]:
     """Every measured language with its lines, production and tests together, largest first and by name on a tie."""
     lines: Counter[Language] = Counter()
-    for key, measured in tree.measurements.items():
-        if key.metric is Metric.FILE_LINES and (language := language_of(key.path)):
-            lines[language] += measured.value
+    for path, count in tree.lines.items():
+        lines[measured_language(path)] += count
     return dict(sorted(lines.items(), key=lambda entry: (-entry[1], entry[0].value)))
 
 
 def gone_entries(
-    held: SizeEntries, measurements: Measurements, tracked: frozenset[str], generated: Collection[GeneratedFile]
+    held: SizeEntries, tree: TreeMeasurement, tracked: frozenset[str], generated: Collection[GeneratedFile]
 ) -> dict[Key, str]:
     """Each held entry with no measurement that can fall, and what became of its subject; any other entry with no
     measurement stands unjudged: a path the index tracks and the disk lacks, a key no measurement makes."""
     declared = {file.path for file in generated}
     gone = {}
-    for key in held.keys() - measurements.keys():
-        read = function_source(key.path) is not None
-        if key.path not in tracked or (read and Key(Metric.FILE_LINES, key.path) in measurements):
+    for key in held.keys() - tree.measurements.keys():
+        if key.path not in tracked or key.path in tree.lines:
             gone[key] = f"{subject(key)} is gone"
         elif key.path in declared:
             gone[key] = f"{subject(key)} is left out as generated"
@@ -427,7 +422,7 @@ def _finding(key: Key, measured: Measured, event: FindingEvent, limit: str, fix:
 
 
 def subject(key: Key) -> str:
-    return "file" if key.metric is Metric.FILE_LINES else f"function {key.symbol}"
+    return f"function {key.symbol}"
 
 
 def _fall(key: Key, held: int, value: int) -> str:
@@ -517,6 +512,7 @@ def without_generated(tree: TreeMeasurement, generated: Collection[GeneratedFile
     entries are left out."""
     declared = {file.path for file in generated}
     return TreeMeasurement(
+        {path: count for path, count in tree.lines.items() if path not in declared},
         {key: measured for key, measured in tree.measurements.items() if key.path not in declared},
         {path: entry for path, entry in tree.unparsable.items() if path not in declared},
     )
@@ -533,7 +529,7 @@ def _stale_declarations(tree: TreeMeasurement, generated: Collection[GeneratedFi
             event=FindingEvent.UNUSED,
         )
         for file in generated
-        if Key(Metric.FILE_LINES, file.path) not in tree.measurements
+        if file.path not in tree.lines
     ]
 
 
@@ -551,5 +547,5 @@ def check_size(
     if baseline is None:
         return RuleResult(stale, len(debt(judged.measurements)), True, _unmeasured_notes(judged.unparsable))
     measurements = complete(judged)
-    gone = gone_entries(baseline.size, measurements, tracked, generated)
+    gone = gone_entries(baseline.size, judged, tracked, generated)
     return RuleResult([*stale, *compare(measurements, baseline.size, gone)], len(baseline.size), False)

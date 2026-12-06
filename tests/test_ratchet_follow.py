@@ -22,10 +22,6 @@ def sized(path, symbol="f"):
     return Key(Metric.CCN, path, symbol)
 
 
-def lined(path):
-    return Key(Metric.FILE_LINES, path)
-
-
 def booked(path, job="e2e"):
     return JobKey(path, job)
 
@@ -376,13 +372,6 @@ def test_a_followed_job_entry_is_named_by_its_new_path_in_the_file_order_with_th
             {"b.py"},
             "z.py",
             id="untracked and not committed",
-        ),
-        pytest.param(
-            ceiling({lined("b.py"): 900, sized("a.py"): 20}, None),
-            ceiling({lined("a.py"): 900, sized("a.py"): 20}, None),
-            {"b.py"},
-            "b.py",
-            id="size entries half moved by hand are one group",
         ),
         pytest.param(
             ceiling({sized("a.py"): 16, sized("b.py", "g"): 17}, None),

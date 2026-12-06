@@ -208,7 +208,7 @@ file, every one on disk, it records each test file's twins and copied helpers, i
 to the measured counts, drops a kind at zero and a file git no longer tracks, follows a renamed file and never rises, and a
 tracked test file missing from disk refuses the fix while the table is held (TWIN-18 to TWIN-21). For the counts `quality check debt --fix` reads the import contracts and builds the
 import graph, and a read that cannot be judged refuses the fix while the table is held ([rules](rules.md)). A
-`[literal_text]` or `[spec_citations]` table, which an earlier release wrote, is read and ignored, and the rewrite leaves it
+`[literal_text]`, `[spec_citations]` or `[file_lines]` table, which an earlier release wrote, is read and ignored, and the rewrite leaves it
 out ([rules](rules.md)). A
 ceiling or `[clones]` table git holds and the tree lacks, or a `[job_minutes]` table where a job above 15 would be
 recorded or a `[test_twins]` table where it would be recorded, refuses with the restore step, and a
@@ -231,7 +231,7 @@ The rows and rules are in [rules](rules.md), the rows' form in [output](output.m
 
 Ruled by the operator:
 
-- A fall below a metric's threshold drops the entry (`dropped  file 805 → 790 lines · debt from 800 lines`) (FIX-4).
+- A fall below a metric's threshold drops the entry (`dropped  function read_rows 65 → 59 lines · debt from 60 lines`) (FIX-4).
 - A ceiling that can fall stays a finding: `!` and exit 1 (CEILING-6). The dry run `--fix --dry-run` exits 1 while
   anything can be lowered (FIX-23). Without a ceiling file the size and clone ceilings are a grey note with exit 0
   (ROW-40); job-timeout is judged with or without a ceiling file.
@@ -574,8 +574,8 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-76: git runs anonymously: without system, global or `GIT_CONFIG_*` config and with an empty `HOME`, so no configured
   header, helper or `~/.netrc` reaches the host.
 - FLEET-77: Lines are the physical lines of the tracked files of the `size` rule's languages,
-- FLEET-78: the count its 800-line
-  limit uses (blank and comment lines included),
+- FLEET-78: the same count as the `size`
+  rule (blank and comment lines included),
 - FLEET-79: and a tracked file whose name is not UTF-8 counts like any
   other;
 - FLEET-80: `Languages` lists each with its lines, production and tests together,
@@ -587,8 +587,7 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-84: `test:prod` is test lines divided by
   production lines with two decimals,
 - FLEET-85: `—` without production lines.
-- FLEET-86: The debt columns count files
-  from 800 lines, and the functions from 60 lines and with a CCN above 15 of Python, TypeScript, JavaScript, Svelte and Vue, [`size`](rules.md)'s debt.
+- FLEET-86: The debt columns count the functions from 60 lines and with a CCN above 15 of Python, TypeScript, JavaScript, Svelte and Vue, [`size`](rules.md)'s debt.
 - FLEET-87: `Clone pairs prod / test` counts the `clone` rule's pairs (two near-identical functions in two files, at 40 tokens and
   90 %);
 - FLEET-88: a pair counts as test only when both sides are tests, so a test that copies production code counts

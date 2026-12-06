@@ -196,7 +196,8 @@ def fix_ceiling(
     ratchet.complete(tree)
     # read after the tree is judged complete, so that refusal comes first
     generated = generated_files()
-    measurements = ratchet.without_generated(tree, generated).measurements
+    judged = ratchet.without_generated(tree, generated)
+    measurements = judged.measurements
     pairs = clones.find_pairs(sources).pairs
     if held is None:
         _require_no_ceiling_in_git(root, tracked)
@@ -207,7 +208,7 @@ def fix_ceiling(
         _require_no_table_in_git(root, tracked, baseline_file.CLONES)
     lineage = _ceiling_lineage(root, rerun_command)
     followed = _followed(tracked, lineage, held)  # renames first, so a renamed file's entries move instead of falling as gone
-    gone = ratchet.gone_entries(followed.ceiling.size, measurements, frozenset(tracked), generated)
+    gone = ratchet.gone_entries(followed.ceiling.size, judged, frozenset(tracked), generated)
     if dry_run:
         gone = _with_what_they_held(gone, followed.ceiling.size)
     lowered = ratchet.lower_ceiling(followed.ceiling, measurements, pairs, gone)

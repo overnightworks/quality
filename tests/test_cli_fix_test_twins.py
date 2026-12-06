@@ -8,7 +8,7 @@ import pytest
 
 from quality.baseline_file import BASELINE_PATH, TwinKey, load_baseline
 from quality.report import TwinKind
-from tests.support.baselines import SIZE_AND_CLONES, held_twin_baseline, rendered
+from tests.support.baselines import EMPTY_CLONES_TABLE, held_twin_baseline, rendered
 from tests.support.door import (
     DRY_RUN_WORDS,
     FIX_WORDS,
@@ -69,7 +69,7 @@ RECORDINGS = {
 @pytest.mark.parametrize(("files", "fact", "counts"), RECORDINGS.values(), ids=RECORDINGS.keys())
 def test_the_fix_records_the_table_where_the_baseline_lacks_it_and_git_never_held_it(build_repo, capsys, files, fact, counts):
     """TWIN-18, TWIN-19: the row names both counts, zeros included, the dry run plans it, and a second fix changes nothing."""
-    repo = build_repo({**files, BASELINE_PATH: rendered(SIZE_AND_CLONES)})
+    repo = build_repo({**files, BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)})
     planned, done = both(capsys, repo)
     assert (planned[0], done[0], counts_in(repo)) == (1, 0, counts)
     assert f"debt recorded {fact} · quality/baseline.toml" in done[1]
@@ -82,7 +82,7 @@ def test_the_fix_records_the_table_where_the_baseline_lacks_it_and_git_never_hel
 def test_a_tree_without_a_python_test_file_gets_no_table_and_git_is_not_asked(build_repo, capsys):
     """TWIN-18: with nothing to count nothing is recorded, so a table git held and the file lost does not refuse."""
     repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: held_twin_baseline({})})
-    put(repo / BASELINE_PATH, rendered(SIZE_AND_CLONES))
+    put(repo / BASELINE_PATH, rendered(EMPTY_CLONES_TABLE))
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, "test_twins" in (repo / BASELINE_PATH).read_text()) == (0, False), out
 
@@ -91,7 +91,7 @@ def test_a_tree_without_a_python_test_file_gets_no_table_and_git_is_not_asked(bu
 def test_a_table_git_holds_is_not_recorded_again_where_the_fix_would_record_it(build_repo, capsys, words):
     """TWIN-19: a baseline that lost the table although git holds it refuses with the restore step, exit 2, and nothing is written."""
     repo = build_repo({A: TWO_TWINS, BASELINE_PATH: held_twin_baseline({A: {"twins": 1}})})
-    put(repo / BASELINE_PATH, rendered(SIZE_AND_CLONES))
+    put(repo / BASELINE_PATH, rendered(EMPTY_CLONES_TABLE))
     assert_refused_with_restore_step(capsys, repo, words, "quality/baseline.toml lost its [test_twins] table, which git holds")
 
 
@@ -154,7 +154,7 @@ def test_a_tracked_test_file_the_tree_lacks_refuses_the_fix_with_the_table_and_w
 
 def test_a_tracked_test_file_the_tree_lacks_keeps_the_fix_from_recording_without_the_table(build_repo, capsys):
     """TWIN-21: nothing is recorded, the note stays and the exit is as without the fix."""
-    repo = build_repo({A: TWO_TWINS, B: helper("make_b"), BASELINE_PATH: rendered(SIZE_AND_CLONES)})
+    repo = build_repo({A: TWO_TWINS, B: helper("make_b"), BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)})
     deleted_from_disk(repo, B)
     before = digest(repo)
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)

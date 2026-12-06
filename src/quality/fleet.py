@@ -101,13 +101,12 @@ COLUMNS = (
     "Languages",
     "Lines prod / test",
     "test:prod",
-    f"Files ≥ {ratchet.FILE_LINES_FROM} prod / test",
     f"Functions ≥ {ratchet.FUNCTION_LINES_FROM} prod / test",
     f"CCN > {ratchet.CCN_ABOVE} prod / test",
     "Clone pairs prod / test",
     "Note",
 )
-DEBT_COLUMNS = (baseline_file.Metric.FILE_LINES, baseline_file.Metric.FUNCTION_LINES, baseline_file.Metric.CCN)
+DEBT_COLUMNS = (baseline_file.Metric.FUNCTION_LINES, baseline_file.Metric.CCN)
 
 UNGATED_WORDS = f"{checkout.DEFAULT_BRANCH} does not require {gate_calls.VERDICT_CHECK}"
 REPORT_COMMAND = "quality report"

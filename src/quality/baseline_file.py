@@ -26,7 +26,8 @@ SPEC_CITATIONS = "spec_citations"
 ADAPTER_IMPORTS = "adapter_imports"
 TEST_TWINS = "test_twins"
 LITERAL_TEXT = "literal_text"
-RETIRED_TABLES = frozenset({LITERAL_TEXT, SPEC_CITATIONS})
+FILE_LINES = "file_lines"
+RETIRED_TABLES = frozenset({FILE_LINES, LITERAL_TEXT, SPEC_CITATIONS})
 JOB_LIMIT = "job limit"
 ADAPTER_EXCEPTION = "adapter import exception"
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
@@ -35,16 +36,15 @@ BASELINE_HEADER = f"# Measured by `{FIX_COMMAND}`. Entries only ever go down.\n"
 
 class Metric(Enum):
     CCN = "ccn"
-    FILE_LINES = "file_lines"
     FUNCTION_LINES = "function_lines"
 
 
 class Key(NamedTuple):
-    """One baseline entry: a file's lines have no symbol, a function's metrics carry its qualified symbol."""
+    """One baseline entry: a function's metric, its file and its qualified symbol."""
 
     metric: Metric
     path: str
-    symbol: str = ""
+    symbol: str
 
     @property
     def label(self) -> str:
@@ -257,11 +257,8 @@ def render_baseline(baseline: Baseline) -> str:
     entries = baseline.size
     sections: dict[str, list[str]] = {}
     for key in sorted(entries, key=key_order):
-        if key.metric is Metric.FILE_LINES:
-            header, name = f"[{key.metric.value}]", key.path
-        else:
-            header, name = f"[{key.metric.value}.{_toml_string(key.path)}]", key.symbol
-        sections.setdefault(header, []).append(f"{_toml_string(name)} = {entries[key]}")
+        header = f"[{key.metric.value}.{_toml_string(key.path)}]"
+        sections.setdefault(header, []).append(f"{_toml_string(key.symbol)} = {entries[key]}")
     if baseline.clones is not None:
         sections.update(_clone_sections(baseline.clones))
     if baseline.job_minutes is not None:
@@ -353,11 +350,8 @@ def _size_entries(table_name: str, table: object) -> SizeEntries:
     metric = _metric_named(table_name)
     entries: SizeEntries = {}
     for path, entry in _table(table_name, table).items():
-        if metric is Metric.FILE_LINES:
-            entries[Key(metric, path)] = _count(f"{table_name}.{path}", entry)
-        else:
-            for symbol, value in _table(f"{table_name}.{path}", entry).items():
-                entries[Key(metric, path, symbol)] = _count(f"{table_name}.{path}.{symbol}", value)
+        for symbol, value in _table(f"{table_name}.{path}", entry).items():
+            entries[Key(metric, path, symbol)] = _count(f"{table_name}.{path}.{symbol}", value)
     return entries
 
 

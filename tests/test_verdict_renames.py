@@ -45,21 +45,21 @@ OTHER_FILE = "".join(f"nothing like the movable file, row {number}\n" for number
 
 
 def metric_baseline(metric, path, size):
-    return render_baseline(ceiling({Key(Metric(metric), path, "" if metric == "file_lines" else "f"): size}, None))
+    return render_baseline(ceiling({Key(Metric(metric), path, "f"): size}, None))
 
 
 def metric_label(metric, path):
-    return f"{metric} {path}" if metric == "file_lines" else f"{metric} {path} f"
+    return f"{metric} {path} f"
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("metric", ["file_lines", "function_lines", "ccn"])
+@pytest.mark.parametrize("metric", ["function_lines", "ccn"])
 @pytest.mark.parametrize(
     ("change", "code"), [(0, 0), (-1, 0), (1, 1)], ids=["equal", "lower", "raised"],
 )
 def test_a_moved_entry_is_held_against_its_predecessor_for_every_metric(capsys, pull_request, metric, change, code):
     """BASELINE-12: equal and lower are green, a raise names the head path and the base's number."""
-    size = {"file_lines": 900, "function_lines": 70, "ccn": 20}[metric]
+    size = {"function_lines": 70, "ccn": 20}[metric]
     moved_in_head(
         pull_request, metric_baseline(metric, "src/old.py", size), metric_baseline(metric, "src/new.py", size + change)
     )
