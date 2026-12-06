@@ -71,14 +71,18 @@ def _imported_modules(importer: str, text: str, targets: layout.ImportTargets) -
 
 
 def require_resolvable(
-    entries: tuple[ProgramOwner, ...], modes: Callable[[], Mapping[str, str]], pyprojects: Callable[[], Mapping[str, bytes]]
+    entries: tuple[ProgramOwner, ...],
+    modes: dict[str, str] | CannotJudge,
+    pyprojects: Callable[[dict[str, str]], Mapping[str, bytes]],
 ) -> tuple[ProgramOwner, ...]:
     """The entries, each naming only tracked files, a missing file, a folder and a path in any other form refused, and a
     command of a tracked `pyproject.toml`'s `[project.scripts]`; the tree is read only for a config that has an entry."""
     if not entries:
         return entries
-    _require_tracked(entries, modes())
-    declared = {command for path, content in pyprojects().items() for command in naming.commands(naming.parsed_pyproject(path, content))}
+    if isinstance(modes, CannotJudge):
+        raise modes
+    _require_tracked(entries, modes)
+    declared = {command for path, content in pyprojects(modes).items() for command in naming.commands(naming.parsed_pyproject(path, content))}
     for entry in entries:
         if entry.program not in declared:
             raise CannotJudge(

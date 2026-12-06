@@ -519,9 +519,9 @@ class RunInputs:
 
     @cached_property
     def program_owners(self) -> tuple[ProgramOwner, ...]:
-        """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked `pyproject.toml`, read once for the run."""
+        """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked pyproject, read once."""
         entries = _from_config(self.document, ConfigDocument.program)
-        return program_owners.require_resolvable(entries, lambda: _required(self.modes), lambda: _pyproject_contents(self.root, _required(self.modes)))
+        return program_owners.require_resolvable(entries, self.modes, partial(_pyproject_contents, self.root))
 
     @cached_property
     def catalogs(self) -> catalog_rules.Catalogs | None | CannotJudge:
