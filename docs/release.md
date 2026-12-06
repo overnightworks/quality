@@ -255,7 +255,7 @@ The secret's name is illustrative.
 | GATE-17 | `Refused: the tag v<version> exists.` | Choose the next version; a tag is never moved. |
 | GATE-18 | `Refused: <sha> already carries the release tag <tag>.` | The commit is released; release a later commit. |
 | GATE-19 | `Refused: CI has no push run on <sha>.` | Wait for CI's push run on main, or find why none ran. |
-| GATE-20 | `Refused: CI's push run <id> is <status>.` | Wait until it completes. |
+| GATE-20 | `Refused: CI's push run <id> is still <status> after <n> minutes.` | The run did not complete within the limit; dispatch again once it has, or find why it is slow. |
 | GATE-21 | `Refused: CI's push run <id> concluded <conclusion>.` | Fix main; release the next green commit. |
 | GATE-22 | `Refused: the quality / verdict of CI's push run <id> is <conclusion>.` | The gate's verdict job did not succeed; fix it on main. |
 | GATE-23 | `Refused: no single pull request merged <sha> into main.` | Every main commit comes from exactly one merged pull request; release a commit that does. |
@@ -268,6 +268,9 @@ The secret's name is illustrative.
 
 - GATE-27: Of several runs, the one with the highest id decides, for CI's push run and for the merged pull request's verdict check run
   alike.
+
+- GATE-28: While CI's newest push run is open, the gate polls it at 60 seconds or slower until its step's limit, which the
+  job's timeout exceeds, then judges it per GATE-21 and GATE-22; a run open at the limit is GATE-20.
 
 - TAG-8: These refusals stop the attempt before publishing; none creates or changes a tag or release:
 
