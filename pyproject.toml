@@ -122,7 +122,7 @@ layers = [
     "markdown_fences",
     "run_script",
     "external_imports | contract_results",
-    "python_imports | python_scopes",
+    "python_imports | python_scopes | comments",
     "ratchet_follow",
     "ratchet",
     "ratchet_scripts",
