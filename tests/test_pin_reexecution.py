@@ -560,5 +560,5 @@ def test_the_live_line_counts_on_through_both_preparation_steps(tmp_path, monkey
     monkeypatch.setattr(process, "run_bounded_in_own_group", reports_seconds)
     pinned = pin.ReleaseAtPin(Release(RELEASE), commit)
     with pytest.raises(CannotJudge):
-        pin.reexecute(pinned, "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path)}, live)
+        pin.reexecute(pinned, "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path)}, live, time.monotonic)
     assert shown == [f"{RELEASE} · {seconds}s" for seconds in (0, 1, 2, 3)]

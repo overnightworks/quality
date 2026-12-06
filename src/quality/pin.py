@@ -6,7 +6,6 @@ import os
 import shlex
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -571,7 +570,7 @@ def _prepared(
 
 def reexecute(
     reexecution: Reexecution, command: str, words: Sequence[str], environment: Mapping[str, str], live: output.LiveLine,
-    monotonic: Callable[[], float] = time.monotonic,
+    monotonic: Callable[[], float],
 ) -> NoReturn:
     """Prepares `reexecution` and becomes its `quality` with the same `words` and `environment` plus the guard; every
     failure on the way is a refusal raised in this process."""

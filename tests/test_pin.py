@@ -525,7 +525,7 @@ def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
     ],
 )
 def test_a_failed_preparation_is_its_pair(failed, reexecution, expected):
-    """PIN-10, PIN-27, PIN-29, PIN-30, PIN-31, PIN-32, PIN-35, PIN-61, PIN-62, PIN-63, PIN-64: each way the preparation
+    """PIN-10, PIN-27, PIN-29, PIN-30, PIN-31, PIN-32, PIN-35, PIN-63, PIN-64: each way the preparation
     fails is the pair that says what happened and names the step that answers it, which for a release with a wheel set
     is never uv's git command."""
     refusal = pin.preparation_refusal(failed, reexecution, CHECK)
