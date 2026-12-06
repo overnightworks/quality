@@ -1,0 +1,8 @@
+claim_id = "5b52077ab9624c38be82a7baaac3fc7b"
+agent = "antigravity-e7a98c23"
+role = "builder"
+base = "262de403bdbff05f777aa6190b3dfcd9646a0127"
+branch = "antigravity-e7a98c23/issue-1342-quality-twins-slice-1"
+scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "pyproject.toml", "src/quality/cli.py", "src/quality/cli_help.py", "src/quality/clones.py", "src/quality/fleet_twins.py", "src/quality/fleet_twins_index.py", "src/quality/handed_files.py", "src/quality/ratchet_scripts.py", "tests/test_cli_help.py", "tests/test_cli_twins.py", "tests/test_fleet_twins.py", "tests/test_fleet_twins_index.py", "tests/test_fleet_twins_integration.py"]
+opened_commit = "67fe4493e34ecec87861b8203936c86fc9d627b4"
+whole_reason = "Slice 1 of #1341 adds quality twins (find, diff, scan) across its pure index, thin I/O orchestrator, CLI wiring, docs, and unit/integration tests."
