@@ -199,6 +199,10 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
     ("gh_kwargs", "sonar_kwargs", "rows"),
     [
         ({"checks": {**LEGACY_RED, "tests": "failure"}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            tests (failure) beside quality / verdict"]),
+        *(
+            ({"checks": {**LEGACY_RED, "tests": conclusion}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), f"  ! checks        red            tests ({conclusion}) beside quality / verdict"])
+            for conclusion in ("cancelled", "timed_out", "action_required", "stale", "startup_failure")
+        ),
         ({"checks": {**LEGACY_RED, "tests": None}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests"]),
         ({"checks": {**LEGACY_RED, "tests": None, "lint": None}}, {}, [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        running        tests, lint"]),
         (
@@ -221,6 +225,36 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
         (
             {"checks": {"quality / sonar": "success", "quality / verdict": "success"}}, {},
             [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        no check is red: the door is not the only way, land the pull request normally"],
+        ),
+        (
+            {"checks": {"quality / sonar": "skipped", "quality / verdict": "failure"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / sonar is skipped: the door needs it green or failed"],
+        ),
+        (
+            {"checks": {"quality / sonar": "skipped", "quality / verdict": "success"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
+        ),
+        (
+            {"checks": {"quality / sonar": "success", "quality / verdict": "skipped"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
+        ),
+        *(
+            (
+                {"checks": {"quality / sonar": "success", "quality / verdict": "success", "tests": conclusion}}, {},
+                [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        no check is red: the door is not the only way, land the pull request normally"],
+            )
+            for conclusion in ("skipped", "neutral")
+        ),
+        (
+            {"checks": LEGACY_RED, "statuses": {"external-ci": "error"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            external-ci (error) beside quality / verdict"],
+        ),
+        (
+            {"checks": LEGACY_RED, "statuses": {"external-ci": "success"}}, {"new": 1},
+            [
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pull request adds findings:",
+                "    ! a.py:3 · s1: bad",
+            ],
         ),
         (
             {"checks": {"quality / sonar": "failure"}}, {},
@@ -255,8 +289,13 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
         ),
     ],
     ids=[
-        "another red check", "a check running", "two checks running", "a check and a status running", "two other red checks",
+        "another red check",
+        *(f"a {conclusion.replace('_', ' ')} check" for conclusion in ("cancelled", "timed_out", "action_required", "stale", "startup_failure")),
+        "a check running", "two checks running", "a check and a status running", "two other red checks",
         "a check running beside a red one", "a pending status", "sonar did not run", "nothing red",
+        "sonar skipped", "sonar skipped beside a green verdict", "verdict skipped beside a green sonar",
+        "a skipped check beside green quality checks", "a neutral check beside green quality checks",
+        "a status error beside the failed verdict", "a status success beside the failed verdict",
         "the verdict not red", "nothing re-derived", "an undeclared loosening", "an added sonar finding",
         "a declared fail to report loosening with legacy findings",
     ],
@@ -269,6 +308,13 @@ def test_each_refusal_is_its_row_and_the_pair(gh_kwargs, sonar_kwargs, rows, cap
     code, out, err = run(gh, capsys, transport=sonar(**sonar_kwargs))
     assert (code, out, err) == (1, frame(*rows), refused_pair())
     changed_nothing(gh)
+
+
+@pytest.mark.parametrize("conclusion", ["skipped", "neutral"])
+def test_a_skipped_or_neutral_check_beside_the_failed_verdict_leaves_only_the_verdict_and_sonar_red(conclusion, capsys):
+    """MERGE-60: a check that was skipped or ended neutral passes, as GitHub counts it for a required check."""
+    _, out, _ = run(FakeGh(checks={**LEGACY_RED, "tests": conclusion, "lint": "success"}), capsys)
+    assert checks_row() in out.splitlines()
 
 
 @pytest.mark.parametrize(
