@@ -246,11 +246,11 @@ def judge_print(lint: Lint, owners: Sequence[ProgramOwner]) -> RuleResult:
 
 
 def _judge_prints(
-    name: str, file_comments: Sequence[comments.Comment], records: Sequence[RuffFinding], owner: Note | None
+    name: str, file_comments: tuple[comments.Comment, ...], records: Sequence[RuffFinding], owner: Note | None
 ) -> tuple[list[Finding], list[Note]]:
     comment_owners = [comment for token in file_comments if (comment := _output_owner(token)) is not None]
     owned = {code for comment in comment_owners for code in comment.noqa.codes}
-    line_comments = comments.comment_by_line(tuple(file_comments))
+    line_comments = comments.comment_by_line(file_comments)
     findings = [
         _print_finding(record)
         for record in records

@@ -28,7 +28,7 @@ def test_every_row_of_the_table_has_a_case():
     assert {row.tool for row in comments.DIRECTIVES} == set(DIRECTIVE_LINES)
 
 
-@pytest.mark.parametrize("line", ["# Builds it.", "# types: are fine", "// Builds it.", "/* a note */", "", "#"])
+@pytest.mark.parametrize("line", ["# Builds it.", "# types: are fine", "// Builds it.", "/* a note */", "", "#", "# noqas", "# shellchecks"])
 def test_prose_and_a_near_miss_are_no_directive(line):
     assert not comments.carries_directive(line)
 
