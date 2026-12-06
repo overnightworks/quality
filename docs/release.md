@@ -309,22 +309,38 @@ completed publish; both are completed or deleted by hand.
 ## Depending on a fleet package
 
 This section holds contract rules: the fleet standard for depending on a fleet package. A library declares another fleet package (an `overnightworks-*` package) by name and version range
-in `[project].dependencies`, and its git URL only in its dev group's `[tool.uv.sources]`. A host pins every fleet package
-its `uv.lock` resolves, direct or transitive, by git tag (`name @ git+https://github.com/overnightworks/<repository>@vX.Y.Z`),
-then runs `uv lock`; the host's tag decides the one version, and a tag outside a library's range fails the lock loudly. A
+in `[project].dependencies`, and its git URL only in its dev group's `[tool.uv.sources]`. A host declares every fleet package
+its `uv.lock` resolves, direct or transitive, by name, and pins it by git tag in an inline table under `[tool.uv.sources]`
+(`name = { git = "https://github.com/overnightworks/<repository>", tag = "vX.Y.Z" }`, with `subdirectory` for a package outside
+its repository's root), then runs `uv lock`; the host's tag decides the one version, and a tag outside a library's range fails
+the lock loudly. A
 host that is itself installed without a lock pins the tag's full 40-character commit instead, the tag named in a comment
 beside it, because an offline run of a pinned release (`uv tool run --offline`, as quality's machine runs prepare it)
 fails on a git tag even with a warm cache. A package that is both a library and such a tool keeps its fleet pins as a
 lockless tool in an extra that its library hosts do not take, so a host that pins that package at its tag still locks.
 One exception is ruled: hal keeps appkit's release wheel with its content hash. Never from an index: the bare names are
 not the fleet's, so an unpinned host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that
-in every tracked `uv.lock`; the library's declaration form is left to review.
+in every tracked `uv.lock`; the library's declared range, its source's dev-group scope and a host source's inline-table
+shape, which no lock shows, are left to review.
 A distribution built from the same repository and tag as the package it depends on (a member of that repository's uv
 workspace) gets its version match from that repository's release check, which compares the built wheel's `Requires-Dist`
 with the root's version, and not from the range, since uv does not hold a workspace member's range against its root.
 
+Each repository whose tracked `uv.lock` holds a fleet package from a git `tag` source carries one Dependabot `uv` entry whose
+`directory` or `directories` cover every such lock. The entry runs every day of the week (`interval: cron` with a `cronjob` whose
+day fields are `* * *`); its first group holds every `overnightworks-*` name and no other, with no `update-types` or
+`dependency-type` limit; it excludes those names from cooldown; and it sets no `versioning-strategy: lockfile-only`, no
+`open-pull-requests-limit: 0` and no `allow` list that leaves a fleet name out. It ignores no fleet name by a pattern, and a
+single fleet name only for a package of its own workspace or a client package this section names below. Dependabot then opens one
+pull request per such entry that moves only the fleet pins. Dependabot cannot move: the commit pin of a host installed without a
+lock; two distributions of one repository and tag that pin each other exactly (webauth and webauth-testing); a client package
+whose repository tags its app releases in the same `v` stream (`overnightworks-speech-client` and `overnightworks-video-client`,
+which a host therefore ignores by name); and hal's appkit wheel. These pins move through the releasing head's work item, as does
+every pin a release's library range forces to move together with another fleet pin.
+
 Covered are every fleet repository that depends on a fleet package, library or host. The trigger is now for a new
-dependency, and an existing pin converts at its repository's next release. A deviation is asked as marketplace
+dependency; an existing pin converts, and the Dependabot entry is set, in the repository's pin item for the quality release that
+first checks them. A deviation is asked as marketplace
 `docs/standards.md` says and recorded here, at the owner, overnightworks/quality.
 
 ## quality's own release

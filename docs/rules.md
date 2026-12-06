@@ -2842,10 +2842,11 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 
 `fleet-source` reads every tracked `uv.lock`, the root one and each nested one, offline.
 
-- SOURCE-1: A `[[package]]` whose canonical name starts with `overnightworks-` and whose `source` is `registry` is a `from
-  index` finding at the lock's tracked path, one per package and lock, its fact the package, its version and the index, its
-  fix the git tag pin ([the standard](release.md#depending-on-a-fleet-package)).
-- SOURCE-2: A `git`, `url`, `editable`, `virtual`, `directory` or `path` source is allowed,
+- SOURCE-1: A `[[package]]` named `overnightworks-*` whose `source` is `registry` is a `from index` finding at the lock's
+  tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form ([the
+  standard](release.md#depending-on-a-fleet-package)).
+- SOURCE-2: A `git` source at a tag or a commit (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
+  is allowed,
 - SOURCE-3: and a package outside the prefix is not read further.
 - SOURCE-4: A lock that is not UTF-8 TOML or whose packages are not a list of tables, a fleet package without a `source` and
   a source of another kind are exit `2`, so a future uv never reads green.
@@ -2855,10 +2856,38 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 - SOURCE-7: The row's extent is the locks read, and a repository without a `uv.lock` is clean at `0`; the rule is on for
   every repository, and the lock's content decides whether it judges anything.
 
-It does not check that a `git` source is a tag rather than a branch, nor the host of a `url` source: the lock pins the
-resolved commit or a hash either way, and a reviewer reads the rest.
+The form and the entry below are enforced with no report-only stage, and nothing silences them. The rule does not check the
+host of a `url` source, a library's declared range, a source's dev-group scope or the shape of a host's inline table (a
+sub-table `[tool.uv.sources.<name>]` passes, and a commit pin passes in a host that is installed without a lock): the lock
+pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages are ignored by name
+because their repositories tag app releases in the same `v` stream as the package.
 
 - SOURCE-8: It judges independently of `advisory`, so neither refuses the other.
+- SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=` or a `?rev=` of a 40-character lowercase hex
+  commit; uv records `?rev=` for an inline `@ref` and for `rev =`.
+- SOURCE-10: Any other `?rev=`, a `?branch=` and no ref are an `unpinned` finding at the lock's tracked path, one per package
+  and lock, its fix the sources form.
+- SOURCE-11: **The entry.** A lock with a fleet package from a `?tag=` source needs one Dependabot `uv` entry in
+  `.github/dependabot.yml` whose `directory` or `directories` cover the lock's directory (`/`, `*` for one folder name,
+  `**` for any folders).
+- SOURCE-12: Without the file, or with no entry for a lock, one `missing` finding at the file with no line names the
+  directories, its fix the entry or the file.
+- SOURCE-13: An entry that covers such a lock is judged: one `missing` finding at its line, one clause per breach, naming
+  the standard. A lock with commit pins only, and an entry whose locks hold no `?tag=` source, are not judged.
+- SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
+- SOURCE-15: Its first group holds `overnightworks-*` and no other name, with no `update-types`, `dependency-type` or
+  `exclude-patterns` that leave a fleet name of its locks out.
+- SOURCE-16: No cooldown holds a fleet name of its locks (DEPENDABOT-5).
+- SOURCE-17: It sets no `versioning-strategy: lockfile-only` and no `open-pull-requests-limit: 0`, and an `allow` list
+  matches every fleet name of its locks by a `dependency-name`.
+- SOURCE-18: **The ignore.** It ignores no fleet name by a pattern: a `dependency-name` with `*` that matches a fleet name of
+  its locks or `overnightworks-*`.
+- SOURCE-19: It ignores a single fleet name only for a package of its own workspace (a lock package from an `editable`,
+  `virtual`, `directory` or `path` source), or for `overnightworks-speech-client` or `overnightworks-video-client`.
+- SOURCE-20: A `.github/dependabot.yml` this rule reads that is no YAML, or whose alias or merge key could hide what it
+  reads, is exit `2` naming the file.
+- SOURCE-21: A `directory` or `directories` item that does not start with `/` or holds `?`, `[`, `]`, `{` or `}` is exit
+  `2`, never green.
 
 It first ships in v0.21.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 
@@ -3066,7 +3095,7 @@ values and runs no logging analysis of its own; a rule's wording and its gaps ar
   pinned below that release shows `not in <tag>` in the fleet matrix's column, and from v0.23.0 on the cell reads `report-only` (FLEET-18).
   The matrix has no coverage signal for it: every repository whose pin has the rule reads `report-only`, covered or not.
 
-Not judged: the standard's "a released logline tag" (`fleet-source` tells no tag from a branch, SOURCE-2).
+Not judged: the standard's "a released logline tag" (`fleet-source` tells a tag from a branch, not a released tag from another, SOURCE-9).
 
 - CHECK-4: Every rule is judged, even when another cannot be,
 - CHECK-5: and gives one verdict: clean, findings, unparsable, or

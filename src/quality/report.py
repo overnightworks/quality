@@ -224,6 +224,7 @@ class FindingEvent(StrEnum):
     AFFECTED = "affected"
     CONFLICT = "conflict"
     FROM_INDEX = "from index"
+    UNPINNED = "unpinned"
     UNSHUFFLED = "unshuffled"
     UNSEEDED = "unseeded"
     SECRET = "secret"

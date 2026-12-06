@@ -1,8 +1,12 @@
+from pathlib import Path
+from textwrap import indent
+
 import pytest
 
-from quality.report import FindingEvent
+from quality import checkout
+from quality.report import Example, FindingEvent
 from quality.rules import Rule
-from tests.support.check import check_result, refusals, rule_findings
+from tests.support.check import assert_finding_vocabulary, check_result, fix_label_and_lines, refusals, rule_findings
 from tests.support.git_repositories import git
 
 pytestmark = pytest.mark.integration
@@ -11,8 +15,12 @@ INDEX = 'registry = "https://pypi.org/simple"'
 WHEEL_URL = (
     "https://github.com/overnightworks/design/releases/download/v1.2.0/overnightworks_design-1.2.0-py3-none-any.whl"
 )
+COMMIT = "0123456789abcdef" * 2 + "01234567"
+REPOSITORY = "https://github.com/overnightworks/logline"
+TAG = f'git = "{REPOSITORY}?tag=v0.2.1#{COMMIT}"'
+DEPENDABOT = checkout.DEPENDABOT_CONFIG
 SOURCES = {
-    "git": 'git = "https://github.com/overnightworks/logline?rev=v0.2.1#0123456789abcdef"',
+    "git": f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"',
     "url": f'url = "{WHEEL_URL}"',
     "editable": 'editable = "."',
     "virtual": 'virtual = "."',
@@ -27,6 +35,12 @@ def lock(name: str, source: str | None, version: str = "0.2.1") -> str:
     return f'version = 1\n\n[[package]]\nname = "{name}"\nversion = "{version}"\n{resolved}'
 
 
+def lock_of(sources: dict[str, str]) -> str:
+    """A uv.lock of the packages, each named with its source (a TOML inline table body)."""
+    packages = "".join(f'\n[[package]]\nname = "{name}"\nversion = "0.2.1"\nsource = {{ {source} }}\n' for name, source in sources.items())
+    return f"version = 1\n{packages}"
+
+
 def findings_of(files: dict[str, str], build_repo):
     return rule_findings(build_repo(files), Rule.FLEET_SOURCE)
 
@@ -36,7 +50,16 @@ def test_a_fleet_package_resolved_from_an_index_is_a_finding_at_its_lock(build_r
     (finding,) = findings_of({"uv.lock": lock("overnightworks-logline", INDEX)}, build_repo)
     assert (finding.path, finding.event) == ("uv.lock", FindingEvent.FROM_INDEX)
     assert all(word in finding.fact for word in ("overnightworks-logline", "0.2.1", "https://pypi.org/simple"))
-    assert "git+https://github.com/overnightworks/" in str(finding.fix)
+    assert_the_sources_form(finding.fix)
+
+
+def assert_the_sources_form(fix: object) -> None:
+    """The fix is the host's `[tool.uv.sources]` table with a git tag, and names the standard."""
+    assert isinstance(fix, Example)
+    assert "Depending on a fleet package" in fix.label
+    assert fix.lines[0] == "[tool.uv.sources]"
+    assert 'git = "https://github.com/overnightworks/' in fix.lines[1]
+    assert 'tag = "v' in fix.lines[1]
 
 
 def test_a_nested_lock_names_its_tracked_path(build_repo):
@@ -47,7 +70,7 @@ def test_a_nested_lock_names_its_tracked_path(build_repo):
 
 @pytest.mark.parametrize("kind", SOURCES)
 def test_a_fleet_package_from_any_source_but_an_index_is_clean(build_repo, kind):
-    """SOURCE-2: a git, url, editable, virtual, directory or path source is allowed."""
+    """SOURCE-2: a git source at a commit, a url, editable, virtual, directory or path source is allowed."""
     assert findings_of({"uv.lock": lock("overnightworks-design", SOURCES[kind])}, build_repo) == []
 
 
@@ -139,3 +162,222 @@ def test_the_advisory_rule_judges_when_the_rule_cannot(build_repo):
     reasons = refusals(build_repo({"uv.lock": lock("overnightworks-logline", None)}))
     assert Rule.FLEET_SOURCE in reasons
     assert Rule.ADVISORY not in reasons
+
+
+@pytest.mark.parametrize(
+    ("source", "fact"),
+    [
+        pytest.param(f'git = "{REPOSITORY}?rev=v1.2.3#{COMMIT}"', "revision v1.2.3", id="an inline pin by a tag, which the lock records as a revision"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT[:39]}#{COMMIT}"', f"revision {COMMIT[:39]}", id="a revision one character short of a commit"),
+        pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "branch main", id="a branch"),
+        pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "no ref", id="no ref"),
+    ],
+)
+def test_a_fleet_git_source_that_is_neither_a_tag_nor_a_commit_is_an_unpinned_finding_at_its_lock(build_repo, source, fact):
+    """SOURCE-10: any `rev` that is not 40 hex, a `branch` and no ref are `unpinned`, once per package and lock, the fix the sources form."""
+    (finding,) = findings_of({"uv.lock": lock("overnightworks-logline", source)}, build_repo)
+    assert (finding.path, finding.line, finding.event) == ("uv.lock", None, FindingEvent.UNPINNED)
+    assert fact in finding.fact
+    assert_the_sources_form(finding.fix)
+    assert_finding_vocabulary(finding)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(TAG, id="a tag"),
+        pytest.param(f'git = "{REPOSITORY}?subdirectory=packages/x&tag=v0.2.1#{COMMIT}"', id="a tag of a package outside the root"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"', id="a commit of 40 hex characters"),
+    ],
+)
+def test_a_fleet_git_source_at_a_tag_or_a_commit_has_no_form_finding(build_repo, source):
+    """SOURCE-9: a `?tag=` source and a `?rev=` of a 40-character commit pass the form."""
+    repo = build_repo({"uv.lock": lock("overnightworks-logline", source)})
+    assert [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.event is FindingEvent.UNPINNED] == []
+
+
+def test_a_package_outside_the_fleet_prefix_from_a_branch_is_not_read(build_repo):
+    """SOURCE-3: the form is judged for packages named overnightworks-* only."""
+    assert findings_of({"uv.lock": lock("pyyaml", f'git = "{REPOSITORY}?branch=main#{COMMIT}"')}, build_repo) == []
+
+
+def test_each_package_of_a_lock_with_a_wrong_form_is_its_own_finding(build_repo):
+    """SOURCE-10: one finding per package and lock."""
+    branch = f'git = "{REPOSITORY}?branch=main#{COMMIT}"'
+    files = {"uv.lock": lock_of({"overnightworks-logline": branch, "overnightworks-design": branch})}
+    assert len(findings_of(files, build_repo)) == 2
+
+
+UV_ENTRY = {
+    "directory": "directory: /\n",
+    "schedule": 'schedule:\n  interval: cron\n  cronjob: "0 5 * * *"\n',
+    "groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n',
+    "cooldown": 'cooldown:\n  default-days: 7\n  exclude:\n    - "overnightworks-*"\n',
+}
+ENTRY_LINE = 3
+GITHUB_ACTIONS_ENTRY = "  - package-ecosystem: github-actions\n    directory: /\n"
+CLIENT = "overnightworks-speech-client"
+
+
+def dependabot(**changes: str | None) -> str:
+    """A `.github/dependabot.yml` whose one `uv` entry holds the compliant sections, each replaced or, with None, dropped by `changes`."""
+    sections = {**UV_ENTRY, **changes}
+    return "version: 2\nupdates:\n  - package-ecosystem: uv\n" + indent("".join(text for text in sections.values() if text), "    ")
+
+
+def tag_lock_repo(build_repo, text: str | None, lock_text: str | None = None) -> Path:
+    files = {"uv.lock": lock_text or lock("overnightworks-logline", TAG)}
+    return build_repo(files if text is None else {**files, DEPENDABOT: text})
+
+
+def entry_findings(repo: Path):
+    return [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.path == DEPENDABOT]
+
+
+BREACHES = [
+    pytest.param({"schedule": "schedule:\n  interval: daily\n"}, "does not update every day of the week", id="daily"),
+    pytest.param({"schedule": "schedule:\n  interval: weekly\n"}, "does not update every day of the week", id="weekly"),
+    pytest.param({"schedule": 'schedule:\n  interval: cron\n  cronjob: "0 5 * * 1"\n'}, "does not update every day of the week", id="a cron on one weekday"),
+    pytest.param({"cooldown": "cooldown:\n  default-days: 7\n"}, "in a cooldown", id="no cooldown exclusion of the fleet names"),
+    pytest.param({"groups": None}, "no first group", id="no group"),
+    pytest.param(
+        {"groups": 'groups:\n  tools:\n    patterns:\n      - "pytest*"\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'},
+        "no first group", id="the fleet group not first",
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n      - "pytest"\n'}, "no first group", id="a non-fleet name in the fleet group"
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "*"\n'}, "no first group", id="a group of every name"
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    update-types:\n      - patch\n'}, "no first group", id="update-types on the group"
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    dependency-type: production\n'}, "no first group", id="dependency-type on the group"
+    ),
+    pytest.param({"strategy": "versioning-strategy: lockfile-only\n"}, "lockfile-only", id="lockfile-only"),
+    pytest.param({"limit": "open-pull-requests-limit: 0\n"}, "open-pull-requests-limit", id="no pull requests"),
+    pytest.param({"allow": "allow:\n  - dependency-name: pytest\n"}, "allow list", id="an allow list without the fleet"),
+    pytest.param({"ignore": 'ignore:\n  - dependency-name: "overnightworks-*"\n'}, "by a pattern", id="a prefix ignore"),
+    pytest.param({"ignore": 'ignore:\n  - dependency-name: "*"\n'}, "by a pattern", id="an ignore of every name"),
+    pytest.param({"ignore": "ignore:\n  - dependency-name: overnightworks-logline\n"}, "neither a package of its own workspace", id="a name ignore of a package that is no workspace member"),
+]
+
+
+@pytest.mark.parametrize(("changes", "fact"), BREACHES)
+def test_a_uv_entry_that_breaches_the_standard_is_one_finding_at_its_line(build_repo, changes, fact):
+    """SOURCE-13, SOURCE-14, SOURCE-15, SOURCE-16, SOURCE-17, SOURCE-18, SOURCE-19: each way an entry stops the fleet pins from moving is one `missing` finding at the entry's line, naming the standard."""
+    (finding,) = entry_findings(tag_lock_repo(build_repo, dependabot(**changes)))
+    assert (finding.line, finding.event) == (ENTRY_LINE, FindingEvent.MISSING)
+    assert fact in finding.fact
+    label, _ = fix_label_and_lines(finding)
+    assert "Depending on a fleet package" in label
+    assert_finding_vocabulary(finding)
+
+
+def test_an_entry_with_several_breaches_names_each_in_one_finding(build_repo):
+    """SOURCE-13: the entry's finding holds one clause per breach."""
+    changes = {"schedule": "schedule:\n  interval: daily\n", "strategy": "versioning-strategy: lockfile-only\n"}
+    (finding,) = entry_findings(tag_lock_repo(build_repo, dependabot(**changes)))
+    assert "every day" in finding.fact
+    assert "lockfile-only" in finding.fact
+
+
+@pytest.mark.parametrize(
+    ("text", "lock_text"),
+    [
+        pytest.param(dependabot(), None, id="the compliant entry"),
+        pytest.param(dependabot(strategy="versioning-strategy: auto\n", limit="open-pull-requests-limit: 5\n"), None, id="auto strategy and a pull request limit"),
+        pytest.param(dependabot(allow='allow:\n  - dependency-name: "overnightworks-*"\n'), None, id="an allow list of the fleet"),
+        pytest.param(dependabot(ignore="ignore:\n  - dependency-name: pytest\n"), None, id="an ignore of a name outside the fleet"),
+        pytest.param(
+            dependabot(ignore="ignore:\n  - dependency-name: overnightworks-app\n"),
+            lock_of({"overnightworks-logline": TAG, "overnightworks-app": 'editable = "."'}),
+            id="an ignore of a package of its own workspace",
+        ),
+        pytest.param(
+            dependabot(ignore=f"ignore:\n  - dependency-name: {CLIENT}\n"),
+            lock_of({"overnightworks-logline": TAG, CLIENT: f'git = "{REPOSITORY}?tag=v0.2.1#{COMMIT}"'}),
+            id="an ignore of a client package, by name",
+        ),
+        pytest.param(dependabot(directory="directories:\n  - /\n  - /service\n"), None, id="directories"),
+        pytest.param(dependabot(directory='directories:\n  - "/**"\n'), None, id="directories with every folder"),
+        pytest.param(f"version: 2\nupdates:\n{GITHUB_ACTIONS_ENTRY}" + dependabot().split("updates:\n")[1], None, id="a github-actions entry beside it"),
+    ],
+)
+def test_a_uv_entry_that_follows_the_standard_is_clean(build_repo, text, lock_text):
+    """SOURCE-11, SOURCE-19: the compliant entry, an own-workspace or client ignore and the other ways to name the directory are clean."""
+    assert rule_findings(tag_lock_repo(build_repo, text, lock_text), Rule.FLEET_SOURCE) == []
+
+
+def test_a_lock_with_a_tag_and_no_dependabot_file_is_one_finding_with_the_whole_file(build_repo):
+    """SOURCE-12: no tracked `.github/dependabot.yml` is a finding at the file with no line, its fix the file."""
+    (finding,) = entry_findings(tag_lock_repo(build_repo, None))
+    assert (finding.line, finding.event, "no tracked" in finding.fact) == (None, FindingEvent.MISSING, True)
+    _, lines = fix_label_and_lines(finding)
+    assert lines[:3] == ("version: 2", "updates:", "  - package-ecosystem: uv")
+
+
+@pytest.mark.parametrize(
+    ("text", "covers"),
+    [
+        pytest.param(f"version: 2\nupdates:\n{GITHUB_ACTIONS_ENTRY}", "/", id="no uv entry"),
+        pytest.param(dependabot(directory="directory: /service\n"), "/", id="an entry of another directory"),
+    ],
+)
+def test_a_lock_no_uv_entry_covers_is_one_finding_with_the_entry_to_add(build_repo, text, covers):
+    """SOURCE-11, SOURCE-12: a lock with a fleet tag needs an entry that covers its directory; the finding has no line and its fix is the entry."""
+    (finding,) = entry_findings(tag_lock_repo(build_repo, text))
+    assert (finding.line, finding.event) == (None, FindingEvent.MISSING)
+    assert f"covers the uv.lock of {covers}" in finding.fact
+    label, lines = fix_label_and_lines(finding)
+    assert "Depending on a fleet package" in label
+    assert f"  directory: {covers}" in lines
+
+
+def test_a_nested_lock_a_directory_does_not_cover_is_a_finding_while_the_root_lock_is_covered(build_repo):
+    """SOURCE-11: `directory: /` covers the root lock only; the nested lock is named by its directory."""
+    repo = build_repo({"uv.lock": lock("overnightworks-logline", TAG), "service/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: dependabot()})
+    (finding,) = entry_findings(repo)
+    assert finding.fact.endswith("covers the uv.lock of /service")
+
+
+@pytest.mark.parametrize("directories", ['  - "/service"', '  - "/*"', '  - "/**"'])
+def test_a_nested_lock_a_directories_pattern_covers_is_clean(build_repo, directories):
+    """SOURCE-11: `directories` names a folder, a folder name with `*` or any folder with `**`."""
+    text = dependabot(directory=f"directories:\n  - /\n{directories}\n")
+    repo = build_repo({"uv.lock": lock("overnightworks-logline", TAG), "service/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: text})
+    assert entry_findings(repo) == []
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"uv.lock": lock("overnightworks-logline", f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"')}, id="a lock with only commit pins and no dependabot file"),
+        pytest.param(
+            {
+                "uv.lock": lock("overnightworks-logline", f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"'),
+                DEPENDABOT: dependabot(schedule="schedule:\n  interval: daily\n", ignore='ignore:\n  - dependency-name: "overnightworks-*"\n'),
+            },
+            id="a prefix ignore beside a lock with only commit pins",
+        ),
+        pytest.param({"uv.lock": lock("overnightworks-logline", INDEX)}, id="an index source, judged by its own finding"),
+    ],
+)
+def test_a_lock_without_a_fleet_tag_needs_no_uv_entry(build_repo, files):
+    """SOURCE-13: an entry whose locks hold no fleet tag source is outside the rule."""
+    assert entry_findings(build_repo(files)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        pytest.param("updates: [\n", DEPENDABOT, id="a dependabot file that is no YAML"),
+        pytest.param(dependabot(directory="directory: src\n"), "the directory src is a form quality cannot read", id="a directory without its leading slash"),
+        pytest.param(dependabot(directory="directories:\n  - /s?c\n"), "the directory /s?c is a form quality cannot read", id="a directory glob quality does not read"),
+    ],
+)
+def test_a_dependabot_file_quality_cannot_read_refuses_the_rule(build_repo, text, reason):
+    """SOURCE-20, SOURCE-21: a file that is no YAML and a directory form quality does not read are exit 2, never clean."""
+    assert reason in refusals(tag_lock_repo(build_repo, text))[Rule.FLEET_SOURCE]
