@@ -1203,7 +1203,7 @@ It applies these rules:
   - PRINT-13: and no file directive clears an S code.
 
   The owner line is a tool directive, so it does not satisfy `script-header`: a script keeps its comment or docstring
-  first and the owner below it, as `scripts/verify_release.py` does.
+  first and the owner below it.
 
   - PRINT-14: Each honoured owner stands as a [row](output.md#notes) under the `code` row, after its findings, `·
     scripts/verify_release.py:14  allowed  output owner · <reason>`,
