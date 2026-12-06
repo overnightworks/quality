@@ -90,7 +90,7 @@ sequenceDiagram
     participant Output as output.py
     Door->>Pin: the release that judges here
     alt another commit
-        Pin->>uv: prepare (a recorded release offline, else tag query and fetch), then exec the release's quality
+        Pin->>uv: prepare (tag query once, then a cached environment or the release's wheel set installed; a release before v0.31.0 built from git), then exec the release's quality
     end
     Door->>Check: named areas, or all
     loop each selected area, in Area's order
@@ -113,7 +113,7 @@ manifest's version. ruff and zizmor are dependencies of quality's package, found
 
 ## 4. Deployment View
 
-A person installs quality with `uv tool install` from a tag ([README](../README.md#install)). A caller's CI runs the
+A person installs quality from a release's wheel set ([README](../README.md#install)). A caller's CI runs the
 reusable `gate.yml` at the tag it pins; its caller contract stands in [gate](gate.md), and each of its jobs calls the
 install action `.github/actions/install` of the same commit through `$/`, which installs that release's wheel set from
 its hashes and the three mise scanners from `src/quality/mise/`; quality's own gate and CI install their checkout from
@@ -126,8 +126,8 @@ CI-time file to the repository's GitHub Pages with `pages: write` and `id-token:
 isolation, held to the backends the lock pins by hash, by a script that runs in an empty environment and never syncs the project, and a `requirements.txt` naming every runtime package by its hashes) and runs
 `scripts/verify_release.py` in the environment the set installs into; its tag job publishes the set and calls `release-tag.yml` and is the only job that writes to the repository
 ([release](release.md)). `image.yml` is the reusable image build an app's release calls; it pushes to GHCR and attests
-([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which uv prepares into its cache;
-quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
+([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which quality prepares into its
+cache directory, from the release's wheel set, or by uv from git for a release before v0.31.0; quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
 directory.
 
 ## 5. Crosscutting Concepts
@@ -144,7 +144,7 @@ public by design: repository names and numbers, no commit author and no run text
 the Pages permissions in its job only, and the consumer needs no token. A workflow's pin selects which code runs
 locally. The install action works in the runner's temp directory with `uv --no-config`, no cache and no build, so a
 caller's checkout can neither take the installed quality in nor configure it; a checkout is bound to its commit by its
-hash, and a release wheel to its tag by GitHub's immutable release and quality's release run. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
+hash, and a release wheel to its tag by GitHub's immutable release and quality's release run. A pin from v0.31.0 is installed from its release's wheel set, held by the hashes there, and nothing is built; an older pin is still built from git. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
 asked before every fetch, and remembered per machine by a record that only a matched answer writes. That holds for a
 wheel too: one its installer fetched from its own version's download address on quality's release runs as a pinned commit
 only after the same ask, and a wheel from any other address never does. The door reads that

@@ -19,9 +19,9 @@ repository and for the agent that lands a pull request past it.
 
 ## Install
 
-    uv tool install --python 3.14 "overnightworks-quality @ git+https://github.com/overnightworks/quality@<tag or commit sha>"
-
-`--python 3.14` matters because `uv tool install --force` keeps an existing tool environment's older interpreter, which then refuses v0.3.0 or later.
+quality installs from a release's wheel set, the wheels its `requirements.txt` names by hash. On the operator's machines
+platform's `bootstrap:hook` installs it, and in CI `.github/actions/install` does. Where the gate pins another release
+than the installed one, quality prepares that release itself from the release's wheel set and runs as it.
 
 The gitleaks paths (`check`, `check secrets --staged`) need git 2.41 or newer; with an older git they exit `2`.
 
