@@ -1,0 +1,8 @@
+claim_id = "c6a4c2f67f51405b8028272151f33674"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "e0ccc9b8bd128ae035d97c2cb1250cdcb014eab5"
+branch = "claude/issue-1353-release-0-35-0"
+scope = [".github/actions/install/action.yml", "docs/commands.md", "docs/gate.md", "docs/release.md", "docs/rules.md", "src/quality/rules.py", "tests/scripts/test_verify_release.py", "tests/test_fleet_matrix_pins.py"]
+opened_commit = "2bbc9122846aa14d121d1bf8061075149bab39e7"
+whole_reason = "One release: the install action's release line, any release constant and the docs naming what ships move together, or the tag ships a gate that installs the old release."
