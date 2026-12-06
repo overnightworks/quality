@@ -100,11 +100,11 @@ class Scene:
 
     @property
     def environments(self) -> Path:
-        return self.records.parent / "environments"
+        return self.records.parent / pin.ENVIRONMENTS
 
     @property
     def placed(self) -> Path:
-        return self.environments / self.release
+        return pin.release_environment(self.records.parent, self.release)
 
     def staged(self) -> list[str]:
         """What stands in the directory of the environments."""

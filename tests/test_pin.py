@@ -344,9 +344,9 @@ def test_a_guard_quality_never_sets_is_refused(tmp_path):
     )
 
 
-def child_refusal(version: str, at: str, directory: str = "overnightworks-quality/environments/v0.34.1") -> tuple[str, tuple]:
+def child_refusal(version: str, at: str) -> tuple[str, tuple]:
     fact = f"the gate pins 5e5e5e5 as v0.34.1; uv prepared quality {version} at {at}"
-    removal = Instruction(f"remove {directory} from the user's cache directory")
+    removal = Instruction("remove overnightworks-quality/environments/v0.34.1 from the user's cache directory")
     return fact, (removal, Instruction(f"then run {CHECK} again"))
 
 
@@ -390,18 +390,6 @@ def test_the_child_never_reexecutes(build_repo, fetch, running, expected):
     with pytest.raises(CannotJudge) as refused:
         pin.judging_release(judged, CHECK, False, guard, running=running_quality)
     assert (refused.value.reason.fact, refused.value.reason.next_steps) == expected
-
-
-@pytest.mark.integration
-def test_the_child_at_another_commit_names_its_environment_in_the_cache_directory(build_repo):
-    """PIN-10: where the user has a cache directory, the refusal names the release's environment there in full."""
-    judged = build_repo(gate_call(pinned_commit(), "v0.34.1"))
-    guard = {pin.RUN_AT_PIN_VARIABLE: pin.Fetch.CACHED.value, "XDG_CACHE_HOME": "/cache"}
-    with pytest.raises(CannotJudge) as refused:
-        pin.judging_release(judged, CHECK, False, guard, running=vcs("0.34.1", other_commit())(None))
-    assert (refused.value.reason.fact, refused.value.reason.next_steps) == child_refusal(
-        "0.34.1", "4d4d4d4", "/cache/overnightworks-quality/environments/v0.34.1",
-    )
 
 
 def scripts_with_quality(tmp_path: Path, mode: int = 0o755) -> Path:

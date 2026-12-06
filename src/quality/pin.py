@@ -195,7 +195,7 @@ def _at_the_pin(
     at = "an unknown commit" if commit is None else commit[:7]
     fact = f"the gate pins {pin.commit[:7]} as {pin.release}; uv prepared quality {running.version} at {at}"
     cache = process.user_cache_directory(environment)
-    environment_directory = f"{DISTRIBUTION}/{ENVIRONMENTS}/{pin.release}" if cache is None else str(release_environment(cache, pin.release))
+    environment_directory = str(release_environment(Path(DISTRIBUTION) if cache is None else cache, pin.release))
     steps = (Instruction(f"remove {environment_directory} from the user's cache directory"), Instruction(f"then run {command} again"))
     raise CannotJudge(fact, steps)
 
