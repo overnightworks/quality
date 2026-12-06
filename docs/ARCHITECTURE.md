@@ -126,8 +126,8 @@ CI-time file to the repository's GitHub Pages with `pages: write` and `id-token:
 isolation, held to the backends the lock pins by hash, by a script that runs in an empty environment and never syncs the project, and a `requirements.txt` naming every runtime package by its hashes) and runs
 `scripts/verify_release.py` in the environment the set installs into; its tag job publishes the set and calls `release-tag.yml` and is the only job that writes to the repository
 ([release](release.md)). `image.yml` is the reusable image build an app's release calls; it pushes to GHCR and attests
-([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which quality prepares into its
-cache directory, from the release's wheel set, or by uv from git for a release before v0.31.0; quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
+([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which quality prepares
+from the release's wheel set into its cache directory, or by uv from git into uv's cache for a release before v0.31.0; quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
 directory.
 
 ## 5. Crosscutting Concepts

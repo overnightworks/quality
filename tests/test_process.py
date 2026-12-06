@@ -275,7 +275,7 @@ with process.scratch_directory(parent=Path(sys.argv[1])) as scratch:
 
 @pytest.mark.parametrize("ending", [pytest.param(None, id="done"), pytest.param(RuntimeError("stop"), id="an error")])
 def test_a_scratch_directory_under_a_given_parent_is_made_there_and_goes_on_every_exit(tmp_path, ending):
-    """SECRET-30: the directory is made inside the parent, so a rename out of it stays on the parent's filesystem, and
+    """The directory is made inside the parent, so a rename out of it stays on the parent's filesystem, and
     it is gone once the context leaves, by return or by an error."""
     with suppress(RuntimeError), process.scratch_directory(parent=tmp_path) as scratch:
         assert list(tmp_path.iterdir()) == [scratch]
