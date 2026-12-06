@@ -1,0 +1,7 @@
+claim_id = "f065210447f6484b87a4ed64945657fe"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "81bdf0df03649ec4d7381267f5502cc19c2b7696"
+branch = "claude/issue-1327-spec-length-deletions"
+scope = ["docs/rules.md", "src/quality/spec_length.py", "tests/test_spec_length.py"]
+opened_commit = "60c8747cc2e19d585104ed045e3407f9373effa4"
