@@ -114,7 +114,7 @@ def _shingles(stream: list[str]) -> frozenset[int]:
     return frozenset(hash(tuple(stream[start : start + SHINGLE_SIZE])) for start in range(len(stream) - SHINGLE_SIZE + 1))
 
 
-def _functions(path: str, tree: ast.Module) -> Iterator[tuple[Place, FUNCTION_NODES]]:
+def functions(path: str, tree: ast.Module) -> Iterator[tuple[Place, FUNCTION_NODES]]:
     """Every function in source order, named the way the size rule names it."""
     symbols = ratchet.qualified_symbols(tree)
     occurrences: Counter[str] = Counter()
@@ -155,7 +155,7 @@ def units_of(sources: dict[str, bytes], repository: str = "") -> list[Unit]:
     for path, source in sources.items():
         if language_of(path) is not Language.PYTHON or (tree := parsed(path, source)) is None:
             continue
-        for place, function in _functions(path, tree):
+        for place, function in functions(path, tree):
             if (stream := unit_stream(function)) is not None:
                 units.append(Unit(place, function.lineno, _shingles(stream), repository))
     return units

@@ -23,6 +23,12 @@ Commands:
       or could not switch it back.
   report
       Measure every fleet repository: size, debt, the gate release it pins.
+  twins find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]
+      Search the fleet for functions matching words or a reference function.
+  twins diff [BASE] [--json] [--offline]
+      Compare changed functions against the fleet and flag edited twins.
+  twins scan [--json] [--offline]
+      Cluster cross-repo twin functions across the fleet.
 
 Run by the gate, not by people:
   verdict
@@ -227,4 +233,73 @@ Options:
 
 Exit codes: 0 clean or unserved, 1 findings, 2 could not judge,
 130 interrupted.
+"""
+
+TWINS_HELP = """\
+usage: quality twins COMMAND [OPTIONS] [-v]
+
+Search, compare and cluster cross-repo twin functions across local sibling
+clones of the fleet.
+
+Commands:
+  find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]
+      Search the fleet for functions matching words or a reference function.
+  diff [BASE] [--json] [--offline]
+      Compare changed functions against the fleet and flag edited twins.
+  scan [--json] [--offline]
+      Cluster cross-repo twin functions across the fleet.
+
+Options:
+  -h, --help  show this help
+
+Exit codes: 0 answered, 2 could not answer, 130 interrupted.
+"""
+
+TWINS_FIND_HELP = """\
+usage: quality twins find [WORDS ...] [--like FILE[:NAME]]
+       [--json] [--offline] [-v]
+
+Search the fleet's production and test-support functions by words (with
+prefix matching) or by similarity to a reference file or function.
+
+Options:
+  --like FILE[:NAME]  find functions similar to FILE or FILE's NAME
+  --json              write one JSON object on stdout
+  --offline           search local sibling clones without querying GitHub
+  -v                  show the raw scanner output; twins runs no scanner
+  -h, --help          show this help
+
+Exit codes: 0 answered, 2 could not answer, 130 interrupted.
+"""
+
+TWINS_DIFF_HELP = """\
+usage: quality twins diff [BASE] [--json] [--offline] [-v]
+
+Compare functions added or edited since BASE (default: origin/<default branch>)
+against the fleet, and report edited functions that have sibling twins in other
+repositories.
+
+Options:
+  --json      write one JSON object on stdout
+  --offline   search local sibling clones without querying GitHub
+  -v          show the raw scanner output; twins runs no scanner
+  -h, --help  show this help
+
+Exit codes: 0 answered, 2 could not answer, 130 interrupted.
+"""
+
+TWINS_SCAN_HELP = """\
+usage: quality twins scan [--json] [--offline] [-v]
+
+Cluster cross-repo twin functions across the fleet, keeping production and
+test-support pools separate. Online mode refuses behind or missing local
+clones so the full fleet is covered.
+
+Options:
+  --json      write one JSON object on stdout
+  --offline   scan local sibling clones without querying GitHub
+  -v          show the raw scanner output; twins runs no scanner
+  -h, --help  show this help
+
+Exit codes: 0 answered, 2 could not answer, 130 interrupted.
 """

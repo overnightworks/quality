@@ -3,7 +3,7 @@
 Ruled by the operator.
 
 Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
-`quality report`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
+`quality report`, `quality twins`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
 
 ## Help and wrong invocations
 
@@ -811,6 +811,40 @@ zizmor (the `workflow-security` rule) and ruff (`python-security`, `python-print
 Ruled by the operator: quality builds the logic and the process itself and never a specialist scanner (language
 linters and test runners, gitleaks, osv-scanner, mutation tools); the scanners it uses run pinned underneath the one
 door (SCANNER-5).
+
+## `quality twins`
+
+Search, compare and cluster cross-repository twin functions across local sibling clones of the fleet:
+
+- `quality twins find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]` searches indexed production and
+  test-support functions by words (with common-prefix matching of 4 or more characters) or by similarity to a
+  reference file or named function. Passing both `WORDS` and `--like`, or neither, refuses with exit `2`.
+- `quality twins diff [BASE] [--json] [--offline]` compares functions added or edited since `BASE` (default: the
+  repository's own `origin/<default branch>`) against the fleet, excluding each function's earlier version, and
+  reports edited functions that have sibling twins in other repositories.
+- `quality twins scan [--json] [--offline]` clusters cross-repository twin functions into connected components with
+  deterministic short SHA-256 cluster IDs, file roll-ups, score ranges and top shared terms. Production (`prod`) and
+  test-support (`support`: files under `support/` or `conftest.py`) pools are never mixed.
+
+**Discovery and freshness.** Sibling clones are discovered in the directory holding the repository's main checkout
+(`.parent.parent` of `git rev-parse --git-common-dir`), working identically from main checkouts and linked worktrees,
+and deduplicated by `owner/repo`. The fleet comes from `quality/fleet.toml` when present, otherwise from the current
+repository's `origin` owner. Online (default), one `gh api graphql` call reads public, non-archived, non-fork
+repositories, their default branches and tip commits: `scan` refuses missing or behind local clones with exit `2` and
+fetch commands, while `find` and `diff` warn in the header or JSON and continue. `--offline` scans matching sibling
+checkouts locally using `refs/remotes/origin/HEAD` (falling back to `main`) and reports `checked: offline`.
+
+**Extraction, cache and output.** Python functions are extracted through `clones.functions` after docstring stripping
+and script functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) through `ratchet_scripts.script_functions`, keeping
+functions with at least 12 non-blank body lines and 20 tokens; regular test files and other file suffixes are not
+searched. Files declared under `[[size.generated]]` in a
+repository's `quality/config.toml` are skipped leniently (unknown keys ignored; unreadable configs and source files
+are counted in `unread`). Each hit carries a package label (`overnightworks-*` from its `pyproject.toml` or
+`package.json`, or `app`). Extracted features are cached atomically per repository by blob SHA and extractor
+fingerprint under `<user cache>/overnightworks-quality/twins/`. Human output prints `checked:`, `not searched:` and
+`unread:` headers, package labels and `shared:` terms; `--json` writes one JSON object on stdout (including
+`{"ok": false, "reason": ..., "next": [...]}` on operational refusals). Exit codes: `0` answered, `2` could not
+answer, `130` interrupted.
 
 ## `quality merge`
 

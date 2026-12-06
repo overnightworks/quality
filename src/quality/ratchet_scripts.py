@@ -41,10 +41,11 @@ _ANALYZER = _StrictFileAnalyzer(lizard.analyze_file.processors)
 
 @dataclass(frozen=True)
 class ScriptFunction:
-    """A named function as lizard names it, with its first line, length and CCN (a callback's branches included)."""
+    """A named function as lizard names it, with its first line, last line, length and CCN (a callback's branches included)."""
 
     name: str
     line: int
+    end_line: int
     lines: int
     ccn: int
 
@@ -65,7 +66,13 @@ def script_functions(suffix: str, text: str) -> list[ScriptFunction]:
             branches[holder] += callback.cyclomatic_complexity - 1
     order = sorted(range(len(named)), key=lambda index: named[index].start_line)
     return [
-        ScriptFunction(named[index].name, named[index].start_line, named[index].length, named[index].cyclomatic_complexity + branches[index])
+        ScriptFunction(
+            named[index].name,
+            named[index].start_line,
+            named[index].end_line,
+            named[index].length,
+            named[index].cyclomatic_complexity + branches[index],
+        )
         for index in order
     ]
 
