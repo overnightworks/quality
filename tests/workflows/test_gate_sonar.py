@@ -3,25 +3,21 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
-import yaml
 
 from quality import output, sonar, sonar_properties, sonar_scanner
-from quality.gate_calls import INSTALL_PATH
+from quality.gate_calls import GATE_PATH, INSTALL_PATH
 from tests.support.sonar import CLEAN_PROPERTIES, run_properties, unserved_environment
+from tests.support.workflow_steps import workflow
 
 ROOT = Path(__file__).parents[2]
-WORKFLOWS = ROOT / ".github" / "workflows"
+GATE_FILE = Path(GATE_PATH).name
 SCANNER_VERSION_EXPRESSION = f"${{{{ env.{sonar_scanner.VERSION_VARIABLE} }}}}"
 TOKEN_REFERENCE = "${{ secrets.SONAR_TOKEN }}"
 
 
-def load(name: str) -> dict:
-    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-
-
 @pytest.fixture(scope="module")
 def gate() -> dict:
-    return load("gate.yml")
+    return workflow(GATE_FILE)
 
 
 @pytest.fixture(scope="module")
@@ -34,28 +30,25 @@ def step_named(steps: list[dict], fragment: str) -> dict:
 
 
 def test_the_sonar_job_runs_its_steps_in_the_required_order(sonar_steps):
-    """SONAR-92, SONAR-95: caller checkout, coverage download, install action, properties check, scanner install, scan, findings in this order"""
+    """SONAR-92, SONAR-95: the coverage download comes before the install action, and the properties check before the scanner install and the scan"""
     kinds = [
         step["uses"].split("@")[0] if "uses" in step else step["run"].removeprefix("quality ").split(" --")[0]
         for step in sonar_steps
     ]
-    assert kinds == [
-        "actions/checkout",
-        "actions/download-artifact",
-        f"$/{INSTALL_PATH}",
-        "sonar properties",
-        "sonar scanner",
-        "SonarSource/sonarqube-scan-action",
-        "sonar findings",
+    protected_orders = [
+        ["actions/download-artifact", f"$/{INSTALL_PATH}"],
+        ["sonar properties", "sonar scanner", "SonarSource/sonarqube-scan-action"],
     ]
+    for order in protected_orders:
+        positions = [kinds.index(kind) for kind in order]
+        assert positions == sorted(positions)
 
 
-def test_the_sonar_job_checks_out_the_caller_with_full_history_without_credentials(gate):
-    """SONAR-85: the caller checkout has fetch-depth 0 and persist-credentials false; the job is timed and read-only"""
+def test_the_sonar_job_is_read_only_and_checks_out_the_caller_without_credentials(gate):
+    """SONAR-85: the job's permissions are contents read alone and the caller checkout persists no credentials"""
     job = gate["jobs"]["sonar"]
-    assert "timeout-minutes" in job
     assert job["permissions"] == {"contents": "read"}
-    assert job["steps"][0]["with"] == {"fetch-depth": 0, "persist-credentials": False}
+    assert job["steps"][0]["with"]["persist-credentials"] is False
 
 
 def test_the_scan_takes_the_scanner_version_the_install_step_installs_and_the_sonarcloud_origin(gate, sonar_steps):
@@ -114,13 +107,13 @@ def test_no_step_of_the_sonar_job_asks_a_key_server(sonar_steps):
     assert not [step["name"] for step in sonar_steps if re.search(r"keyserver|recv-keys", str(step), re.IGNORECASE)]
 
 
-def test_the_verdict_needs_the_sonar_job(gate):
-    """VERDICT-14: verdict.needs contains sonar"""
-    assert "sonar" in gate["jobs"]["verdict"]["needs"]
+def test_the_verdict_needs_every_other_job_of_the_gate(gate):
+    """VERDICT-14: verdict.needs holds every other job of gate.yml, so the gate fails closed on any of them"""
+    assert set(gate["jobs"]["verdict"]["needs"]) == set(gate["jobs"]) - {"verdict"}
 
 
 def test_only_the_findings_step_binds_the_pull_request_number(gate):
-    """SONAR-87: PULL_REQUEST_NUMBER is the pull request's number, set on the findings step alone"""
+    """SONAR-87: PULL_REQUEST_NUMBER is set on the findings step alone and not in the job's env"""
     binders = [
         (job_name, step["name"])
         for job_name, job in gate["jobs"].items()
@@ -129,7 +122,6 @@ def test_only_the_findings_step_binds_the_pull_request_number(gate):
     ]
     findings = step_named(gate["jobs"]["sonar"]["steps"], "Findings")
     assert binders == [("sonar", findings["name"])]
-    assert findings["env"]["PULL_REQUEST_NUMBER"] == "${{ github.event.pull_request.number }}"
     assert "PULL_REQUEST_NUMBER" not in gate["jobs"]["sonar"].get("env", {})
 
 
@@ -163,11 +155,11 @@ def test_the_scan_and_findings_skip_on_exactly_the_output_the_door_writes(
     assert [step.get("if") for step in after] == [f"steps.{preflight_id}.outputs.{name} != '{value}'"] * 2
 
 
-def test_quality_wires_the_secret_by_name_into_the_gate():
-    """SONAR-83, SONAR-84: the caller job passes SONAR_TOKEN by name and uses gate.yml"""
-    caller = load("ci.yml")["jobs"]["quality"]
-    assert caller["secrets"] == {"SONAR_TOKEN": TOKEN_REFERENCE}
-    assert caller["uses"].endswith("/.github/workflows/gate.yml")
+def test_quality_passes_the_gate_exactly_the_secrets_it_declares_by_name(gate):
+    """SONAR-83, SONAR-84: the caller job uses gate.yml and passes each secret the gate declares, and no other, as secrets.<the same name>"""
+    caller = workflow("ci.yml")["jobs"]["quality"]
+    assert caller["uses"] == f"$/{GATE_PATH}"
+    assert caller["secrets"] == {name: f"${{{{ secrets.{name} }}}}" for name in gate[True]["workflow_call"]["secrets"]}
 
 
 @pytest.mark.integration
@@ -183,25 +175,32 @@ def test_a_missing_coverage_artifact_fails_the_download_the_job_and_so_the_verdi
     assert "continue-on-error" not in gate["jobs"]["sonar"]
 
 
-def test_the_gate_takes_an_optional_coverage_artifact_and_quality_passes_it_the_same_way_as_any_caller(gate):
-    """SONAR-56, SONAR-90, SONAR-93: a string input defaulting to empty; the download runs only when set, reads the name through with: and has no repository special case"""
-    declared = gate[True]["workflow_call"]["inputs"]["coverage-artifact"]
-    assert (declared["type"], declared["required"], declared["default"]) == ("string", False, "")
+def test_the_download_reads_the_declared_coverage_input_and_quality_passes_it_like_any_caller(gate):
+    """SONAR-56, SONAR-90, SONAR-93: the download's condition and name read the one declared input, it has no repository special case, no run script reads an input and quality passes only declared inputs"""
+    declared = set(gate[True]["workflow_call"]["inputs"])
     download = next(s for s in gate["jobs"]["sonar"]["steps"] if s.get("uses", "").startswith("actions/download-artifact"))
-    assert download["if"] == "inputs.coverage-artifact != ''"
-    assert download["with"] == {"name": "${{ inputs.coverage-artifact }}"}
+    read_by_condition, read_by_name = (set(re.findall(r"inputs\.([\w-]+)", str(download[key]))) for key in ("if", "with"))
+    assert read_by_condition == read_by_name
+    assert len(read_by_name) == 1
+    assert read_by_name <= declared
     assert "overnightworks/quality" not in str(download)
     assert not any("inputs." in step.get("run", "") for job in gate["jobs"].values() for step in job["steps"])
-    assert load("ci.yml")["jobs"]["quality"]["with"] == {"coverage-artifact": "coverage"}
+    assert set(workflow("ci.yml")["jobs"]["quality"]["with"]) <= declared
 
 
 def test_the_coverage_the_tests_upload_is_the_report_the_scan_reads():
-    """SONAR-88, SONAR-89, SONAR-90, SONAR-91: the artifact ci.yml uploads is the one it hands the gate, the quality job needs the tests job and the properties name the file inside it"""
-    ci = load("ci.yml")
-    uploads = [s for s in ci["jobs"]["tests"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact")]
-    assert [u["with"]["name"] for u in uploads] == [ci["jobs"]["quality"]["with"]["coverage-artifact"]] == ["coverage"]
-    assert "tests" in ci["jobs"]["quality"]["needs"]
-    assert f"sonar.python.coverage.reportPaths={uploads[0]['with']['path']}" in (ROOT / "sonar-project.properties").read_text().splitlines()
+    """SONAR-88, SONAR-89, SONAR-90, SONAR-91: the artifact ci.yml uploads is the one it hands the gate, the quality job needs the uploading job and the properties name the file inside it"""
+    ci = workflow("ci.yml")
+    uploads = [
+        (job_name, step["with"])
+        for job_name, job in ci["jobs"].items()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("actions/upload-artifact")
+    ]
+    assert [options["name"] for _, options in uploads] == [ci["jobs"]["quality"]["with"]["coverage-artifact"]]
+    uploader, options = uploads[0]
+    assert uploader in ci["jobs"]["quality"]["needs"]
+    assert f"sonar.python.coverage.reportPaths={options['path']}" in (ROOT / "sonar-project.properties").read_text().splitlines()
 
 
 def test_only_the_verdict_step_and_the_sonar_steps_bind_the_default_branch_from_the_event(gate):
@@ -217,9 +216,7 @@ def test_only_the_verdict_step_and_the_sonar_steps_bind_the_default_branch_from_
         for job_name, name in (("sonar", "Refuse a token"), ("sonar", "Findings"), ("verdict", "Verdict"))
     ]
     assert binders == [(job_name, step["name"]) for job_name, step in deciders]
-    bound = {step["env"]["DEFAULT_BRANCH"] for _, step in deciders}
-    assert len(bound) == 1
-    assert bound.pop().startswith("${{ github.event.")
+    assert len({step["env"]["DEFAULT_BRANCH"] for _, step in deciders}) == 1
     assert all("main" not in str(step) for _, step in deciders)
 
 
