@@ -232,13 +232,10 @@ def _unreadable_errors(source: FunctionSource | None) -> tuple[type[Exception], 
 
 def _functions_of(path: str, source: bytes) -> Iterator[tuple[Key, Measured]]:
     """The file's functions, once its text is read; lizard's own errors surface when the result is consumed."""
-    match function_source(path):
-        case FunctionSource.PYTHON:
-            text = python_text(source)
-            return _function_measurements(path, text, ast.parse(text, filename=path))
-        case FunctionSource.SCRIPT:
-            return _script_measurements(path, PurePosixPath(path).suffix, source.decode("utf-8"))
-    return iter(())
+    if function_source(path) is FunctionSource.PYTHON:
+        text = python_text(source)
+        return _function_measurements(path, text, ast.parse(text, filename=path))
+    return _script_measurements(path, PurePosixPath(path).suffix, source.decode("utf-8"))
 
 
 def _script_measurements(path: str, suffix: str, text: str) -> Iterator[tuple[Key, Measured]]:
