@@ -102,7 +102,7 @@ jobs:
           WAIT_LIMIT_MINUTES: 45
           POLL_SECONDS: 60
         run: |
-          # The limit leaves room for a caller whose push run is slower than quality's own.
+          # The limit leaves room for a caller whose push run is slower than the push run of the gate itself.
           for ((waited = 0; ; waited += POLL_SECONDS)); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$COMMIT&per_page=100" \
               --jq '.workflow_runs | max_by(.id) // empty | "\(.id) \(.status) \(.conclusion)"')
