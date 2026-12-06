@@ -83,7 +83,7 @@ def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
     [
         pytest.param(
             f"{{version}}:vcs:{'4d' * 20}", f"error: the gate pins {{short}} as {RELEASE}; uv prepared quality {{version}} at 4d4d4d4",
-            f"remove overnightworks-quality/environments/{RELEASE} from the user's cache directory", id="another commit",
+            "remove {placed} from the user's cache directory", id="another commit",
         ),
         pytest.param(
             "0.31.1:vcs:{commit}", f"error: the gate pins {{short}} as {RELEASE}, but that commit is quality 0.31.1",
@@ -96,7 +96,7 @@ def test_a_child_that_is_not_the_pin_refuses(scene, running, error, step):
     differs."""
     scene.serve_quality(scene.judging_quality(running=running.format(commit=scene.commit, version=scene.version)))
     done = scene.run("check", "files")
-    assert (done.returncode, done.stdout, done.stderr.splitlines()[0], step in done.stderr) == (
+    assert (done.returncode, done.stdout, done.stderr.splitlines()[0], step.format(placed=scene.placed) in done.stderr) == (
         2, "", error.format(short=scene.commit[:7], version=scene.version), True,
     )
 

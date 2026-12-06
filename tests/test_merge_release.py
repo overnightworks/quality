@@ -219,12 +219,12 @@ def test_the_child_at_its_pin_names_the_release_first(capsys):
 def test_the_child_at_another_commit_is_the_pair_alone(capsys):
     """PIN-18: a run the guard marks never re-executes: at another commit than the pin it is the pair alone."""
     gh = FakeGh(workflows=at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)}))
-    assert door(capsys, gh, environment={RUN_AT_PIN_VARIABLE: "cached"}) == (
+    assert door(capsys, gh, environment={RUN_AT_PIN_VARIABLE: "cached", "XDG_CACHE_HOME": "/cache"}) == (
         2,
         "",
         (
             "error: the gate pins 7f7f7f7 as v0.34.1; uv prepared quality 0.10.0 at 5e5e5e5\n"
-            "next:\n    remove overnightworks-quality/environments/v0.34.1 from the user's cache directory\n    then run quality merge acme/widgets#7 again\n"
+            "next:\n    remove /cache/overnightworks-quality/environments/v0.34.1 from the user's cache directory\n    then run quality merge acme/widgets#7 again\n"
         ),
     )
     changed_nothing(gh)

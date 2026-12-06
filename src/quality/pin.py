@@ -172,6 +172,11 @@ def _released_wheel_commit(pin: GatePin, running: RunningQuality, command: str, 
     return pin.commit
 
 
+def release_environment(cache: Path, tag: str) -> Path:
+    """Where the environment of release `tag` lives below the user's cache directory."""
+    return cache / ENVIRONMENTS / tag
+
+
 def _at_the_pin(
     pin: GatePin, running: RunningQuality, command: str, fetch: Fetch | None, door: str, environment: Mapping[str, str]
 ) -> JudgingRelease | ReleaseAtPin:
@@ -189,7 +194,8 @@ def _at_the_pin(
         return ReleaseAtPin(Release(pin.release), pin.commit)
     at = "an unknown commit" if commit is None else commit[:7]
     fact = f"the gate pins {pin.commit[:7]} as {pin.release}; uv prepared quality {running.version} at {at}"
-    environment_directory = f"{DISTRIBUTION}/{ENVIRONMENTS}/{pin.release}"
+    cache = process.user_cache_directory(environment)
+    environment_directory = f"{DISTRIBUTION}/{ENVIRONMENTS}/{pin.release}" if cache is None else str(release_environment(cache, pin.release))
     steps = (Instruction(f"remove {environment_directory} from the user's cache directory"), Instruction(f"then run {command} again"))
     raise CannotJudge(fact, steps)
 
@@ -498,17 +504,18 @@ def _place(built: Path, placed: Path, scratch: Path) -> Path:
 
 
 def _installed_wheel_set(
-    pin: ReleaseAtPin, environment: Mapping[str, str], environments: Path, every_second: Callable[[int], None],
+    pin: ReleaseAtPin, environment: Mapping[str, str], placed: Path, every_second: Callable[[int], None],
     monotonic: Callable[[], float],
 ) -> Path:
-    """The `quality` of the release's wheel set, installed beside its place in `environments` and moved there."""
+    """The `quality` of the release's wheel set, installed beside its `placed` environment and moved there."""
+    environments = placed.parent
     try:
         environments.mkdir(parents=True, exist_ok=True)
         with process.scratch_directory(parent=environments) as scratch:
             built = scratch / "environment"
             deadline = Deadline(monotonic() + PREPARE_TIMEOUT_SECONDS, monotonic)
             _install_wheel_set(pin, built, environment, scratch, every_second, deadline)
-            return _place(built, environments / pin.release.tag, scratch)
+            return _place(built, placed, scratch)
     except OSError as error:
         raise Failed(Failure.CACHE_REFUSES, f"cannot make {environments}: {error.strerror or error}") from error
 
@@ -521,15 +528,15 @@ def _prepared_from_wheel_set(
     cache = process.user_cache_directory(environment)
     if cache is None:
         raise Failed(Failure.NO_CACHE_DIRECTORY)
-    environments = cache / ENVIRONMENTS
-    placed = _quality_in(environments / pin.release.tag)
+    release_directory = release_environment(cache, pin.release.tag)
+    placed = _quality_in(release_directory)
     if placed is not None and is_recorded(records, pin.commit, pin.release.tag):
         return placed, Fetch.CACHED
     with _seconds_counted(live, pin.release.tag, "fetching") as (show_query, show_preparation):
         _check_release(pin, environment, records, show_query)
         if placed is not None:
             return placed, Fetch.CACHED
-        return _installed_wheel_set(pin, environment, environments, show_preparation, monotonic), Fetch.FETCHED
+        return _installed_wheel_set(pin, environment, release_directory, show_preparation, monotonic), Fetch.FETCHED
 
 
 def _prepared(
