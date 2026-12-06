@@ -6,7 +6,6 @@
 "tests/conftest.py" = { helpers = 1 }
 "tests/support/clock.py" = { helpers = 1 }
 "tests/support/sonar.py" = { helpers = 1 }
-"tests/support/workflow_steps.py" = { helpers = 1 }
 "tests/test_architecture_layers.py" = { twins = 1 }
 "tests/test_architecture_loosening.py" = { twins = 1 }
 "tests/test_architecture_struck.py" = { twins = 1 }
@@ -46,5 +45,4 @@
 "tests/test_verdict_loosenings.py" = { twins = 3 }
 "tests/test_vitest_random.py" = { twins = 2, helpers = 1 }
 "tests/test_workflow_document.py" = { twins = 1 }
-"tests/workflows/test_gate_sonar.py" = { helpers = 1 }
 "tests/workflows/test_release_gate.py" = { twins = 2 }
