@@ -12,10 +12,9 @@ request that moves the install action's release line. Exit 2 for an unexpected c
 `-h` and `--help` print the usage and exit 0 before any check.
 """
 
-# ruff: noqa: T201 - this script prints its verdict lines as its one output
-
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -72,7 +71,10 @@ def judge_release(facts: ReleaseFacts) -> list[Verdict]:
 
 
 def _git(*arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *arguments], capture_output=True, text=True, check=False)  # noqa: S603, S607 - argv is fixed words and never a shell
+    git = shutil.which("git")
+    if git is None:
+        raise FileNotFoundError("git is not on PATH")
+    return subprocess.run([git, *arguments], capture_output=True, text=True, check=False)
 
 
 def release_tags_at_head() -> tuple[str, ...]:

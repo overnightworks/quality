@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from quality import check, deadline, installation, python_lint, scanners
-from quality.config_allowances import MarkerAllowance, MarkerTool
+from quality import check, deadline, installation, program_owners, python_lint, scanners
+from quality.config_allowances import PROGRAM_OWNER_HEADING, MarkerAllowance, MarkerTool, ProgramOwner
+from quality.config_entries import CONFIG_PATH
 from quality.output import SEPARATOR
 from quality.python_lint import LintError, RuffFinding, UnparsablePython
 from quality.report import FindingEvent, Note, NoteEvent, RuleResult
@@ -26,7 +27,7 @@ from tests.support.check import (
 )
 from tests.support.layout import in_index
 from tests.support.marker_allowances import MARKER, TODAY, marker_allowance
-from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, ruff_entry
+from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, program_owner, ruff_entry
 from tests.support.scanners import never_located, nothing_installed
 
 GREEN_NOQA_LINES = [
@@ -47,12 +48,20 @@ def print_record(text: str, path: str = "src/p/a.py") -> RuffFinding:
     return RuffFinding(path, "T201", "`print` found", line, line)
 
 
-def linted(records: list[RuffFinding], texts: dict[str, str], test_files: frozenset[str] = frozenset()) -> python_lint.Lint:
-    return python_lint.Lint(tuple(records), texts, test_files)
+def linted(
+    records: list[RuffFinding], texts: dict[str, str], test_files: frozenset[str] = frozenset(), one_file: frozenset[str] = frozenset()
+) -> python_lint.Lint:
+    return python_lint.Lint(tuple(records), texts, test_files, one_file)
 
 
-def secured(lint: python_lint.Lint, allowances: Sequence[MarkerAllowance] = (), today: date = TODAY) -> RuleResult:
-    return python_lint.judge_security(lint, allowances, today)
+def secured(
+    lint: python_lint.Lint, allowances: Sequence[MarkerAllowance] = (), today: date = TODAY, owners: Sequence[ProgramOwner] = ()
+) -> RuleResult:
+    return python_lint.judge_security(lint, allowances, owners, today)
+
+
+def printing(lint: python_lint.Lint, owners: Sequence[ProgramOwner] = ()) -> RuleResult:
+    return python_lint.judge_print(lint, owners)
 
 
 def judged(text: str, finding: RuffFinding, test_files: frozenset[str] = frozenset()) -> list[str]:
@@ -63,7 +72,7 @@ def judged(text: str, finding: RuffFinding, test_files: frozenset[str] = frozens
 
 def judged_prints(text: str, records: list[RuffFinding]) -> tuple[list[str], tuple[Note, ...]]:
     """The python-print findings as `<location> <fact>`, and the notes."""
-    result = python_lint.judge_print(linted(records, {"src/p/a.py": text}))
+    result = printing(linted(records, {"src/p/a.py": text}))
     return [f"{item.location} {item.fact}" for item in result.findings], result.notes
 
 
@@ -232,7 +241,7 @@ def test_an_entry_for_a_code_the_test_exemption_clears_is_unused():
 
 @pytest.mark.parametrize(
     ("code", "refusing", "judging"),
-    [("S603", secured, python_lint.judge_print), ("T201", python_lint.judge_print, secured)],
+    [("S603", secured, printing), ("T201", printing, secured)],
     ids=["security finding", "print finding"],
 )
 def test_a_file_tokenize_cannot_read_refuses_only_the_rule_whose_finding_lies_in_it(code, refusing, judging):
@@ -305,13 +314,11 @@ def test_a_fix_names_the_code_found_and_the_line_its_noqa_must_stand_on():
     """SECURITY-9: a fix names the code found and the line its noqa must stand on."""
     flagged_line, noqa_line = 7, 9
     text = "run(argv)\n" * noqa_line
-    (flagged,) = secured(linted([record(line=flagged_line, noqa_line=noqa_line)], {"src/p/a.py": text})).findings
-    (other_flagged,) = secured(linted([record(code="S307")], {"src/p/a.py": text})).findings
-    (printed,) = python_lint.judge_print(linted([record(code="T203")], {"src/p/a.py": text})).findings
-    numbers_without_code = re.findall(r"\d+", flagged.fix.replace("S603", ""))
+    (flagged,) = secured(linted([record(code="S307", line=flagged_line, noqa_line=noqa_line)], {"src/p/a.py": text})).findings
+    (other_flagged,) = secured(linted([record(code="S311")], {"src/p/a.py": text})).findings
+    numbers_without_code = re.findall(r"\d+", flagged.fix.replace("S307", ""))
     assert numbers_without_code == [str(noqa_line)]
-    assert ("S307" in other_flagged.fix, "S603" in other_flagged.fix) == (True, False)
-    assert ("T203" in printed.fix, "T201" in printed.fix) == (True, False)
+    assert ("S311" in other_flagged.fix, "S307" in other_flagged.fix) == (True, False)
 
 
 def test_an_owner_clears_only_its_own_files_prints_and_never_a_security_finding():
@@ -322,7 +329,7 @@ def test_an_owner_clears_only_its_own_files_prints_and_never_a_security_finding(
         [owner_print, other_print, record(line=3, noqa_line=3, path="src/p/door.py")],
         {"src/p/door.py": owner_text, "src/p/other.py": other_text},
     )
-    printed = [finding.location for finding in python_lint.judge_print(lint).findings]
+    printed = [finding.location for finding in printing(lint).findings]
     flagged = [finding.location for finding in secured(lint).findings]
     assert (printed, flagged) == (["src/p/other.py:1"], ["src/p/door.py:3"])
 
@@ -616,3 +623,138 @@ def test_the_run_writes_nothing_and_never_uses_a_ruff_on_path(build_repo, monkey
     assert flagged_paths(repo) == ["src/p/a.py"]
     status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--ignored"], capture_output=True, text=True, check=True)
     assert (status.stdout, marker.exists()) == ("", False)
+
+
+SCRIPT = "scripts/x.py"
+OUTPUT_FILE = "src/q/cli.py"
+PROCESS_FILE = "src/q/process.py"
+
+
+def judged_at(
+    code: str, path: str, one_file: frozenset[str] = frozenset(), owners: Sequence[ProgramOwner] = ()
+) -> RuleResult:
+    """The verdict of the rule that judges `code`, on one record of it at `path`."""
+    lint = linted([RuffFinding(path, code, "m", 1, 1)], {path: f"{PRINT}\n"}, one_file=one_file)
+    return printing(lint, owners) if code.startswith("T20") else secured(lint, owners=owners)
+
+
+@pytest.mark.parametrize(
+    ("code", "cleared"),
+    [("T201", True), ("S603", True), ("S606", True), ("S607", False), ("S605", False), ("S602", False)],
+    ids=["print", "process start", "process replacement", "partial path", "shell", "shell argument"],
+)
+def test_a_one_file_program_owns_its_output_and_its_processes_but_no_other_code(code, cleared):
+    """OWNER-6, OWNER-10, OWNER-14, SECURITY-32: a one-file program clears T20 and S603 and S606 in its own file, never S607 or a shell."""
+    result = judged_at(code, SCRIPT, one_file=frozenset({SCRIPT}))
+    assert (not result.findings, [(note.path, note.fact) for note in result.notes]) == (
+        cleared, [(SCRIPT, program_owners.ONE_FILE_FACT)] if cleared else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "entry", "own_file"),
+    [
+        ("T201", program_owner(output=OUTPUT_FILE), OUTPUT_FILE),
+        ("S603", program_owner(process=PROCESS_FILE), PROCESS_FILE),
+        ("S606", program_owner(process=PROCESS_FILE), PROCESS_FILE),
+    ],
+    ids=["output", "process start", "process replacement"],
+)
+def test_an_entry_clears_its_own_file_with_one_row_and_no_other_file(code, entry, own_file):
+    """OWNER-10, OWNER-11, OWNER-14, OWNER-15: an entry's file clears its code with one `allowed` row naming the program and its reason; the
+    same finding in another file stays red."""
+    cleared = judged_at(code, own_file, owners=[entry])
+    role = "output" if code.startswith("T20") else "process"
+    assert (cleared.findings, [note.fact for note in cleared.notes]) == ([], [f"{role} owner of quality{SEPARATOR}{entry.reason}"])
+    elsewhere = judged_at(code, "src/q/other.py", owners=[entry])
+    assert ([finding.location for finding in elsewhere.findings if finding.path != CONFIG_PATH], elsewhere.notes) == (
+        ["src/q/other.py:1"], ()
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "entry"),
+    [
+        ("S603", program_owner(output=PROCESS_FILE)),
+        ("S606", program_owner(output=PROCESS_FILE)),
+        ("S607", program_owner(process=PROCESS_FILE)),
+        ("T201", program_owner(process=PROCESS_FILE)),
+    ],
+    ids=["output owner starts no process", "output owner replaces no process", "process owner keeps S607", "process owner prints"],
+)
+def test_an_entry_clears_only_the_codes_of_its_role(code, entry):
+    """OWNER-10, OWNER-14: an output owner clears no S code, a process owner clears neither S607 nor a print."""
+    result = judged_at(code, PROCESS_FILE, owners=[entry])
+    assert [finding.location for finding in result.findings if finding.path != CONFIG_PATH] == [f"{PROCESS_FILE}:1"]
+
+
+@pytest.mark.parametrize(
+    ("rule", "entry", "one_file", "fact"),
+    [
+        (Rule.PYTHON_PRINT, program_owner(output=OUTPUT_FILE), frozenset(), f"{OUTPUT_FILE} is the output owner of quality and has no T20 finding"),
+        (
+            Rule.PYTHON_SECURITY, program_owner(process=PROCESS_FILE), frozenset(),
+            f"{PROCESS_FILE} is the process owner of quality and has no S603 or S606 finding",
+        ),
+        (Rule.PYTHON_PRINT, program_owner(output=SCRIPT), frozenset({SCRIPT}), f"{SCRIPT} is a one-file program and owns its output"),
+        (Rule.PYTHON_SECURITY, program_owner(process=SCRIPT), frozenset({SCRIPT}), f"{SCRIPT} is a one-file program and owns its processes"),
+    ],
+    ids=["output without a print", "process without a start", "output of a one-file program", "process of a one-file program"],
+)
+def test_an_entry_that_clears_nothing_is_an_unused_finding_at_the_config(rule, entry, one_file, fact):
+    """OWNER-17, OWNER-18: an entry whose file has no finding to clear, or whose file owns it by rule, is `unused` at the config, with
+    the fix to delete that key of the entry."""
+    lint = linted([], {SCRIPT: "x = 1\n"}, one_file=one_file)
+    result = printing(lint, [entry]) if rule is Rule.PYTHON_PRINT else secured(lint, owners=[entry])
+    (finding,) = result.findings
+    key = "output" if rule is Rule.PYTHON_PRINT else "process"
+    assert (finding.rule, finding.location, finding.event, finding.fact) == (rule, CONFIG_PATH, FindingEvent.UNUSED, fact)
+    assert finding.fix == f"delete {key} from its {PROGRAM_OWNER_HEADING} entry in {CONFIG_PATH}"
+
+
+def test_a_one_file_program_with_nothing_to_clear_prints_no_row():
+    """OWNER-12: a rule owner that clears nothing prints nothing."""
+    result = printing(linted([], {SCRIPT: "x = 1\n"}, one_file=frozenset({SCRIPT})))
+    assert (result.findings, result.notes) == ([], ())
+
+
+def test_a_comment_owner_in_a_one_file_program_keeps_its_own_row_and_is_never_unused():
+    """OWNER-12, PRINT-14: the comment of a one-file program clears its prints as before, stands as its own row on its
+    line, and the file's rule adds none."""
+    text = f"{OWNER}\n{PRINT}\n"
+    result = printing(linted([print_record(text, SCRIPT)], {SCRIPT: text}, one_file=frozenset({SCRIPT})))
+    assert (result.findings, [(note.location, note.fact) for note in result.notes]) == (
+        [], [(f"{SCRIPT}:1", f"output owner{SEPARATOR}the command line owns its output")]
+    )
+
+
+def test_a_comment_owner_leaves_what_it_does_not_name_to_the_one_file_program():
+    """OWNER-10, OWNER-12: a one-file program's rule clears what the comment's codes leave, beside the comment's own row."""
+    text = f"{OWNER}\n{PRINT}\nfrom pprint import pprint\npprint(1)\n"
+    pprint_record = RuffFinding(SCRIPT, "T203", "m", 4, 4)
+    result = printing(linted([print_record(text, SCRIPT), pprint_record], {SCRIPT: text}, one_file=frozenset({SCRIPT})))
+    assert (result.findings, [note.fact for note in result.notes]) == (
+        [], [f"output owner{SEPARATOR}the command line owns its output", program_owners.ONE_FILE_FACT]
+    )
+
+
+OUTPUT_OWNER_FIX = f"write through the program's one output owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}; a one-file program owns its output"
+PROCESS_OWNER_FIX = f"start the process through the program's one process owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}"
+
+
+@pytest.mark.parametrize(
+    ("code", "fix"),
+    [
+        ("T201", OUTPUT_OWNER_FIX),
+        ("T203", OUTPUT_OWNER_FIX),
+        ("S603", PROCESS_OWNER_FIX),
+        ("S606", PROCESS_OWNER_FIX),
+        ("S307", "remove the cause, or where it is deliberate end line 1 with `# noqa: S307 - <reason>`, a reason with a letter and no comma"),
+    ],
+    ids=["print", "pprint", "process start", "process replacement", "another code"],
+)
+def test_the_fix_of_an_owned_code_names_the_owner_table(code, fix):
+    """OWNER-13, OWNER-16, SECURITY-9: the fix of a print, S603 and S606 names `[[program.owner]]`; the fix of every other
+    S code names the line its noqa must stand on."""
+    (finding,) = judged_at(code, "src/p/a.py").findings
+    assert finding.fix == fix

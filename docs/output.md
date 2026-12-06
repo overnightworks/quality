@@ -273,13 +273,16 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.
-- ROW-42: An allowed advisory, an honoured output owner and a finding a marker allowance clears stand as notes, and the clean row counts them:
+- ROW-42: An allowed advisory, an honoured output owner or process owner and a finding a marker allowance clears stand as notes, and the clean row counts them:
 
 ```text
   ✓ dependencies  clean          1 lockfile · 63 packages · 1 allowed
     · uv.lock  allowed  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6 · until 2027-01-31 (#412) · no template input
-  ✓ code          clean          3 rules · 41 Python files · 2 allowed
+  ✓ code          clean          3 rules · 41 Python files · 5 allowed
     · src/shop/cli.py:3  allowed  output owner · the command line owns its output
+    · src/shop/door.py  allowed  output owner of shop · the door prints every answer
+    · src/shop/process.py  allowed  process owner of shop · every process of the command starts here
+    · scripts/sync.py  allowed  one-file program
     · src/shop/hash.py:9  allowed  S324 · until 2027-06-30 (#768) · the advisory server states only md5
 ```
 
@@ -369,7 +372,7 @@ The line of `quality check debt --fix --dry-run` when nothing is left to lower (
   ✗ secrets       not checked    mise is not installed
   ! code          1 finding
     ! src/shop/a.py:1  print call  T201 `print` found
-      fix: write through the program's one output owner; in that owner's file, declare it on a line of its own with `# ruff: noqa: T201 - <reason>`, a reason with a letter and no comma
+      fix: write through the program's one output owner, named in [[program.owner]] of quality/config.toml; a one-file program owns its output
 error: 1 of 2 areas could not check · 1 finding in the others
 next:
     install mise: https://mise.jdx.dev/installing-mise.html

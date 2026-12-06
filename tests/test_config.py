@@ -50,7 +50,7 @@ load_head_settings = functools.partial(load_gate_settings, side=ConfigSide.HEAD)
 TABLE_READERS = {
     "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
     "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
-    "marker": ConfigDocument.marker, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
+    "marker": ConfigDocument.marker, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
 }
 
 
@@ -649,7 +649,7 @@ REFUSALS = all_refusals()
     ids=[f"{refusal.id} ({loader})" for refusal in REFUSALS for loader in refusal.loaders],
 )
 def test_a_config_refusal_carries_its_whole_fact_and_its_example_apart(refusal, loader, tmp_path):
-    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5: every refusal names its table, entry position and
+    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
     unmet need as the fact, without a Python repr, and carries the example the table owns as TOML lines, or none."""
     error = refused_by(refusal, loader, tmp_path)
     assert (error.fact, error.example) == (refusal.fact, refusal.example)
@@ -659,7 +659,7 @@ def test_the_refusals_use_every_example_and_every_refusal_without_one():
     """the rows hold every example constant and the refusals the trace gives none."""
     assert {refusal.example for refusal in REFUSALS} == {
         None, config.EXAMPLE, config.LEGACY_EXAMPLE, config.SONAR_EXAMPLE, config.SONAR_OFF_EXAMPLE, config.ALLOWANCE_EXAMPLE,
-        config.LOOSENED_EXAMPLE,
+        config.LOOSENED_EXAMPLE, config_allowances.PROGRAM_OWNER_EXAMPLE,
         config.ADVISORY_ALLOWANCE_EXAMPLE, config_allowances.ROOT_ALLOWANCE_EXAMPLE, config_allowances.LAYOUT_ALLOWANCE_EXAMPLE,
         config_allowances.PYTHON_ALLOWANCE_EXAMPLE, config_allowances.COMPOSE_ALLOWANCE_EXAMPLE, config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE,
         config_allowances.MARKER_ALLOWANCE_EXAMPLE, config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE,

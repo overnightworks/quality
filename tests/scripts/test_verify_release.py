@@ -10,6 +10,7 @@ from verify_release import (
     ReleaseFacts,
     install_action_releases,
     judge_release,
+    release_tags_at_head,
     rules_without_release,
 )
 
@@ -148,3 +149,10 @@ def test_the_script_exits_2_for_an_unexpected_command_line_argument(release_chec
     done = run_script(release_checkout, "v0.0.1")
     assert done.returncode == 2
     assert done.stdout == ""
+
+
+def test_the_release_tags_are_refused_loudly_where_the_path_holds_no_git(monkeypatch, tmp_path):
+    """RELEASE-13: git is the executable `shutil.which` finds, so a PATH without it stops the build with its own words."""
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="git is not on PATH"):
+        release_tags_at_head()

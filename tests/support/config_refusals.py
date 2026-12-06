@@ -19,6 +19,7 @@ DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies", "code
 TABLE_AREAS = {
     "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
     "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "marker": ("code",),
+    "program": ("code",),
 }
 
 ITEM_NEED = "item as #<number> or <owner>/<repo>#<number>"
@@ -37,6 +38,9 @@ MARKER_KEYS_NEED = "exactly a path, a tool, a rule, a count, an upstream, an unt
 MARKER_TOOL_NEED = "tool as python-security or sonar"
 MARKER_CODE_NEED = "rule as an S code, like S324, other than S603 and S606"
 MARKER_KEY_NEED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
+PROGRAM_KEYS_NEED = "exactly a program, a reason and an output or a process, or both"
+PROGRAM_NAME_NEED = "program as a command of a [project.scripts], like quality"
+PROGRAM_PATH_NEED = "{key} as the exact tracked path of one file: no folder, pattern, .. or absolute path"
 DOCUMENT_PATH_NEED = "path as the exact tracked path of one .md file: no folder, pattern, .. or absolute path"
 
 
@@ -177,6 +181,17 @@ ARRAY_TABLES = (
         'allows python-security S324 in path = "src/a.py" twice; one entry per file, tool and rule',
     ),
     ArrayTable(
+        "program.owner", config_allowances.PROGRAM_OWNER_EXAMPLE,
+        {"program": "quality", "process": "src/quality/process.py", "reason": "ruled"},
+        PROGRAM_KEYS_NEED,
+        (({"program": None}, PROGRAM_KEYS_NEED), ({"reason": None}, PROGRAM_KEYS_NEED), ({"process": None}, PROGRAM_KEYS_NEED),
+         ({"program": ""}, PROGRAM_NAME_NEED), ({"program": "a b"}, PROGRAM_NAME_NEED), ({"program": 3}, PROGRAM_NAME_NEED),
+         ({"output": "dir/"}, PROGRAM_PATH_NEED.format(key="output")), ({"output": "src/*.py"}, PROGRAM_PATH_NEED.format(key="output")),
+         ({"process": "../p.py"}, PROGRAM_PATH_NEED.format(key="process")), ({"process": "/p.py"}, PROGRAM_PATH_NEED.format(key="process")),
+         ({"process": 3}, PROGRAM_PATH_NEED.format(key="process")), ({"reason": "two\nlines"}, ONE_LINE_NEED)),
+        'entries 1 and 2 both name program = "quality"; one entry per program',
+    ),
+    ArrayTable(
         "size.generated", config.GENERATED_FILE_EXAMPLE,
         {"path": "types.ts", "job": "checks", "item": "#1", "date": DATE, "reason": "ruled"},
         "exactly a path, a job, an item, a date and a reason",
@@ -207,6 +222,7 @@ NOT_A_LIST_TEXT = {
     "root.allow": '[root]\nallow = "x"\n', "layout.allow": '[layout]\nallow = "x"\n',
     "python.allow": '[python]\nallow = "x"\n', "compose.allow": '[compose]\nallow = "x"\n',
     "workflow.allow": '[workflow]\nallow = "x"\n', "marker.allow": '[marker]\nallow = "x"\n',
+    "program.owner": '[program]\nowner = "x"\n',
     "size.generated": '[size]\ngenerated = "x"\n', "spec_citations.foreign": '[spec_citations]\nforeign = "x"\n',
     "spec_citations.implemented": '[spec_citations]\nimplemented = "x"\n',
 }
@@ -232,7 +248,7 @@ TABLE_VALUES = (("gate", config.EXAMPLE), ("secrets", config.ALLOWANCE_EXAMPLE),
                        ("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                        ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                        ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
-                       ("size", config.GENERATED_FILE_EXAMPLE),
+                       ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                        ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE))
 
 
@@ -300,7 +316,8 @@ def _unknown_key_refusals() -> list[Refusal]:
     for table, example in (("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                            ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                            ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
-                           ("size", config.GENERATED_FILE_EXAMPLE), ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
+                           ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
+                           ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
         refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, table=table))
     return refusals
 

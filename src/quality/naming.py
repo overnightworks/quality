@@ -118,23 +118,32 @@ def _file(directory: str, name: str) -> str:
 
 def _python_claims(path: str, content: bytes, packages: Sequence[str]) -> list[_Claim]:
     """The distribution, import packages and commands a `pyproject.toml` with a `[project]` table writes."""
-    try:
-        document = repository.parse_toml_file(path, content)
-    except repository.TomlError as error:
-        raise Unparsable(str(error)) from error
+    document = parsed_pyproject(path, content)
     project = document.get("project")
     if not isinstance(project, dict):
         return []
     uninstalled = _table(document, "tool", "uv").get("package") is False
-    scripts = _table(project, "scripts")
     named = project.get("name")
     if "name" in project and not isinstance(named, str):
         raise Unparsable(f"{path} has a project name that is no string")
     return [
         *([_Claim(path, NameKind.DISTRIBUTION, named, uninstalled)] if "name" in project else []),
         *(_Claim(path, NameKind.IMPORT, package) for package in packages),
-        *(_Claim(path, NameKind.CLI, script) for script in scripts),
+        *(_Claim(path, NameKind.CLI, script) for script in commands(document)),
     ]
+
+
+def parsed_pyproject(path: str, content: bytes) -> dict:
+    """The parsed `pyproject.toml` at `path`; one that is no TOML cannot be judged."""
+    try:
+        return repository.parse_toml_file(path, content)
+    except repository.TomlError as error:
+        raise Unparsable(str(error)) from error
+
+
+def commands(pyproject: Mapping[str, object]) -> tuple[str, ...]:
+    """The commands a parsed `pyproject.toml` installs: the keys of its `[project.scripts]`."""
+    return tuple(_table(pyproject, "project", "scripts"))
 
 
 def _table(parent: Mapping[str, object], *keys: str) -> Mapping[str, object]:

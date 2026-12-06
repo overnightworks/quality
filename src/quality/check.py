@@ -37,6 +37,7 @@ from quality import (
     pr_workflows,
     private_names,
     process,
+    program_owners,
     pytest_durations,
     pytest_random,
     pytest_workers,
@@ -55,6 +56,7 @@ from quality import (
     vitest_random,
 )
 from quality.config import ConfigDocument, read_document
+from quality.config_allowances import ProgramOwner
 from quality.config_entries import ConfigError
 from quality.deadline import RunDeadline
 from quality.report import (
@@ -220,16 +222,6 @@ def lint_python(
 def _judge_read[T](read: T | CannotJudge, judge: Callable[[T], Judged]) -> Judged:
     """One rule's verdict on a read shared by the rules of an area; a read that cannot judge refuses every rule, a judge's own refusal only its rule."""
     return read if isinstance(read, CannotJudge) else _attempt(lambda: judge(read))
-
-
-def _judge_lint(lint: python_lint.Lint | CannotJudge, judge: Callable[[python_lint.Lint], RuleResult]) -> RuleResult | CannotJudge:
-    """One rule's verdict on the shared run; a run that cannot judge refuses every rule, a judge's own refusal only its rule."""
-    if isinstance(lint, CannotJudge):
-        return lint
-    try:
-        return judge(lint)
-    except python_lint.LintError as error:
-        return CannotJudge(str(error))
 
 
 def check_advisories(
@@ -526,6 +518,12 @@ class RunInputs:
         return _attempt(lambda: logging_rule.declares_logline(self.root, self.tracked))
 
     @cached_property
+    def program_owners(self) -> tuple[ProgramOwner, ...]:
+        """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked pyproject, once."""
+        entries = _from_config(self.document, ConfigDocument.program)
+        return program_owners.require_resolvable(entries, self.modes, partial(_pyproject_contents, self.root))
+
+    @cached_property
     def catalogs(self) -> catalog_rules.Catalogs | None | CannotJudge:
         """The catalogs declaration of the root `pyproject.toml`, None where it declares none."""
         return _attempt(lambda: catalog_rules.read_catalogs(self.root, self.tracked))
@@ -553,7 +551,7 @@ def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> J
         return None
     if isinstance(declared, CannotJudge):
         return declared
-    return _attempt(lambda: _judge_lint(lint, _check_logging))
+    return _attempt(lambda: python_lint.judged(lint, _check_logging))
 
 
 def _judge_files(inputs: RunInputs) -> AreaVerdict:
@@ -719,8 +717,10 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
     )
     logging_verdict = _judge_logging(inputs, lint)
     judged = {
-        Rule.PYTHON_SECURITY: _attempt(lambda: _judge_lint(lint, lambda linted: python_lint.judge_security(linted, _from_config(inputs.document, ConfigDocument.marker), datetime.now(UTC).date()))),
-        Rule.PYTHON_PRINT: _judge_lint(lint, python_lint.judge_print),
+        Rule.PYTHON_SECURITY: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_security(
+            linted, _from_config(inputs.document, ConfigDocument.marker), inputs.program_owners, datetime.now(UTC).date()))),
+        Rule.PYTHON_PRINT: _attempt(lambda: python_lint.judged(
+            lint, lambda linted: python_lint.judge_print(linted, inputs.program_owners))),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(
             lambda: private_names.check_private_names(

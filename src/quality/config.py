@@ -11,6 +11,7 @@ from quality.config_allowances import (
     LAYOUT_ALLOWANCE_EXAMPLE,
     LAYOUT_ENTRY_EXAMPLE,
     MARKER_ALLOWANCE_EXAMPLE,
+    PROGRAM_OWNER_EXAMPLE,
     PYTHON_ALLOWANCE_EXAMPLE,
     ROOT_ALLOWANCE_EXAMPLE,
     ROOT_ENTRY_EXAMPLE,
@@ -20,6 +21,7 @@ from quality.config_allowances import (
     LayoutAllowance,
     LayoutEntry,
     MarkerAllowance,
+    ProgramOwner,
     PythonAllowance,
     RootAllowance,
     RootEntry,
@@ -29,6 +31,7 @@ from quality.config_allowances import (
     compose_allowances,
     layout_allowances,
     marker_allowances,
+    program_owners,
     python_allowances,
     root_allowances,
     workflow_allowances,
@@ -138,6 +141,7 @@ TABLE_SHAPES: dict[str, TableShape] = {
     "compose": TableShape((), ("allow",), COMPOSE_ALLOWANCE_EXAMPLE),
     "workflow": TableShape((), ("allow",), WORKFLOW_ALLOWANCE_EXAMPLE),
     "marker": TableShape((), ("allow",), MARKER_ALLOWANCE_EXAMPLE),
+    "program": TableShape((), ("owner",), PROGRAM_OWNER_EXAMPLE),
     "size": TableShape((), ("generated",), GENERATED_FILE_EXAMPLE),
     "spec_citations": TableShape((), ("foreign", "implemented"), FOREIGN_PREFIX_EXAMPLE),
     "languages": TableShape(("render_pass",), (), LANGUAGES_EXAMPLE),
@@ -324,6 +328,9 @@ class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: Layout
     def marker(self) -> tuple[MarkerAllowance, ...]:
         return marker_allowances(self._table("marker"))
 
+    def program(self) -> tuple[ProgramOwner, ...]:
+        return program_owners(self._table("program"))
+
     def generated(self) -> tuple[GeneratedFile, ...]:
         return _generated_files(self._table("size"), self.mandatory_jobs())
 
@@ -379,7 +386,7 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     root = document.root()
     layout = document.layout()
     marker = document.marker()
-    for unread in (document.python, document.compose, document.workflow):
+    for unread in (document.python, document.compose, document.workflow, document.program):
         unread()
     generated = document.generated()
     implemented = document.spec_citations().implemented_documents
