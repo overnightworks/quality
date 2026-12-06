@@ -28,13 +28,27 @@ def test_every_row_of_the_table_has_a_case():
     assert {row.tool for row in comments.DIRECTIVES} == set(DIRECTIVE_LINES)
 
 
-@pytest.mark.parametrize("line", ["# Builds it.", "# types: are fine", "// Builds it.", "/* a note */", "", "#", "# noqas", "# shellchecks"])
-def test_prose_and_a_near_miss_are_no_directive(line):
-    assert not comments.carries_directive(line)
-
-
-@pytest.mark.parametrize("line", ["x = 1  # noqa: E501", "-- noqa", "; shellcheck disable=SC1", "noqa # a"])
-def test_a_directive_needs_its_opener_at_the_start(line):
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param(line, id=f"{case}: {line!r}")
+        for case, lines in {
+            "prose and a near miss": [
+                "# Builds it.",
+                "# types: are fine",
+                "// Builds it.",
+                "/* a note */",
+                "",
+                "#",
+                "# noqas",
+                "# shellchecks",
+            ],
+            "opener not at the start": ["x = 1  # noqa: E501", "-- noqa", "; shellcheck disable=SC1", "noqa # a"],
+        }.items()
+        for line in lines
+    ],
+)
+def test_prose_a_near_miss_and_a_late_opener_are_no_directive(line):
     assert not comments.carries_directive(line)
 
 
