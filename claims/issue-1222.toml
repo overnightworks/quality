@@ -1,0 +1,8 @@
+claim_id = "68ea75df738441fea55c9633b93ebffa"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "04127d6b24a4a4ab550fba475faaf831d5253be9"
+branch = "claude/issue-1222-wheel-set-preparation"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/commands.md", "scripts/build_wheel_set.py", "src/quality/checkout.py", "src/quality/pin.py", "src/quality/process.py", "tests/scripts/test_build_wheel_set.py", "tests/support/wheels.py", "tests/test_pin.py", "tests/test_pin_reexecution.py", "tests/test_process.py", "tests/workflows/test_gate_install_action.py"]
+opened_commit = "862615c6204c52d97527475c7ae1c0f422d54015"
+whole_reason = "The set preparation, its spec lines, the shared requirements owner and the install docs change together as one trust decision."
