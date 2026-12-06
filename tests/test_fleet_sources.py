@@ -359,22 +359,27 @@ def test_a_nested_lock_a_directory_does_not_cover_is_a_finding_while_the_root_lo
 
 
 @pytest.mark.parametrize(
-    ("lock_path", "pattern", "covered"),
+    ("lock_path", "patterns", "covered"),
     [
-        pytest.param("uv.lock", "/", True, id="the root names the root lock"),
-        pytest.param("uv.lock", "/**", True, id="every folder covers the root lock"),
-        pytest.param("service/uv.lock", "/service", True, id="a named folder covers its lock"),
-        pytest.param("service/uv.lock", "/*", True, id="one folder name covers a lock one folder down"),
-        pytest.param("service/uv.lock", "/**", True, id="every folder covers a lock one folder down"),
-        pytest.param("a/b/uv.lock", "/**", True, id="every folder covers a lock two folders down"),
-        pytest.param("a/b/uv.lock", "/*/*", True, id="two folder names cover a lock two folders down"),
-        pytest.param("a/b/uv.lock", "/*", False, id="one folder name leaves a lock two folders down uncovered"),
-        pytest.param("a/b/uv.lock", "/a/c", False, id="another folder leaves the lock uncovered"),
+        pytest.param("uv.lock", ("/",), True, id="the root names the root lock"),
+        pytest.param("uv.lock", ("/**",), True, id="every folder covers the root lock"),
+        pytest.param("service/uv.lock", ("/service",), True, id="a named folder covers its lock"),
+        pytest.param("service/uv.lock", ("/*",), True, id="one folder name covers a lock one folder down"),
+        pytest.param("service/uv.lock", ("/**",), True, id="every folder covers a lock one folder down"),
+        pytest.param("a/b/uv.lock", ("/**",), True, id="every folder covers a lock two folders down"),
+        pytest.param("a/b/uv.lock", ("/*/*",), True, id="two folder names cover a lock two folders down"),
+        pytest.param("a/b/uv.lock", ("/*",), False, id="one folder name leaves a lock two folders down uncovered"),
+        pytest.param("a/b/uv.lock", ("/a/c",), False, id="another folder leaves the lock uncovered"),
+        pytest.param("service/uv.lock", ("/", "/service"), True, id="a later item of the list covers its lock"),
+        pytest.param("uv.lock", ("/", "/service"), True, id="an earlier item of the list covers the root lock"),
+        pytest.param("uv.lock", ("/service", "/"), True, id="a later item of the list covers the root lock"),
+        pytest.param("a/b/uv.lock", ("/", "/service"), False, id="a list none of whose items names the folder leaves the lock uncovered"),
     ],
 )
-def test_a_lock_is_covered_by_the_directories_that_name_its_folder(build_repo, lock_path, pattern, covered):
-    """SOURCE-11: `directories` names a folder, a folder name with `*` or any folders with `**`."""
-    text = dependabot(directory=f'directories:\n  - "{pattern}"\n')
+def test_a_lock_is_covered_by_the_directories_that_name_its_folder(build_repo, lock_path, patterns, covered):
+    """SOURCE-11: `directories` names a folder, a folder name with `*` or any folders with `**`; any item of the list may cover."""
+    items = "".join(f'  - "{pattern}"\n' for pattern in patterns)
+    text = dependabot(directory=f"directories:\n{items}")
     repo = build_repo({lock_path: lock("overnightworks-logline", TAG), DEPENDABOT: text})
     assert (entry_findings(repo) == []) is covered
 
