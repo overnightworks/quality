@@ -3,6 +3,6 @@ agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
 role = "builder"
 base = "61fb8ea489ec96daf2aabd556f5b1a53645a4d86"
 branch = "claude/issue-1340-retire-git-build"
-scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "docs/release.md", "src/quality/pin.py", "tests/test_cli_release.py", "tests/test_pin.py", "tests/test_pin_reexecution.py"]
+scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "docs/release.md", "src/quality/pin.py", "tests/support/pin_scene.py", "tests/test_cli_release.py", "tests/test_pin.py", "tests/test_pin_reexecution.py"]
 opened_commit = "2f09c82f494efa94e7c07b1bf51b8dda594b79bd"
 whole_reason = "The floor, the deleted path, its tests and its spec lines change together; a half leaves a path without a spec or a spec without a path."
