@@ -269,8 +269,8 @@ The secret's name is illustrative.
 - GATE-27: Of several runs, the one with the highest id decides, for CI's push run and for the merged pull request's verdict check run
   alike.
 
-- GATE-28: While CI's newest push run is queued or in progress, the gate polls it every 60 seconds for up to 45 minutes,
-  then judges it as GATE-21 and GATE-22 say; a run open at the limit is GATE-20.
+- GATE-28: While CI's newest push run is open, the gate polls it at 60 seconds or slower until its step's limit, which the
+  job's timeout exceeds, then judges it per GATE-21 and GATE-22; a run open at the limit is GATE-20.
 
 - TAG-8: These refusals stop the attempt before publishing; none creates or changes a tag or release:
 

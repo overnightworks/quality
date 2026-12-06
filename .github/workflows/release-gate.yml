@@ -27,7 +27,7 @@ defaults:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 50 # the push-run wait of 45 minutes, plus the other steps
+    timeout-minutes: 50 # the push-run wait limit of the step below, plus the other steps
     permissions:
       actions: read # CI's push run on the commit and its jobs
       checks: read # the verdict of the pull request that merged the commit
@@ -102,7 +102,7 @@ jobs:
           WAIT_LIMIT_MINUTES: 45
           POLL_SECONDS: 60
         run: |
-          # quality's own push run takes up to 18 minutes; the limit leaves room for a slower caller.
+          # The limit leaves room for a caller whose push run is slower than quality's own.
           for ((waited = 0; ; waited += POLL_SECONDS)); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$COMMIT&per_page=100" \
               --jq '.workflow_runs | max_by(.id) // empty | "\(.id) \(.status) \(.conclusion)"')
