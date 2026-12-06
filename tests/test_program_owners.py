@@ -82,6 +82,10 @@ def test_a_module_python_cannot_parse_is_unparsable(files):
         one_file_programs(files)
 
 
+def modes() -> dict[str, str]:
+    return {"a.py": "100644"}
+
+
 def pyprojects() -> dict[str, bytes]:
     return {"pyproject.toml": b'[project]\nname = "p"\n[project.scripts]\ntool = "p:main"\n', "sub/pyproject.toml": b"[tool.x]\n"}
 
@@ -89,18 +93,45 @@ def pyprojects() -> dict[str, bytes]:
 def test_an_entry_names_a_command_of_a_tracked_pyproject():
     """OWNER-2: an entry whose program is a key of some tracked `[project.scripts]` is read."""
     entries = (program_owner(program="tool", process="a.py"),)
-    assert program_owners.require_declared(entries, pyprojects) == entries
+    assert program_owners.require_resolvable(entries, modes, pyprojects) == entries
 
 
 def test_an_entry_for_a_program_no_pyproject_declares_cannot_be_judged_and_names_the_entry():
     """OWNER-5: an entry whose program no tracked `[project.scripts]` declares is `cannot judge`, naming the entry and the program."""
     entries = (program_owner(program="tool", process="a.py"), program_owner(position=2, program="other"))
     with pytest.raises(CannotJudge) as refusal:
-        program_owners.require_declared(entries, pyprojects)
+        program_owners.require_resolvable(entries, modes, pyprojects)
     assert refusal.value.reason.fact == (
         'quality/config.toml [[program.owner]] entry 2 names program = "other", '
         "which no tracked pyproject.toml declares in [project.scripts]"
     )
+
+
+@pytest.mark.parametrize(
+    ("key", "path", "printed"),
+    [
+        ("process", "src/demo/missing.py", "src/demo/missing.py"),
+        ("output", "src/demo", "src/demo"),
+        ("output", "src\\demo\\door.py", "src\\\\demo\\\\door.py"),
+        ("process", "src/demo/door.py ", "src/demo/door.py "),
+        ("process", "src/demo/gitlink", "src/demo/gitlink"),
+    ],
+    ids=["a file no one tracks", "a folder without a trailing slash", "a backslash path", "a path with a trailing space", "a gitlink"],
+)
+def test_an_entry_whose_path_is_no_tracked_file_cannot_be_judged_and_names_the_entry(key, path, printed):
+    """OWNER-21: an `output` or `process` that is no tracked file is `cannot judge`, naming the entry, the key and the path."""
+    tracked = {"src/demo/door.py": "100644", "src/demo/gitlink": layout.GITLINK_MODE}
+    with pytest.raises(CannotJudge) as refusal:
+        program_owners.require_resolvable((program_owner(position=3, **{key: path}),), lambda: tracked, pyprojects)
+    assert refusal.value.reason.fact == (
+        f'quality/config.toml [[program.owner]] entry 3 names {key} = "{printed}", which is not a tracked file'
+    )
+
+
+def test_an_entry_naming_tracked_files_is_read():
+    """OWNER-21: an `output` and a `process` that are tracked files are read."""
+    entries = (program_owner(program="tool", output="a.py", process="b.py"),)
+    assert program_owners.require_resolvable(entries, lambda: {"a.py": "100644", "b.py": "100755"}, pyprojects) == entries
 
 
 def test_a_config_without_an_entry_reads_no_pyproject():
@@ -109,11 +140,11 @@ def test_a_config_without_an_entry_reads_no_pyproject():
     def unread() -> dict[str, bytes]:
         raise AssertionError("a pyproject was read")
 
-    program_owners.require_declared((), unread)
+    program_owners.require_resolvable((), unread, unread)
 
 
 def test_a_pyproject_python_cannot_read_is_unparsable_for_an_entry():
     """OWNER-5: a tracked `pyproject.toml` that is no TOML cannot be searched for the program of an entry."""
     entries = (program_owner(program="tool"),)
     with pytest.raises(Unparsable, match="pyproject.toml is not UTF-8 TOML"):
-        program_owners.require_declared(entries, lambda: {"pyproject.toml": b"x = [\n"})
+        program_owners.require_resolvable(entries, modes, lambda: {"pyproject.toml": b"x = [\n"})

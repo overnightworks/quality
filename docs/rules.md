@@ -1237,6 +1237,7 @@ It applies these rules:
   - OWNER-18: An entry whose file of that key is a one-file program is `unused` too, with the fact `<path> is a one-file program and owns its output` (`processes` for a `process`).
   - OWNER-19: An entry is a declaration like the other tables at the top of this page, so `quality verdict` asks for no `[[gate.loosened]]` entry.
   - OWNER-20: `quality check` reads the table as its own: a refused table refuses only `python-print` and `python-security`.
+  - OWNER-21: An entry whose `output` or `process` is no tracked file (missing, a folder, a backslash or padded path) leaves `python-print` and `python-security` `cannot judge`, naming the entry and the path.
 
   No configuration switches the rule off, and an owner or noqa asks `quality verdict` for no `[[gate.loosened]]` entry.
   Not judged, and waiting for usage evidence: `sys.stdout.write` and `sys.stderr.write` (ruff's TID251 would flag every

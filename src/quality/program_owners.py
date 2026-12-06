@@ -70,11 +70,14 @@ def _imported_modules(importer: str, text: str, targets: layout.ImportTargets) -
         raise Unparsable(str(error)) from error
 
 
-def require_declared(entries: tuple[ProgramOwner, ...], pyprojects: Callable[[], Mapping[str, bytes]]) -> tuple[ProgramOwner, ...]:
-    """The entries, each naming a command of a tracked `pyproject.toml`'s `[project.scripts]`; the files are read only for a
-    config that has an entry."""
+def require_resolvable(
+    entries: tuple[ProgramOwner, ...], modes: Callable[[], Mapping[str, str]], pyprojects: Callable[[], Mapping[str, bytes]]
+) -> tuple[ProgramOwner, ...]:
+    """The entries, each naming only tracked files, a missing file, a folder and a path in any other form refused, and a
+    command of a tracked `pyproject.toml`'s `[project.scripts]`; the tree is read only for a config that has an entry."""
     if not entries:
         return entries
+    _require_tracked(entries, modes())
     declared = {command for path, content in pyprojects().items() for command in naming.commands(naming.parsed_pyproject(path, content))}
     for entry in entries:
         if entry.program not in declared:
@@ -84,6 +87,18 @@ def require_declared(entries: tuple[ProgramOwner, ...], pyprojects: Callable[[],
                 (Instruction("name a command of [project.scripts] as its program, or delete the entry"),),
             )
     return entries
+
+
+def _require_tracked(entries: tuple[ProgramOwner, ...], modes: Mapping[str, str]) -> None:
+    for entry in entries:
+        for role in (OUTPUT, PROCESS):
+            path = role.path(entry)
+            if path is not None and modes.get(path, layout.GITLINK_MODE) == layout.GITLINK_MODE:
+                raise CannotJudge(
+                    f"{CONFIG_PATH} {entry_name(PROGRAM_OWNER_HEADING, entry.position)} names {role.key} = {toml_string(path)}, "
+                    "which is not a tracked file",
+                    (Instruction(f"name the exact path of a tracked file as its {role.key}, or delete the entry"),),
+                )
 
 
 @dataclass(frozen=True)
