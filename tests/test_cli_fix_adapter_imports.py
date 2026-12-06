@@ -12,6 +12,7 @@ from tests.support.architecture import adapter_contract, adapter_split, shop_wit
 from tests.support.baselines import CONFLICT_MARKERS, adapter_table, rendered
 from tests.support.check import check_result
 from tests.support.door import (
+    CHECK_WORD,
     DRY_RUN_WORDS,
     FIX_WORDS,
     assert_refused_with_restore_step,
@@ -182,6 +183,15 @@ def test_a_directory_moved_whole_carries_its_count_in_the_fix(pull_request, caps
     git(repo, "mv", CORE_TEST, "tests/test_config.py")
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, written(repo), "debt moved 1 entry · quality/baseline.toml" in squashed(out)) == (0, {"tests": 1}, True), out
+
+
+def test_a_count_no_move_touches_is_written_as_measured_where_the_committed_one_is_lower_and_the_held_one_higher(pull_request, capsys):
+    """ADAPTERIMPORT-28: only a directory a move touches follows the committed table; here none moves, so the held 5
+    falls to the 2 the tree measures, not to the committed 1, and the verdict then accepts it."""
+    repo = staged_in(pull_request, {CORE_TEST: MARKED, STORES_TEST: MARKED}, {"tests/core": 1}, {"tests/core": 5}, None)
+    code, _, _ = fixed(capsys, repo, *FIX_WORDS)
+    verdict, _, _ = fixed(capsys, repo, CHECK_WORD, "imports")
+    assert (code, written(repo), verdict) == (0, {"tests/core": 2}, 0)
 
 
 def test_a_fix_run_again_before_the_commit_changes_nothing_and_its_dry_run_exits_0(pull_request, capsys):
