@@ -87,9 +87,9 @@ def require_resolvable(
         raise modes
     _require_tracked(entries, modes)
     declared = {
-        command
+        script.command
         for path, content in pyprojects(modes).items()
-        for command in naming.commands(naming.parsed_pyproject(path, content))
+        for script in naming.scripts(naming.parsed_pyproject(path, content))
     }
     for entry in entries:
         if entry.program not in declared:
