@@ -23,12 +23,12 @@ Commands:
       or could not switch it back.
   report
       Measure every fleet repository: size, debt, the gate release it pins.
-  twins find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]
-      Search the fleet for functions matching words or a reference function.
-  twins diff [BASE] [--json] [--offline]
-      Compare changed functions against the fleet and flag edited twins.
-  twins scan [--json] [--offline]
-      Cluster cross-repo twin functions across the fleet.
+  twins find [WORDS ...] [--like FILE[:NAME]] [--kind KIND] [--json] [--offline]
+      Search the fleet for functions and shapes matching words or a reference.
+  twins diff [BASE] [--kind KIND] [--json] [--offline]
+      Compare changed functions and shapes against the fleet and flag twins.
+  twins scan [--kind KIND] [--json] [--offline]
+      Cluster cross-repo twin functions and shapes across the fleet.
 
 Run by the gate, not by people:
   verdict
@@ -238,16 +238,16 @@ Exit codes: 0 clean or unserved, 1 findings, 2 could not judge,
 TWINS_HELP = """\
 usage: quality twins COMMAND [OPTIONS] [-v]
 
-Search, compare and cluster cross-repo twin functions across local sibling
-clones of the fleet.
+Search, compare and cluster cross-repo twin functions and data shapes across
+local sibling clones of the fleet.
 
 Commands:
-  find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]
-      Search the fleet for functions matching words or a reference function.
-  diff [BASE] [--json] [--offline]
-      Compare changed functions against the fleet and flag edited twins.
-  scan [--json] [--offline]
-      Cluster cross-repo twin functions across the fleet.
+  find [WORDS ...] [--like FILE[:NAME]] [--kind KIND] [--json] [--offline]
+      Search the fleet for functions and shapes matching words or a reference.
+  diff [BASE] [--kind KIND] [--json] [--offline]
+      Compare changed functions and shapes against the fleet and flag twins.
+  scan [--kind KIND] [--json] [--offline]
+      Cluster cross-repo twin functions and shapes across the fleet.
 
 Options:
   -h, --help  show this help
@@ -257,13 +257,14 @@ Exit codes: 0 answered, 2 could not answer, 130 interrupted.
 
 TWINS_FIND_HELP = """\
 usage: quality twins find [WORDS ...] [--like FILE[:NAME]]
-       [--json] [--offline] [-v]
+       [--kind KIND] [--json] [--offline] [-v]
 
-Search the fleet's production and test-support functions by words (with
-prefix matching) or by similarity to a reference file or function.
+Search the fleet's production and test-support functions and data shapes by
+words (with prefix matching) or by similarity to a reference file or symbol.
 
 Options:
-  --like FILE[:NAME]  find functions similar to FILE or FILE's NAME
+  --like FILE[:NAME]  find functions or shapes similar to FILE or FILE's NAME
+  --kind KIND         what to search: all (default), functions, shapes
   --json              write one JSON object on stdout
   --offline           search local sibling clones without querying GitHub
   -v                  show the raw scanner output; twins runs no scanner
@@ -273,33 +274,35 @@ Exit codes: 0 answered, 2 could not answer, 130 interrupted.
 """
 
 TWINS_DIFF_HELP = """\
-usage: quality twins diff [BASE] [--json] [--offline] [-v]
+usage: quality twins diff [BASE] [--kind KIND] [--json] [--offline] [-v]
 
-Compare functions added or edited since BASE (default: origin/<default branch>)
-against the fleet, and report edited functions that have sibling twins in other
-repositories.
+Compare functions and data shapes added or edited since BASE (default:
+origin/<default branch>) against the fleet, and report edited items that have
+sibling twins in other repositories.
 
 Options:
-  --json      write one JSON object on stdout
-  --offline   search local sibling clones without querying GitHub
-  -v          show the raw scanner output; twins runs no scanner
-  -h, --help  show this help
+  --kind KIND  what to compare: all (default), functions, shapes
+  --json       write one JSON object on stdout
+  --offline    search local sibling clones without querying GitHub
+  -v           show the raw scanner output; twins runs no scanner
+  -h, --help   show this help
 
 Exit codes: 0 answered, 2 could not answer, 130 interrupted.
 """
 
 TWINS_SCAN_HELP = """\
-usage: quality twins scan [--json] [--offline] [-v]
+usage: quality twins scan [--kind KIND] [--json] [--offline] [-v]
 
-Cluster cross-repo twin functions across the fleet, keeping production and
-test-support pools separate. Online mode refuses behind or missing local
-clones so the full fleet is covered.
+Cluster cross-repo twin functions and data shapes across the fleet, keeping
+production and test-support pools separate. Online mode refuses behind or
+missing local clones so the full fleet is covered.
 
 Options:
-  --json      write one JSON object on stdout
-  --offline   scan local sibling clones without querying GitHub
-  -v          show the raw scanner output; twins runs no scanner
-  -h, --help  show this help
+  --kind KIND  what to cluster: all (default), functions, shapes
+  --json       write one JSON object on stdout
+  --offline    scan local sibling clones without querying GitHub
+  -v           show the raw scanner output; twins runs no scanner
+  -h, --help   show this help
 
 Exit codes: 0 answered, 2 could not answer, 130 interrupted.
 """

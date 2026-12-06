@@ -10,9 +10,10 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from operator import attrgetter
 from pathlib import PurePosixPath
 
 from quality import clones, layout, ratchet, ratchet_scripts
@@ -189,7 +190,9 @@ class TwinCluster:
 
 
 @dataclass(frozen=True)
-class _Edge:
+class Edge:
+    """One weighted similarity edge between two indexed items in a clustering pool."""
+
     left: int
     right: int
     score: float
@@ -236,7 +239,8 @@ def bigrams(tokens: Sequence[str]) -> list[str]:
     return [f"{tokens[index]}_{tokens[index + 1]}" for index in range(len(tokens) - 1)]
 
 
-def _bag_with_bigrams(tokens: Sequence[str]) -> TermBag:
+def bag_with_bigrams(tokens: Sequence[str]) -> TermBag:
+    """Count unigrams and adjacent bigrams from `tokens` into a sorted `TermBag`."""
     counts: Counter[str] = Counter(tokens)
     counts.update(bigrams(tokens))
     return tuple(sorted(counts.items()))
@@ -335,7 +339,7 @@ def _extract_python(path: str, source: bytes) -> ExtractedFile:
         lex_body = _py_lex_tokens(node, body_stmts)
         if len(lex_body) < MIN_TOKENS:
             continue
-        lex_bag = _bag_with_bigrams(subtokens(node.name) * 2 + lex_body)
+        lex_bag = bag_with_bigrams(subtokens(node.name) * 2 + lex_body)
         struct_bag = tuple(sorted(Counter(_py_struct_tokens(node, body_stmts)).items()))
         extracted.append(
             ExtractedFunction(
@@ -365,7 +369,7 @@ def _extract_script(suffix: str, source: bytes) -> ExtractedFile:
         lex_body = subtokens(snippet)
         if len(lex_body) < MIN_TOKENS:
             continue
-        lex_bag = _bag_with_bigrams(subtokens(func.name) * 2 + lex_body)
+        lex_bag = bag_with_bigrams(subtokens(func.name) * 2 + lex_body)
         struct_bag = tuple(sorted(Counter(bigrams(TS_STRUCT_RE.findall(snippet))).items()))
         extracted.append(
             ExtractedFunction(
@@ -460,24 +464,37 @@ def _matching_candidate_ids(lex_vecs: Sequence[SparseVector], wanted_terms: set[
     return {index for index, vector in enumerate(lex_vecs) if not wanted_terms.isdisjoint(vector)}
 
 
-def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[WordHit]:
-    """Rank functions matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
+def rank_word_bags[T, H](
+    items: Sequence[T],
+    words: Sequence[str],
+    build: Callable[[T, float, tuple[str, ...]], H],
+    *,
+    bag_of: Callable[[T], TermBag] = attrgetter("lex"),
+    tie_key: Callable[[T], tuple[str, str, int, str]] = attrgetter("repo", "path", "start_line", "symbol"),
+    limit: int = DEFAULT_LIMIT,
+) -> list[H]:
+    """Score, rank and limit `items` matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
     query_tokens = subtokens(" ".join(words))
-    if not query_tokens or not units:
+    if not query_tokens or not items:
         return []
-    lex_vecs, idf = _build_tfidf([unit.lex for unit in units], MAX_DF_FRACTION, min_df=1)
+    lex_vecs, idf = _build_tfidf([bag_of(item) for item in items], MAX_DF_FRACTION, min_df=1)
     groups = _query_candidates(query_tokens, idf, _prefix_index(idf))
     if not groups:
         return []
     wanted_terms = {term for _, matched in groups for term in matched}
     query_norm = math.sqrt(sum(max(matched.values()) ** 2 for _, matched in groups))
-    hits = [
-        WordHit(units[index], round(score, 3), shared)
+    ranked = [
+        (items[index], round(score, 3), shared)
         for index in _matching_candidate_ids(lex_vecs, wanted_terms)
         for score, shared in (_score_word_candidate(lex_vecs[index], groups, query_norm),)
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
-    return hits[:limit]
+    ranked.sort(key=lambda entry: (-entry[1], *tie_key(entry[0])))
+    return [build(item, score, shared) for item, score, shared in ranked[:limit]]
+
+
+def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[WordHit]:
+    """Rank functions matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
+    return rank_word_bags(units, words, WordHit, limit=limit)
 
 
 def _score_word_candidate(
@@ -624,41 +641,39 @@ def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily)
         return []
     lex_vecs, _ = _build_tfidf([unit.lex for unit in units], MAX_DF_FRACTION, min_df=2)
     struct_vecs, _ = _build_tfidf([unit.struct for unit in units], STRUCT_MAX_DF_FRACTION, min_df=2)
-    edges: list[_Edge] = []
+    edges: list[Edge] = []
     for (left, right), shared_top in _candidate_cross_repo_pairs(units, lex_vecs).items():
         if shared_top < 2:
             continue
         hit = _score_pair(units[left], units[right], lex_vecs[left], lex_vecs[right], struct_vecs[left], struct_vecs[right])
         if hit is not None:
-            edges.append(_Edge(left, right, hit.score, hit.shared))
-    return _connected_clusters(units, edges, scope, lang)
+            edges.append(Edge(left, right, hit.score, hit.shared))
+    return [_build_cluster(units, nodes, component_edges, scope, lang) for nodes, component_edges in connected_components(edges)]
 
 
-def _connected_clusters(
-    units: Sequence[CodeUnit], edges: Sequence[_Edge], scope: Scope, lang: LanguageFamily
-) -> list[TwinCluster]:
-    adjacency: dict[int, list[_Edge]] = defaultdict(list)
+def connected_components(edges: Sequence[Edge]) -> list[tuple[list[int], list[Edge]]]:
+    """Partition `edges` into deterministic connected components of `(node_ids, component_edges)`."""
+    adjacency: dict[int, list[Edge]] = defaultdict(list)
     for edge in edges:
         adjacency[edge.left].append(edge)
         adjacency[edge.right].append(edge)
     visited: set[int] = set()
-    clusters: list[TwinCluster] = []
+    components: list[tuple[list[int], list[Edge]]] = []
     for start in sorted(adjacency):
         if start in visited:
             continue
-        component_nodes, component_edges = _traverse_component(start, adjacency, visited)
-        clusters.append(_build_cluster(units, component_nodes, component_edges, scope, lang))
-    return clusters
+        components.append(_traverse_component(start, adjacency, visited))
+    return components
 
 
 def _traverse_component(
-    start: int, adjacency: dict[int, list[_Edge]], visited: set[int]
-) -> tuple[list[int], list[_Edge]]:
+    start: int, adjacency: dict[int, list[Edge]], visited: set[int]
+) -> tuple[list[int], list[Edge]]:
     stack = [start]
     visited.add(start)
     nodes: list[int] = []
     seen_edges: set[tuple[int, int]] = set()
-    component_edges: list[_Edge] = []
+    component_edges: list[Edge] = []
     while stack:
         current = stack.pop()
         nodes.append(current)
@@ -677,7 +692,7 @@ def _traverse_component(
 def _build_cluster(
     units: Sequence[CodeUnit],
     node_ids: Sequence[int],
-    edges: Sequence[_Edge],
+    edges: Sequence[Edge],
     scope: Scope,
     lang: LanguageFamily,
 ) -> TwinCluster:
@@ -745,31 +760,3 @@ def decode_extracted(raw: object) -> ExtractedFile | None:
         except (KeyError, TypeError, ValueError):
             return None
     return ExtractedFile(tuple(functions), unread=raw["unread"])
-
-
-def hit_to_json(hit: WordHit | PairHit, for_symbol: str | None = None) -> dict[str, object]:
-    """Serialize a `WordHit` or `PairHit` to JSON-compatible primitives."""
-    u = hit.unit
-    base: dict[str, object] = {
-        "score": hit.score, "repo": u.repo, "package": u.package, "path": u.path, "symbol": u.symbol,
-        "line": u.start_line, "end_line": u.end_line, "loc": u.loc, "scope": str(u.scope), "shared": list(hit.shared),
-    }
-    return {**base, "for_symbol": for_symbol} if for_symbol is not None else base
-
-
-def unit_ref_json(unit: CodeUnit) -> dict[str, object]:
-    """Serialize a `CodeUnit` reference for diff matches and edited-twin notices."""
-    return {"path": unit.path, "symbol": unit.symbol, "line": unit.start_line, "scope": str(unit.scope)}
-
-
-def cluster_to_json(cluster: TwinCluster) -> dict[str, object]:
-    """Serialize a `TwinCluster` to JSON-compatible primitives."""
-    return {
-        "id": cluster.id, "scope": str(cluster.scope), "lang": str(cluster.lang), "repos": list(cluster.repos),
-        "files": [{"repo": f.repo, "package": f.package, "path": f.path, "functions": f.functions} for f in cluster.files],
-        "functions": [
-            {"repo": u.repo, "package": u.package, "path": u.path, "symbol": u.symbol, "line": u.start_line, "end_line": u.end_line, "loc": u.loc}
-            for u in cluster.units
-        ],
-        "closest": cluster.closest, "loosest": cluster.loosest, "shared": list(cluster.shared),
-    }
