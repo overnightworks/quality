@@ -1,0 +1,8 @@
+claim_id = "6cb5bf8d2bcb47c6a7946e38481cd7d4"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "04127d6b24a4a4ab550fba475faaf831d5253be9"
+branch = "claude/issue-1333-one-owner-folds"
+scope = ["scripts/verify_release.py", "src/quality/advisories.py", "src/quality/catalog_rules.py", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/coverage_config.py", "src/quality/dependabot_updates.py", "src/quality/fleet_ci_time.py", "src/quality/fleet_job_time.py", "src/quality/workflow_document.py", "tests/test_advisories_rows.py", "tests/test_catalog_rules.py", "tests/test_dependabot_updates.py", "tests/test_fleet_ci_time.py", "tests/test_fleet_job_time.py", "tests/test_workflow_document.py"]
+opened_commit = "9ebc670467eea8d9dcd07762e5bc4a79097670d0"
+whole_reason = "Four small one-owner folds from one audit row; each is a few lines and they share no file pairing that would make a split cheaper to review."
