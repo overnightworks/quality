@@ -71,11 +71,6 @@ def _texts(document: workflow_document.Document, name: str, node: Node | None) -
     return tuple(item.value for item in items.value if isinstance(item, ScalarNode))
 
 
-def _scalar(values: dict[str, Node], key: str) -> str | None:
-    node = values.get(key)
-    return node.value if isinstance(node, ScalarNode) else None
-
-
 class Group(NamedTuple):
     """What a `groups` entry says of which dependencies and bumps it takes."""
 
@@ -88,7 +83,7 @@ class Group(NamedTuple):
 def _group(document: workflow_document.Document, name: str, node: Node) -> Group:
     values = workflow_document.mapping_values(workflow_document.guarded(name, document, node))
     return Group(
-        _scalar(values, "applies-to"),
+        workflow_document.scalar_or_none(values.get("applies-to")),
         _texts(document, name, values.get("patterns")),
         _texts(document, name, values.get("exclude-patterns")),
         "update-types" in values,
@@ -126,9 +121,9 @@ def _in_cooldown(document: workflow_document.Document, name: str, entry: dict[st
 
 def _runs_every_day(schedule: dict[str, Node]) -> bool:
     """Whether the schedule is a cron whose day-of-month, month and day-of-week fields each stand for any value."""
-    if _scalar(schedule, "interval") != CRON_INTERVAL:
+    if workflow_document.scalar_or_none(schedule.get("interval")) != CRON_INTERVAL:
         return False
-    fields = (_scalar(schedule, "cronjob") or "").split()
+    fields = (workflow_document.scalar_or_none(schedule.get("cronjob")) or "").split()
     return tuple(fields[2:]) == EVERY_DAY_FIELDS
 
 
@@ -151,7 +146,7 @@ def _entries(document: workflow_document.Document, name: str) -> Iterator[tuple[
     updates = workflow_document.guarded(name, document, workflow_document.mapping_values(top).get("updates"))
     for node in updates.value if isinstance(updates, SequenceNode) else ():
         entry = workflow_document.mapping_values(workflow_document.guarded(name, document, node))
-        if _scalar(entry, "package-ecosystem") == ECOSYSTEM:
+        if workflow_document.scalar_or_none(entry.get("package-ecosystem")) == ECOSYSTEM:
             yield workflow_document.line_of(node), entry
 
 

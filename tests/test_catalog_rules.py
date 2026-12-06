@@ -220,6 +220,8 @@ def test_a_composite_or_reusable_call_is_no_call(build_repo):
         pytest.param((), "pull_request_target", False, id="pull_request_target counts"),
         pytest.param(("working-directory: web",), "pull_request", True, id="another working directory"),
         pytest.param(("working-directory: .",), "pull_request", False, id="the root working directory"),
+        pytest.param(("working-directory: |\n          .",), "pull_request", False, id="the root working directory as a block scalar"),
+        pytest.param(("working-directory: |\n          web",), "pull_request", True, id="another working directory as a block scalar"),
         pytest.param(
             ("if: github.event_name == 'pull_request'",), "pull_request", False, id="a step if counts (named gap)"
         ),

@@ -43,12 +43,11 @@ from quality.workflow_document import (
     Document,
     Job,
     composed,
-    guarded,
     jobs,
-    mapping_values,
     physical_lines,
     readable_workflows,
     run_steps,
+    scalar_at,
     steps,
 )
 
@@ -213,14 +212,8 @@ def _script_calls(workflow: str, directory: PurePosixPath, run: ScalarNode) -> I
 
 def _working_directory(name: str, document: Document, step: Node, job: Job) -> PurePosixPath:
     """The step's `working-directory`, else its job's default; the root where neither stands or the one that does holds an expression."""
-    written = _scalar(name, document, step, WORKING_DIRECTORY) or _scalar(name, document, job.mapping, "defaults", "run", WORKING_DIRECTORY)
+    written = scalar_at(name, document, step, WORKING_DIRECTORY) or scalar_at(name, document, job.mapping, "defaults", "run", WORKING_DIRECTORY)
     return ROOT if written is None or "${{" in written else PurePosixPath(written)
-
-
-def _scalar(name: str, document: Document, node: Node | None, *keys: str) -> str | None:
-    for key in keys:
-        node = guarded(name, document, mapping_values(node).get(key))
-    return node.value if isinstance(node, ScalarNode) else None
 
 
 def resolved_name(directory: PurePosixPath, written: str) -> str:

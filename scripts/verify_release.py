@@ -13,7 +13,6 @@ request that moves the install action's release line. Exit 2 for an unexpected c
 """
 
 import argparse
-import re
 import shutil
 import subprocess
 import sys
@@ -25,11 +24,11 @@ from pathlib import Path
 import yaml
 
 from quality import gate_calls
+from quality.checkout import RELEASE_TAG
 from quality.rules import Rule, RuleRelease
 
 INSTALL_ACTION = Path(gate_calls.INSTALL_PATH) / "action.yml"
 RELEASE_VARIABLE = "QUALITY_RELEASE"
-RELEASE_TAG = re.compile(r"v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)")
 
 
 @dataclass(frozen=True)

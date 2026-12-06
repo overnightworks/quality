@@ -298,6 +298,18 @@ def scalar_text(node: yaml.ScalarNode) -> str:
     return node.value.rstrip("\n") if node.style in BLOCK_STYLES else node.value
 
 
+def scalar_at(name: str, document: Document, node: yaml.Node | None, *keys: str) -> str | None:
+    """The text of the scalar at the key path below `node`; None where a key is missing or the node there is not a scalar."""
+    for key in keys:
+        node = guarded(name, document, mapping_values(node).get(key))
+    return scalar_or_none(node)
+
+
+def scalar_or_none(node: yaml.Node | None) -> str | None:
+    """The node's text when it is a scalar, else None."""
+    return scalar_text(node) if isinstance(node, yaml.ScalarNode) else None
+
+
 def line_of(node: yaml.Node) -> int:
     return node.start_mark.line + 1
 
@@ -399,9 +411,10 @@ def run_scripts(name: str, document: Document) -> Iterator[RunScript]:
 
 @dataclass(frozen=True)
 class PullRequestRunStep:
-    """A `run:` step of a workflow a pull request triggers: the workflow's name, the step's mapping and its script's logical lines."""
+    """A `run:` step of a workflow a pull request triggers: the workflow's name and document, the step's mapping and its script's logical lines."""
 
     workflow: str
+    document: Document
     step: yaml.Node
     lines: tuple[ScriptLine, ...]
 
@@ -411,7 +424,7 @@ def pull_request_run_steps(root: Path, tracked: list[str]) -> Iterator[PullReque
     for name, text in readable_workflows(root, tracked):
         document = parsed(name, text)
         if pull_request_events(document):
-            yield from (PullRequestRunStep(name, script.step, script.lines) for script in run_scripts(name, document))
+            yield from (PullRequestRunStep(name, document, script.step, script.lines) for script in run_scripts(name, document))
 
 
 def pull_request_workflows(texts: Mapping[str, str | checkout.Unread]) -> list[str]:

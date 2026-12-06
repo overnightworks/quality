@@ -190,6 +190,9 @@ class AdvisoryAllowance:
         """One allowance per advisory id and lock file."""
         return self.id, self.lock
 
+    def ran_out(self, today: datetime.date) -> bool:
+        return config_entries.ran_out(self.until, today)
+
 
 @dataclass(frozen=True)
 class GeneratedFile:
