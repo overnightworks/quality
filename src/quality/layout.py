@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import PurePosixPath
 
-from quality import checkout, python_imports, ratchet
+from quality import checkout, comments, python_imports, ratchet
 from quality.config_allowances import LayoutAllowance, declared_paths
 from quality.report import Finding, FindingEvent, Unparsable, allowance_clause, apply_declarations
 from quality.rules import Rule
@@ -28,8 +28,6 @@ HEADER_LINES = 3
 SLASH_COMMENT_SUFFIX = ".mjs"
 DOCSTRING_OPENER = re.compile(r"""[rRuU]?(\"\"\"|''')""")
 ENCODING_DIRECTIVE = re.compile(r"#.*?coding[:=]")
-# A comment a tool reads, not a person: shellcheck, an encoding line, noqa, type checkers, ruff, eslint.
-TOOL_DIRECTIVE = re.compile(r"(#|//|/\*)\s*(shellcheck\b|-\*-|coding[:=]|noqa\b|type:|pyright:|ruff:|eslint)")
 PEP_723_START = "# /// script"
 PEP_723_END = "# ///"
 PROJECT_FILE = "pyproject.toml"
@@ -185,7 +183,7 @@ def _first_lines_after_preamble(content: bytes) -> list[str]:
 def _explains(line: str, comment_markers: tuple[str, ...]) -> bool:
     if DOCSTRING_OPENER.match(line):
         return True
-    return line.startswith(comment_markers) and not TOOL_DIRECTIVE.match(line)
+    return line.startswith(comment_markers) and not comments.carries_directive(line)
 
 
 @dataclass(frozen=True)

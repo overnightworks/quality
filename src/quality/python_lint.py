@@ -2,12 +2,10 @@
 every tracked Python file, and quality alone judges each noqa and output owner, so neither the repository's ruff
 settings nor its noqa comments switch a code off."""
 
-import io
 import json
 import os
 import re
 import subprocess
-import tokenize
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -15,7 +13,7 @@ from pathlib import Path
 
 from packaging.version import Version
 
-from quality import layout, process, program_owners, ratchet, repository, scanners
+from quality import comments, layout, process, program_owners, ratchet, repository, scanners
 from quality.config_allowances import (
     MARKER_ALLOWANCE_HEADING,
     PROCESS_OWNER_CODES,
@@ -45,7 +43,7 @@ LINT_FAILURE = "Failed to lint"
 NOQA_DIRECTIVE = re.compile(r"\s*noqa\b", re.IGNORECASE)
 REASONED_NOQA = re.compile(r" ?noqa: (?P<codes>[A-Z]+\d+(?:, [A-Z]+\d+)*) - (?P<reason>[^,]+)", re.ASCII)
 OWNER_PREFIX = "# ruff:"
-BYTE_ORDER_MARK = "\ufeff"
+BYTE_ORDER_MARK = comments.BYTE_ORDER_MARK
 
 
 class LintError(Exception):
@@ -211,14 +209,14 @@ def _without_process_owners(program: program_owners.ProgramOwners, records: Sequ
 
 
 def _uncleared_security(lint: Lint) -> list[RuffFinding]:
-    comments: dict[str, dict[int, str]] = {}
+    line_comments: dict[str, dict[int, str]] = {}
     uncleared = []
     for record in _family(lint, SECURITY_FAMILY):
         if record.path in lint.test_files and record.code in TEST_EXEMPT_CODES:
             continue
-        if record.path not in comments:
-            comments[record.path] = _line_comments(_comment_tokens(record.path, lint.texts[record.path]))
-        if not _cleared_by_noqa(record.code, comments[record.path].get(record.noqa_line, "")):
+        if record.path not in line_comments:
+            line_comments[record.path] = comments.comment_by_line(_comments(record.path, lint.texts[record.path]))
+        if not _cleared_by_noqa(record.code, line_comments[record.path].get(record.noqa_line, "")):
             uncleared.append(record)
     return uncleared
 
@@ -238,7 +236,7 @@ def judge_print(lint: Lint, owners: Sequence[ProgramOwner]) -> RuleResult:
     cleared: set[str] = set()
     for name in sorted(records.keys() | owning):
         owner = program.note(program_owners.OUTPUT, name)
-        file_findings, file_notes = _judge_prints(name, _comment_tokens(name, lint.texts[name]), records.get(name, []), owner)
+        file_findings, file_notes = _judge_prints(name, _comments(name, lint.texts[name]), records.get(name, []), owner)
         findings += file_findings
         notes += file_notes
         if owner in file_notes:
@@ -248,15 +246,15 @@ def judge_print(lint: Lint, owners: Sequence[ProgramOwner]) -> RuleResult:
 
 
 def _judge_prints(
-    name: str, tokens: Sequence[tokenize.TokenInfo], records: Sequence[RuffFinding], owner: Note | None
+    name: str, file_comments: Sequence[comments.Comment], records: Sequence[RuffFinding], owner: Note | None
 ) -> tuple[list[Finding], list[Note]]:
-    comment_owners = [comment for token in tokens if (comment := _output_owner(token)) is not None]
+    comment_owners = [comment for token in file_comments if (comment := _output_owner(token)) is not None]
     owned = {code for comment in comment_owners for code in comment.noqa.codes}
-    comments = _line_comments(tokens)
+    line_comments = comments.comment_by_line(tuple(file_comments))
     findings = [
         _print_finding(record)
         for record in records
-        if record.code not in owned and not _cleared_by_noqa(record.code, comments.get(record.noqa_line, ""))
+        if record.code not in owned and not _cleared_by_noqa(record.code, line_comments.get(record.noqa_line, ""))
     ]
     found = {record.code for record in records}
     notes = [_owner_note(name, comment) for comment in comment_owners if comment.noqa.codes & found]
@@ -278,28 +276,22 @@ def _sorted(findings: list[Finding]) -> list[Finding]:
     return sorted(findings, key=lambda finding: (finding.path, finding.line or 0, finding.fact))
 
 
-def _comment_tokens(name: str, text: str) -> list[tokenize.TokenInfo]:
-    """The comments as Python's tokenizer reads them, so a `#` inside a string is no comment."""
-    readline = io.StringIO(text.removeprefix(BYTE_ORDER_MARK), newline=None).readline
+def _comments(name: str, text: str) -> tuple[comments.Comment, ...]:
     try:
-        return [token for token in tokenize.generate_tokens(readline) if token.type == tokenize.COMMENT]
-    except (tokenize.TokenError, SyntaxError) as error:
+        return comments.python_comments(text)
+    except comments.CommentsUnreadable as error:
         raise LintError(f"cannot read the comments of {name} ({error})") from error
 
 
-def _line_comments(tokens: Sequence[tokenize.TokenInfo]) -> dict[int, str]:
-    return {token.start[0]: token.string for token in tokens}
-
-
-def _output_owner(token: tokenize.TokenInfo) -> OutputOwner | None:
+def _output_owner(comment: comments.Comment) -> OutputOwner | None:
     """The owner a comment declares: on its own line, as ruff requires of a file-level directive, the one directive in
     the comment, reasoned, and naming `T20` codes alone."""
-    if token.line[: token.start[1]].strip() or not token.string.startswith(OWNER_PREFIX) or "#" in token.string[1:]:
+    if not comment.alone or not comment.text.startswith(OWNER_PREFIX) or "#" in comment.text[1:]:
         return None
-    noqa = _reasoned_noqa(token.string.removeprefix(OWNER_PREFIX))
+    noqa = _reasoned_noqa(comment.text.removeprefix(OWNER_PREFIX))
     if noqa is None or not all(code.startswith(PRINT_FAMILY) for code in noqa.codes):
         return None
-    return OutputOwner(token.start[0], noqa)
+    return OutputOwner(comment.line, noqa)
 
 
 def _cleared_by_noqa(code: str, comment: str) -> bool:
