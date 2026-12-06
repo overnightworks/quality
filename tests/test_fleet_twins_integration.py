@@ -29,6 +29,15 @@ CERT_SOURCE = (
 )
 
 
+ACCOUNT_PY = (
+    "from dataclasses import dataclass\n\n"
+    "@dataclass(frozen=True)\n"
+    "class AccountRecord:\n"
+    "    id: str\n    kind: str\n    role: str\n    username: str\n"
+)
+ACCOUNT_TS = "export interface StoredAccount {\n  id: string;\n  kind: string;\n  role: string;\n  username: string;\n}\n"
+
+
 def seed_sibling_repo(root: Path, folder: str, remote_slug: str, files: dict[str, str], *, branch: str = "main") -> Path:
     repo = root / folder
     repo.mkdir()
@@ -49,10 +58,12 @@ def test_real_sibling_repos_and_linked_worktree_drive_find_diff_scan_and_cache(t
         ".gitattributes": "src/tls.py export-ignore\n",
         "pyproject.toml": '[project]\nname = "overnightworks-alpha"\n',
         "src/tls.py": CERT_SOURCE,
+        "src/account.py": ACCOUNT_PY,
     }
     beta_files = {
         "pyproject.toml": '[project]\nname = "beta"\n',
         "src/cert.py": CERT_SOURCE.replace("subject", "identity").replace("write_self_signed_certificate", "make_loopback_cert"),
+        "frontend/src/account.ts": ACCOUNT_TS,
     }
     alpha = seed_sibling_repo(workspace, "alpha", "overnightworks/alpha", alpha_files, branch="trunk")
     beta = seed_sibling_repo(workspace, "beta", "overnightworks/beta", beta_files)
@@ -80,12 +91,17 @@ def test_real_sibling_repos_and_linked_worktree_drive_find_diff_scan_and_cache(t
     assert {hit["repo"] for hit in found["hits"]} == {"overnightworks/alpha", "overnightworks/beta"}
     assert (cache_home / "overnightworks-quality" / "twins" / "overnightworks__alpha.json").is_file()
 
-    # Repeated scan --offline reuses warm cache and clusters alpha + beta
+    # Repeated scan --offline reuses warm cache and clusters both functions and cross-language shapes
     assert door_in(worktree, "twins", "scan", "--offline", "--json", environment=env) == 0
     scanned = json.loads(capsys.readouterr().out)
     assert scanned["ok"] is True
-    assert len(scanned["clusters"]) == 1
-    assert scanned["clusters"][0]["repos"] == ["overnightworks/alpha", "overnightworks/beta"]
+    assert sorted(c["kind"] for c in scanned["clusters"]) == ["function", "shape"]
+    shape_cluster = next(c for c in scanned["clusters"] if c["kind"] == "shape")
+    assert (shape_cluster["lang"], shape_cluster["repos"]) == ("py+ts", ["overnightworks/alpha", "overnightworks/beta"])
+
+    assert door_in(worktree, "twins", "scan", "--kind", "shapes", "--offline", "--json", environment=env) == 0
+    shapes_only = json.loads(capsys.readouterr().out)
+    assert [c["kind"] for c in shapes_only["clusters"]] == ["shape"]
 
     # Edit twin function in worktree -> diff --offline detects match + edited twin notice using origin/trunk
     (worktree / "src" / "tls.py").write_text(CERT_SOURCE.replace("days=365", "days=90"))
