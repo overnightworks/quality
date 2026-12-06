@@ -216,7 +216,6 @@ UV_ENTRY = {
 }
 ENTRY_LINE = 3
 GITHUB_ACTIONS_ENTRY = "  - package-ecosystem: github-actions\n    directory: /\n"
-CLIENT = "overnightworks-speech-client"
 
 
 def dependabot(**changes: str | None) -> str:
@@ -296,10 +295,13 @@ def test_an_entry_with_several_breaches_names_each_in_one_finding(build_repo):
             lock_of({"overnightworks-logline": TAG, "overnightworks-app": 'editable = "."'}),
             id="an ignore of a package of its own workspace",
         ),
-        pytest.param(
-            dependabot(ignore=f"ignore:\n  - dependency-name: {CLIENT}\n"),
-            lock_of({"overnightworks-logline": TAG, CLIENT: f'git = "{REPOSITORY}?tag=v0.2.1#{COMMIT}"'}),
-            id="an ignore of a client package, by name",
+        *(
+            pytest.param(
+                dependabot(ignore=f"ignore:\n  - dependency-name: {client}\n"),
+                lock_of({"overnightworks-logline": TAG, client: f'git = "{REPOSITORY}?tag=v0.2.1#{COMMIT}"'}),
+                id=f"an ignore of {client}, by name",
+            )
+            for client in ("overnightworks-speech-client", "overnightworks-video-client")
         ),
         pytest.param(dependabot(directory="directories:\n  - /\n  - /service\n"), None, id="directories"),
         pytest.param(dependabot(directory='directories:\n  - "/**"\n'), None, id="directories with every folder"),
