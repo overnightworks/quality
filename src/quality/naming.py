@@ -129,7 +129,7 @@ def _python_claims(path: str, content: bytes, packages: Sequence[str]) -> list[_
     return [
         *([_Claim(path, NameKind.DISTRIBUTION, named, uninstalled)] if "name" in project else []),
         *(_Claim(path, NameKind.IMPORT, package) for package in packages),
-        *(_Claim(path, NameKind.CLI, script) for script in commands(document)),
+        *(_Claim(path, NameKind.CLI, script.command) for script in scripts(document)),
     ]
 
 
@@ -141,9 +141,35 @@ def parsed_pyproject(path: str, content: bytes) -> dict:
         raise Unparsable(str(error)) from error
 
 
-def commands(pyproject: Mapping[str, object]) -> tuple[str, ...]:
-    """The commands a parsed `pyproject.toml` installs: the keys of its `[project.scripts]`."""
-    return tuple(_table(pyproject, "project", "scripts"))
+@dataclass(frozen=True)
+class Target:
+    """The module and the attribute (dotted or not) that a script's entry point names."""
+
+    module: str
+    attribute: str
+
+
+@dataclass(frozen=True)
+class Script:
+    """A command a `pyproject.toml` installs, with the entry point it runs where the value is of the form `module:attribute`."""
+
+    command: str
+    target: Target | None
+
+
+def scripts(pyproject: Mapping[str, object]) -> tuple[Script, ...]:
+    """The scripts of a parsed `pyproject.toml`'s `[project.scripts]`, each with its command and target."""
+    return tuple(Script(command, _target(value)) for command, value in _table(pyproject, "project", "scripts").items())
+
+
+def _target(entry_point: object) -> Target | None:
+    """The target of an entry point `module:attribute`, a trailing extras bracket dropped; None for any other value."""
+    if not isinstance(entry_point, str):
+        return None
+    module, colon, attribute = entry_point.partition(":")
+    attribute = attribute.split("[", 1)[0].strip()
+    module = module.strip()
+    return Target(module, attribute) if colon and module and attribute else None
 
 
 def _table(parent: Mapping[str, object], *keys: str) -> Mapping[str, object]:

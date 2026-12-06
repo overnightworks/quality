@@ -474,6 +474,11 @@ class RunInputs:
         return _attempt(lambda: checkout.index_modes(self.root))
 
     @cached_property
+    def python_sources(self) -> dict[str, bytes] | CannotJudge:
+        """The tracked regular Python files, read once for the rules of the code area that parse their texts."""
+        return _attempt(lambda: checkout.read_bytes_on_disk(self.root, python_lint.candidates(_required(self.modes))))
+
+    @cached_property
     def import_contracts(self) -> architecture.ContractsRead | None | CannotJudge:
         """The import contracts and the one import graph that every rule of the imports area judges."""
         return _attempt(lambda: read_import_contracts(self.root, self.tracked))
@@ -723,10 +728,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
             lint, lambda linted: python_lint.judge_print(linted, inputs.program_owners))),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(
-            lambda: private_names.check_private_names(
-                _required(inputs.modes),
-                checkout.read_bytes_on_disk(inputs.root, python_lint.candidates(_required(inputs.modes))),
-            )
+            lambda: private_names.check_private_names(_required(inputs.modes), _required(inputs.python_sources))
         ),
     }
     return _area_verdict(Area.CODE, judged, runs)
