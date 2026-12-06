@@ -65,7 +65,7 @@ The weekly report prints them in the run summary of `report.yml`, for the heads 
 
 | Number | What it counts | Where it stands |
 |---|---|---|
-| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, the `Breach` cell, red share, the `Chain` and `Waiting` medians, queue p90 and the jobs over 12 minutes at p90 | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104) |
+| M1 | a run's wall clock, slowest job and longest chain of waiting jobs; per repository the median, p90, the `Breach` cell, red share, the `Chain` and `Waiting` medians, queue p90, the jobs over 12 minutes at p90, and per landing the minutes of every started job of every run of its pull request and its push run, `Minutes per landing`, `Runs per landing` and `Landing wait`, the wait being from the pull request's first commit to its merge | the verdict's `time` note (VERDICT-74 in [gate.md](gate.md)); the CI-time table (FLEET-104, FLEET-152 to FLEET-163) |
 | M2 | jobs that failed and then passed on a re-run | the `Re-runs` and `Green on re-run` columns (FLEET-104); by test id: open on quality#720 |
 | M3 | the share of red push runs on main | the `Red on main` column (FLEET-104) |
 | M4 | test lines against source lines and tests per layer | the size table's `Lines prod / test` and `test:prod` (FLEET-77, FLEET-84); the `Tests per layer` table (FLEET-119 to FLEET-121) |
