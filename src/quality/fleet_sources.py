@@ -107,6 +107,26 @@ def _unpinned(query: dict[str, list[str]]) -> str | None:
     return f"branch {query['branch'][0]}" if "branch" in query else "no ref"
 
 
+def _source_kinds(name: str, package_name: str, package: dict) -> set[str]:
+    """The kinds of source a lock's package comes from."""
+    source = package.get("source")
+    kinds = set(source) if isinstance(source, dict) else set()
+    if not kinds:
+        raise CannotJudge(f"{name}: {package_name} has no source")
+    if INDEX_SOURCE not in kinds and not kinds <= PINNED_SOURCES:
+        raise CannotJudge(f"{name}: {package_name} has a source of a kind quality does not know")
+    return kinds
+
+
+def _unpinned_finding(name: str, package_name: str, package: dict, query: dict[str, list[str]]) -> Finding | None:
+    """The finding for a git package locked at neither a tag nor a commit, none for one that is."""
+    ref = _unpinned(query)
+    if ref is None:
+        return None
+    fact = f"{package_name} {package.get('version', '')} is locked at {ref}, not at a tag or a commit"
+    return Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.UNPINNED)
+
+
 def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
     """The findings of a lock's fleet packages, and the lock as a `TagLock` when one of them comes from a git tag."""
     findings: list[Finding] = []
@@ -118,24 +138,16 @@ def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
         canonical = canonicalize_name(package_name)
         if not canonical.startswith(FLEET_PREFIX):
             continue
-        source = package.get("source")
-        kinds = set(source) if isinstance(source, dict) else set()
-        if not kinds:
-            raise CannotJudge(f"{name}: {package_name} has no source")
-        version = package.get("version", "")
+        kinds = _source_kinds(name, package_name, package)
         if INDEX_SOURCE in kinds:
-            fact = f"{package_name} {version} resolves from {source[INDEX_SOURCE]}"
+            fact = f"{package_name} {package.get('version', '')} resolves from {package['source'][INDEX_SOURCE]}"
             findings.append(Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.FROM_INDEX))
-        elif not kinds <= PINNED_SOURCES:
-            raise CannotJudge(f"{name}: {package_name} has a source of a kind quality does not know")
         elif GIT_SOURCE in kinds:
             git_names.append(canonical)
-            query = parse_qs(urlsplit(str(source[GIT_SOURCE])).query)
+            query = parse_qs(urlsplit(str(package["source"][GIT_SOURCE])).query)
             tags = tags or "tag" in query
-            ref = _unpinned(query)
-            if ref is not None:
-                fact = f"{package_name} {version} is locked at {ref}, not at a tag or a commit"
-                findings.append(Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.UNPINNED))
+            if unpinned := _unpinned_finding(name, package_name, package, query):
+                findings.append(unpinned)
         elif kinds & OWN_SOURCES:
             own.add(canonical)
     directory = str(PurePosixPath("/", PurePosixPath(name).parent))
