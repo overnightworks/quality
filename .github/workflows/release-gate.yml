@@ -27,7 +27,7 @@ defaults:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 50 # the push-run wait limit of the step below, plus the other steps
     permissions:
       actions: read # CI's push run on the commit and its jobs
       checks: read # the verdict of the pull request that merged the commit
@@ -98,18 +98,28 @@ jobs:
           done
 
       - name: Refuse unless CI's newest push run on the commit is green with a green quality verdict
+        env:
+          WAIT_LIMIT_MINUTES: 45
+          POLL_SECONDS: 60
         run: |
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$COMMIT&per_page=100" \
-            --jq '.workflow_runs | max_by(.id) // empty | "\(.id) \(.status) \(.conclusion)"')
-          if [ -z "$run" ]; then
-            echo "Refused: CI has no push run on $COMMIT." >&2
-            exit 1
-          fi
-          read -r run_id status conclusion <<<"$run"
-          if [ "$status" != "completed" ]; then
-            echo "Refused: CI's push run $run_id is $status." >&2
-            exit 1
-          fi
+          # The limit leaves room for a caller whose push run is slower than the push run of the gate itself.
+          for ((waited = 0; ; waited += POLL_SECONDS)); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$COMMIT&per_page=100" \
+              --jq '.workflow_runs | max_by(.id) // empty | "\(.id) \(.status) \(.conclusion)"')
+            if [ -z "$run" ]; then
+              echo "Refused: CI has no push run on $COMMIT." >&2
+              exit 1
+            fi
+            read -r run_id status conclusion <<<"$run"
+            if [ "$status" = completed ]; then
+              break
+            fi
+            if (( waited >= WAIT_LIMIT_MINUTES * 60 )); then
+              echo "Refused: CI's push run $run_id is still $status after $WAIT_LIMIT_MINUTES minutes." >&2
+              exit 1
+            fi
+            sleep "$POLL_SECONDS"
+          done
           if [ "$conclusion" != "success" ]; then
             echo "Refused: CI's push run $run_id concluded $conclusion." >&2
             exit 1
