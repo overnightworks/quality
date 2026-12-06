@@ -1,8 +1,0 @@
-claim_id = "92919ae440db437c83af76305a36aef0"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "e266c44ff5a5aed8f6b7e8fe99f4bb26f26249ae"
-branch = "claude/issue-1345-comment-reader"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/quality/comments.py", "src/quality/layout.py", "src/quality/python_lint.py", "tests/test_comments.py"]
-opened_commit = "7331a93f3d1991a3c68e5cbff1ea6739806f7207"
-whole_reason = "The reader and the table have their two callers in the same change: moved without their callers they are dead code, and a caller left on its own copy keeps two deciders."
