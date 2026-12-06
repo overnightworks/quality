@@ -738,12 +738,23 @@ def test_a_comment_owner_leaves_what_it_does_not_name_to_the_one_file_program():
     )
 
 
+OUTPUT_OWNER_FIX = f"write through the program's one output owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}; a one-file program owns its output"
+PROCESS_OWNER_FIX = f"start the process through the program's one process owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}"
+
+
 @pytest.mark.parametrize(
-    ("code", "named"),
-    [("T201", True), ("T203", True), ("S603", True), ("S606", True), ("S307", False)],
+    ("code", "fix"),
+    [
+        ("T201", OUTPUT_OWNER_FIX),
+        ("T203", OUTPUT_OWNER_FIX),
+        ("S603", PROCESS_OWNER_FIX),
+        ("S606", PROCESS_OWNER_FIX),
+        ("S307", "remove the cause, or where it is deliberate end line 1 with `# noqa: S307 - <reason>`, a reason with a letter and no comma"),
+    ],
     ids=["print", "pprint", "process start", "process replacement", "another code"],
 )
-def test_the_fix_of_an_owned_code_names_the_owner_table(code, named):
-    """OWNER-13, OWNER-16: the fix of a print, S603 and S606 names `[[program.owner]]`; the fix of every other code does not."""
+def test_the_fix_of_an_owned_code_names_the_owner_table(code, fix):
+    """OWNER-13, OWNER-16, SECURITY-9: the fix of a print, S603 and S606 names `[[program.owner]]`; the fix of every other
+    S code names the line its noqa must stand on."""
     (finding,) = judged_at(code, "src/p/a.py").findings
-    assert (PROGRAM_OWNER_HEADING in finding.fix, CONFIG_PATH in finding.fix) == (named, named)
+    assert finding.fix == fix
