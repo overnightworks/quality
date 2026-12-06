@@ -33,11 +33,15 @@ PROCESS = Role("process", "processes", " or ".join(sorted(PROCESS_OWNER_CODES)),
 
 def one_file_programs(modes: Mapping[str, str], texts: Mapping[str, str], test_files: Collection[str]) -> frozenset[str]:
     """The tracked `.py` files, by path, that own their program: each has a top-level `if __name__ == "__main__":`, lies in
-    no package (no `__init__.py` beside it, nowhere `test-layout` finds a package) and is imported by no file that
-    `test-import` does not judge. A test that imports it to call its functions does not make it a library; a name that
-    only might be the file's, such as `x` for `scripts/x.py`, counts as its import, so a doubt leaves a finding red."""
+    no package (no `__init__.py` beside it, nowhere `test-layout` finds a package), is no file `test-import` judges and is
+    imported by no file that it does not judge. A test that imports it to call its functions does not make it a library; a
+    name that only might be the file's, such as `x` for `scripts/x.py`, counts as its import, so a doubt leaves a finding red."""
     packaged = layout.module_names(modes)
-    standalone = {path: text for path, text in texts.items() if path not in packaged and _folder_init(path) not in modes}
+    standalone = {
+        path: text
+        for path, text in texts.items()
+        if path not in packaged and path not in test_files and _folder_init(path) not in modes
+    }
     guarded = {path for path, text in standalone.items() if "__main__" in text and _has_main_guard(path, text)}
     if not guarded:
         return frozenset()

@@ -1222,7 +1222,7 @@ It applies these rules:
   - OWNER-3: A malformed entry, an unknown or missing key and an entry with neither `output` nor `process` are exit `2`, naming the entry by its position (`[[program.owner]] entry 2`).
   - OWNER-4: A second entry for one `program` is exit `2` naming both entries by position. A PRINT-7 comment is no entry, so two comment owners in one program stay allowed.
   - OWNER-5: An entry whose `program` no tracked `pyproject.toml` declares leaves `python-print` and `python-security` `cannot judge`, naming the entry and the program.
-  - OWNER-6: A one-file program is a tracked `.py` file with a top-level `if __name__ == "__main__":`, outside every package, that no file `test-import` does not judge imports.
+  - OWNER-6: A one-file program is a tracked `.py` file with a top-level `if __name__ == "__main__":`, outside every package, that no file `test-import` does not judge imports; a file `test-import` judges is never one.
   - OWNER-7: Outside every package means no tracked `__init__.py` in its folder and no package `test-layout` finds, a package without `__init__.py` included (PRIVATE-3).
   - OWNER-8: A module's names are its file stem and each dotted path that ends in it (`scripts/x.py`: `x`, `scripts.x`); an import naming one counts, so a name read too widely leaves a finding red.
   - OWNER-9: An import by a file `test-import` judges does not count: a test that imports a script to call its functions makes it no library.

@@ -421,6 +421,17 @@ def test_a_script_another_script_imports_is_no_one_file_program_and_its_findings
 
 
 @pytest.mark.integration
+def test_a_guarded_test_file_is_no_one_file_program_and_its_print_and_process_start_stay_red(drive_code):
+    """OWNER-6: a file `test-import` judges owns nothing by rule, so its print and its S606 process start are red."""
+    body = f'import os\n\nos.execv("/bin/true", ["true"])\n{PRINT}\n'
+    run = drive_code({**COMMANDS, "tests/test_a.py": body + SCRIPT_GUARD})
+    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == [
+        ("tests/test_a.py:3", FindingEvent.INSECURE), ("tests/test_a.py:4", FindingEvent.PRINT_CALL)
+    ]
+    assert run.area.notes == ()
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "config",
     [
