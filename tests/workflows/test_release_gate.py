@@ -1,4 +1,6 @@
+import json
 import re
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,6 +21,7 @@ from tests.support.workflow_steps import (
     step_names,
     step_script,
     workflow,
+    write_executable,
 )
 
 pytestmark = pytest.mark.integration
@@ -28,6 +31,22 @@ HEAD_STEP = "Refuse unless the commit is still main's head"
 TAG_STEP = "Refuse a tag that exists"
 TAGGED_STEP = "Refuse a commit that already carries a release tag"
 CI_STEP = "Refuse unless CI's newest push run on the commit is green with a green quality verdict"
+SLEEP = """\
+#!{python}
+import json, sys
+from pathlib import Path
+
+home = Path(__file__).parent
+with (home / "sleeps.log").open("a") as sleeps:
+    sleeps.write(sys.argv[1] + "\\n")
+plan = home / "later_runs.json"
+if plan.exists():
+    later = json.loads(plan.read_text())
+    taken = len((home / "sleeps.log").read_text().splitlines())
+    answers = json.loads((home / "answers.json").read_text())
+    answers[later["request"]]["body"] = later["bodies"][min(taken, len(later["bodies"])) - 1]
+    (home / "answers.json").write_text(json.dumps(answers))
+"""
 MERGED_STEP = "Refuse a commit its pull request merged without a green quality verdict"
 
 
@@ -155,8 +174,16 @@ def grammar_for(gate: dict, dispatch: Dispatch, directory: Path, form: str) -> s
 
 
 def run_gate_step(
-    gate: dict, name: str, dispatch: Dispatch, directory: Path, answers: dict | None = None, **scenario: str
+    gate: dict,
+    name: str,
+    dispatch: Dispatch,
+    directory: Path,
+    answers: dict | None = None,
+    later_runs: tuple[dict, ...] = (),
+    **scenario: str,
 ) -> StepRun:
+    """Runs one step against the fake `gh`. A `sleep` that only records its argument is on PATH, and each call of it
+    makes the next of `later_runs` the answer to CI's runs request, the last one repeating."""
     defaults = {
         "GH_TOKEN": "token",
         "VERSION": dispatch.version,
@@ -169,9 +196,19 @@ def run_gate_step(
         defaults["RELEASE_FORM"] = grammar_for(gate, dispatch, directory, form)
     environment = step_environment(gate, "gate", name, **(defaults | scenario))
     fake = FakeGh(directory / "tools", green_answers(dispatch) if answers is None else answers)
+    write_executable(fake.directory / "sleep", SLEEP.format(python=sys.executable))
+    if later_runs:
+        request = json.dumps(list(requests_of(dispatch)["runs"]))
+        (fake.directory / "later_runs.json").write_text(json.dumps({"request": request, "bodies": list(later_runs)}))
     work = directory / "work"
     work.mkdir()
     return run_step(step_script(gate, "gate", name), work, environment, fake.directory)
+
+
+def sleeps_of(directory: Path) -> list[int]:
+    """The seconds each `sleep` of the step asked for."""
+    record = directory / "tools" / "sleeps.log"
+    return [int(seconds) for seconds in record.read_text().split()] if record.exists() else []
 
 
 def outcome(result: StepRun) -> tuple[int, str, str]:
@@ -486,8 +523,6 @@ def ci_scenarios(verdict: str) -> dict[str, tuple[dict, str | None]]:
     return {
         "green": (scenario(green), None),
         "no run": (scenario(ci_runs()), "CI has no push run on {commit}."),
-        "queued": (scenario(ci_runs((7, "queued", None))), "CI's push run 7 is queued."),
-        "in_progress": (scenario(ci_runs((7, "in_progress", None))), "CI's push run 7 is in_progress."),
         "failure": (scenario(ci_runs((7, "completed", "failure"))), "CI's push run 7 concluded failure."),
         "cancelled": (scenario(ci_runs((7, "completed", "cancelled"))), "CI's push run 7 concluded cancelled."),
         "the verdict missing": (scenario(green, None), "the quality / verdict of CI's push run 7 is missing."),
@@ -518,11 +553,68 @@ def ci_scenarios(verdict: str) -> dict[str, tuple[dict, str | None]]:
 
 @pytest.mark.parametrize("case", list(ci_scenarios("")))
 def test_the_newest_push_run_must_be_green_with_a_green_verdict(gate, dispatch, tmp_path, case):
-    """GATE-11, GATE-19, GATE-20, GATE-21, GATE-22, GATE-27."""
+    """GATE-11, GATE-19, GATE-21, GATE-22, GATE-27."""
     replaced, refusal = ci_scenarios(verdict_check_name())[case]
     result = run_gate_step(gate, CI_STEP, dispatch, tmp_path, green_answers(dispatch, **replaced))
     expected = (1, refused(refusal.format(commit=dispatch.commit)), "") if refusal else (0, "", "")
     assert outcome(result) == expected
+
+
+def wait_limit_minutes(gate: dict) -> int:
+    return int(step(gate, "gate", CI_STEP)["env"]["WAIT_LIMIT_MINUTES"])
+
+
+def waits(verdict: str) -> dict[str, tuple[tuple[dict, ...], dict, int, str | None]]:
+    """Each id: the runs CI reports after each sleep, what replaces the green reads, the sleeps made and the refusal."""
+    queued, running = ci_runs((7, "queued", None)), ci_runs((7, "in_progress", None))
+    success, failure = ci_runs((7, "completed", "success")), ci_runs((7, "completed", "failure"))
+    red_verdict = {"jobs": {7: run_jobs((verdict, "failure"))}}
+    return {
+        "a completed run is judged without a wait": ((), {"runs": success}, 0, None),
+        "a queued run that completes green passes": ((success,), {"runs": queued}, 1, None),
+        "a run that is queued, then running, then green passes": ((running, success), {"runs": queued}, 2, None),
+        "a run that completes red is refused as red": (
+            (running, failure),
+            {"runs": running},
+            2,
+            "CI's push run 7 concluded failure.",
+        ),
+        "a run that completes green with a red verdict is refused as red": (
+            (success,),
+            {"runs": queued} | red_verdict,
+            1,
+            "the quality / verdict of CI's push run 7 is failure.",
+        ),
+    }
+
+
+@pytest.mark.parametrize("case", list(waits("")))
+def test_the_gate_waits_for_the_push_run_and_judges_it_once_it_completes(gate, dispatch, tmp_path, case):
+    """GATE-21, GATE-22, GATE-28."""
+    later_runs, replaced, sleeps, refusal = waits(verdict_check_name())[case]
+    answers = green_answers(dispatch, **replaced)
+    result = run_gate_step(gate, CI_STEP, dispatch, tmp_path, answers, later_runs)
+    assert outcome(result) == ((1, refused(refusal), "") if refusal else (0, "", ""))
+    assert len(sleeps_of(tmp_path)) == sleeps
+    assert all(seconds >= 60 for seconds in sleeps_of(tmp_path))
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress"])
+def test_a_push_run_still_open_when_the_limit_runs_out_is_refused_naming_the_run_and_the_limit(
+    gate, dispatch, tmp_path, status
+):
+    """GATE-20, GATE-28."""
+    limit = 3
+    answers = green_answers(dispatch, runs=ci_runs((7, status, None)))
+    result = run_gate_step(gate, CI_STEP, dispatch, tmp_path, answers, WAIT_LIMIT_MINUTES=str(limit))
+    assert outcome(result) == (1, refused(f"CI's push run 7 is still {status} after {limit} minutes."), "")
+    assert sum(sleeps_of(tmp_path)) == limit * 60
+    assert all(seconds >= 60 for seconds in sleeps_of(tmp_path))
+
+
+def test_the_job_outlasts_the_wait_limit(gate):
+    """GATE-28."""
+    assert gate["jobs"]["gate"]["timeout-minutes"] > wait_limit_minutes(gate)
 
 
 @pytest.mark.parametrize("ignored_run", ["another commit's run", "a pull request run"])
