@@ -836,7 +836,8 @@ checkouts locally using `refs/remotes/origin/HEAD` (falling back to `main`) and 
 
 **Extraction, cache and output.** Python functions are extracted through `clones.functions` after docstring stripping
 and script functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) through `ratchet_scripts.script_functions`, keeping
-functions with at least 12 non-blank body lines and 20 tokens. Files declared under `[[size.generated]]` in a
+functions with at least 12 non-blank body lines and 20 tokens; regular test files and other file suffixes are not
+searched. Files declared under `[[size.generated]]` in a
 repository's `quality/config.toml` are skipped leniently (unknown keys ignored; unreadable configs and source files
 are counted in `unread`). Each hit carries a package label (`overnightworks-*` from its `pyproject.toml` or
 `package.json`, or `app`). Extracted features are cached atomically per repository by blob SHA and extractor

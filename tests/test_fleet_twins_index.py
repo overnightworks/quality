@@ -274,7 +274,7 @@ def test_scoring_guards_reject_ratio_lex_unigrams_threshold_and_over_df_terms(mo
 
 
 def test_extracted_cache_encoding_roundtrips_and_rejects_malformed_payloads():
-    fn = ExtractedFunction("f", 1, 15, 12, LanguageFamily.PYTHON, (("cert", 2),), (("Call|Name", 1),))
+    fn = ExtractedFunction("f", 1, 15, 12, LanguageFamily.PYTHON, (("cert", 2),), (("Call|Name", 1),), "a" * 64)
     entry = ExtractedFile((fn,), unread=False)
     assert idx.decode_extracted(idx.encode_extracted(entry)) == entry
     for bad in [
@@ -282,5 +282,63 @@ def test_extracted_cache_encoding_roundtrips_and_rejects_malformed_payloads():
         {"unread": "yes", "units": []},
         {"unread": False, "units": ["not a dict"]},
         {"unread": False, "units": [{"symbol": "f"}]},
+        {
+            "unread": False,
+            "units": [{"symbol": "f", "start_line": 1, "end_line": 15, "loc": 12, "lang": "py", "lex": [], "struct": []}],
+        },
     ]:
         assert idx.decode_extracted(bad) is None
+
+
+def test_python_lex_uses_ast_names_only_weights_name_2x_and_handles_non_ascii_docstrings():
+    source = (
+        "def unique_certificate_title(target_path, hostname, **extra_kwargs):\n"
+        '    """Zertifikat für Gerät."""; marker_after_umlaut = target_path.parent\n'
+        '    prose_note = "prose_string_only_token ignored_literal_word"\n'
+        "    private_key = rsa.generate_private_key(named_exponent=65537, **extra_kwargs)  # trailing_comment_only_token\n"
+        "    def nested_helper_token():\n"
+        "        return marker_after_umlaut\n"
+        "    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)])\n"
+        "    builder = x509.CertificateBuilder()\n"
+        "    builder = builder.subject_name(subject)\n"
+        "    builder = builder.issuer_name(subject)\n"
+        "    builder = builder.public_key(private_key.public_key())\n"
+        "    builder = builder.serial_number(x509.random_serial_number())\n"
+        "    cert_bytes = builder.sign(private_key, hashes.SHA256()).public_bytes(Encoding.PEM)\n"
+        "    target_path.write_bytes(cert_bytes)\n"
+        "    return nested_helper_token(), prose_note\n\n"
+        "def prose_only_low_ast_tokens(a, b):\n"
+        '    c = "alpha beta gamma delta epsilon zeta eta theta"  # iota kappa lambda\n'
+        '    d = "mu nu xi omicron pi rho sigma tau upsilon"  # phi chi psi omega\n'
+        "    e = a + b\n"
+        "    f = e + a\n"
+        "    g = f + b\n"
+        "    h = g + e\n"
+        "    i = h + f\n"
+        "    j = i + g\n"
+        "    k = j + h\n"
+        "    l = k + i\n"
+        "    m = l + j\n"
+        "    return c, d, m\n\n"
+        + py_certificate_source("multi_umlaut_doc", doc="Zeile eins für äöüß.\nZeile zwei über Gerät.").decode("utf-8")
+    ).encode("utf-8")
+    extracted = idx.extract_file("src/lex_check.py", source)
+    assert not extracted.unread
+    assert [f.symbol for f in extracted.functions] == ["unique_certificate_title", "multi_umlaut_doc"]
+    lex_counts = dict(extracted.functions[0].lex)
+    assert lex_counts["unique"] == 2 and lex_counts["title"] == 2
+    assert {"marker", "umlaut", "named", "exponent", "nested", "helper"}.issubset(lex_counts)
+    assert {"prose_string_only_token", "ignored", "literal", "trailing", "comment"}.isdisjoint(lex_counts)
+
+
+def test_case_insensitive_repo_identity_excludes_self_in_diff_like_and_scan():
+    cert_lower = unit_from("overnightworks/alpha", "src/tls.py", py_certificate_source("make_cert", extra_var="subject"))
+    cert_upper = unit_from("OvernightWorks/alpha", "src/tls.py", py_certificate_source("make_cert", extra_var="owner_subject"))
+    cert_same_repo_copy = unit_from("overnightworks/alpha", "src/tls_copy.py", py_certificate_source("make_cert_copy"))
+    cert_beta = unit_from("overnightworks/beta", "src/cert.py", py_certificate_source("build_cert", extra_var="identity"))
+
+    assert [hit.unit for hit in idx.find_like([cert_lower, cert_beta], cert_upper)] == [cert_beta]
+    diff = idx.diff_units([cert_lower, cert_same_repo_copy], [cert_upper])
+    assert [hit.unit for hit in diff.matches[0].hits] == [cert_same_repo_copy]
+    assert diff.edited_twins == ()
+    assert idx.scan_clusters([cert_lower, cert_upper, cert_same_repo_copy]) == []

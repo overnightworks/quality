@@ -333,34 +333,77 @@ def _offline_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, LocalClone],
 
 def test_offline_find_like_and_scan_text_and_json_paths(tmp_path, monkeypatch):
     repo_a, outside, clones, trees, commits = _offline_fixture(tmp_path)
-    ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk", repo_b: "main"} if (repo_b := tmp_path / "beta") else {}, tracked=["pyproject.toml", "package.json", "src/tls.py"])
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits=commits,
+        branches={repo_a: "trunk", tmp_path / "beta": "main"},
+        tracked=["pyproject.toml", "package.json", "src/tls.py"],
+    )
     monkeypatch.chdir(repo_a)
 
-    for spec, as_json, expected_code in [
-        ("src/tls.py:write_self_signed_certificate", False, 0),
-        ("src/two.py", True, 0),
-        (str(outside), False, 0),
-        ("missing.py", False, 2),
-        ("src/broken.py", False, 2),
-        ("src/tls.py:nonexistent", True, 2),
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like="src/tls.py:write_self_signed_certificate", offline=True, environment={}, channels=channels, ports=ports) == 0
+    assert err.getvalue() == ""
+    assert "overnightworks/beta" in out.getvalue()
+    assert "overnightworks/alpha" not in out.getvalue()
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like="src/two.py", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    two_payload = json.loads(out.getvalue())
+    assert (err.getvalue(), two_payload["ok"], two_payload["query"]) == ("", True, {"like": "src/two.py"})
+    assert {hit["for_symbol"] for hit in two_payload["hits"]} == {"write_self_signed_certificate", "make_loopback_certificate"}
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like=str(outside), offline=True, environment={}, channels=channels, ports=ports) == 0
+    assert err.getvalue() == ""
+    assert "overnightworks/alpha" in out.getvalue()
+    assert "overnightworks/beta" in out.getvalue()
+
+    for spec, expected_err in [
+        ("missing.py", "cannot read missing.py"),
+        ("src/broken.py", "no qualifying functions in src/broken.py"),
     ]:
-        channels, _, _ = channels_pair()
-        assert fleet_twins.run_twins("find", like=spec, as_json=as_json, offline=True, environment={}, channels=channels, ports=ports) == expected_code
+        channels, out, err = channels_pair()
+        assert fleet_twins.run_twins("find", like=spec, offline=True, environment={}, channels=channels, ports=ports) == 2
+        assert out.getvalue() == ""
+        assert expected_err in err.getvalue()
+        assert "next:" in err.getvalue()
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like="src/tls.py:nonexistent", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 2
+    refusal = json.loads(out.getvalue())
+    assert (err.getvalue(), refusal["ok"]) == ("", False)
+    assert "nonexistent" in refusal["reason"]
+    assert refusal["next"]
 
     channels, out, _ = channels_pair()
     assert fleet_twins.run_twins("find", words=["zzzzunknown"], offline=True, environment={}, channels=channels, ports=ports) == 0
     assert "no matches" in out.getvalue()
 
-    for as_json in (False, True):
-        channels, out, err = channels_pair()
-        assert fleet_twins.run_twins("scan", as_json=as_json, offline=True, environment={}, channels=channels, ports=ports) == 0
-        assert err.getvalue() == ""
-        assert (json.loads(out.getvalue())["ok"] and len(json.loads(out.getvalue())["clusters"]) == 1) if as_json else ("files:" in out.getvalue() and "functions:" in out.getvalue())
+
+def test_offline_scan_text_json_and_empty_clusters(tmp_path, monkeypatch):
+    repo_a, _, clones, trees, commits = _offline_fixture(tmp_path)
+    ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk", tmp_path / "beta": "main"})
+    monkeypatch.chdir(repo_a)
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("scan", offline=True, environment={}, channels=channels, ports=ports) == 0
+    assert err.getvalue() == ""
+    assert "files:" in out.getvalue()
+    assert "functions:" in out.getvalue()
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("scan", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    scan_payload = json.loads(out.getvalue())
+    assert (err.getvalue(), scan_payload["ok"], len(scan_payload["clusters"])) == ("", True, 1)
 
     empty_ports = fake_ports(repo_a, {"overnightworks/alpha": LocalClone("overnightworks/alpha", repo_a, True)}, {repo_a: {}}, commits={})
     channels, out, _ = channels_pair()
     assert fleet_twins.run_twins("scan", offline=True, environment={}, channels=channels, ports=empty_ports) == 0
-    assert "no clusters" in out.getvalue() and "missing origin/main" in out.getvalue()
+    assert "no clusters" in out.getvalue()
+    assert "missing origin/main" in out.getvalue()
 
 
 def test_offline_diff_uses_default_branch_skips_unchanged_and_handles_missing_base(tmp_path, monkeypatch):
@@ -410,3 +453,69 @@ def test_offline_diff_uses_default_branch_skips_unchanged_and_handles_missing_ba
     channels, out, _ = channels_pair()
     assert fleet_twins.run_twins("diff", offline=True, environment={}, channels=channels, ports=clean_diff_ports) == 0
     assert "no matches" in out.getvalue()
+
+
+def test_diff_detects_literal_edit_skips_line_shift_and_handles_mixed_case_origin(tmp_path, monkeypatch):
+    repo_a, _, clones, trees, commits = _offline_fixture(tmp_path)
+    base_cert = CERT_PY.replace(b"    return target_path\n", b"    strict_mode = True\n    return target_path if strict_mode else target_path\n")
+    edited_cert = base_cert.replace(b"strict_mode = True", b"strict_mode = False")
+    shifted_base = base_cert + b"\n" + CERT_PY_VARIANT
+    shifted_now = b"\n\n# shifted down\n" + edited_cert + b"\n\n\n" + CERT_PY_VARIANT
+    (repo_a / "src" / "tls.py").write_bytes(shifted_now)
+    trees[repo_a]["src/tls.py"] = base_cert
+    trees[repo_a]["src/tls_copy.py"] = base_cert.replace(b"write_self_signed_certificate", b"copy_self_signed_certificate")
+    clones["overnightworks/beta"] = LocalClone("OvernightWorks/Beta", tmp_path / "beta", True)
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits=commits,
+        branches={repo_a: "trunk", tmp_path / "beta": "main"},
+        origin="OvernightWorks/alpha",
+        diffs=[checkout.Difference("src/tls.py", True)],
+        base_blobs={f"{'a' * 40}:src/tls.py": shifted_base},
+    )
+    monkeypatch.chdir(repo_a)
+
+    cache_home = tmp_path / "cache"
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins(
+        "diff", as_json=True, offline=True, environment={"XDG_CACHE_HOME": str(cache_home)}, channels=channels, ports=ports
+    ) == 0
+    data = json.loads(out.getvalue())
+    assert (err.getvalue(), data["ok"], data["changed_functions"]) == ("", True, 1)
+    assert [m["changed"]["symbol"] for m in data["matches"]] == ["write_self_signed_certificate"]
+    assert len(data["edited_twins"]) == 1
+    assert [s["repo"] for s in data["edited_twins"][0]["siblings"]] == ["OvernightWorks/Beta"]
+    assert all(
+        (h["repo"].lower(), h["path"], h["symbol"]) != ("overnightworks/alpha", "src/tls.py", "write_self_signed_certificate")
+        for h in data["matches"][0]["hits"]
+    )
+    assert (cache_home / "overnightworks-quality" / "twins" / "overnightworks__beta.json").is_file()
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like="src/tls.py:write_self_signed_certificate", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    like_data = json.loads(out.getvalue())
+    assert (err.getvalue(), like_data["ok"]) == ("", True)
+    assert all((h["repo"].lower(), h["path"]) != ("overnightworks/alpha", "src/tls.py") for h in like_data["hits"])
+
+
+def test_diff_counts_unreadable_repository_files_instead_of_crashing(tmp_path, monkeypatch):
+    repo_a, outside, clones, trees, commits = _offline_fixture(tmp_path)
+    (repo_a / "pyproject.toml").symlink_to(outside)
+    (repo_a / "src" / "dangling.py").symlink_to("nowhere.py")
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits=commits,
+        branches={repo_a: "trunk", tmp_path / "beta": "main"},
+        diffs=[checkout.Difference("src/dangling.py", False)],
+        tracked=["pyproject.toml", "src/dangling.py"],
+    )
+    monkeypatch.chdir(repo_a)
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("diff", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    data = json.loads(out.getvalue())
+    assert (err.getvalue(), data["ok"], data["unread_files"]) == ("", True, 2)

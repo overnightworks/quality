@@ -17,7 +17,7 @@ from pathlib import PurePosixPath
 
 from quality import clones, layout, ratchet, ratchet_scripts
 
-EXTRACTOR_SPEC = "twins-index-v1:py-ast+lizard-script:min-loc=12:min-tok=20"
+EXTRACTOR_SPEC = "twins-index-v2:py-ast-lex+body-hash+lizard-script:min-loc=12:min-tok=20"
 EXTRACTOR_FINGERPRINT = hashlib.sha256(EXTRACTOR_SPEC.encode("utf-8")).hexdigest()
 
 MIN_BODY_LINES = 12
@@ -85,6 +85,7 @@ class ExtractedFunction:
     lang: LanguageFamily
     lex: TermBag
     struct: TermBag
+    body_hash: str
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ class CodeUnit:
 
     @property
     def identity(self) -> UnitIdentity:
-        return (self.repo, self.path, self.symbol)
+        return (self.repo.lower(), self.path, self.symbol)
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,14 @@ def _is_stub_body(body: Sequence[ast.stmt]) -> bool:
     return isinstance(only, ast.Expr) and isinstance(only.value, ast.Constant) and only.value.value is Ellipsis
 
 
+def _utf8_slice(line: str, start: int | None, end: int | None) -> str:
+    return line.encode("utf-8")[start:end].decode("utf-8")
+
+
+def _body_hash(code_lines: Sequence[str]) -> str:
+    return hashlib.sha256("\n".join(line.rstrip() for line in code_lines).encode("utf-8")).hexdigest()
+
+
 def _strip_docstring_lines(lines: Sequence[str], start_line: int, end_line: int, docstring: ast.Expr | None) -> list[str]:
     segment = list(lines[start_line - 1 : end_line])
     if docstring is None:
@@ -268,12 +277,28 @@ def _strip_docstring_lines(lines: Sequence[str], start_line: int, end_line: int,
     doc_end = (docstring.end_lineno or docstring.lineno) - start_line
     if doc_start == doc_end:
         line = segment[doc_start]
-        segment[doc_start] = line[: docstring.col_offset] + line[docstring.end_col_offset :]
+        segment[doc_start] = _utf8_slice(line, None, docstring.col_offset) + _utf8_slice(line, docstring.end_col_offset, None)
         return segment
-    segment[doc_start] = segment[doc_start][: docstring.col_offset]
-    segment[doc_end] = segment[doc_end][docstring.end_col_offset :]
+    segment[doc_start] = _utf8_slice(segment[doc_start], None, docstring.col_offset)
+    segment[doc_end] = _utf8_slice(segment[doc_end], docstring.end_col_offset, None)
     del segment[doc_start + 1 : doc_end]
     return segment
+
+
+def _py_lex_tokens(function: clones.FUNCTION_NODES, body: Sequence[ast.stmt]) -> list[str]:
+    tokens: list[str] = []
+    for root in (function.args, *body):
+        for child in ast.walk(root):
+            field = clones.WRITTEN_NAME_FIELD.get(type(child))
+            if field is not None:
+                raw = getattr(child, field)
+            elif isinstance(child, clones.FUNCTION_NODES | ast.ClassDef):
+                raw = child.name
+            else:
+                raw = None
+            if isinstance(raw, str):
+                tokens.extend(subtokens(raw))
+    return tokens
 
 
 def _py_struct_tokens(function: clones.FUNCTION_NODES, body: Sequence[ast.stmt]) -> list[str]:
@@ -304,13 +329,15 @@ def _extract_python(path: str, source: bytes) -> ExtractedFile:
         code_lines = [line for line in stripped if (trimmed := line.strip()) and not trimmed.startswith("#")]
         if len(code_lines) < MIN_BODY_LINES:
             continue
-        lex_body = subtokens("\n".join(code_lines))
+        lex_body = _py_lex_tokens(node, body_stmts)
         if len(lex_body) < MIN_TOKENS:
             continue
         lex_bag = _bag_with_bigrams(subtokens(node.name) * 2 + lex_body)
         struct_bag = tuple(sorted(Counter(_py_struct_tokens(node, body_stmts)).items()))
         extracted.append(
-            ExtractedFunction(place.symbol, node.lineno, end_line, len(code_lines), LanguageFamily.PYTHON, lex_bag, struct_bag)
+            ExtractedFunction(
+                place.symbol, node.lineno, end_line, len(code_lines), LanguageFamily.PYTHON, lex_bag, struct_bag, _body_hash(code_lines)
+            )
         )
     return ExtractedFile(tuple(extracted))
 
@@ -338,7 +365,9 @@ def _extract_script(suffix: str, source: bytes) -> ExtractedFile:
         lex_bag = _bag_with_bigrams(subtokens(func.name) * 2 + lex_body)
         struct_bag = tuple(sorted(Counter(bigrams(TS_STRUCT_RE.findall(snippet))).items()))
         extracted.append(
-            ExtractedFunction(symbol, func.line, func.end_line, len(code_lines), LanguageFamily.SCRIPT, lex_bag, struct_bag)
+            ExtractedFunction(
+                symbol, func.line, func.end_line, len(code_lines), LanguageFamily.SCRIPT, lex_bag, struct_bag, _body_hash(code_lines)
+            )
         )
     return ExtractedFile(tuple(extracted))
 
@@ -563,7 +592,7 @@ def _match_language_diff(
         hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
         if hits:
             matches.append(DiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.unit.repo != changed.repo)[:limit]
+            siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
             if changed.identity in edited_set and siblings:
                 notices.append(EditedTwinNotice(changed, siblings))
 
@@ -579,9 +608,9 @@ def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[Sp
         if len(ids) > MAX_POSTING_LENGTH:
             continue
         for pos, left in enumerate(ids):
-            left_repo = units[left].repo
+            left_repo = units[left].repo.lower()
             for right in ids[pos + 1 :]:
-                if units[right].repo != left_repo:
+                if units[right].repo.lower() != left_repo:
                     counts[(left, right)] += 1
     return counts
 
@@ -684,6 +713,7 @@ def encode_extracted(entry: ExtractedFile) -> dict[str, object]:
             {
                 "symbol": f.symbol, "start_line": f.start_line, "end_line": f.end_line, "loc": f.loc,
                 "lang": str(f.lang), "lex": [list(p) for p in f.lex], "struct": [list(p) for p in f.struct],
+                "body_hash": f.body_hash,
             }
             for f in entry.functions
         ],
@@ -705,8 +735,37 @@ def decode_extracted(raw: object) -> ExtractedFile | None:
                     LanguageFamily(item["lang"]),
                     tuple((str(term), int(count)) for term, count in item["lex"]),
                     tuple((str(term), int(count)) for term, count in item["struct"]),
+                    str(item["body_hash"]),
                 )
             )
         except (KeyError, TypeError, ValueError):
             return None
     return ExtractedFile(tuple(functions), unread=raw["unread"])
+
+
+def hit_to_json(hit: WordHit | PairHit, for_symbol: str | None = None) -> dict[str, object]:
+    """Serialize a `WordHit` or `PairHit` to JSON-compatible primitives."""
+    u = hit.unit
+    base: dict[str, object] = {
+        "score": hit.score, "repo": u.repo, "package": u.package, "path": u.path, "symbol": u.symbol,
+        "line": u.start_line, "end_line": u.end_line, "loc": u.loc, "scope": str(u.scope), "shared": list(hit.shared),
+    }
+    return {**base, "for_symbol": for_symbol} if for_symbol is not None else base
+
+
+def unit_ref_json(unit: CodeUnit) -> dict[str, object]:
+    """Serialize a `CodeUnit` reference for diff matches and edited-twin notices."""
+    return {"path": unit.path, "symbol": unit.symbol, "line": unit.start_line, "scope": str(unit.scope)}
+
+
+def cluster_to_json(cluster: TwinCluster) -> dict[str, object]:
+    """Serialize a `TwinCluster` to JSON-compatible primitives."""
+    return {
+        "id": cluster.id, "scope": str(cluster.scope), "lang": str(cluster.lang), "repos": list(cluster.repos),
+        "files": [{"repo": f.repo, "package": f.package, "path": f.path, "functions": f.functions} for f in cluster.files],
+        "functions": [
+            {"repo": u.repo, "package": u.package, "path": u.path, "symbol": u.symbol, "line": u.start_line, "end_line": u.end_line, "loc": u.loc}
+            for u in cluster.units
+        ],
+        "closest": cluster.closest, "loosest": cluster.loosest, "shared": list(cluster.shared),
+    }

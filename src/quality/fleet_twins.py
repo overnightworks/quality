@@ -1,6 +1,5 @@
 """`quality twins`: sibling discovery, freshness checks, atomic blob-SHA cache and output for `find`, `diff` and `scan`."""
 
-import hashlib
 import io
 import json
 import os
@@ -25,18 +24,13 @@ from quality import (
 )
 from quality.fleet_twins_index import (
     CodeUnit,
-    DiffResult,
     ExtractedFile,
     ExtractedFunction,
     LanguageFamily,
     PairHit,
     Scope,
-    TwinCluster,
     UnitIdentity,
     WordHit,
-    decode_extracted,
-    encode_extracted,
-    materialize,
 )
 from quality.output import SEPARATOR, Channels, counted
 from quality.report import CannotJudge, Command, Instruction, Step, Unparsable, shell_word
@@ -49,7 +43,7 @@ ARCHIVE_CHUNK_SIZE = 500
 FIND_COMMAND = "quality twins find"
 DIFF_COMMAND = "quality twins diff"
 SCAN_COMMAND = "quality twins scan"
-CACHE_FINGERPRINT = hashlib.sha256(fleet_twins_index.EXTRACTOR_FINGERPRINT.encode("utf-8")).hexdigest()
+CACHE_FINGERPRINT = fleet_twins_index.EXTRACTOR_FINGERPRINT
 
 
 @dataclass(frozen=True)
@@ -122,10 +116,6 @@ def _git_env() -> dict[str, str]:
     return {**os.environ, "LC_ALL": "C"}
 
 
-def _archive_env() -> dict[str, str]:
-    return {**_git_env(), "GIT_ATTR_SOURCE": process.EMPTY_TREE, "GIT_ATTR_NOSYSTEM": "1"}
-
-
 def common_git_dir(folder: Path) -> Path:
     """Resolve `git rev-parse --git-common-dir` to an absolute path, working in both main checkouts and worktrees."""
     done = process.run(["git", "-C", str(folder.absolute()), "rev-parse", "--path-format=absolute", "--git-common-dir"], env=_git_env())
@@ -176,7 +166,7 @@ def read_archive_blobs(clone: Path, commit: str, paths: Sequence[str]) -> dict[s
         chunk = paths[start : start + ARCHIVE_CHUNK_SIZE]
         done = process.run(
             ["git", "-C", str(clone.absolute()), "-c", f"core.attributesFile={os.devnull}", "archive", "--format=tar", commit, "--", *chunk],
-            env=_archive_env(),
+            env={**_git_env(), "GIT_ATTR_SOURCE": process.EMPTY_TREE, "GIT_ATTR_NOSYSTEM": "1"},
             encoding=None,
         )
         if done.returncode != 0:
@@ -300,15 +290,11 @@ def parse_generated_paths(content: bytes | None) -> tuple[frozenset[str], bool]:
     except (UnicodeDecodeError, repository.TomlError):
         return frozenset(), True
     size = document.get("size")
-    if size is None:
-        return frozenset(), False
     if not isinstance(size, dict):
-        return frozenset(), True
+        return frozenset(), size is not None
     entries = size.get("generated")
-    if entries is None:
-        return frozenset(), False
     if not isinstance(entries, list):
-        return frozenset(), True
+        return frozenset(), entries is not None
     paths = {path for entry in entries if isinstance(entry, dict) and isinstance(path := entry.get("path"), str)}
     unread = any(not isinstance(entry, dict) or not isinstance(entry.get("path"), str) for entry in entries)
     return frozenset(paths), unread
@@ -347,7 +333,7 @@ def _build_package_maps(tracked: Sequence[str], contents: Mapping[str, bytes]) -
 def _cache_file_for(cache_dir: Path | None, repo_name: str) -> Path | None:
     if cache_dir is None:
         return None
-    owner, _, name = repo_name.partition("/")
+    owner, _, name = repo_name.lower().partition("/")
     return cache_dir / CACHE_SUBDIR / f"{owner}__{name}.json"
 
 
@@ -361,14 +347,14 @@ def read_repo_cache(path: Path | None) -> dict[str, ExtractedFile]:
         return {}
     if not isinstance(document, dict) or document.get("fingerprint") != CACHE_FINGERPRINT or not isinstance(blobs := document.get("blobs"), dict):
         return {}
-    return {key: entry for key, raw in blobs.items() if isinstance(key, str) and (entry := decode_extracted(raw)) is not None}
+    return {key: entry for key, raw in blobs.items() if isinstance(key, str) and (entry := fleet_twins_index.decode_extracted(raw)) is not None}
 
 
 def write_repo_cache(path: Path | None, entries: Mapping[str, ExtractedFile]) -> None:
     """Atomically write a per-repo blob-SHA JSON cache via temp file + `os.replace`; no-op when `path` is `None`."""
     if path is None:
         return
-    serialized = {"fingerprint": CACHE_FINGERPRINT, "blobs": {key: encode_extracted(entry) for key, entry in sorted(entries.items())}}
+    serialized = {"fingerprint": CACHE_FINGERPRINT, "blobs": {key: fleet_twins_index.encode_extracted(entry) for key, entry in sorted(entries.items())}}
     path.parent.mkdir(parents=True, exist_ok=True)
     scratch = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
@@ -424,7 +410,7 @@ def index_repository(
         if extracted.unread:
             unread_files += 1
         else:
-            units.extend(materialize(f, target.name, package_maps.label_for(path, f.lang), path, scope) for f in extracted.functions)
+            units.extend(fleet_twins_index.materialize(f, target.name, package_maps.label_for(path, f.lang), path, scope) for f in extracted.functions)
     if misses or set(active_cache) != set(cached):
         write_repo_cache(cache_path, active_cache)
     return _RepoIndexResult(tuple(units), unread_files)
@@ -538,15 +524,33 @@ def _refuse_stale_scan(not_searched: Sequence[NotSearched], behind: Sequence[Beh
     raise CannotJudge(f"local clones are not up to date for scan{SEPARATOR}{', '.join(parts)}", steps)
 
 
+def _read_working_bytes(work_root: Path, relative: str) -> tuple[bytes | None, bool]:
+    try:
+        return repository.read_bytes(work_root, relative), False
+    except repository.RepositoryFileError:
+        return None, True
+
+
+def _match_target(targets: Sequence[SearchTarget], repo_name: str) -> SearchTarget | None:
+    return next((target for target in targets if target.name.lower() == repo_name.lower()), None)
+
+
 def _current_package_maps(work_root: Path, ports: TwinsPorts) -> tuple[_PackageMaps, frozenset[str], int]:
     tracked = ports.tracked_files(work_root)
-    manifest_bytes = {m: content for m in _manifest_paths(tracked) if (content := repository.read_bytes(work_root, m)) is not None}
+    manifest_bytes: dict[str, bytes] = {}
+    unread = 0
+    for manifest in _manifest_paths(tracked):
+        content, failed = _read_working_bytes(work_root, manifest)
+        if failed:
+            unread += 1
+        elif content is not None:
+            manifest_bytes[manifest] = content
     generated, config_unread = parse_generated_paths(manifest_bytes.get(config_entries.CONFIG_PATH))
     package_maps, manifest_unread = _build_package_maps(tracked, manifest_bytes)
-    return package_maps, generated, int(config_unread) + manifest_unread
+    return package_maps, generated, unread + int(config_unread) + manifest_unread
 
 
-def _load_like_targets(spec: str, work_root: Path, ports: TwinsPorts) -> list[CodeUnit]:
+def _load_like_targets(spec: str, work_root: Path, targets: Sequence[SearchTarget], ports: TwinsPorts) -> list[CodeUnit]:
     file_part, has_symbol, symbol_part = spec.partition(":")
     target_path = Path(file_part)
     try:
@@ -556,7 +560,9 @@ def _load_like_targets(spec: str, work_root: Path, ports: TwinsPorts) -> list[Co
     resolved, root_resolved = target_path.resolve(), work_root.resolve()
     if resolved.is_relative_to(root_resolved):
         rel_path = resolved.relative_to(root_resolved).as_posix()
-        repo_name = ports.origin_repository(work_root) or ""
+        current_repo = ports.origin_repository(work_root) or ""
+        matched = _match_target(targets, current_repo)
+        repo_name = matched.name if matched is not None else current_repo
         package_maps, _, _ = _current_package_maps(work_root, ports)
     else:
         rel_path, repo_name, package_maps = target_path.name, "", _PackageMaps({}, {})
@@ -571,7 +577,7 @@ def _load_like_targets(spec: str, work_root: Path, ports: TwinsPorts) -> list[Co
     if not selected:
         raise CannotJudge(f"no qualifying function {symbol_part} in {file_part}", (Command(f"{FIND_COMMAND} --help"),))
     scope = fleet_twins_index.scope_of(rel_path) or Scope.PROD
-    return [materialize(func, repo_name, package_maps.label_for(rel_path, func.lang), rel_path, scope) for func in selected]
+    return [fleet_twins_index.materialize(func, repo_name, package_maps.label_for(rel_path, func.lang), rel_path, scope) for func in selected]
 
 
 def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: TwinsPorts) -> tuple[list[CodeUnit], set[UnitIdentity], int]:
@@ -581,7 +587,9 @@ def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: Twi
     for difference in ports.differences_from(work_root, base_commit):
         if difference.path in generated or (scope := fleet_twins_index.scope_of(difference.path)) is None:
             continue
-        if (content := repository.read_bytes(work_root, difference.path)) is None:
+        content, failed = _read_working_bytes(work_root, difference.path)
+        if failed or content is None:
+            unread += int(failed)
             continue
         extracted = fleet_twins_index.extract_file(difference.path, content)
         if extracted.unread:
@@ -593,9 +601,9 @@ def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: Twi
             prior_by_symbol = {func.symbol: func for func in base_extracted.functions}
         for func in extracted.functions:
             prior = prior_by_symbol.get(func.symbol)
-            if prior is not None and (prior.lex, prior.struct) == (func.lex, func.struct):
+            if prior is not None and (prior.body_hash, prior.lex, prior.struct) == (func.body_hash, func.lex, func.struct):
                 continue
-            unit = materialize(func, repo_name, package_maps.label_for(difference.path, func.lang), difference.path, scope)
+            unit = fleet_twins_index.materialize(func, repo_name, package_maps.label_for(difference.path, func.lang), difference.path, scope)
             changed.append(unit)
             if prior is not None:
                 edited_ids.add(unit.identity)
@@ -630,7 +638,7 @@ def _format_find_text(index: FleetIndex, hits: Sequence[tuple[str | None, WordHi
     return lines
 
 
-def _format_diff_text(index: FleetIndex, base: str, result: DiffResult, unread_files: int) -> list[str]:
+def _format_diff_text(index: FleetIndex, base: str, result: fleet_twins_index.DiffResult, unread_files: int) -> list[str]:
     lines = [*_header_lines(index, unread_files), f"base: {base}"]
     if not result.matches:
         return [*lines, "no matches"]
@@ -648,7 +656,7 @@ def _format_diff_text(index: FleetIndex, base: str, result: DiffResult, unread_f
     return lines
 
 
-def _format_scan_text(index: FleetIndex, clusters: Sequence[TwinCluster]) -> list[str]:
+def _format_scan_text(index: FleetIndex, clusters: Sequence[fleet_twins_index.TwinCluster]) -> list[str]:
     lines = _header_lines(index, index.unread_files)
     if not clusters:
         return [*lines, "no clusters"]
@@ -670,30 +678,6 @@ def _json_envelope(command: str, index: FleetIndex, unread_files: int) -> dict[s
     }
 
 
-def _hit_to_json(hit: WordHit | PairHit, for_symbol: str | None = None) -> dict[str, object]:
-    payload: dict[str, object] = {
-        "score": hit.score, "repo": hit.unit.repo, "package": hit.unit.package, "path": hit.unit.path,
-        "symbol": hit.unit.symbol, "line": hit.unit.start_line, "end_line": hit.unit.end_line,
-        "loc": hit.unit.loc, "scope": str(hit.unit.scope), "shared": list(hit.shared),
-    }
-    if for_symbol is not None:
-        payload["for_symbol"] = for_symbol
-    return payload
-
-
-def _unit_ref_json(unit: CodeUnit) -> dict[str, object]:
-    return {"path": unit.path, "symbol": unit.symbol, "line": unit.start_line, "scope": str(unit.scope)}
-
-
-def _cluster_to_json(cluster: TwinCluster) -> dict[str, object]:
-    return {
-        "id": cluster.id, "scope": str(cluster.scope), "lang": str(cluster.lang), "repos": list(cluster.repos),
-        "files": [{"repo": f.repo, "package": f.package, "path": f.path, "functions": f.functions} for f in cluster.files],
-        "functions": [{"repo": u.repo, "package": u.package, "path": u.path, "symbol": u.symbol, "line": u.start_line, "end_line": u.end_line, "loc": u.loc} for u in cluster.units],
-        "closest": cluster.closest, "loosest": cluster.loosest, "shared": list(cluster.shared),
-    }
-
-
 def _write_json(payload: dict[str, object], channels: Channels) -> None:
     output.write_lines((json.dumps(payload, ensure_ascii=True),), channels.out)
 
@@ -711,7 +695,7 @@ def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
     index = build_fleet_index(ctx, strict_freshness=False, offline_step=Command(f"{FIND_COMMAND} --offline"))
     hits: list[tuple[str | None, WordHit | PairHit]] = []
     if like is not None:
-        targets = _load_like_targets(like, ctx.work_root, ctx.ports)
+        targets = _load_like_targets(like, ctx.work_root, index.targets, ctx.ports)
         multi = len(targets) > 1
         for target in targets:
             hits.extend((target.symbol if multi else None, h) for h in fleet_twins_index.find_like(index.units, target))
@@ -721,7 +705,7 @@ def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
         hits = [(None, h) for h in fleet_twins_index.find_words(index.units, words)]
         query_json = {"words": list(words)}
     if ctx.as_json:
-        _write_json({**_json_envelope("find", index, index.unread_files), "query": query_json, "hits": [_hit_to_json(h, s) for s, h in hits]}, ctx.channels)
+        _write_json({**_json_envelope("find", index, index.unread_files), "query": query_json, "hits": [fleet_twins_index.hit_to_json(h, s) for s, h in hits]}, ctx.channels)
     else:
         output.write_lines(_format_find_text(index, hits), ctx.channels.out)
     return EXIT_OK
@@ -730,23 +714,24 @@ def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
 def _run_diff(ctx: _RunContext, base: str | None) -> int:
     index = build_fleet_index(ctx, strict_freshness=False, offline_step=Command(f"{DIFF_COMMAND} --offline"))
     current_repo = ctx.ports.origin_repository(ctx.work_root) or ""
-    matched = next((t for t in index.targets if t.name.lower() == current_repo.lower()), None)
+    matched = _match_target(index.targets, current_repo)
+    canonical_repo = matched.name if matched is not None else current_repo
     default_branch = matched.default_branch if matched is not None else ctx.ports.local_default_branch(ctx.work_root)
     base_ref = base or f"{checkout.ORIGIN_REMOTE}/{default_branch}"
     if (base_commit := ctx.ports.resolve_commit(ctx.work_root, base_ref)) is None:
         raise CannotJudge(f"unknown base revision{SEPARATOR}{base_ref}", (Command(f"git fetch {checkout.ORIGIN_REMOTE} {default_branch}"),))
-    changed, edited_ids, diff_unread = _changed_units(ctx.work_root, base_commit, current_repo, ctx.ports)
+    changed, edited_ids, diff_unread = _changed_units(ctx.work_root, base_commit, canonical_repo, ctx.ports)
     result = fleet_twins_index.diff_units(index.units, changed, edited_identities=edited_ids)
     total_unread = index.unread_files + diff_unread
     if ctx.as_json:
-        payload = {
-            **_json_envelope("diff", index, total_unread),
-            "base": base_ref,
-            "changed_functions": len(changed),
-            "matches": [{"changed": _unit_ref_json(m.changed), "hits": [_hit_to_json(h) for h in m.hits]} for m in result.matches],
-            "edited_twins": [{"changed": _unit_ref_json(n.changed), "siblings": [_hit_to_json(s) for s in n.siblings]} for n in result.edited_twins],
-        }
-        _write_json(payload, ctx.channels)
+        _write_json(
+            {
+                **_json_envelope("diff", index, total_unread), "base": base_ref, "changed_functions": len(changed),
+                "matches": [{"changed": fleet_twins_index.unit_ref_json(m.changed), "hits": [fleet_twins_index.hit_to_json(h) for h in m.hits]} for m in result.matches],
+                "edited_twins": [{"changed": fleet_twins_index.unit_ref_json(n.changed), "siblings": [fleet_twins_index.hit_to_json(s) for s in n.siblings]} for n in result.edited_twins],
+            },
+            ctx.channels,
+        )
     else:
         output.write_lines(_format_diff_text(index, base_ref, result, total_unread), ctx.channels.out)
     return EXIT_OK
@@ -756,7 +741,7 @@ def _run_scan(ctx: _RunContext) -> int:
     index = build_fleet_index(ctx, strict_freshness=True, offline_step=Command(f"{SCAN_COMMAND} --offline"))
     clusters = fleet_twins_index.scan_clusters(index.units)
     if ctx.as_json:
-        _write_json({**_json_envelope("scan", index, index.unread_files), "clusters": [_cluster_to_json(c) for c in clusters]}, ctx.channels)
+        _write_json({**_json_envelope("scan", index, index.unread_files), "clusters": [fleet_twins_index.cluster_to_json(c) for c in clusters]}, ctx.channels)
     else:
         output.write_lines(_format_scan_text(index, clusters), ctx.channels.out)
     return EXIT_OK
