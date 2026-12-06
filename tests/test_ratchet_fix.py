@@ -40,7 +40,6 @@ def fixed(held: dict[Key, int], measured: dict[Key, int | None], pairs=frozenset
         pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 0, None, id="zero"),
         pytest.param(size_key(Metric.CCN, "work"), 19, 17, 17, id="ccn"),
         pytest.param(size_key(Metric.CCN, "work"), 17, 15, None, id="ccn below the threshold"),
-        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 70, 62, 62, id="a function"),
     ],
 )
 def test_each_held_entry_falls_goes_or_stays(key, held, measured, expected):

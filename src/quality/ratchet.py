@@ -316,7 +316,9 @@ def language_lines(tree: TreeMeasurement) -> dict[Language, int]:
     """Every measured language with its lines, production and tests together, largest first and by name on a tie."""
     lines: Counter[Language] = Counter()
     for path, count in tree.lines.items():
-        lines[LANGUAGE_OF_SUFFIX[PurePosixPath(path).suffix]] += count
+        language = language_of(path)
+        assert language is not None
+        lines[language] += count
     return dict(sorted(lines.items(), key=lambda entry: (-entry[1], entry[0].value)))
 
 

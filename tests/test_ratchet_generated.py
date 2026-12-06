@@ -77,14 +77,16 @@ def test_the_not_recorded_count_leaves_a_declared_file_out(build_repo, capsys, d
     [
         ({"src/a.py": "x = 1\n"}, None),
         ({"src/a.py": "x = 1\n", TYPES_FILE.replace(".ts", ".txt"): "text\n"}, "tracked, no measured language"),
+        ({"src/a.py": "x = 1\n", TYPES_FILE.replace(".ts", ".css"): "a {}\n"}, "tracked, a suffix the size rule does not read"),
+        ({"src/a.py": "x = 1\n", TYPES_FILE.replace(".ts", ".tsx"): "export {};\n"}, "tracked, a tsx file"),
         ({"src/a.py": "x = 1\n", TYPES_FILE: "export {};\n"}, "deleted from disk"),
     ],
-    ids=["absent", "tracked in no measured language", "deleted from disk"],
+    ids=["absent", "tracked in no measured language", "tracked css", "tracked tsx", "deleted from disk"],
 )
 def test_a_declaration_without_a_measured_file_is_one_size_finding_with_the_delete_fix(build_repo, capsys, files, arrange, baseline):
     """GENERATED-9, ROW-7, ROW-14: a declaration whose path holds no tracked file in a measured language is one `unused`
-    finding on that path, with and without a baseline, and deleting the entry clears it."""
-    declared = TYPES_FILE.replace(".ts", ".txt") if arrange == "tracked, no measured language" else TYPES_FILE
+    finding on that path (a `.css` or `.tsx` file included, which the size rule does not read), with and without a baseline, and deleting the entry clears it."""
+    declared = next((path for path in files if path != "src/a.py" and arrange.startswith("tracked")), TYPES_FILE)
     repo = build_repo({**files, CONFIG_PATH: GATE + generated_config(path=declared), **baseline})
     if arrange == "deleted from disk":
         (repo / TYPES_FILE).unlink()
