@@ -61,12 +61,12 @@ class ReexecutionPort:
     def __init__(self):
         self.asked = []
 
-    def __call__(self, reexecution, command, words, environment, live):
+    def __call__(self, reexecution, command, words, environment, live, monotonic):
         self.asked.append((reexecution, command, list(words)))
         raise Reexecuted
 
 
-def never_reexecuted(reexecution, command, words, environment, live):
+def never_reexecuted(reexecution, command, words, environment, live, monotonic):
     raise AssertionError(f"the door re-executed into {reexecution}")
 
 

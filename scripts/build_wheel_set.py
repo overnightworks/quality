@@ -9,7 +9,7 @@ quality, design and logline with backends fetched without a hash. Every wheel is
 `uv.lock` pins by hash as its only build requirements (`--build-constraint` with `--require-hashes`), so a backend the lock
 does not pin, or one that a package's `build-system` does not accept, stops the build. The set is then installed into
 `--venv` from the built files, exactly as a caller installs it with each release address replaced by its file, and
-`uv pip check` judges the result. What only quality's code knows, its wheel's file name and the release download address,
+`uv pip check` judges the result. What only quality's code knows, its wheel's file name, the release download address and the name of `requirements.txt`,
 is asked of the quality installed in that environment, and `requirements.txt` is written with the answers. `dist` must be
 absent or empty; the version is the one the built quality wheel carries, so a tagged checkout builds the tag's release.
 Exit 0 builds the set; a refusal prints `Refused:` with the command that failed, leaves `dist` as it found it and exits 1.
@@ -35,8 +35,10 @@ RUNTIME_PACKAGES = (*LOCK_EXPORT, "--no-dev")
 BUILD_BACKENDS = (*LOCK_EXPORT, "--only-group", "build")
 GIT_REQUIREMENT = re.compile(r"(?P<name>\S+) @ git\+(?P<url>\S+)@(?P<commit>[0-9a-f]{40})")
 HASH = re.compile(r"--hash=(sha256:[0-9a-f]{64})")
-REQUIREMENTS = "requirements.txt"
-ASK_THE_SET = "import sys; from quality import checkout; print(getattr(checkout, sys.argv[1])(*sys.argv[2:]))"
+ASK_THE_SET = (
+    "import sys; from quality import checkout; answer = getattr(checkout, sys.argv[1]); "
+    "print(answer(*sys.argv[2:]) if callable(answer) else answer)"
+)
 
 
 class Refused(Exception):
@@ -91,8 +93,9 @@ def wheel_metadata(wheel: Path) -> Message:
 
 
 def ask_the_set(python: Path, function: str, *arguments: str) -> str:
-    """The answer of `quality.checkout.<function>` from the quality installed in `python`'s environment: the one owner of
-    quality's wheel file name and of the release download address."""
+    """The answer of `quality.checkout.<function>`, or the value of `quality.checkout.<function>` where it is no function,
+    from the quality installed in `python`'s environment: the one owner of quality's wheel file name, the release download
+    address and the name of the set's requirements file."""
     return run([python, "-I", "-c", ASK_THE_SET, function, *arguments]).strip()
 
 
@@ -186,7 +189,7 @@ def build_into(dist: Path, venv: Path, locked: Sequence[LockedPackage], backends
         python = install_from_files(venv, locked, wheels, scratch)
         release = f"v{quality_metadata['Version']}"
         check_quality_wheel(python, quality_wheel, quality_metadata["Version"])
-        (dist / REQUIREMENTS).write_text(requirements_text(locked, wheels, release_address(python, release)), encoding="utf-8")
+        (dist / ask_the_set(python, "WHEEL_SET_REQUIREMENTS")).write_text(requirements_text(locked, wheels, release_address(python, release)), encoding="utf-8")
 
 
 def main(arguments: list[str]) -> int:

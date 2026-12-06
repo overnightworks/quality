@@ -93,20 +93,42 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-23: in the user's cache directory (`$XDG_CACHE_HOME` where it is an
   absolute path, else `~/.cache`, under `overnightworks-quality/releases`); removing it costs one more question
   per release.
-- PIN-24: Then uv prepares exactly that commit,
-- PIN-25: from its cache offline where a record stands,
+- PIN-24: Then a release before v0.31.0 is built by uv from exactly that commit,
+- PIN-25: from uv's cache offline where a record stands,
 - PIN-26: else
   fetched.
+- PIN-54: A release from v0.31.0, the first that carries its wheel set ([release](release.md), RELEASE-26), is installed
+  from that set instead, and nothing is built:
+- PIN-55: uv makes an environment with the Python the running quality runs on and installs into it only the wheels the
+  release's `requirements.txt` names at its download address, with INSTALL-2's command ([gate](gate.md)).
+- PIN-56: The environment stays in the user's cache directory, under `overnightworks-quality/environments/<tag>` beside
+  the records (PIN-23).
+- PIN-57: It is made beside that place and moved there only once complete, so no run takes a half-made one, and two runs
+  that prepare one release at once both judge.
+- PIN-58: One whose `quality` or Python is gone is first moved aside, then removed, and made again.
+- PIN-59: Where a record stands and the environment is complete, the run becomes its `quality` without asking github.com
+  and without uv, and its row names no fetch (PIN-6);
+- PIN-60: a complete environment without a record costs one question to quality's remote and no download, and its row
+  names no fetch either.
+- PIN-61: Without a cache directory (PIN-23), or where it refuses the environment, the pair is
+  `error: cannot prepare quality v0.34.0, which the gate pins · <cause>`
+- PIN-62: with `next: give quality a writable cache directory, then run quality check again`, and nothing is installed.
 - PIN-27: Offline, the pair
   `error: cannot fetch quality v0.10.0, which the gate pins · github.com did not answer` with
   `next: quality check, once online` (exit `2`)
 - PIN-28: stands for every release this machine cannot run without
-  github.com: one it has not yet checked on quality's remote, even one uv holds, and a checked one whose
-  environment uv no longer holds.
+  github.com: one it has not yet checked on quality's remote, even one already prepared, and a checked one whose
+  environment is gone.
 - PIN-29: Where github.com answered but uv could not prepare the release (it exited, did not
   finish in its time limit or left no `quality` executable in its environment), it is exit `2`
   ([Exit codes](output.md#exit-codes)) with `error: cannot prepare quality v0.10.1, which the gate pins · uv exited 1` and
   two steps under a bare `next:` ([Refusals](output.md#refusals)), the uv command that shows why, then the run again.
+- PIN-63: Unlike PIN-29, where github.com answered but uv could not make or fill a set's environment, the pair is
+  `error: cannot prepare quality v0.34.0, which the gate pins · uv exited 2: <uv's stderr>`
+- PIN-64: with `next: quality check again`, and nothing stays in `environments/`.
+- PIN-65: uv's stderr shows as its last five lines only once gitleaks clears all of it, else as
+  `3 stderr lines withheld · not cleared by gitleaks`.
+- PIN-66: PIN-29's time limit bounds `uv venv` and `uv pip install` together.
 - PIN-30: Where uv is not installed the pair is
   `error: cannot fetch quality v0.10.1, which the gate pins · uv is not installed` with
   `next: install uv, then run quality check again`;

@@ -4,21 +4,28 @@ prepared through uv, which this process then becomes, once."""
 
 import os
 import shlex
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import suppress
+import subprocess
+import sys
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 from importlib.metadata import distribution
 from pathlib import Path
 from typing import NoReturn
 
-from quality import DISTRIBUTION, __version__, checkout, gate_calls, installation, output, process
+from quality import DISTRIBUTION, __version__, checkout, gate_calls, installation, output, process, scanners
+from quality.deadline import Deadline
 from quality.gate_calls import GatePin, GateState, NoGatePin, OwnGate, UnknownGatePin
 from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.output import Glyph, Row
 from quality.report import CannotJudge, Command, Instruction, Release, Step
 
 FIRST_RELEASE_WITH_CHECK = "v0.10.0"
+FIRST_RELEASE_WITH_WHEEL_SET = "v0.31.0"
+ENVIRONMENTS = "environments"
+# INSTALL-2's options (docs/gate.md): the wheels the requirements name and no others, each held to its hash, none built.
+WHEEL_SET_INSTALL_OPTIONS = ("--no-deps", "--no-build", "--require-hashes")
 RUN_AT_PIN_VARIABLE = "QUALITY_RUN_AT_PIN"
 PREPARE_TIMEOUT_SECONDS = 600
 SCRIPTS_QUESTION = ("python", "-I", "-c", 'import sysconfig; print(sysconfig.get_path("scripts"))')
@@ -71,6 +78,11 @@ class ReleaseAtPin:
 
     release: Release
     commit: str
+
+    @property
+    def has_wheel_set(self) -> bool:
+        """Whether the release carries its wheel set, which a release from the first one that does always carries."""
+        return checkout.release_order(self.release.tag) >= checkout.release_order(FIRST_RELEASE_WITH_WHEEL_SET)
 
     def preparation(self, *flags: str) -> list[str]:
         return ["uv", "tool", "run", *flags, "--from", _release_source(self.commit), *SCRIPTS_QUESTION]
@@ -294,24 +306,46 @@ def preparation_command(reexecution: Reexecution, *flags: str) -> list[str]:
     return reexecution.preparation(*flags)
 
 
+def _runnable(executable: Path) -> bool:
+    return executable.is_file() and os.access(executable, os.X_OK)
+
+
 def prepared_quality(stdout: str) -> Path | None:
     """The `quality` executable the prepared environment's one-line answer names, None where the answer is no such path."""
     lines = stdout.splitlines()
     if len(lines) != 1 or not Path(lines[0]).is_absolute():
         return None
     executable = Path(lines[0], "quality")
-    return executable if executable.is_file() and os.access(executable, os.X_OK) else None
+    return executable if _runnable(executable) else None
+
+
+def wheel_set_commands(tag: str, environment: Path) -> tuple[list[str], list[str]]:
+    """uv's two commands that make `environment` with the Python this quality runs on and install into it only the wheels
+    the requirements file of release `tag` names at its download address."""
+    requirements = checkout.release_download_address(tag, checkout.WHEEL_SET_REQUIREMENTS)
+    return (
+        ["uv", "venv", "--relocatable", "--python", sys.executable, str(environment)],
+        ["uv", "pip", "install", "--python", str(environment / "bin" / "python"), *WHEEL_SET_INSTALL_OPTIONS, "--requirement", requirements],
+    )
+
+
+def _quality_in(environment: Path) -> Path | None:
+    """The `quality` of `environment` where it is complete: an executable beside a Python that still resolves."""
+    executable = environment / "bin" / "quality"
+    return executable if _runnable(executable) and (environment / "bin" / "python").exists() else None
 
 
 class Failure(Enum):
     TAG_ELSEWHERE = auto()
     CANNOT_START = auto()
+    CACHE_REFUSES = auto()
     UNREACHABLE = "github.com did not answer"
     UV_MISSING = "uv is not installed"
     UV_CANNOT_RUN = "cannot run uv"
     UV_EXITED = "uv exited"
     UV_TIMED_OUT = f"uv did not finish within {PREPARE_TIMEOUT_SECONDS} seconds"
     NO_EXECUTABLE = "uv's environment holds no quality executable"
+    NO_CACHE_DIRECTORY = "there is no cache directory to keep the environment in"
 
 
 @dataclass
@@ -336,7 +370,7 @@ class Failed(Exception):
         match self.failure:
             case Failure.UV_CANNOT_RUN | Failure.UV_EXITED:
                 return f"{self.failure.value}{':' if self.failure is Failure.UV_CANNOT_RUN else ''} {self.detail}"
-            case Failure.CANNOT_START:
+            case Failure.CANNOT_START | Failure.CACHE_REFUSES:
                 return self.detail
             case _:
                 return self.failure.value
@@ -347,7 +381,9 @@ def preparation_refusal(failed: Failed, reexecution: Reexecution, command: str) 
     if isinstance(reexecution, ThisCheckout):
         return CannotJudge(f"cannot prepare this checkout · {failed.what()}", (Command(f"uv run {command}"),))
     release, commit = reexecution.release.tag, reexecution.commit
-    uv_command = Command(shlex.join(["uv", "tool", "run", "--from", _release_source(commit), "quality", "--version"]))
+    again = Instruction(f"{command} again")
+    git_preparation = shlex.join(["uv", "tool", "run", "--from", _release_source(commit), "quality", "--version"])
+    uv_command = Command("uv --version" if reexecution.has_wheel_set else git_preparation)
     match failed.failure:
         case Failure.TAG_ELSEWHERE:
             other = f"quality's {release} is {failed.detail[:7]}" if failed.detail else f"quality has no release {release}"
@@ -359,9 +395,13 @@ def preparation_refusal(failed: Failed, reexecution: Reexecution, command: str) 
         case Failure.UV_CANNOT_RUN:
             steps = (uv_command,)
         case Failure.CANNOT_START:
-            return CannotJudge(f"cannot start quality {release} · {failed.what()}", (Instruction(f"{command} again"),))
+            return CannotJudge(f"cannot start quality {release} · {failed.what()}", (again,))
+        case Failure.NO_CACHE_DIRECTORY | Failure.CACHE_REFUSES:
+            cache_step = Instruction(f"give quality a writable cache directory, then run {command} again")
+            return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", (cache_step,))
         case _:
-            return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", (uv_command, Instruction(f"{command} again")))
+            steps = (again,) if reexecution.has_wheel_set else (uv_command, again)
+            return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", steps)
     return CannotJudge(f"cannot fetch quality {release}, which the gate pins · {failed.what()}", steps)
 
 
@@ -369,15 +409,22 @@ def _preparation_environment(environment: Mapping[str, str]) -> dict[str, str]:
     return {name: value for name, value in environment.items() if name not in REPOSITORY_VARIABLES}
 
 
+def _run_uv(
+    command: list[str], timeout: float, environment: Mapping[str, str], scratch: Path, every_second: Callable[[int], None] | None
+) -> subprocess.CompletedProcess:
+    """uv's `command` run in `scratch` with its output captured; a uv that did not start or finish is `Failed`."""
+    try:
+        return process.run_bounded_in_own_group(
+            command, timeout, _preparation_environment(environment), cwd=scratch, every_second=every_second
+        )
+    except process.ProcessError as error:
+        raise Failed.of(error) from error
+
+
 def _prepare(command: list[str], environment: Mapping[str, str], every_second: Callable[[int], None] | None = None) -> Path:
     """The prepared `quality`, its uv's output captured and dropped; a uv that fails is `Failed`."""
     with process.scratch_directory() as scratch:
-        try:
-            done = process.run_bounded_in_own_group(
-                command, PREPARE_TIMEOUT_SECONDS, _preparation_environment(environment), cwd=scratch, every_second=every_second
-            )
-        except process.ProcessError as error:
-            raise Failed.of(error) from error
+        done = _run_uv(command, PREPARE_TIMEOUT_SECONDS, environment, scratch, every_second)
     if done.returncode != 0:
         raise Failed(Failure.UV_EXITED, str(done.returncode))
     executable = prepared_quality(done.stdout)
@@ -411,9 +458,10 @@ def _prepared_offline(reexecution: Reexecution, environment: Mapping[str, str], 
         return None
 
 
-def _prepared_online(reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine) -> Path:
-    shown = reexecution.release.tag if isinstance(reexecution, ReleaseAtPin) else "this checkout"
-    with live("release", "syncing" if isinstance(reexecution, ThisCheckout) else "fetching") as show:
+@contextmanager
+def _seconds_counted(live: output.LiveLine, shown: str, event: str) -> Iterator[tuple[Callable[[int], None], Callable[[int], None]]]:
+    """The live line of a preparation, and the two counters that carry its seconds on: the release check's, then uv's."""
+    with live("release", event) as show:
         queried = 0
         show(f"{shown} · 0s")
 
@@ -425,20 +473,110 @@ def _prepared_online(reexecution: Reexecution, environment: Mapping[str, str], r
         def show_preparation(seconds: int) -> None:
             show(f"{shown} · {queried + seconds}s")
 
+        yield show_query, show_preparation
+
+
+def _prepared_online(reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine) -> Path:
+    shown = reexecution.release.tag if isinstance(reexecution, ReleaseAtPin) else "this checkout"
+    with _seconds_counted(live, shown, "syncing" if isinstance(reexecution, ThisCheckout) else "fetching") as (show_query, show_preparation):
         if isinstance(reexecution, ReleaseAtPin):
             _check_release(reexecution, environment, records, show_query)
         return _prepare(preparation_command(reexecution, "--quiet"), environment, show_preparation)
 
 
-def reexecute(reexecution: Reexecution, command: str, words: Sequence[str], environment: Mapping[str, str], live: output.LiveLine) -> NoReturn:
+def _after(offset: int, every_second: Callable[[int], None]) -> Callable[[int], None]:
+    return lambda seconds: every_second(offset + seconds)
+
+
+def _install_wheel_set(
+    pin: ReleaseAtPin, built: Path, environment: Mapping[str, str], scratch: Path, every_second: Callable[[int], None],
+    deadline: Deadline,
+) -> None:
+    """uv's two commands under one deadline: the second gets the time the first left. A uv that exits is `Failed` with
+    the vetted tail of its stderr."""
+    for command in wheel_set_commands(pin.release.tag, built):
+        left = deadline.left()
+        if left <= 0:
+            raise Failed(Failure.UV_TIMED_OUT)
+        done = _run_uv(command, left, environment, scratch, _after(round(PREPARE_TIMEOUT_SECONDS - left), every_second))
+        if done.returncode != 0:
+            raise Failed(Failure.UV_EXITED, f"{done.returncode}{scanners.vetted_tail(done.stderr)}")
+
+
+def _complete_quality(environment: Path) -> Path:
+    executable = _quality_in(environment)
+    if executable is None:
+        raise Failed(Failure.NO_EXECUTABLE)
+    return executable
+
+
+def _place(built: Path, placed: Path, scratch: Path) -> Path:
+    """`built` moved to `placed` once it is complete. A stale environment there goes into `scratch` first, whose removal
+    ends the run, so a removal cut short never leaves a placed one half deleted. Another run's complete one is used."""
+    _complete_quality(built)
+    if _quality_in(placed) is None:
+        with suppress(FileNotFoundError):
+            placed.rename(scratch / "stale")
+    with suppress(OSError):
+        built.rename(placed)
+    return _complete_quality(placed)
+
+
+def _installed_wheel_set(
+    pin: ReleaseAtPin, environment: Mapping[str, str], environments: Path, every_second: Callable[[int], None],
+    monotonic: Callable[[], float],
+) -> Path:
+    """The `quality` of the release's wheel set, installed beside its place in `environments` and moved there."""
+    try:
+        environments.mkdir(parents=True, exist_ok=True)
+        with process.scratch_directory(parent=environments) as scratch:
+            built = scratch / "environment"
+            deadline = Deadline(monotonic() + PREPARE_TIMEOUT_SECONDS, monotonic)
+            _install_wheel_set(pin, built, environment, scratch, every_second, deadline)
+            return _place(built, environments / pin.release.tag, scratch)
+    except OSError as error:
+        raise Failed(Failure.CACHE_REFUSES, f"cannot make {environments}: {error.strerror or error}") from error
+
+
+def _prepared_from_wheel_set(
+    pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, live: output.LiveLine, monotonic: Callable[[], float]
+) -> tuple[Path, Fetch]:
+    """A complete environment of the release where a record stands, without github.com or uv; else one question to
+    quality's remote, then that environment or the release's wheel set installed."""
+    cache = process.user_cache_directory(environment)
+    if cache is None:
+        raise Failed(Failure.NO_CACHE_DIRECTORY)
+    environments = cache / ENVIRONMENTS
+    placed = _quality_in(environments / pin.release.tag)
+    if placed is not None and is_recorded(records, pin.commit, pin.release.tag):
+        return placed, Fetch.CACHED
+    with _seconds_counted(live, pin.release.tag, "fetching") as (show_query, show_preparation):
+        _check_release(pin, environment, records, show_query)
+        if placed is not None:
+            return placed, Fetch.CACHED
+        return _installed_wheel_set(pin, environment, environments, show_preparation, monotonic), Fetch.FETCHED
+
+
+def _prepared(
+    reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine, monotonic: Callable[[], float]
+) -> tuple[Path, Fetch]:
+    if isinstance(reexecution, ReleaseAtPin) and reexecution.has_wheel_set:
+        return _prepared_from_wheel_set(reexecution, environment, records, live, monotonic)
+    executable = _prepared_offline(reexecution, environment, records)
+    if executable is not None:
+        return executable, Fetch.CACHED
+    return _prepared_online(reexecution, environment, records, live), Fetch.FETCHED
+
+
+def reexecute(
+    reexecution: Reexecution, command: str, words: Sequence[str], environment: Mapping[str, str], live: output.LiveLine,
+    monotonic: Callable[[], float],
+) -> NoReturn:
     """Prepares `reexecution` and becomes its `quality` with the same `words` and `environment` plus the guard; every
     failure on the way is a refusal raised in this process."""
     records = release_records(environment)
     try:
-        executable = _prepared_offline(reexecution, environment, records)
-        fetch = Fetch.CACHED
-        if executable is None:
-            executable, fetch = _prepared_online(reexecution, environment, records, live), Fetch.FETCHED
+        executable, fetch = _prepared(reexecution, environment, records, live, monotonic)
         output.flush_streams()
         try:
             process.replace_process(executable, words, {**environment, RUN_AT_PIN_VARIABLE: fetch.value})

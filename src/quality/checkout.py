@@ -28,6 +28,7 @@ GITHUB = "https://github.com/"
 GATE_REPOSITORY = "overnightworks/quality"
 DEPENDABOT_CONFIG = ".github/dependabot.yml"
 GATE_URL = f"{GITHUB}{GATE_REPOSITORY}"
+WHEEL_SET_REQUIREMENTS = "requirements.txt"
 RELEASE_TAGS_SECONDS = 60
 # The commit's time of an annotated tag (the `*` fields name the object it points at) or of a lightweight one.
 COMMITTED_TIME = "%(if)%(*committerdate:unix)%(then)%(*committerdate:unix)%(else)%(committerdate:unix)%(end)"

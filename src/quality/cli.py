@@ -130,7 +130,7 @@ class DoorPorts:
     locate_zizmor: Callable[[], str] = INSTALLED_ZIZMOR
     judging: Callable[[Path, str, bool, Mapping[str, str]], pin.JudgingRelease | pin.Reexecution] = pin.judge_here
     running: Callable[[], pin.RunningQuality] = pin.this_installation
-    reexecute: Callable[[pin.Reexecution, str, Sequence[str], Mapping[str, str], LiveLine], NoReturn] = pin.reexecute
+    reexecute: Callable[[pin.Reexecution, str, Sequence[str], Mapping[str, str], LiveLine, Callable[[], float]], NoReturn] = pin.reexecute
 
 
 def read_standard_input() -> bytes:
@@ -164,7 +164,7 @@ def main(
 
     ports = ports or DoorPorts()
     words = sys.argv[1:] if argv is None else argv
-    reexecute = partial(ports.reexecute, words=words, environment=environment, live=live_line(channels.err))
+    reexecute = partial(ports.reexecute, words=words, environment=environment, live=live_line(channels.err), monotonic=clock)
     if arguments.command == "merge":
         return run_merge(
             arguments.pull_request.repository,

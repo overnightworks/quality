@@ -451,6 +451,11 @@ def prepare_steps() -> tuple:
 
 
 AT_PIN = ReleaseAtPin(Release("v0.10.1"), pinned_commit())
+AT_SET = ReleaseAtPin(Release("v0.31.0"), pinned_commit())
+
+
+def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
+    return (f"cannot prepare quality v0.31.0, which the gate pins · {cause}", steps or (Instruction(f"{CHECK} again"),))
 
 
 @pytest.mark.parametrize(
@@ -506,16 +511,34 @@ AT_PIN = ReleaseAtPin(Release("v0.10.1"), pinned_commit())
             ("cannot start quality v0.10.1 · No such file or directory", (Instruction(f"{CHECK} again"),)), id="the exec failed",
         ),
         pytest.param(
+            pin.Failed(pin.Failure.NO_EXECUTABLE), AT_SET, set_pair("uv's environment holds no quality executable"), id="a set holds no quality",
+        ),
+        pytest.param(
+            pin.Failed.of(cannot_start(PermissionError(13, "Permission denied"))), AT_SET,
+            ("cannot fetch quality v0.31.0, which the gate pins · cannot run uv: [Errno 13] Permission denied", (Command("uv --version"),)),
+            id="a set and a uv that cannot start",
+        ),
+        pytest.param(
             pin.Failed(pin.Failure.UV_EXITED, "2"), ThisCheckout(Path("/work/quality")),
             ("cannot prepare this checkout · uv exited 2", (Command(f"uv run {CHECK}"),)), id="the checkout",
         ),
     ],
 )
 def test_a_failed_preparation_is_its_pair(failed, reexecution, expected):
-    """PIN-10, PIN-27, PIN-29, PIN-30, PIN-31, PIN-32, PIN-35: each way the preparation fails is the pair that says what
-    happened and names the step that answers it."""
+    """PIN-10, PIN-27, PIN-29, PIN-30, PIN-31, PIN-32, PIN-35, PIN-63, PIN-64: each way the preparation
+    fails is the pair that says what happened and names the step that answers it, which for a release with a wheel set
+    is never uv's git command."""
     refusal = pin.preparation_refusal(failed, reexecution, CHECK)
     assert (refusal.reason.fact, refusal.reason.next_steps) == expected
+
+
+@pytest.mark.parametrize(
+    ("tag", "has_set"),
+    [("v0.30.9", False), ("v0.31.0", True), ("v0.34.0", True), ("v0.100.0", True), ("v0.10.1", False)],
+)
+def test_the_preparation_follows_the_first_release_with_a_wheel_set(tag, has_set):
+    """PIN-54: a release from v0.31.0 is prepared from its wheel set, one just below it from git."""
+    assert ReleaseAtPin(Release(tag), pinned_commit()).has_wheel_set is has_set
 
 
 @pytest.mark.parametrize(

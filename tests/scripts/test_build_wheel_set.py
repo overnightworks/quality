@@ -195,7 +195,7 @@ def test_the_built_set_is_the_three_wheels_and_the_requirements_built_from_the_l
         0, "",
         sorted([
             checkout.quality_wheel_name(VERSION), "overnightworks_design-0.36.0-py3-none-any.whl",
-            "overnightworks_logline-1.13.0-py3-none-any.whl", "requirements.txt",
+            "overnightworks_logline-1.13.0-py3-none-any.whl", checkout.WHEEL_SET_REQUIREMENTS,
         ]),
     )
     assert built_from == {
@@ -209,7 +209,7 @@ def test_the_built_requirements_hold_the_runtime_packages_with_their_markers_the
     """RELEASE-26: `requirements.txt` names the runtime closure only, each requirement with its environment marker, and
     names the three fleet packages by their release address and the hash of the built wheel."""
     code, dist, _ = run_build(tmp_path, capsys)
-    lines = (dist / "requirements.txt").read_text().splitlines()
+    lines = (dist / checkout.WHEEL_SET_REQUIREMENTS).read_text().splitlines()
     assert code == 0
     fleet = [
         f"{wheel.name.split('-')[0].replace('_', '-')} @ {checkout.release_download_address(f'v{VERSION}', wheel.name)} --hash=sha256:{sha256_of(wheel)}"
@@ -281,7 +281,7 @@ def test_the_set_installs_from_the_built_files_without_dependencies_builds_or_un
     release address left and the hashes unchanged, and the installation is checked afterwards."""
     code, dist, _ = run_build(tmp_path, capsys)
     pip_calls = [call for call in tools.calls() if call[0] == "pip"]
-    written, installed = (dist / "requirements.txt").read_text(), tools.installed()
+    written, installed = (dist / checkout.WHEEL_SET_REQUIREMENTS).read_text(), tools.installed()
     files = [Path(line.split(" @ ")[1].split()[0]) for line in installed.splitlines() if " @ " in line]
     assert (code, [call[1] for call in pip_calls], {"--no-deps", "--no-build", "--require-hashes", "--no-config"} <= set(pip_calls[0])) == (
         0, ["install", "check"], True,
@@ -303,7 +303,7 @@ def test_the_set_is_built_by_a_python_that_cannot_import_quality(tools, tmp_path
         capture_output=True, text=True, check=False, env={"PATH": os.environ["PATH"]},
     )
     assert (cannot.returncode != 0, done.returncode, done.stderr) == (True, 0, "")
-    assert checkout.GATE_URL in (dist / "requirements.txt").read_text()
+    assert checkout.GATE_URL in (dist / checkout.WHEEL_SET_REQUIREMENTS).read_text()
 
 
 def test_the_script_run_as_a_program_names_its_arguments_and_builds_nothing_for_help():
