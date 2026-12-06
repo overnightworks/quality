@@ -375,6 +375,13 @@ def test_an_unlisted_module_fails_the_check_and_prints_as_its_kind(build_repo, c
     assert check_output(capsys, repo)[0] == 1
 
 
+def test_a_forbidden_module_overlapping_the_core_fails_the_check_and_prints_as_its_kind(build_repo, capsys):
+    """ADAPTERIMPORT-36, ROW-14: the refusal is a row of the run under `imports`, whose exit is 1."""
+    repo = build_repo(shop_plus({"src/shop/core/foo.py": ""}, contract=adapter_contract(forbidden=("shop.adapters", "shop.core.foo"))))
+    assert_prints_as_kind(capsys, repo, Rule.ADAPTER_IMPORT, FindingEvent.CONFLICT, "shop.core.foo")
+    assert check_output(capsys, repo)[0] == 1
+
+
 @pytest.mark.parametrize(
     ("forbidden", "as_packages", "overlapping"),
     [
