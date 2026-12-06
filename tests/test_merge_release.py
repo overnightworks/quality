@@ -63,8 +63,8 @@ def test_the_first_row_names_the_release_the_targets_gate_pins_at_the_merge_comm
     ("gh_kwargs", "err"),
     [
         pytest.param(
-            {"workflows": at_merge(**{"ci.yml": gate_workflow("v0.9.2", OTHER_COMMIT)})},
-            "error: the gate pins quality v0.9.2, which has no quality merge\nnext: raise the gate pin to v0.10.0 or later\n",
+            {"workflows": at_merge(**{"ci.yml": gate_workflow("v0.30.9", OTHER_COMMIT)})},
+            "error: the gate pins quality v0.30.9, which has no wheel set for quality merge\nnext: raise the gate pin to v0.31.0 or later\n",
             id="a pin below the floor",
         ),
         pytest.param({"workflows": {}}, NO_GATE, id="no workflow directory"),
@@ -185,13 +185,13 @@ def test_a_workflow_name_is_read_percent_encoded_at_the_merge_commit(capsys):
 @pytest.mark.parametrize(
     ("gh_kwargs", "repo"),
     [
-        pytest.param({"workflows": at_merge(**{"ci.yml": gate_workflow("v0.10.1", OTHER_COMMIT)})}, REPO, id="another release"),
+        pytest.param({"workflows": at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)})}, REPO, id="another release"),
         pytest.param(
-            {"workflows": {BASE_SHA: {"ci.yml": gate_workflow("v0.9.2", OTHER_COMMIT)}, **at_merge(**{"ci.yml": gate_workflow("v0.10.1", OTHER_COMMIT)})}},
+            {"workflows": {BASE_SHA: {"ci.yml": gate_workflow("v0.9.2", OTHER_COMMIT)}, **at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)})}},
             REPO, id="a pin-bump pull request",
         ),
         pytest.param(
-            {"workflows": at_merge(**{"ci.yml": gate_workflow("v0.10.1", OTHER_COMMIT)})}, checkout.GATE_REPOSITORY, id="quality pinned to a release",
+            {"workflows": at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)})}, checkout.GATE_REPOSITORY, id="quality pinned to a release",
         ),
     ],
 )
@@ -206,25 +206,25 @@ def test_a_pin_at_another_release_re_executes_into_it_before_any_row(gh_kwargs, 
     with pytest.raises(Reexecuted):
         drive(gh, repo=repo, ports=ports, head=head)
     words = ["merge", f"{repo}#7", *([] if head is None else ["--head", head])]
-    assert (port.asked, capsys.readouterr().out) == ([(ReleaseAtPin(Release("v0.10.1"), OTHER_COMMIT), f"quality merge {repo}#7", words)], "")
+    assert (port.asked, capsys.readouterr().out) == ([(ReleaseAtPin(Release("v0.34.1"), OTHER_COMMIT), f"quality merge {repo}#7", words)], "")
 
 
 def test_the_child_at_its_pin_names_the_release_first(capsys):
     """PIN-36, PIN-42: the re-executed run at its pin names that release in its first row."""
-    gh = FakeGh(workflows=at_merge(**{"ci.yml": gate_workflow("v0.10.1", OTHER_COMMIT)}))
-    _, out, _ = door(capsys, gh, ports=door_ports(running_at("0.10.1", OTHER_COMMIT)), environment={RUN_AT_PIN_VARIABLE: "cached"})
-    assert out.startswith("  · release       v0.10.1        pinned in .github/workflows/ci.yml\n" + pull_row())
+    gh = FakeGh(workflows=at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)}))
+    _, out, _ = door(capsys, gh, ports=door_ports(running_at("0.34.1", OTHER_COMMIT)), environment={RUN_AT_PIN_VARIABLE: "cached"})
+    assert out.startswith("  · release       v0.34.1        pinned in .github/workflows/ci.yml\n" + pull_row())
 
 
 def test_the_child_at_another_commit_is_the_pair_alone(capsys):
     """PIN-18: a run the guard marks never re-executes: at another commit than the pin it is the pair alone."""
-    gh = FakeGh(workflows=at_merge(**{"ci.yml": gate_workflow("v0.10.1", OTHER_COMMIT)}))
+    gh = FakeGh(workflows=at_merge(**{"ci.yml": gate_workflow("v0.34.1", OTHER_COMMIT)}))
     assert door(capsys, gh, environment={RUN_AT_PIN_VARIABLE: "cached"}) == (
         2,
         "",
         (
-            "error: the gate pins 7f7f7f7 as v0.10.1; uv prepared quality 0.10.0 at 5e5e5e5\n"
-            "next:\n    uv cache clean overnightworks-quality\n    then run quality merge acme/widgets#7 again\n"
+            "error: the gate pins 7f7f7f7 as v0.34.1; uv prepared quality 0.10.0 at 5e5e5e5\n"
+            "next:\n    remove overnightworks-quality/environments/v0.34.1 from the user's cache directory\n    then run quality merge acme/widgets#7 again\n"
         ),
     )
     changed_nothing(gh)

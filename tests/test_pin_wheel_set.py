@@ -16,8 +16,7 @@ from quality.report import CannotJudge, Instruction, Release
 from tests.support.clock import Clock
 from tests.support.pin_scene import (
     PINNED_IN,
-    RECORDING_QUALITY,
-    SET_RELEASE,
+    RELEASE,
     Scene,
     build_scene,
     offline_pair,
@@ -34,7 +33,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def wheel_scene(tmp_path) -> Scene:
     """A release with a wheel set, served by a real uv from a wheel whose `quality` records how it was run."""
-    return build_scene(tmp_path, SET_RELEASE)
+    return build_scene(tmp_path, RELEASE)
 
 
 def set_row(scene: Scene, fact: str) -> str:
@@ -67,8 +66,8 @@ def test_a_set_environment_is_moved_into_place_only_once_complete(wheel_scene):
 def test_a_release_another_run_placed_first_is_used(wheel_scene):
     """PIN-57: where another run places a complete environment of the release while this one installs, this run takes
     that one, and no staging directory is left."""
-    other = RECORDING_QUALITY.format(python=sys.executable, record=str(wheel_scene.root / "child.json"), guard=pin.RUN_AT_PIN_VARIABLE)
-    wheel_scene.answer(online=wheel_scene.real_uv(plant={"environment": str(wheel_scene.placed), "quality": other}))
+    other = wheel_scene.recording_quality()
+    wheel_scene.serve_quality(other)
     done = wheel_scene.run("check", "files")
     assert (done.returncode, (wheel_scene.placed / "bin" / "quality").read_text(), wheel_scene.staged()) == (0, other, [wheel_scene.release])
 
@@ -177,7 +176,7 @@ class FakeUv:
     def __call__(self, command, timeout, _environment=None, _encoding="utf-8", *, cwd=None, every_second=None, input_text=None):
         self.calls.append((command[:2], timeout))
         if command[0] == "git":
-            return subprocess.CompletedProcess(command, 0, f"{self.commit}\trefs/tags/{SET_RELEASE}\n", "")
+            return subprocess.CompletedProcess(command, 0, f"{self.commit}\trefs/tags/{RELEASE}\n", "")
         if command[1] == "venv":
             self.clock.now += self.venv_seconds
             Path(command[-1]).mkdir()
@@ -214,7 +213,7 @@ def preparing(tmp_path, monkeypatch):
         fake = FakeUv(commit, clock, **uv)
         monkeypatch.setattr(process, "run_bounded_in_own_group", fake)
         with pytest.raises((CannotJudge, Replaced)) as raised:
-            pin.reexecute(pin.ReleaseAtPin(Release(SET_RELEASE), commit), "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path / "cache")}, live, clock)
+            pin.reexecute(pin.ReleaseAtPin(Release(RELEASE), commit), "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path / "cache")}, live, clock)
         return fake, raised.value
 
     return prepare
@@ -236,7 +235,7 @@ def test_one_deadline_bounds_both_uv_calls(preparing, venv_seconds, calls, fact)
     fake, refusal = preparing(venv_seconds=venv_seconds, exit_code=1)
     uv_calls = [call for call in fake.calls if call[0][0] == "uv"]
     assert (uv_calls, refusal.reason.fact, refusal.reason.next_steps) == (
-        calls, f"cannot prepare quality {SET_RELEASE}, which the gate pins · {fact}", (Instruction("quality check again"),),
+        calls, f"cannot prepare quality {RELEASE}, which the gate pins · {fact}", (Instruction("quality check again"),),
     )
 
 
@@ -253,13 +252,13 @@ def test_a_failed_preparation_is_its_pair_with_uv_s_stderr_only_once_gitleaks_cl
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY)))
     lines = ["a", "b", "c", "d", "e", "f", f"aws_access_key_id = {FAKE_KEY}" if flagging_stderr else "g"]
     _, refusal = preparing(exit_code=2, stderr="\n".join(lines))
-    assert refusal.reason.fact == f"cannot prepare quality {SET_RELEASE}, which the gate pins · uv exited 2{shown}"
+    assert refusal.reason.fact == f"cannot prepare quality {RELEASE}, which the gate pins · uv exited 2{shown}"
 
 
 def test_a_stale_environment_is_removed_only_after_the_new_one_stands(preparing, tmp_path, monkeypatch):
     """PIN-58: the old environment goes into the staging directory and is removed with it once the new one is placed, so a
     removal that stops leaves no placed half-deleted environment."""
-    placed = tmp_path / "cache" / "overnightworks-quality" / "environments" / SET_RELEASE
+    placed = tmp_path / "cache" / "overnightworks-quality" / "environments" / RELEASE
     (placed / "bin").mkdir(parents=True)
     (placed / "bin" / "quality").write_text("#!/bin/sh\nexit 7\n")
     (placed / "bin" / "quality").chmod(0o755)

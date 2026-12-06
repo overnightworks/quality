@@ -10,7 +10,7 @@ from tests.support.door import DRY_RUN_WORDS, STAGED_WORDS, door_in
 from tests.support.git_repositories import stage
 from tests.support.layout import UNCOVERED_FILES_RULE_COUNT
 
-PINNED_ROW = "  · release       v0.10.0        pinned in .github/workflows/ci.yml"
+PINNED_ROW = "  · release       v0.34.0        pinned in .github/workflows/ci.yml"
 
 
 def pinned_commit() -> str:
@@ -35,7 +35,7 @@ def running(version: str, commit: str):
     ("files", "version", "commit", "words", "expected"),
     [
         pytest.param(
-            gate_call("v0.10.0"), "0.10.0", pinned_commit(), ("check", "files"),
+            gate_call("v0.34.0"), "0.34.0", pinned_commit(), ("check", "files"),
             (
                 0,
                 [
@@ -48,7 +48,7 @@ def running(version: str, commit: str):
             id="check at the pin",
         ),
         pytest.param(
-            gate_call("v0.10.0"), "0.10.0", pinned_commit(), DRY_RUN_WORDS,
+            gate_call("v0.34.0"), "0.34.0", pinned_commit(), DRY_RUN_WORDS,
             (
                 1,
                 [
@@ -60,36 +60,36 @@ def running(version: str, commit: str):
             id="the dry run at the pin",
         ),
         pytest.param(
-            gate_call("v0.9.2"), "0.10.0", other_commit(), ("check", "files"),
-            (2, [], ["error: the gate pins quality v0.9.2, which has no quality check", "next: raise the gate pin to v0.10.0 or later"]),
+            gate_call("v0.30.9"), "0.34.0", other_commit(), ("check", "files"),
+            (2, [], ["error: the gate pins quality v0.30.9, which has no wheel set for quality check", "next: raise the gate pin to v0.31.0 or later"]),
             id="a pin below the floor",
         ),
         pytest.param(
-            {"README.md": "no gate\n"}, "0.10.0", pinned_commit(), ("check", "files"),
+            {"README.md": "no gate\n"}, "0.34.0", pinned_commit(), ("check", "files"),
             (2, [], ["error: no workflow here calls quality's gate.yml, so no release is pinned", "next: add the gate as quality's docs/gate.md describes"]),
             id="no pin",
         ),
         pytest.param(
-            gate_call("v0.10.0"), "0.10.1", pinned_commit(), ("check", "files"),
+            gate_call("v0.34.0"), "0.34.1", pinned_commit(), ("check", "files"),
             (
                 2, [],
                 [
-                    "error: the gate pins 5e5e5e5 as v0.10.0, but that commit is quality 0.10.1",
+                    "error: the gate pins 5e5e5e5 as v0.34.0, but that commit is quality 0.34.1",
                     "next: make the pin's comment name its commit's own tag, as docs/gate.md shows",
                 ],
             ),
             id="a misnamed comment",
         ),
         pytest.param(
-            gate_call("v0.10.0"), "0.10.0", pinned_commit(), STAGED_WORDS,
+            gate_call("v0.34.0"), "0.34.0", pinned_commit(), STAGED_WORDS,
             (0, [PINNED_ROW, "  ✓ secrets       clean          staged change · 1 file", "✓ clean · 1 area · <1s"], []),
             id="the commit hook at the pin", marks=pytest.mark.scanner,
         ),
         pytest.param(
-            {"README.md": "no gate\n"}, "0.10.0", pinned_commit(), STAGED_WORDS,
+            {"README.md": "no gate\n"}, "0.34.0", pinned_commit(), STAGED_WORDS,
             (
                 0,
-                ["  · release       v0.10.0        installed · no gate pins a release here", "  ✓ secrets       clean          staged change · 1 file", "✓ clean · 1 area · <1s"],
+                ["  · release       v0.34.0        installed · no gate pins a release here", "  ✓ secrets       clean          staged change · 1 file", "✓ clean · 1 area · <1s"],
                 [],
             ),
             id="the commit hook without a gate", marks=pytest.mark.scanner,
@@ -110,7 +110,7 @@ def test_check_names_the_release_that_judges_first_or_refuses_with_its_pair(buil
 def test_outside_a_work_tree_the_check_prints_only_the_location_pair(elsewhere, capsys):
     """CLOSING-17, CLOSING-18, CLOSING-19: outside a work tree the check prints only the location pair, with no release
     row."""
-    code = door_in(elsewhere, "check", "files", judging=running("0.10.0", pinned_commit()), clock=lambda: 0.0)
+    code = door_in(elsewhere, "check", "files", judging=running("0.34.0", pinned_commit()), clock=lambda: 0.0)
     printed = capsys.readouterr()
     assert (code, printed.out, printed.err.startswith("error: not inside a git work tree · ")) == (2, "", True)
     assert printed.err.endswith("next: run quality check inside a repository\n")
