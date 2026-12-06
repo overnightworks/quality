@@ -49,7 +49,7 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
 ([commands](commands.md#quality-secrets)).
 
 ```text
-  · release       v0.10.0        pinned in .github/workflows/ci.yml
+  · release       v0.34.0        pinned in .github/workflows/ci.yml
   ! files         3 findings
     ! .env          tracked         an env file carries configuration, often secrets
       fix: git --literal-pathspecs rm --cached -- .env, then add .env to .gitignore

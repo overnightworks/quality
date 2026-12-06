@@ -507,14 +507,12 @@ def test_the_record_directory_follows_the_cache_variables(environment, expected)
 
 
 def test_a_record_names_one_commit_and_one_release(tmp_path):
-    """PIN-22: a record names one commit and one release, and neither a directory that refuses it nor a missing cache directory
-    keeps one."""
+    """PIN-22: a record names one commit and one release, and a directory that refuses it keeps none."""
     records = tmp_path / "records"
     pin.keep_record(records, pinned_commit(), "v0.34.1")
     locked = tmp_path / "locked"
     locked.mkdir(mode=0o500)
     pin.keep_record(locked / "records", pinned_commit(), "v0.34.1")
-    pin.keep_record(None, pinned_commit(), "v0.34.1")
     assert (
         pin.is_recorded(records, pinned_commit(), "v0.34.1"),
         pin.is_recorded(records, pinned_commit(), "v0.34.0"),
@@ -602,6 +600,24 @@ def test_a_release_wheel_runs_as_the_commit_the_remote_shows_its_tag_at_and_keep
     wheel_scene.tag_at(wheel_scene.commit)
     judging = judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment())
     assert (judging, wheel_scene.is_recorded()) == (JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"), True)
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_without_a_cache_directory_keeps_no_record_and_asks_the_remote_again(wheel_scene, judge):
+    """PIN-22, PIN-23: where no cache directory exists, the wheel judges as the pinned release but keeps no record, so the
+    next run asks quality's remote again."""
+    wheel_scene.tag_at(wheel_scene.commit)
+    running = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION))
+    without_cache = {name: value for name, value in wheel_scene.environment().items() if name != "XDG_CACHE_HOME"}
+    first = judge(wheel_scene, running, without_cache)
+    offline = {**without_cache, "GIT_CONFIG_VALUE_0": "file:///nonexistent"}
+    with pytest.raises(CannotJudge) as asked_again:
+        judge(wheel_scene, running, offline)
+    assert (first, asked_again.value.reason.fact, list(wheel_scene.cache.iterdir())) == (
+        JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"),
+        f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer", [],
+    )
 
 
 @pytest.mark.integration
