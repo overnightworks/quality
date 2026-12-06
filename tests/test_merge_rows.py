@@ -246,6 +246,17 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
             for conclusion in ("skipped", "neutral")
         ),
         (
+            {"checks": LEGACY_RED, "statuses": {"external-ci": "error"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        red            external-ci (error) beside quality / verdict"],
+        ),
+        (
+            {"checks": LEGACY_RED, "statuses": {"external-ci": "success"}}, {"new": 1},
+            [
+                release_row(), pull_row(), head_row_text(), base_row_text(), checks_row(), loosenings_none(), "  ! sonar         refused        the pull request adds findings:",
+                "    ! a.py:3 · s1: bad",
+            ],
+        ),
+        (
             {"checks": {"quality / sonar": "failure"}}, {},
             [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
         ),
@@ -284,6 +295,7 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
         "a check running beside a red one", "a pending status", "sonar did not run", "nothing red",
         "sonar skipped", "sonar skipped beside a green verdict", "verdict skipped beside a green sonar",
         "a skipped check beside green quality checks", "a neutral check beside green quality checks",
+        "a status error beside the failed verdict", "a status success beside the failed verdict",
         "the verdict not red", "nothing re-derived", "an undeclared loosening", "an added sonar finding",
         "a declared fail to report loosening with legacy findings",
     ],

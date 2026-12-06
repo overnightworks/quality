@@ -195,7 +195,7 @@ class Check:
         it for a required check."""
         if self.name in LEGACY_CHECKS:
             return self.green
-        return self.status == COMPLETED and CONCLUDED_AS.get(self.conclusion or "") in PASSING_OTHER_CHECK_EVENTS
+        return CONCLUDED_AS.get(self.conclusion or "") in PASSING_OTHER_CHECK_EVENTS
 
     @property
     def pending(self) -> bool:
