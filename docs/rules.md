@@ -2591,8 +2591,8 @@ table and no configuration; the rules it counts are the ones CITE-1 defines. It 
   finding at its definition, and the run is red. A rule of exactly 40 words is clean.
 - SPECLENGTH-2: **A change.** A change is what the work tree holds beyond the merge base of `HEAD` and `origin/main`, uncommitted
   edits included. What main changed after that base counts for nothing, and on main's own commit nothing is a change.
-- SPECLENGTH-3: **Added or edited.** A rule is untouched when the base holds its words under its ID in any file, as a definition or
-  an unread form (CITE-37); a re-wrap or a move touches nothing, a renumbered rule is added.
+- SPECLENGTH-3: **Added or edited.** A rule is untouched when the base holds its words under its ID in any file (definition or unread form,
+  CITE-37) or defines them with some removed, in order; a renumbered rule is added.
 - SPECLENGTH-4: **A list item's text.** It is what follows `ID:` and each later line indented deeper than the item's marker, a
   blank line included, until a line at that indent or less. A nested item without an ID belongs to it.
 - SPECLENGTH-5: **Other rules.** A nested item or table row that defines an ID is its own rule; a row's text is its cells after
