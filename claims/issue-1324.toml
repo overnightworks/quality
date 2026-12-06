@@ -1,8 +1,0 @@
-claim_id = "87a4288cd5444332815f483dac12a97d"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "562cc32e3e6a0aac526eb9df3ab088951843f7b0"
-branch = "claude/issue-1324-adapter-count-keeps-measured"
-scope = ["docs/rules.md", "src/quality/baseline_file.py", "tests/test_cli_fix_adapter_imports.py", "tests/test_ratchet_follow.py"]
-opened_commit = "cc1ea32afbd64c9f77098684a555f8aee7631b0d"
-whole_reason = "The carry rule, its spec paragraph and the two tests that prove it change together."
