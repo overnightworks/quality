@@ -169,6 +169,7 @@ def test_the_advisory_rule_judges_when_the_rule_cannot(build_repo):
     [
         pytest.param(f'git = "{REPOSITORY}?rev=v1.2.3#{COMMIT}"', "revision v1.2.3", id="an inline pin by a tag, which the lock records as a revision"),
         pytest.param(f'git = "{REPOSITORY}?rev={COMMIT[:39]}#{COMMIT}"', f"revision {COMMIT[:39]}", id="a revision one character short of a commit"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT.upper()}#{COMMIT}"', f"revision {COMMIT.upper()}", id="a revision of 40 uppercase hex characters"),
         pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "branch main", id="a branch"),
         pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "no ref", id="no ref"),
     ],
@@ -258,11 +259,22 @@ BREACHES = [
     pytest.param(
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    dependency-type: production\n'}, "no first group", id="dependency-type on the group"
     ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    exclude-patterns:\n      - "overnightworks-logline"\n'},
+        "no first group", id="exclude-patterns that leave a locked fleet name out",
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    applies-to: security-updates\n'},
+        "no first group", id="a first group that applies to security updates only",
+    ),
     pytest.param({"strategy": "versioning-strategy: lockfile-only\n"}, "lockfile-only", id="lockfile-only"),
     pytest.param({"limit": "open-pull-requests-limit: 0\n"}, "open-pull-requests-limit", id="no pull requests"),
     pytest.param({"allow": "allow:\n  - dependency-name: pytest\n"}, "allow list", id="an allow list without the fleet"),
     pytest.param({"ignore": 'ignore:\n  - dependency-name: "overnightworks-*"\n'}, "by a pattern", id="a prefix ignore"),
     pytest.param({"ignore": 'ignore:\n  - dependency-name: "*"\n'}, "by a pattern", id="an ignore of every name"),
+    pytest.param(
+        {"ignore": 'ignore:\n  - dependency-name: "overnightworks-log*"\n'}, "by a pattern", id="a pattern ignore narrower than the fleet prefix that matches a locked name"
+    ),
     pytest.param({"ignore": "ignore:\n  - dependency-name: overnightworks-logline\n"}, "neither a package of its own workspace", id="a name ignore of a package that is no workspace member"),
 ]
 
@@ -306,13 +318,11 @@ def test_an_entry_with_several_breaches_names_each_in_one_finding(build_repo):
             )
             for client in ("overnightworks-speech-client", "overnightworks-video-client")
         ),
-        pytest.param(dependabot(directory="directories:\n  - /\n  - /service\n"), None, id="directories"),
-        pytest.param(dependabot(directory='directories:\n  - "/**"\n'), None, id="directories with every folder"),
         pytest.param(f"version: 2\nupdates:\n{GITHUB_ACTIONS_ENTRY}" + dependabot().split("updates:\n")[1], None, id="a github-actions entry beside it"),
     ],
 )
 def test_a_uv_entry_that_follows_the_standard_is_clean(build_repo, text, lock_text):
-    """SOURCE-11, SOURCE-19: the compliant entry, an own-workspace or client ignore and the other ways to name the directory are clean."""
+    """SOURCE-11, SOURCE-17, SOURCE-19: the compliant entry, an auto strategy, an allow list of the fleet and the allowed ignores are clean."""
     assert rule_findings(tag_lock_repo(build_repo, text, lock_text), Rule.FLEET_SOURCE) == []
 
 
@@ -348,24 +358,25 @@ def test_a_nested_lock_a_directory_does_not_cover_is_a_finding_while_the_root_lo
     assert finding.fact.endswith("covers the uv.lock of /service")
 
 
-@pytest.mark.parametrize("directories", ['  - "/service"', '  - "/*"', '  - "/**"'])
-def test_a_nested_lock_a_directories_pattern_covers_is_clean(build_repo, directories):
-    """SOURCE-11: `directories` names a folder, a folder name with `*` or any folder with `**`."""
-    text = dependabot(directory=f"directories:\n  - /\n{directories}\n")
-    repo = build_repo({"uv.lock": lock("overnightworks-logline", TAG), "service/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: text})
-    assert entry_findings(repo) == []
-
-
 @pytest.mark.parametrize(
-    ("pattern", "findings"),
-    [("/**", 0), ("/*/*", 0), ("/*", 1), ("/a/c", 1)],
-    ids=["every folder", "two folder names", "one folder name", "another folder"],
+    ("lock_path", "pattern", "covered"),
+    [
+        pytest.param("uv.lock", "/", True, id="the root names the root lock"),
+        pytest.param("uv.lock", "/**", True, id="every folder covers the root lock"),
+        pytest.param("service/uv.lock", "/service", True, id="a named folder covers its lock"),
+        pytest.param("service/uv.lock", "/*", True, id="one folder name covers a lock one folder down"),
+        pytest.param("service/uv.lock", "/**", True, id="every folder covers a lock one folder down"),
+        pytest.param("a/b/uv.lock", "/**", True, id="every folder covers a lock two folders down"),
+        pytest.param("a/b/uv.lock", "/*/*", True, id="two folder names cover a lock two folders down"),
+        pytest.param("a/b/uv.lock", "/*", False, id="one folder name leaves a lock two folders down uncovered"),
+        pytest.param("a/b/uv.lock", "/a/c", False, id="another folder leaves the lock uncovered"),
+    ],
 )
-def test_a_lock_two_folders_down_is_covered_by_every_folder_and_not_by_one_folder_name(build_repo, pattern, findings):
-    """SOURCE-11: `**` stands for any folders, `*` for one folder name."""
+def test_a_lock_is_covered_by_the_directories_that_name_its_folder(build_repo, lock_path, pattern, covered):
+    """SOURCE-11: `directories` names a folder, a folder name with `*` or any folders with `**`."""
     text = dependabot(directory=f'directories:\n  - "{pattern}"\n')
-    repo = build_repo({"a/b/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: text})
-    assert len(entry_findings(repo)) == findings
+    repo = build_repo({lock_path: lock("overnightworks-logline", TAG), DEPENDABOT: text})
+    assert (entry_findings(repo) == []) is covered
 
 
 @pytest.mark.parametrize(
@@ -387,14 +398,28 @@ def test_a_lock_without_a_fleet_tag_needs_no_uv_entry(build_repo, files):
     assert entry_findings(build_repo(files)) == []
 
 
+ALIASED_IGNORE = 'x-ignore: &ignored\n  - dependency-name: "overnightworks-*"\n'
+ANCHORED_ITEM = 'x-item: &item\n  dependency-name: "overnightworks-*"\n'
+
+
 @pytest.mark.parametrize(
     ("text", "reason"),
     [
         pytest.param("updates: [\n", DEPENDABOT, id="a dependabot file that is no YAML"),
+        pytest.param(ALIASED_IGNORE + dependabot(ignore="ignore: *ignored\n"), DEPENDABOT, id="an ignore list behind an alias"),
+        pytest.param(ANCHORED_ITEM + dependabot(ignore="ignore:\n  - <<: *item\n"), DEPENDABOT, id="an ignore item whose merge key could hide its dependency-name"),
+        pytest.param(ANCHORED_ITEM + dependabot(allow="allow:\n  - <<: *item\n"), DEPENDABOT, id="an allow item whose merge key could hide its dependency-name"),
         pytest.param(dependabot(directory="directory: src\n"), "the directory src is a form quality cannot read", id="a directory without its leading slash"),
-        pytest.param(dependabot(directory="directories:\n  - /s?c\n"), "the directory /s?c is a form quality cannot read", id="a directory glob quality does not read"),
+        *(
+            pytest.param(
+                dependabot(directory=f'directories:\n  - "/a{character}b"\n'),
+                f"the directory /a{character}b is a form quality cannot read",
+                id=f"a directory holding {character}",
+            )
+            for character in "?[]{}"
+        ),
     ],
 )
 def test_a_dependabot_file_quality_cannot_read_refuses_the_rule(build_repo, text, reason):
-    """SOURCE-20, SOURCE-21: a file that is no YAML and a directory form quality does not read are exit 2, never clean."""
+    """SOURCE-20, SOURCE-21: a file that is no YAML or hides what the rule reads behind an alias or a merge key, and a directory form quality does not read, are exit 2, never clean."""
     assert reason in refusals(tag_lock_repo(build_repo, text))[Rule.FLEET_SOURCE]
