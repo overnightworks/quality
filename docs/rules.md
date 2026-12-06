@@ -2860,8 +2860,8 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 
 `fleet-source` reads every tracked `uv.lock`, the root one and each nested one, offline.
 
-- SOURCE-1: A `[[package]]` named `overnightworks-*` whose `source` is `registry` is a `from index` finding at the lock's
-  tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form ([the
+- SOURCE-1: A `[[package]]` canonically named `overnightworks-*` whose `source` is `registry` is a `from index` finding at
+  the lock's tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form ([the
   standard](release.md#depending-on-a-fleet-package)).
 - SOURCE-2: A `git` source at a tag or a commit (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
   is allowed,
@@ -2877,8 +2877,8 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 The form and the entry below are enforced with no report-only stage, and nothing silences them. The rule does not check the
 host of a `url` source, a library's declared range, a source's dev-group scope or the shape of a host's inline table (a
 sub-table `[tool.uv.sources.<name>]` passes, and a commit pin passes in a host that is installed without a lock): the lock
-pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages are ignored by name
-because their repositories tag app releases in the same `v` stream as the package.
+pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a host ignores by name are named in
+[the standard](release.md#depending-on-a-fleet-package).
 
 - SOURCE-8: It judges independently of `advisory`, so neither refuses the other.
 - SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=` or a `?rev=` of a 40-character lowercase hex
@@ -2893,8 +2893,8 @@ because their repositories tag app releases in the same `v` stream as the packag
 - SOURCE-13: An entry that covers such a lock is judged: one `missing` finding at its line, one clause per breach, naming
   the standard. A lock with commit pins only, and an entry whose locks hold no `?tag=` source, are not judged.
 - SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
-- SOURCE-15: Its first group holds `overnightworks-*` and no other name, with no `update-types`, `dependency-type` or
-  `exclude-patterns` that leave a fleet name of its locks out.
+- SOURCE-15: Its first group holds `overnightworks-*` and no other name. It has no `update-types` or `dependency-type`, and
+  no `exclude-patterns` that leave a fleet name of its locks out.
 - SOURCE-16: No cooldown holds a fleet name of its locks (DEPENDABOT-5).
 - SOURCE-17: It sets no `versioning-strategy: lockfile-only` and no `open-pull-requests-limit: 0`, and an `allow` list
   matches every fleet name of its locks by a `dependency-name`.
