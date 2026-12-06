@@ -24,7 +24,6 @@ from tests.support.pin_scene import (
     PINNED_IN,
     QUALITY_URL,
     RELEASE,
-    SET_RELEASE,
     Scene,
     build_scene,
     new_repo,
@@ -36,15 +35,14 @@ from tests.support.pin_scene import (
 pytestmark = pytest.mark.integration
 
 TERMINATION_SECONDS = 10
-BOTH_PREPARATIONS = pytest.mark.parametrize(
-    "scene", [pytest.param(RELEASE, id="built from git"), pytest.param(SET_RELEASE, id="installed from its wheel set")], indirect=True
-)
 
 
 @pytest.fixture
-def scene(tmp_path, request) -> Scene:
-    """A release built from git, or the release the test names through an indirect parameter."""
-    return build_scene(tmp_path, getattr(request, "param", RELEASE))
+def scene(tmp_path) -> Scene:
+    """A release with a wheel set, whose install leaves a `quality` that records how it was run."""
+    built = build_scene(tmp_path, RELEASE)
+    built.serve_quality(built.recording_quality())
+    return built
 
 
 def measured_once_at_exit() -> dict[str, str]:
@@ -61,10 +59,10 @@ def measured_once_at_exit() -> dict[str, str]:
 
 
 def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
-    """PIN-5, PIN-6, PIN-13, PIN-17, PIN-22, PIN-25, PIN-26: a run that re-executes judges as the pinned release; the
-    first time it fetches the release and names the fetch in its row, the second prepares offline from the record the
-    first kept and names the cached release."""
-    scene.composed_child("--running", f"0.10.1:vcs:{scene.commit}")
+    """PIN-5, PIN-6, PIN-13, PIN-17, PIN-22, PIN-54, PIN-59: a run that re-executes judges as the pinned release; the
+    first time it installs the release and names the fetch in its row, the second uses the environment the first placed
+    and names the cached release."""
+    scene.serve_quality(scene.judging_quality())
     fetched = scene.run("check", "files")
     cached = scene.run("check", "files")
     assert (fetched.returncode, fetched.stdout.splitlines()[:2], fetched.stderr) == (
@@ -75,8 +73,8 @@ def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
         ],
         "",
     )
-    assert (cached.returncode, cached.stdout.splitlines()[0], [("--offline" in call["argv"]) for call in scene.uv_calls()]) == (
-        0, release_row(PINNED_IN), [False, True],
+    assert (cached.returncode, cached.stdout.splitlines()[0], [call["argv"][0] for call in scene.uv_calls()]) == (
+        0, release_row(PINNED_IN), ["venv", "pip"],
     )
 
 
@@ -84,11 +82,11 @@ def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
     ("running", "error", "step"),
     [
         pytest.param(
-            f"0.10.1:vcs:{'4d' * 20}", f"error: the gate pins {{short}} as {RELEASE}; uv prepared quality 0.10.1 at 4d4d4d4",
-            "uv cache clean overnightworks-quality", id="another commit",
+            f"{{version}}:vcs:{'4d' * 20}", f"error: the gate pins {{short}} as {RELEASE}; uv prepared quality {{version}} at 4d4d4d4",
+            "remove {placed} from the user's cache directory", id="another commit",
         ),
         pytest.param(
-            "0.10.2:vcs:{commit}", f"error: the gate pins {{short}} as {RELEASE}, but that commit is quality 0.10.2",
+            "0.31.1:vcs:{commit}", f"error: the gate pins {{short}} as {RELEASE}, but that commit is quality 0.31.1",
             "make the pin's comment name its commit's own tag, as docs/gate.md shows", id="another release",
         ),
     ],
@@ -96,19 +94,21 @@ def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
 def test_a_child_that_is_not_the_pin_refuses(scene, running, error, step):
     """PIN-10, PIN-18: a re-executed run that is not the pin refuses with the pair, whether its commit or its release
     differs."""
-    scene.composed_child("--running", running.format(commit=scene.commit))
+    scene.serve_quality(scene.judging_quality(running=running.format(commit=scene.commit, version=scene.version)))
     done = scene.run("check", "files")
-    assert (done.returncode, done.stdout, done.stderr.splitlines()[0], step in done.stderr) == (2, "", error.format(short=scene.commit[:7]), True)
+    assert (done.returncode, done.stdout, done.stderr.splitlines()[0], step.format(placed=scene.placed) in done.stderr) == (
+        2, "", error.format(short=scene.commit[:7], version=scene.version), True,
+    )
 
 
 def test_a_release_wheel_at_its_pin_judges_in_its_own_process_after_one_ask(scene):
     """PIN-5, PIN-51, PIN-21, PIN-22: a wheel from its release's download address judges as the pinned release in
     the process the operator started, without uv; the first run asks quality's remote and keeps a record, the second asks
     nothing."""
-    address = checkout.release_download_address(RELEASE, checkout.quality_wheel_name("0.10.1"))
-    first = scene.run("check", "files", running=f"0.10.1:archive:{address}")
+    address = checkout.release_download_address(RELEASE, checkout.quality_wheel_name(scene.version))
+    first = scene.run("check", "files", running=f"{scene.version}:archive:{address}")
     asked_first = scene.asks()
-    second = scene.run("check", "files", running=f"0.10.1:archive:{address}")
+    second = scene.run("check", "files", running=f"{scene.version}:archive:{address}")
     assert (
         (first.returncode, first.stdout.splitlines()[0], first.stderr), asked_first, scene.asks(), scene.uv_calls(), second.stdout.splitlines()[0],
     ) == ((0, release_row(PINNED_IN), ""), 1, 1, [], release_row(PINNED_IN))
@@ -143,7 +143,7 @@ def test_the_commit_s_own_index_reaches_the_child_and_never_uv(scene):
     )
     child = scene.child()
     assert (committed.returncode, child["staged"], child["index"] is not None, [call["repository"] for call in scene.uv_calls()]) == (
-        0, ["a.txt"], True, [[]],
+        0, ["a.txt"], True, [[], []],
     )
 
 
@@ -180,42 +180,50 @@ def test_a_closed_stream_passes_to_the_child(scene, closing, expected):
 
 
 def keep_another_release(scene: Scene) -> None:
-    pin.keep_record(scene.records, scene.commit, "v0.10.0")
+    pin.keep_record(scene.records, scene.commit, "v0.32.0")
+
+
+def place_with_a_record(scene: Scene) -> None:
+    scene.place(scene.recording_quality())
+    pin.keep_record(scene.records, scene.commit, RELEASE)
+
+
+def keep_a_record_only(scene: Scene) -> None:
+    pin.keep_record(scene.records, scene.commit, RELEASE)
 
 
 @pytest.mark.parametrize(
     ("arrange", "calls", "queried", "guard"),
     [
-        pytest.param(lambda scene: None, [(False, 1)], True, pin.Fetch.FETCHED, id="no record, online"),
-        pytest.param(lambda scene: pin.keep_record(scene.records, scene.commit, RELEASE), [(True, 1)], False, pin.Fetch.CACHED, id="a record, cached"),
-        pytest.param(
-            lambda scene: (pin.keep_record(scene.records, scene.commit, RELEASE), scene.answer(offline={"exit": 1})), [(True, 1), (False, 1)], True,
-            pin.Fetch.FETCHED, id="a record, its environment gone",
-        ),
-        pytest.param(keep_another_release, [(False, 2)], True, pin.Fetch.FETCHED, id="a record of another release"),
+        pytest.param(lambda scene: None, [("venv", 1), ("pip", 1)], True, pin.Fetch.FETCHED, id="no record, online"),
+        pytest.param(place_with_a_record, [], False, pin.Fetch.CACHED, id="a record and its environment, cached"),
+        pytest.param(keep_a_record_only, [("venv", 1), ("pip", 1)], True, pin.Fetch.FETCHED, id="a record, its environment gone"),
+        pytest.param(keep_another_release, [("venv", 2), ("pip", 2)], True, pin.Fetch.FETCHED, id="a record of another release"),
     ],
 )
 def test_the_release_check_comes_before_any_uv_call(scene, arrange, calls, queried, guard):
-    """PIN-17, PIN-21, PIN-22, PIN-25, PIN-26: quality's remote is asked where no record of the commit and release
-    stands, the answer leaves the record, the mark names whether the release was fetched, and uv prepares offline only
-    where a record of this release stands."""
+    """PIN-17, PIN-21, PIN-22, PIN-59: quality's remote is asked where no record of the commit and release stands, the
+    answer leaves the record, the mark names whether the release was fetched, and uv is called only where no complete
+    environment of the release stands."""
     arrange(scene)
     done = scene.run("check", "files")
-    seen = [("--offline" in call["argv"], call["records"]) for call in scene.uv_calls()]
-    assert (done.returncode, seen, scene.queried_tags(), scene.child()["guard"], pin.is_recorded(scene.records, scene.commit, RELEASE)) == (
-        0, calls, queried, guard, True,
-    )
+    seen = [(call["argv"][0], call["records"]) for call in scene.uv_calls()]
+    assert (done.returncode, seen, scene.queried_tags(), pin.is_recorded(scene.records, scene.commit, RELEASE)) == (0, calls, queried, True)
+    assert scene.child()["guard"] == guard
 
 
-@BOTH_PREPARATIONS
-@pytest.mark.parametrize("cached", [pytest.param(False, id="nothing cached"), pytest.param(True, id="uv's cache warm, no record")])
-def test_an_unreachable_github_is_the_offline_pair(scene, cached):
+@pytest.mark.parametrize(
+    ("placed", "staged"),
+    [pytest.param(False, [], id="nothing prepared"), pytest.param(True, [RELEASE], id="prepared, not yet checked on quality's remote")],
+)
+def test_an_unreachable_github_is_the_offline_pair(scene, placed, staged):
     """PIN-27, PIN-28: with no answer from github.com, a release not yet checked on quality's remote is the offline pair
-    with no uv call, even where uv's cache holds it, and nothing is staged."""
-    scene.answer(offline={"print": str(scene.scripts())} if cached else {"exit": 1})
+    with no uv call, even where its environment is placed, and nothing is installed."""
+    if placed:
+        scene.place(scene.judging_quality())
     done = scene.run("check", "files", GIT_CONFIG_KEY_0=f"url.{scene.root / 'absent'}.insteadOf")
     assert (done.returncode, done.stdout, done.stderr.splitlines(), scene.uv_calls(), scene.staged()) == (
-        2, "", offline_pair(scene.release), [], [],
+        2, "", offline_pair(scene.release), [], staged,
     )
 
 
@@ -244,36 +252,24 @@ def test_a_comment_that_misnames_its_commit_runs_nothing(scene, unpin):
     )
 
 
-def test_an_unwritable_record_directory_still_judges(scene):
-    """PIN-13: a record directory that refuses the record leaves the run judging as the pinned release."""
-    (scene.root / "cache").mkdir(mode=0o500)
-    first = scene.run("check", "files")
-    guard = scene.child()["guard"]
-    second = scene.run("check", "files")
-    assert (first.returncode, guard, second.returncode, [call["records"] for call in scene.uv_calls()], scene.queried_tags()) == (
-        0, pin.Fetch.FETCHED, 0, [0, 0], True,
-    )
-
-
 def test_an_editable_installation_judges_at_the_pin_only_while_clean(scene):
     """PIN-1, PIN-4, PIN-5, PIN-13, PIN-17: an editable installation judges at the pin while its work tree is clean and
     re-executes once a tracked file changed."""
     tool = scene.root / "tool"
     git(scene.tags, "worktree", "add", "-q", "--detach", str(tool), RELEASE)
-    clean = scene.run("check", "files", running=f"0.10.1:dir:{tool}")
+    clean = scene.run("check", "files", running=f"{scene.version}:dir:{tool}")
     clean_calls = scene.uv_calls()
     with (tool / "src" / "quality" / "__init__.py").open("a") as source:
         source.write("CHANGED = True\n")
-    changed = scene.run("check", "files", running=f"0.10.1:dir:{tool}")
+    changed = scene.run("check", "files", running=f"{scene.version}:dir:{tool}")
     assert (clean.returncode, clean.stdout.splitlines()[0], clean_calls, changed.returncode, scene.child()["guard"]) == (
         0, release_row(PINNED_IN), [], 0, pin.Fetch.FETCHED,
     )
 
 
-@pytest.mark.parametrize("recorded", [pytest.param(False, id="no record"), pytest.param(True, id="a record, prepared offline first")])
+@pytest.mark.parametrize("recorded", [pytest.param(False, id="no record"), pytest.param(True, id="a record, its environment gone")])
 def test_uv_missing_is_the_pair(scene, recorded):
-    """PIN-30: a uv that is not installed is the pair that asks to install it, whether the run would prepare offline or
-    fetched."""
+    """PIN-30: a uv that is not installed is the pair that asks to install it."""
     if recorded:
         pin.keep_record(scene.records, scene.commit, RELEASE)
     done = scene.run("check", "files", PATH=path_without_uv(scene))
@@ -284,7 +280,7 @@ def test_uv_missing_is_the_pair(scene, recorded):
 
 def test_a_vanished_environment_is_the_pair(scene):
     """PIN-32: a prepared quality that cannot start is the pair that names the cause and asks to run again."""
-    scene._write_quality("#!/vanished/python\n")
+    scene.serve_quality("#!/vanished/python\n")
     done = scene.run("check", "files", **measured_once_at_exit())
     assert (done.returncode, done.stderr.splitlines()) == (
         2, [f"error: cannot start quality {RELEASE} · No such file or directory", "next: quality check again"],
@@ -299,20 +295,13 @@ def test_a_vanished_environment_is_the_pair(scene):
     ],
 )
 def test_a_release_uv_cannot_prepare_is_the_pair(scene, uv_answer, cause):
-    """PIN-29: where github.com answered but uv exited or left no `quality` executable, the run is the pair that names
+    """PIN-63: where github.com answered but uv exited or left no `quality` executable, the run is the pair that names
     the cause, with no row."""
-    scene.answer(offline=uv_answer, online=uv_answer)
+    scene.answer(online=uv_answer)
     done = scene.run("check", "files")
     assert (done.returncode, done.stdout, done.stderr.splitlines()[0]) == (
         2, "", f"error: cannot prepare quality {RELEASE}, which the gate pins · {cause}",
     )
-
-
-def test_a_machine_without_a_cache_directory_still_judges_and_fetches_every_time(scene):
-    """PIN-13, PIN-23, PIN-26: with neither `$XDG_CACHE_HOME` nor `$HOME` an absolute path, no record can stand, so every
-    run fetches and still judges as the pinned release."""
-    runs = [scene.run("check", "files", XDG_CACHE_HOME="", HOME="") for _ in range(2)]
-    assert ([done.returncode for done in runs], [("--offline" in call["argv"]) for call in scene.uv_calls()]) == ([0, 0], [False, False])
 
 
 def test_a_tag_query_answered_with_what_is_not_text_is_the_offline_pair(scene, fake_git):
@@ -373,7 +362,6 @@ def watching_descendants(scene: Scene) -> Iterator[int]:
         os.close(held)
 
 
-@BOTH_PREPARATIONS
 @pytest.mark.parametrize(
     ("stop", "ends_as"), [pytest.param(signal.SIGINT, -signal.SIGINT, id="Ctrl-C"), pytest.param(signal.SIGTERM, 128 + signal.SIGTERM, id="SIGTERM")]
 )
@@ -396,7 +384,7 @@ def commit_python_file(scene: Scene) -> None:
 
 def test_an_interrupt_after_the_reexecution_ends_as_the_child_s(scene):
     """CLOSING-31, CLOSING-32: an interrupt after the re-execution ends the run by SIGINT with no traceback."""
-    scene.composed_child("--running", f"0.10.1:vcs:{scene.commit}", "--block-ruff", str(scene.root / "ready"))
+    scene.serve_quality(scene.judging_quality("--block-ruff", str(scene.root / "ready")))
     commit_python_file(scene)
     with launched(scene, scene.parent("check", "code")) as started:
         started.send_signal(signal.SIGINT)
@@ -412,7 +400,7 @@ def test_a_calling_shell_loop_stops(scene, moment):
         scene.answer(online={"block": True})
         words = ("check", "files")
     else:
-        scene.composed_child("--running", f"0.10.1:vcs:{scene.commit}", "--block-ruff", str(scene.root / "ready"))
+        scene.serve_quality(scene.judging_quality("--block-ruff", str(scene.root / "ready")))
         commit_python_file(scene)
         words = ("check", "code")
     loop = ["bash", "-c", 'for i in 1 2; do "$@"; echo next; done', "_", *scene.parent(*words)]
@@ -442,11 +430,34 @@ def test_quality_s_checkout_reexecutes_through_uv_run(scene, cached, flags, guar
     an installation run there re-executes into the checkout's code."""
     checkout = new_repo(scene.root / "quality", own_gate_ci())
     git(checkout, "remote", "add", "origin", QUALITY_URL)
-    scene.answer(offline=None if cached else {"exit": 1})
+    scene.recording_checkout_child()
+    prepared = {"print": str(scene.scripts())}
+    scene.answer(offline=prepared if cached else {"exit": 1}, online=prepared)
     done = scene.run("check", "files", cwd=checkout)
     calls = [call["argv"][: len(wanted) + 4] for call, wanted in zip(scene.uv_calls(), flags, strict=True)]
     assert (done.returncode, calls, scene.queried_tags(), scene.child()["guard"]) == (
         0, [["run", *wanted, "--locked", "--project", str(checkout)] for wanted in flags], False, guard,
+    )
+
+
+@pytest.mark.parametrize(
+    ("uv_unavailable", "cause"),
+    [
+        pytest.param(True, "uv is not installed", id="uv missing"),
+        pytest.param(False, pin.Failure.NO_EXECUTABLE.value, id="uv left no quality executable"),
+    ],
+)
+def test_a_checkout_uv_cannot_prepare_is_the_pair(scene, uv_unavailable, cause):
+    """PIN-35: where uv is missing or left no `quality` executable in quality's checkout, the run is the pair that names
+    the cause and asks to run the command through `uv run`."""
+    checkout = new_repo(scene.root / "quality", own_gate_ci())
+    git(checkout, "remote", "add", "origin", QUALITY_URL)
+    prepared = {"print": str(scene.scripts())}
+    scene.answer(offline=prepared, online=prepared)
+    extra = {"PATH": path_without_uv(scene)} if uv_unavailable else {}
+    done = scene.run("check", "files", cwd=checkout, **extra)
+    assert (done.returncode, done.stdout, done.stderr.splitlines()) == (
+        2, "", [f"error: cannot prepare this checkout · {cause}", "next: uv run quality check"],
     )
 
 
@@ -465,9 +476,9 @@ def test_the_live_line_shows_its_fact():
     """COLOUR-13: the line redraws with a fact after its event column and is erased at the end."""
     stream = io.StringIO()
     with output.live_line(output.Channel(stream, False, 60))("release", "fetching") as show:
-        show("v0.10.1 · 4s")
+        show("v0.34.1 · 4s")
     assert stream.getvalue() == (
-        "  ⠋ release       fetching\r" "\r\x1b[K  ⠋ release       fetching       v0.10.1 · 4s\r" "\r\x1b[K"
+        "  ⠋ release       fetching\r" "\r\x1b[K  ⠋ release       fetching       v0.34.1 · 4s\r" "\r\x1b[K"
     )
 
 
@@ -475,7 +486,7 @@ def test_a_stream_without_a_window_shows_no_fact():
     """COLOUR-7: a stream with no window shows no fact."""
     stream = io.StringIO()
     with output.live_line(output.Channel(stream, False, None))("release", "fetching") as show:
-        show("v0.10.1 · 4s")
+        show("v0.34.1 · 4s")
     assert stream.getvalue() == ""
 
 

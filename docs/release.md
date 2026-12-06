@@ -313,8 +313,7 @@ in `[project].dependencies`, and its git URL only in its dev group's `[tool.uv.s
 its `uv.lock` resolves, direct or transitive, by git tag (`name @ git+https://github.com/overnightworks/<repository>@vX.Y.Z`),
 then runs `uv lock`; the host's tag decides the one version, and a tag outside a library's range fails the lock loudly. A
 host that is itself installed without a lock pins the tag's full 40-character commit instead, the tag named in a comment
-beside it, because an offline run of a pinned release (`uv tool run --offline`, as quality's machine runs prepare it)
-fails on a git tag even with a warm cache. A package that is both a library and such a tool keeps its fleet pins as a
+beside it. A package that is both a library and such a tool keeps its fleet pins as a
 lockless tool in an extra that its library hosts do not take, so a host that pins that package at its tag still locks.
 One exception is ruled: hal keeps appkit's release wheel with its content hash. Never from an index: the bare names are
 not the fleet's, so an unpinned host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that

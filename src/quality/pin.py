@@ -1,9 +1,8 @@
 """Which quality judges here: the running one, where it is the commit the repository's gate pins or quality's own
 checkout run from its code; else, once quality's remote showed the pinned commit is the comment's release, that release
-prepared through uv, which this process then becomes, once."""
+installed from its wheel set through uv, which this process then becomes, once."""
 
 import os
-import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -21,7 +20,6 @@ from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.output import Glyph, Row
 from quality.report import CannotJudge, Command, Instruction, Release, Step
 
-FIRST_RELEASE_WITH_CHECK = "v0.10.0"
 FIRST_RELEASE_WITH_WHEEL_SET = "v0.31.0"
 ENVIRONMENTS = "environments"
 # INSTALL-2's options (docs/gate.md): the wheels the requirements name and no others, each held to its hash, none built.
@@ -74,18 +72,10 @@ class JudgingRelease:
 
 @dataclass(frozen=True)
 class ReleaseAtPin:
-    """The release the gate pins, to be prepared from its commit."""
+    """The release the gate pins, to be installed from its wheel set."""
 
     release: Release
     commit: str
-
-    @property
-    def has_wheel_set(self) -> bool:
-        """Whether the release carries its wheel set, which a release from the first one that does always carries."""
-        return checkout.release_order(self.release.tag) >= checkout.release_order(FIRST_RELEASE_WITH_WHEEL_SET)
-
-    def preparation(self, *flags: str) -> list[str]:
-        return ["uv", "tool", "run", *flags, "--from", _release_source(self.commit), *SCRIPTS_QUESTION]
 
 
 @dataclass(frozen=True)
@@ -167,7 +157,7 @@ def _installed_release(running: RunningQuality) -> JudgingRelease:
 
 def _released_wheel_commit(pin: GatePin, running: RunningQuality, command: str, environment: Mapping[str, str]) -> str | None:
     """The pinned commit where `running` is quality's wheel of the pin's release, fetched from that release's own download
-    address, once quality's remote showed the release at the commit, asked and remembered as for a git preparation; None
+    address, once quality's remote showed the release at the commit, asked and remembered as for a wheel set preparation; None
     for a wheel from any other address or of another release."""
     tag = f"v{running.version}"
     own_address = checkout.release_download_address(tag, checkout.quality_wheel_name(running.version))
@@ -182,6 +172,11 @@ def _released_wheel_commit(pin: GatePin, running: RunningQuality, command: str, 
     return pin.commit
 
 
+def release_environment(cache: Path, tag: str) -> Path:
+    """Where the environment of release `tag` lives below the user's cache directory."""
+    return cache / ENVIRONMENTS / tag
+
+
 def _at_the_pin(
     pin: GatePin, running: RunningQuality, command: str, fetch: Fetch | None, door: str, environment: Mapping[str, str]
 ) -> JudgingRelease | ReleaseAtPin:
@@ -192,14 +187,17 @@ def _at_the_pin(
     if commit == pin.commit:
         fact = f"the gate pins {pin.commit[:7]} as {pin.release}, but that commit is quality {running.version}"
         raise CannotJudge(fact, (COMMENT_STEP,))
-    if checkout.release_order(pin.release) < checkout.release_order(FIRST_RELEASE_WITH_CHECK):
-        fact = f"the gate pins quality {pin.release}, which has no {door}"
-        raise CannotJudge(fact, (Instruction(f"raise the gate pin to {FIRST_RELEASE_WITH_CHECK} or later"),))
+    if checkout.release_order(pin.release) < checkout.release_order(FIRST_RELEASE_WITH_WHEEL_SET):
+        fact = f"the gate pins quality {pin.release}, which has no wheel set for {door}"
+        raise CannotJudge(fact, (Instruction(f"raise the gate pin to {FIRST_RELEASE_WITH_WHEEL_SET} or later"),))
     if fetch is None:
         return ReleaseAtPin(Release(pin.release), pin.commit)
     at = "an unknown commit" if commit is None else commit[:7]
     fact = f"the gate pins {pin.commit[:7]} as {pin.release}; uv prepared quality {running.version} at {at}"
-    raise CannotJudge(fact, (Command(f"uv cache clean {DISTRIBUTION}"), Instruction(f"then run {command} again")))
+    cache = process.user_cache_directory(environment)
+    environment_directory = str(release_environment(Path(DISTRIBUTION) if cache is None else cache, pin.release))
+    steps = (Instruction(f"remove {environment_directory} from the user's cache directory"), Instruction(f"then run {command} again"))
+    raise CannotJudge(fact, steps)
 
 
 def _run_at_pin(environment: Mapping[str, str], command: str) -> Fetch | None:
@@ -297,15 +295,6 @@ def keep_record(records: Path | None, commit: str, release: str) -> None:
         (records / f"{commit}-{release}").touch()
 
 
-def _release_source(commit: str) -> str:
-    return f"{DISTRIBUTION} @ git+{checkout.GATE_URL}@{commit}"
-
-
-def preparation_command(reexecution: Reexecution, *flags: str) -> list[str]:
-    """uv's command that prepares `reexecution` and asks the prepared environment for its scripts directory."""
-    return reexecution.preparation(*flags)
-
-
 def _runnable(executable: Path) -> bool:
     return executable.is_file() and os.access(executable, os.X_OK)
 
@@ -382,8 +371,6 @@ def preparation_refusal(failed: Failed, reexecution: Reexecution, command: str) 
         return CannotJudge(f"cannot prepare this checkout · {failed.what()}", (Command(f"uv run {command}"),))
     release, commit = reexecution.release.tag, reexecution.commit
     again = Instruction(f"{command} again")
-    git_preparation = shlex.join(["uv", "tool", "run", "--from", _release_source(commit), "quality", "--version"])
-    uv_command = Command("uv --version" if reexecution.has_wheel_set else git_preparation)
     match failed.failure:
         case Failure.TAG_ELSEWHERE:
             other = f"quality's {release} is {failed.detail[:7]}" if failed.detail else f"quality has no release {release}"
@@ -393,15 +380,14 @@ def preparation_refusal(failed: Failed, reexecution: Reexecution, command: str) 
         case Failure.UV_MISSING:
             steps = (Instruction(f"install uv, then run {command} again"),)
         case Failure.UV_CANNOT_RUN:
-            steps = (uv_command,)
+            steps = (Command("uv --version"),)
         case Failure.CANNOT_START:
             return CannotJudge(f"cannot start quality {release} · {failed.what()}", (again,))
         case Failure.NO_CACHE_DIRECTORY | Failure.CACHE_REFUSES:
             cache_step = Instruction(f"give quality a writable cache directory, then run {command} again")
             return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", (cache_step,))
         case _:
-            steps = (again,) if reexecution.has_wheel_set else (uv_command, again)
-            return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", steps)
+            return CannotJudge(f"cannot prepare quality {release}, which the gate pins · {failed.what()}", (again,))
     return CannotJudge(f"cannot fetch quality {release}, which the gate pins · {failed.what()}", steps)
 
 
@@ -436,7 +422,7 @@ def _prepare(command: list[str], environment: Mapping[str, str], every_second: C
 def _check_release(
     pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, every_second: Callable[[int], None] | None = None
 ) -> None:
-    """quality's remote must show the comment's tag at the pinned commit before uv builds or runs any of it."""
+    """quality's remote must show the comment's tag at the pinned commit before uv installs or runs any of it."""
     try:
         tagged = checkout.read_release_tags(process.AsOperator(_preparation_environment(environment)), every_second).get(pin.release.tag)
     except process.ProcessError:
@@ -446,16 +432,12 @@ def _check_release(
     keep_record(records, pin.commit, pin.release.tag)
 
 
-def _prepared_offline(reexecution: Reexecution, environment: Mapping[str, str], records: Path | None) -> Path | None:
-    """A recorded release or the checkout from uv's cache; uv missing or not able to start is its pair at once."""
-    if isinstance(reexecution, ReleaseAtPin) and not is_recorded(records, reexecution.commit, reexecution.release.tag):
-        return None
-    try:
-        return _prepare(preparation_command(reexecution, "--offline", "--quiet"), environment)
-    except Failed as failed:
-        if failed.failure in {Failure.UV_MISSING, Failure.UV_CANNOT_RUN}:
-            raise
-        return None
+def _prepared_offline(this_checkout: ThisCheckout, environment: Mapping[str, str]) -> Path | None:
+    """The checkout from uv's cache, None where uv cannot give it: a missing or unstartable uv fails the same way online, so
+    suppressing it here loses nothing, and anything else is fetched online."""
+    with suppress(Failed):
+        return _prepare(this_checkout.preparation("--offline", "--quiet"), environment)
+    return None
 
 
 @contextmanager
@@ -476,12 +458,9 @@ def _seconds_counted(live: output.LiveLine, shown: str, event: str) -> Iterator[
         yield show_query, show_preparation
 
 
-def _prepared_online(reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine) -> Path:
-    shown = reexecution.release.tag if isinstance(reexecution, ReleaseAtPin) else "this checkout"
-    with _seconds_counted(live, shown, "syncing" if isinstance(reexecution, ThisCheckout) else "fetching") as (show_query, show_preparation):
-        if isinstance(reexecution, ReleaseAtPin):
-            _check_release(reexecution, environment, records, show_query)
-        return _prepare(preparation_command(reexecution, "--quiet"), environment, show_preparation)
+def _prepared_online(this_checkout: ThisCheckout, environment: Mapping[str, str], live: output.LiveLine) -> Path:
+    with _seconds_counted(live, "this checkout", "syncing") as (_, show_preparation):
+        return _prepare(this_checkout.preparation("--quiet"), environment, show_preparation)
 
 
 def _after(offset: int, every_second: Callable[[int], None]) -> Callable[[int], None]:
@@ -523,17 +502,18 @@ def _place(built: Path, placed: Path, scratch: Path) -> Path:
 
 
 def _installed_wheel_set(
-    pin: ReleaseAtPin, environment: Mapping[str, str], environments: Path, every_second: Callable[[int], None],
+    pin: ReleaseAtPin, environment: Mapping[str, str], placed: Path, every_second: Callable[[int], None],
     monotonic: Callable[[], float],
 ) -> Path:
-    """The `quality` of the release's wheel set, installed beside its place in `environments` and moved there."""
+    """The `quality` of the release's wheel set, installed beside its `placed` environment and moved there."""
+    environments = placed.parent
     try:
         environments.mkdir(parents=True, exist_ok=True)
         with process.scratch_directory(parent=environments) as scratch:
             built = scratch / "environment"
             deadline = Deadline(monotonic() + PREPARE_TIMEOUT_SECONDS, monotonic)
             _install_wheel_set(pin, built, environment, scratch, every_second, deadline)
-            return _place(built, environments / pin.release.tag, scratch)
+            return _place(built, placed, scratch)
     except OSError as error:
         raise Failed(Failure.CACHE_REFUSES, f"cannot make {environments}: {error.strerror or error}") from error
 
@@ -546,26 +526,26 @@ def _prepared_from_wheel_set(
     cache = process.user_cache_directory(environment)
     if cache is None:
         raise Failed(Failure.NO_CACHE_DIRECTORY)
-    environments = cache / ENVIRONMENTS
-    placed = _quality_in(environments / pin.release.tag)
+    release_directory = release_environment(cache, pin.release.tag)
+    placed = _quality_in(release_directory)
     if placed is not None and is_recorded(records, pin.commit, pin.release.tag):
         return placed, Fetch.CACHED
     with _seconds_counted(live, pin.release.tag, "fetching") as (show_query, show_preparation):
         _check_release(pin, environment, records, show_query)
         if placed is not None:
             return placed, Fetch.CACHED
-        return _installed_wheel_set(pin, environment, environments, show_preparation, monotonic), Fetch.FETCHED
+        return _installed_wheel_set(pin, environment, release_directory, show_preparation, monotonic), Fetch.FETCHED
 
 
 def _prepared(
     reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine, monotonic: Callable[[], float]
 ) -> tuple[Path, Fetch]:
-    if isinstance(reexecution, ReleaseAtPin) and reexecution.has_wheel_set:
+    if isinstance(reexecution, ReleaseAtPin):
         return _prepared_from_wheel_set(reexecution, environment, records, live, monotonic)
-    executable = _prepared_offline(reexecution, environment, records)
+    executable = _prepared_offline(reexecution, environment)
     if executable is not None:
         return executable, Fetch.CACHED
-    return _prepared_online(reexecution, environment, records, live), Fetch.FETCHED
+    return _prepared_online(reexecution, environment, live), Fetch.FETCHED
 
 
 def reexecute(

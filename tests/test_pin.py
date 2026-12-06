@@ -25,13 +25,13 @@ def other_commit() -> str:
 
 
 def dev_version() -> str:
-    return "0.10.1.dev4+g8c8121b"
+    return "0.34.1.dev4+g8c8121b"
 
 
 @dataclass(frozen=True)
 class Scene:
     """The judged repository, and the source repository a directory installation was built from with its two commits:
-    `tagged`, which carries the tag `v0.10.0`, and `later`, one commit after it."""
+    `tagged`, which carries the tag `v0.34.0`, and `later`, one commit after it."""
 
     judged: Path
     tool: Path
@@ -55,7 +55,7 @@ def own_gate() -> dict[str, str]:
 
 
 def floor_parts() -> tuple[int, ...]:
-    return checkout.release_order(pin.FIRST_RELEASE_WITH_CHECK)
+    return checkout.release_order(pin.FIRST_RELEASE_WITH_WHEEL_SET)
 
 
 def below_the_floor() -> str:
@@ -71,7 +71,7 @@ def vcs(version: str, commit: str) -> Callable[[Scene], RunningQuality]:
     return lambda scene: RunningQuality(version, Path(pin.__file__).parent, VcsOrigin(commit))
 
 
-def from_tool(version: str = "0.10.0") -> Callable[[Scene], RunningQuality]:
+def from_tool(version: str = "0.34.0") -> Callable[[Scene], RunningQuality]:
     return lambda scene: RunningQuality(version, scene.tool / "src" / "quality", DirectoryOrigin(scene.tool))
 
 
@@ -80,11 +80,11 @@ def from_checkout(scene: Scene) -> RunningQuality:
 
 
 def built_elsewhere(scene: Scene) -> RunningQuality:
-    return RunningQuality("0.10.0", scene.tool.parent / "site-packages" / "quality", DirectoryOrigin(scene.tool))
+    return RunningQuality("0.34.0", scene.tool.parent / "site-packages" / "quality", DirectoryOrigin(scene.tool))
 
 
 def reexecutes_at(pinned: Callable[[Scene], str]) -> Callable[[Scene], ReleaseAtPin]:
-    return lambda scene: ReleaseAtPin(Release("v0.10.0"), pinned(scene))
+    return lambda scene: ReleaseAtPin(Release("v0.34.0"), pinned(scene))
 
 
 def at_tagged(scene: Scene) -> str:
@@ -125,7 +125,7 @@ def nothing(_scene: Scene, _monkeypatch: pytest.MonkeyPatch) -> None:
     return None
 
 
-def pinned_at(commit: Callable[[Scene], str], release: str = "v0.10.0") -> Callable[[Scene], dict[str, str]]:
+def pinned_at(commit: Callable[[Scene], str], release: str = "v0.34.0") -> Callable[[Scene], dict[str, str]]:
     return lambda scene: gate_call(commit(scene), release)
 
 
@@ -139,33 +139,33 @@ def released(release: str) -> JudgingRelease:
 
 CASES = [
     pytest.param(
-        fixed({"README.md": "no gate\n"}), (), vcs("0.10.0", pinned_commit()), nothing, False,
+        fixed({"README.md": "no gate\n"}), (), vcs("0.34.0", pinned_commit()), nothing, False,
         lambda scene: ("no workflow here calls quality's gate.yml, so no release is pinned", (Instruction("add the gate as quality's docs/gate.md describes"),)),
         id="no gate call",
     ),
     pytest.param(
-        fixed(with_install_step({".github/workflows/ci.yml": "on: push\njobs:\n"}, pinned_commit(), "v0.10.0")), (), vcs("0.10.0", pinned_commit()), nothing, False,
+        fixed(with_install_step({".github/workflows/ci.yml": "on: push\njobs:\n"}, pinned_commit(), "v0.34.0")), (), vcs("0.34.0", pinned_commit()), nothing, False,
         lambda scene: ("no workflow here calls quality's gate.yml, so no release is pinned", (Instruction("add the gate as quality's docs/gate.md describes"),)),
         id="the install action pinned and no gate call",
     ),
     pytest.param(
-        fixed({"README.md": "no gate\n"}), (), vcs("0.10.0", pinned_commit()), nothing, True,
-        lambda scene: JudgingRelease(Release("v0.10.0"), "installed · no gate pins a release here"), id="the commit hook without a gate",
+        fixed({"README.md": "no gate\n"}), (), vcs("0.34.0", pinned_commit()), nothing, True,
+        lambda scene: JudgingRelease(Release("v0.34.0"), "installed · no gate pins a release here"), id="the commit hook without a gate",
     ),
     pytest.param(
         fixed({"README.md": "no gate\n"}), (), vcs(dev_version(), pinned_commit()), nothing, True,
         lambda scene: JudgingRelease(Release(dev_version()), "installed · no gate pins a release here"), id="the commit hook without a gate at a dev version",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), below_the_floor())), (), vcs("0.10.0", other_commit()), nothing, True,
+        fixed(gate_call(pinned_commit(), below_the_floor())), (), vcs("0.34.0", other_commit()), nothing, True,
         lambda scene: (
-            f"the gate pins quality {below_the_floor()}, which has no quality check",
-            (Instruction(f"raise the gate pin to {pin.FIRST_RELEASE_WITH_CHECK} or later"),),
+            f"the gate pins quality {below_the_floor()}, which has no wheel set for {CHECK}",
+            (Instruction(f"raise the gate pin to {pin.FIRST_RELEASE_WITH_WHEEL_SET} or later"),),
         ),
         id="the commit hook with a pin below the floor",
     ),
     pytest.param(
-        fixed(gate_call("main", "v0.10.0")), (), vcs("0.10.0", pinned_commit()), nothing, False,
+        fixed(gate_call("main", "v0.34.0")), (), vcs("0.34.0", pinned_commit()), nothing, False,
         lambda scene: (
             "the gate pin in .github/workflows/ci.yml is not @<commit sha> # v<tag>", (Instruction("pin the gate as docs/gate.md shows: @<commit sha> # v<tag>"),),
         ),
@@ -176,61 +176,61 @@ CASES = [
         lambda scene: JudgingRelease(ReleaseEvent.THIS_CHECKOUT, f"{dev_version()} · quality judges itself"), id="own gate, its own code",
     ),
     pytest.param(
-        fixed(own_gate()), (f"https://github.com/{checkout.GATE_REPOSITORY}",), vcs("0.10.0", pinned_commit()), nothing, False,
+        fixed(own_gate()), (f"https://github.com/{checkout.GATE_REPOSITORY}",), vcs("0.34.0", pinned_commit()), nothing, False,
         lambda scene: ThisCheckout(scene.judged), id="own gate, another installation",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), below_the_floor())), (), vcs("0.10.0", other_commit()), nothing, False,
+        fixed(gate_call(pinned_commit(), below_the_floor())), (), vcs("0.34.0", other_commit()), nothing, False,
         lambda scene: (
-            f"the gate pins quality {below_the_floor()}, which has no quality check",
-            (Instruction(f"raise the gate pin to {pin.FIRST_RELEASE_WITH_CHECK} or later"),),
+            f"the gate pins quality {below_the_floor()}, which has no wheel set for {CHECK}",
+            (Instruction(f"raise the gate pin to {pin.FIRST_RELEASE_WITH_WHEEL_SET} or later"),),
         ),
         id="a pin below the floor",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), pin.FIRST_RELEASE_WITH_CHECK)), (), vcs(floor_version(), pinned_commit()), nothing, False,
-        lambda scene: released(pin.FIRST_RELEASE_WITH_CHECK), id="the pin at the floor",
+        fixed(gate_call(pinned_commit(), pin.FIRST_RELEASE_WITH_WHEEL_SET)), (), vcs(floor_version(), pinned_commit()), nothing, False,
+        lambda scene: released(pin.FIRST_RELEASE_WITH_WHEEL_SET), id="the pin at the floor",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), "v0.10.1")), (), vcs("0.10.0", other_commit()), nothing, False,
-        lambda scene: ReleaseAtPin(Release("v0.10.1"), pinned_commit()), id="another release",
+        fixed(gate_call(pinned_commit(), "v0.34.1")), (), vcs("0.34.0", other_commit()), nothing, False,
+        lambda scene: ReleaseAtPin(Release("v0.34.1"), pinned_commit()), id="another release",
     ),
     pytest.param(
-        fixed(with_install_step(gate_call(pinned_commit(), "v0.10.1"), pinned_commit(), "v0.10.1")), (), vcs("0.10.1", pinned_commit()), nothing, False,
-        lambda scene: released("v0.10.1"), id="the install action at the gate's commit and release",
+        fixed(with_install_step(gate_call(pinned_commit(), "v0.34.1"), pinned_commit(), "v0.34.1")), (), vcs("0.34.1", pinned_commit()), nothing, False,
+        lambda scene: released("v0.34.1"), id="the install action at the gate's commit and release",
     ),
     pytest.param(
-        fixed(with_install_step(gate_call(pinned_commit(), "v0.10.1"), other_commit(), "v0.10.0")), (), vcs("0.10.1", pinned_commit()), nothing, False,
+        fixed(with_install_step(gate_call(pinned_commit(), "v0.34.1"), other_commit(), "v0.34.0")), (), vcs("0.34.1", pinned_commit()), nothing, False,
         lambda scene: (
-            "the workflows pin v0.10.0 in .github/workflows/ci.yml and v0.10.1 in .github/workflows/ci.yml",
+            "the workflows pin v0.34.0 in .github/workflows/ci.yml and v0.34.1 in .github/workflows/ci.yml",
             (Instruction("pin one release in every workflow"),),
         ),
         id="the install action at another release than the gate",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), "v0.10.1")), (), vcs("0.10.1", pinned_commit().upper()), nothing, False, lambda scene: released("v0.10.1"), id="the running release",
+        fixed(gate_call(pinned_commit(), "v0.34.1")), (), vcs("0.34.1", pinned_commit().upper()), nothing, False, lambda scene: released("v0.34.1"), id="the running release",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), "v0.10.0")), (), vcs("0.10.1", pinned_commit()), nothing, False,
+        fixed(gate_call(pinned_commit(), "v0.34.0")), (), vcs("0.34.1", pinned_commit()), nothing, False,
         lambda scene: (
-            "the gate pins 5e5e5e5 as v0.10.0, but that commit is quality 0.10.1",
+            "the gate pins 5e5e5e5 as v0.34.0, but that commit is quality 0.34.1",
             (Instruction("make the pin's comment name its commit's own tag, as docs/gate.md shows"),),
         ),
         id="the pinned commit, its comment another tag",
     ),
     pytest.param(
-        fixed(gate_call(pinned_commit(), "v0.10.0")), (), vcs("0.10.0", other_commit()), nothing, False,
-        lambda scene: ReleaseAtPin(Release("v0.10.0"), pinned_commit()), id="installed 0.10.0, the pin 0.10.1's commit commented v0.10.0",
+        fixed(gate_call(pinned_commit(), "v0.34.0")), (), vcs("0.34.0", other_commit()), nothing, False,
+        lambda scene: ReleaseAtPin(Release("v0.34.0"), pinned_commit()), id="installed 0.34.0, the pin 0.34.1's commit commented v0.34.0",
     ),
     pytest.param(
-        pinned_at(at_tagged), (), from_tool(), nothing, False, lambda scene: released("v0.10.0"), id="a clean directory installation at the pinned tag",
+        pinned_at(at_tagged), (), from_tool(), nothing, False, lambda scene: released("v0.34.0"), id="a clean directory installation at the pinned tag",
     ),
     pytest.param(
         pinned_at(at_later), (), from_tool(), check_out_later, False, reexecutes_at(at_later),
         id="a directory installation whose tag names another commit",
     ),
     pytest.param(
-        pinned_at(at_tagged), (), from_tool(), inside_a_commit_hook, False, lambda scene: released("v0.10.0"),
+        pinned_at(at_tagged), (), from_tool(), inside_a_commit_hook, False, lambda scene: released("v0.34.0"),
         id="a directory installation inside a commit hook",
     ),
     pytest.param(
@@ -256,11 +256,11 @@ CASES = [
         pinned_at(at_tagged), (), built_elsewhere, nothing, False, reexecutes_at(at_tagged), id="a directory installation built into another place",
     ),
     pytest.param(
-        pinned_at(lambda scene: pinned_commit()), (), lambda scene: RunningQuality("0.10.0", Path(pin.__file__).parent, None), nothing, False,
+        pinned_at(lambda scene: pinned_commit()), (), lambda scene: RunningQuality("0.34.0", Path(pin.__file__).parent, None), nothing, False,
         reexecutes_at(lambda scene: pinned_commit()), id="no recorded origin",
     ),
     pytest.param(
-        pinned_at(lambda scene: pinned_commit()), (), vcs("0.10.0", pinned_commit()[:7]), nothing, False, reexecutes_at(lambda scene: pinned_commit()),
+        pinned_at(lambda scene: pinned_commit()), (), vcs("0.34.0", pinned_commit()[:7]), nothing, False, reexecutes_at(lambda scene: pinned_commit()),
         id="a recorded commit not in the full form",
     ),
 ]
@@ -268,10 +268,10 @@ CASES = [
 
 @pytest.fixture
 def tool(tmp_path_factory) -> tuple[Path, str, str]:
-    """A source repository of quality's shape: its first commit tagged `v0.10.0` (annotated), then one more commit."""
+    """A source repository of quality's shape: its first commit tagged `v0.34.0` (annotated), then one more commit."""
     directory = make_repo(tmp_path_factory.mktemp("tool"), {"src/quality/__init__.py": "VERSION = 1\n"})
     tagged = head_commit(directory)
-    git(directory, "tag", "-a", "v0.10.0", "-m", "release")
+    git(directory, "tag", "-a", "v0.34.0", "-m", "release")
     git(directory, "commit", "-q", "--allow-empty", "-m", "later")
     later = head_commit(directory)
     git(directory, "checkout", "-q", tagged)
@@ -306,10 +306,10 @@ def test_a_directory_installation_whose_git_answers_with_what_is_not_text_re_exe
     """PIN-4: a directory installation is the pinned commit only where git shows its work tree clean, and a git whose
     answer cannot be read shows nothing."""
     directory, tagged, later = tool
-    judged = build_repo(gate_call(tagged, "v0.10.0"))
+    judged = build_repo(gate_call(tagged, "v0.34.0"))
     fake_git("case \" $* \" in *\" status \"*) printf '\\377'; exit 0;; esac")
     judging = pin.judging_release(judged, CHECK, False, {}, running=from_tool()(Scene(judged, directory, tagged, later)))
-    assert judging == ReleaseAtPin(Release("v0.10.0"), tagged)
+    assert judging == ReleaseAtPin(Release("v0.34.0"), tagged)
 
 
 @pytest.mark.integration
@@ -319,45 +319,24 @@ def test_a_child_in_quality_s_checkout_that_runs_other_code_refuses(build_repo, 
     checkout's code it refuses with the step that runs the checkout's."""
     judged = build_repo(own_gate())
     git(judged, "remote", "add", "remote0", f"https://github.com/{checkout.GATE_REPOSITORY}")
-    running = vcs("0.10.0", pinned_commit())(None)
+    running = vcs("0.34.0", pinned_commit())(None)
     with pytest.raises(CannotJudge) as refused:
         pin.judging_release(judged, CHECK, False, {pin.RUN_AT_PIN_VARIABLE: fetch.value}, running=running)
     assert (refused.value.reason.fact, refused.value.reason.next_steps) == (
-        "this is quality 0.10.0, not this checkout's code", (Command(f"uv run {CHECK}"),),
+        "this is quality 0.34.0, not this checkout's code", (Command(f"uv run {CHECK}"),),
     )
 
 
-def release_source(commit: str) -> str:
-    return f"overnightworks-quality @ git+https://github.com/overnightworks/quality@{commit}"
-
-
-@pytest.mark.parametrize(
-    ("reexecution", "flags", "expected"),
-    [
-        pytest.param(
-            ReleaseAtPin(Release("v0.10.1"), pinned_commit()), ("--offline", "--quiet"),
-            ["uv", "tool", "run", "--offline", "--quiet", "--from", release_source(pinned_commit())], id="a release, offline",
-        ),
-        pytest.param(
-            ReleaseAtPin(Release("v0.10.1"), pinned_commit()), ("--quiet",),
-            ["uv", "tool", "run", "--quiet", "--from", release_source(pinned_commit())], id="a release, online",
-        ),
-        pytest.param(
-            ThisCheckout(Path("/work/quality")), ("--offline", "--quiet"),
-            ["uv", "run", "--offline", "--quiet", "--locked", "--project", "/work/quality"], id="quality's checkout",
-        ),
-    ],
-)
-def test_a_reexecution_names_the_commit_through_uv(reexecution, flags, expected):
-    """PIN-24, PIN-34: uv prepares the pinned commit as the release's source, and quality's checkout through `uv run`
-    with its project."""
-    command = pin.preparation_command(reexecution, *flags)
+def test_quality_s_checkout_is_prepared_through_uv_run_with_its_project():
+    """PIN-34: quality's checkout is prepared through `uv run` with its project."""
+    expected = ["uv", "run", "--offline", "--quiet", "--locked", "--project", "/work/quality"]
+    command = ThisCheckout(Path("/work/quality")).preparation("--offline", "--quiet")
     assert (command[: len(expected)], command[len(expected) : len(expected) + 3]) == (expected, ["python", "-I", "-c"])
 
 
 def test_a_guard_quality_never_sets_is_refused(tmp_path):
     """PIN-19: a guard value quality never sets is refused, naming the value and asking to unset it."""
-    running = vcs("0.10.0", pinned_commit())(None)
+    running = vcs("0.34.0", pinned_commit())(None)
     with pytest.raises(CannotJudge) as refused:
         pin.judging_release(tmp_path, CHECK, False, {pin.RUN_AT_PIN_VARIABLE: "yes"}, running=running)
     assert (refused.value.reason.fact, refused.value.reason.next_steps) == (
@@ -366,8 +345,9 @@ def test_a_guard_quality_never_sets_is_refused(tmp_path):
 
 
 def child_refusal(version: str, at: str) -> tuple[str, tuple]:
-    fact = f"the gate pins 5e5e5e5 as v0.10.1; uv prepared quality {version} at {at}"
-    return fact, (Command("uv cache clean overnightworks-quality"), Instruction(f"then run {CHECK} again"))
+    fact = f"the gate pins 5e5e5e5 as v0.34.1; uv prepared quality {version} at {at}"
+    removal = Instruction("remove overnightworks-quality/environments/v0.34.1 from the user's cache directory")
+    return fact, (removal, Instruction(f"then run {CHECK} again"))
 
 
 @pytest.mark.integration
@@ -375,11 +355,11 @@ def child_refusal(version: str, at: str) -> tuple[str, tuple]:
 def test_the_child_judges_at_the_pins_commit_and_release(build_repo, fetch):
     """PIN-1, PIN-5, PIN-6, PIN-17: a run marked as re-executed that is the pinned commit judges at its release, and its
     row says `fetched now · ` where the run fetched it."""
-    judged = build_repo(gate_call(pinned_commit(), "v0.10.1"))
-    running = vcs("0.10.1", pinned_commit())(None)
+    judged = build_repo(gate_call(pinned_commit(), "v0.34.1"))
+    running = vcs("0.34.1", pinned_commit())(None)
     fetched = "fetched now · " if fetch is pin.Fetch.FETCHED else ""
     judging = pin.judging_release(judged, CHECK, False, {pin.RUN_AT_PIN_VARIABLE: fetch.value}, running=running)
-    assert judging == JudgingRelease(Release("v0.10.1"), f"{fetched}pinned in .github/workflows/ci.yml")
+    assert judging == JudgingRelease(Release("v0.34.1"), f"{fetched}pinned in .github/workflows/ci.yml")
 
 
 @pytest.mark.integration
@@ -387,14 +367,14 @@ def test_the_child_judges_at_the_pins_commit_and_release(build_repo, fetch):
 @pytest.mark.parametrize(
     ("running", "expected"),
     [
-        pytest.param(vcs("0.10.1", other_commit()), child_refusal("0.10.1", "4d4d4d4"), id="another commit"),
+        pytest.param(vcs("0.34.1", other_commit()), child_refusal("0.34.1", "4d4d4d4"), id="another commit"),
         pytest.param(
-            lambda scene: RunningQuality("0.10.1", Path(pin.__file__).parent, None), child_refusal("0.10.1", "an unknown commit"), id="no recorded commit",
+            lambda scene: RunningQuality("0.34.1", Path(pin.__file__).parent, None), child_refusal("0.34.1", "an unknown commit"), id="no recorded commit",
         ),
         pytest.param(
-            vcs("0.10.2", pinned_commit()),
+            vcs("0.34.2", pinned_commit()),
             (
-                "the gate pins 5e5e5e5 as v0.10.1, but that commit is quality 0.10.2",
+                "the gate pins 5e5e5e5 as v0.34.1, but that commit is quality 0.34.2",
                 (Instruction("make the pin's comment name its commit's own tag, as docs/gate.md shows"),),
             ),
             id="the pin's commit at another release",
@@ -404,7 +384,7 @@ def test_the_child_judges_at_the_pins_commit_and_release(build_repo, fetch):
 def test_the_child_never_reexecutes(build_repo, fetch, running, expected):
     """PIN-10, PIN-18: a run the guard marks never re-executes: another commit and no recorded commit are each its
     refusal, and so is the pin's commit at another release."""
-    judged = build_repo(gate_call(pinned_commit(), "v0.10.1"))
+    judged = build_repo(gate_call(pinned_commit(), "v0.34.1"))
     guard = {pin.RUN_AT_PIN_VARIABLE: fetch.value}
     running_quality = running(None)
     with pytest.raises(CannotJudge) as refused:
@@ -431,7 +411,7 @@ def scripts_with_quality(tmp_path: Path, mode: int = 0o755) -> Path:
     ],
 )
 def test_the_prepared_environment_s_answer_is_checked(tmp_path, answer, valid):
-    """PIN-29: the prepared environment's answer is one absolute scripts directory holding an executable `quality`."""
+    """PIN-35: the prepared environment's answer is one absolute scripts directory holding an executable `quality`."""
     prepared = pin.prepared_quality(answer(tmp_path))
     assert prepared == (tmp_path / "bin" / "quality" if valid else None)
 
@@ -442,20 +422,8 @@ def cannot_start(cause: BaseException) -> process.ProcessError:
     return error
 
 
-def uv_command() -> str:
-    return f"uv tool run --from '{release_source(pinned_commit())}' quality --version"
-
-
-def prepare_steps() -> tuple:
-    return (Command(uv_command()), Instruction(f"{CHECK} again"))
-
-
-AT_PIN = ReleaseAtPin(Release("v0.10.1"), pinned_commit())
-AT_SET = ReleaseAtPin(Release("v0.31.0"), pinned_commit())
-
-
-def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
-    return (f"cannot prepare quality v0.31.0, which the gate pins · {cause}", steps or (Instruction(f"{CHECK} again"),))
+AT_PIN = ReleaseAtPin(Release("v0.34.1"), pinned_commit())
+UV_AGAIN = (Instruction(f"{CHECK} again"),)
 
 
 @pytest.mark.parametrize(
@@ -463,13 +431,13 @@ def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
     [
         pytest.param(
             pin.Failed(pin.Failure.UNREACHABLE), AT_PIN,
-            ("cannot fetch quality v0.10.1, which the gate pins · github.com did not answer", (Instruction(f"{CHECK}, once online"),)),
+            ("cannot fetch quality v0.34.1, which the gate pins · github.com did not answer", (Instruction(f"{CHECK}, once online"),)),
             id="the tag query did not answer",
         ),
         pytest.param(
             pin.Failed(pin.Failure.TAG_ELSEWHERE, other_commit()), AT_PIN,
             (
-                "the gate pins 5e5e5e5 as v0.10.1, but quality's v0.10.1 is 4d4d4d4",
+                "the gate pins 5e5e5e5 as v0.34.1, but quality's v0.34.1 is 4d4d4d4",
                 (Instruction("make the pin's comment name its commit's own tag, as docs/gate.md shows"),),
             ),
             id="the tag names another commit",
@@ -477,46 +445,38 @@ def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
         pytest.param(
             pin.Failed(pin.Failure.TAG_ELSEWHERE), AT_PIN,
             (
-                "the gate pins 5e5e5e5 as v0.10.1, but quality has no release v0.10.1",
+                "the gate pins 5e5e5e5 as v0.34.1, but quality has no release v0.34.1",
                 (Instruction("make the pin's comment name its commit's own tag, as docs/gate.md shows"),),
             ),
             id="no such tag",
         ),
         pytest.param(
             pin.Failed.of(cannot_start(FileNotFoundError(2, "No such file or directory"))), AT_PIN,
-            ("cannot fetch quality v0.10.1, which the gate pins · uv is not installed", (Instruction(f"install uv, then run {CHECK} again"),)),
+            ("cannot fetch quality v0.34.1, which the gate pins · uv is not installed", (Instruction(f"install uv, then run {CHECK} again"),)),
             id="uv missing",
         ),
         pytest.param(
             pin.Failed.of(cannot_start(PermissionError(13, "Permission denied"))), AT_PIN,
-            ("cannot fetch quality v0.10.1, which the gate pins · cannot run uv: [Errno 13] Permission denied", (Command(uv_command()),)),
+            ("cannot fetch quality v0.34.1, which the gate pins · cannot run uv: [Errno 13] Permission denied", (Command("uv --version"),)),
             id="uv cannot start",
         ),
         pytest.param(
-            pin.Failed(pin.Failure.UV_EXITED, "1"), AT_PIN, ("cannot prepare quality v0.10.1, which the gate pins · uv exited 1", prepare_steps()),
+            pin.Failed(pin.Failure.UV_EXITED, "1"), AT_PIN, ("cannot prepare quality v0.34.1, which the gate pins · uv exited 1", UV_AGAIN),
             id="uv exited non-zero",
         ),
         pytest.param(
             pin.Failed.of(process.ProcessError("uv did not finish")), AT_PIN,
-            (f"cannot prepare quality v0.10.1, which the gate pins · uv did not finish within {pin.PREPARE_TIMEOUT_SECONDS} seconds", prepare_steps()),
+            (f"cannot prepare quality v0.34.1, which the gate pins · uv did not finish within {pin.PREPARE_TIMEOUT_SECONDS} seconds", UV_AGAIN),
             id="uv did not finish",
         ),
         pytest.param(
             pin.Failed(pin.Failure.NO_EXECUTABLE), AT_PIN,
-            ("cannot prepare quality v0.10.1, which the gate pins · uv's environment holds no quality executable", prepare_steps()),
+            ("cannot prepare quality v0.34.1, which the gate pins · uv's environment holds no quality executable", UV_AGAIN),
             id="no quality executable",
         ),
         pytest.param(
             pin.Failed(pin.Failure.CANNOT_START, "No such file or directory"), AT_PIN,
-            ("cannot start quality v0.10.1 · No such file or directory", (Instruction(f"{CHECK} again"),)), id="the exec failed",
-        ),
-        pytest.param(
-            pin.Failed(pin.Failure.NO_EXECUTABLE), AT_SET, set_pair("uv's environment holds no quality executable"), id="a set holds no quality",
-        ),
-        pytest.param(
-            pin.Failed.of(cannot_start(PermissionError(13, "Permission denied"))), AT_SET,
-            ("cannot fetch quality v0.31.0, which the gate pins · cannot run uv: [Errno 13] Permission denied", (Command("uv --version"),)),
-            id="a set and a uv that cannot start",
+            ("cannot start quality v0.34.1 · No such file or directory", (Instruction(f"{CHECK} again"),)), id="the exec failed",
         ),
         pytest.param(
             pin.Failed(pin.Failure.UV_EXITED, "2"), ThisCheckout(Path("/work/quality")),
@@ -525,20 +485,10 @@ def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
     ],
 )
 def test_a_failed_preparation_is_its_pair(failed, reexecution, expected):
-    """PIN-10, PIN-27, PIN-29, PIN-30, PIN-31, PIN-32, PIN-35, PIN-63, PIN-64: each way the preparation
-    fails is the pair that says what happened and names the step that answers it, which for a release with a wheel set
-    is never uv's git command."""
+    """PIN-10, PIN-27, PIN-30, PIN-31, PIN-32, PIN-35, PIN-63, PIN-64: each way the preparation fails is the pair that
+    says what happened and names the step that answers it."""
     refusal = pin.preparation_refusal(failed, reexecution, CHECK)
     assert (refusal.reason.fact, refusal.reason.next_steps) == expected
-
-
-@pytest.mark.parametrize(
-    ("tag", "has_set"),
-    [("v0.30.9", False), ("v0.31.0", True), ("v0.34.0", True), ("v0.100.0", True), ("v0.10.1", False)],
-)
-def test_the_preparation_follows_the_first_release_with_a_wheel_set(tag, has_set):
-    """PIN-54: a release from v0.31.0 is prepared from its wheel set, one just below it from git."""
-    assert ReleaseAtPin(Release(tag), pinned_commit()).has_wheel_set is has_set
 
 
 @pytest.mark.parametrize(
@@ -559,15 +509,15 @@ def test_the_record_directory_follows_the_cache_variables(environment, expected)
 def test_a_record_names_one_commit_and_one_release(tmp_path):
     """PIN-22: a record names one commit and one release, and a directory that refuses it keeps none."""
     records = tmp_path / "records"
-    pin.keep_record(records, pinned_commit(), "v0.10.1")
+    pin.keep_record(records, pinned_commit(), "v0.34.1")
     locked = tmp_path / "locked"
     locked.mkdir(mode=0o500)
-    pin.keep_record(locked / "records", pinned_commit(), "v0.10.1")
+    pin.keep_record(locked / "records", pinned_commit(), "v0.34.1")
     assert (
-        pin.is_recorded(records, pinned_commit(), "v0.10.1"),
-        pin.is_recorded(records, pinned_commit(), "v0.10.0"),
-        pin.is_recorded(None, pinned_commit(), "v0.10.1"),
-        pin.is_recorded(locked / "records", pinned_commit(), "v0.10.1"),
+        pin.is_recorded(records, pinned_commit(), "v0.34.1"),
+        pin.is_recorded(records, pinned_commit(), "v0.34.0"),
+        pin.is_recorded(None, pinned_commit(), "v0.34.1"),
+        pin.is_recorded(locked / "records", pinned_commit(), "v0.34.1"),
     ) == (True, False, False, False)
 
 
@@ -650,6 +600,24 @@ def test_a_release_wheel_runs_as_the_commit_the_remote_shows_its_tag_at_and_keep
     wheel_scene.tag_at(wheel_scene.commit)
     judging = judge(wheel_scene, running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION)), wheel_scene.environment())
     assert (judging, wheel_scene.is_recorded()) == (JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"), True)
+
+
+@pytest.mark.integration
+@EVERY_ENTRY
+def test_a_release_wheel_without_a_cache_directory_keeps_no_record_and_asks_the_remote_again(wheel_scene, judge):
+    """PIN-22, PIN-23: where no cache directory exists, the wheel judges as the pinned release but keeps no record, so the
+    next run asks quality's remote again."""
+    wheel_scene.tag_at(wheel_scene.commit)
+    running = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION))
+    without_cache = {name: value for name, value in wheel_scene.environment().items() if name != "XDG_CACHE_HOME"}
+    first = judge(wheel_scene, running, without_cache)
+    offline = {name: value for name, value in wheel_scene.environment(reachable=False).items() if name != "XDG_CACHE_HOME"}
+    with pytest.raises(CannotJudge) as asked_again:
+        judge(wheel_scene, running, offline)
+    assert (first, asked_again.value.reason.fact) == (
+        JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"),
+        f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer",
+    )
 
 
 @pytest.mark.integration

@@ -63,7 +63,7 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-4: or,
   for an editable directory installation, that directory's HEAD while its work tree is clean and the version's release
   tag names that HEAD.
-- PIN-5: Its first row names the release (`· release  v0.10.0  pinned in .github/workflows/ci.yml`,
+- PIN-5: Its first row names the release (`· release  v0.34.0  pinned in .github/workflows/ci.yml`,
 - PIN-6: with `fetched now · ` before `pinned in` when the run fetched it),
 - PIN-7: or `this checkout` with the running
   version in quality's checkout.
@@ -71,8 +71,8 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-9: the pin is unknown,
 - PIN-10: its comment
   misnames its commit
-- PIN-11: or it is below v0.10.0, the run is exit `2` with the `error:`/`next:` pair and no
-  row.
+- PIN-11: or it is below v0.31.0, the first release with a wheel set ([release](release.md), RELEASE-26), the run is
+  exit `2` with the `error:`/`next:` pair, whose step is to raise the gate pin to v0.31.0 or later, and no row.
 - PIN-12: The one exception is the commit hook: where no workflow calls the gate, `quality check secrets --staged` judges
   with the installed release and its row says `installed · no gate pins a release here`.
 
@@ -93,12 +93,10 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-23: in the user's cache directory (`$XDG_CACHE_HOME` where it is an
   absolute path, else `~/.cache`, under `overnightworks-quality/releases`); removing it costs one more question
   per release.
-- PIN-24: Then a release before v0.31.0 is built by uv from exactly that commit,
-- PIN-25: from uv's cache offline where a record stands,
-- PIN-26: else
-  fetched.
-- PIN-54: A release from v0.31.0, the first that carries its wheel set ([release](release.md), RELEASE-26), is installed
-  from that set instead, and nothing is built:
+- PIN-24 (retired).
+- PIN-25 (retired).
+- PIN-26 (retired).
+- PIN-54: Then the release is installed from its wheel set ([release](release.md), RELEASE-26), and nothing is built:
 - PIN-55: uv makes an environment with the Python the running quality runs on and installs into it only the wheels the
   release's `requirements.txt` names at its download address, with INSTALL-2's command ([gate](gate.md)).
 - PIN-56: The environment stays in the user's cache directory, under `overnightworks-quality/environments/<tag>` beside
@@ -114,28 +112,26 @@ What a run that names areas judges and prints is in [rules](rules.md).
   `error: cannot prepare quality v0.34.0, which the gate pins · <cause>`
 - PIN-62: with `next: give quality a writable cache directory, then run quality check again`, and nothing is installed.
 - PIN-27: Offline, the pair
-  `error: cannot fetch quality v0.10.0, which the gate pins · github.com did not answer` with
+  `error: cannot fetch quality v0.34.0, which the gate pins · github.com did not answer` with
   `next: quality check, once online` (exit `2`)
 - PIN-28: stands for every release this machine cannot run without
   github.com: one it has not yet checked on quality's remote, even one already prepared, and a checked one whose
   environment is gone.
-- PIN-29: Where github.com answered but uv could not prepare the release (it exited, did not
-  finish in its time limit or left no `quality` executable in its environment), it is exit `2`
-  ([Exit codes](output.md#exit-codes)) with `error: cannot prepare quality v0.10.1, which the gate pins · uv exited 1` and
-  two steps under a bare `next:` ([Refusals](output.md#refusals)), the uv command that shows why, then the run again.
-- PIN-63: Unlike PIN-29, where github.com answered but uv could not make or fill a set's environment, the pair is
+- PIN-29 (retired).
+- PIN-63: Where github.com answered but uv could not make or fill a set's environment, the pair is
   `error: cannot prepare quality v0.34.0, which the gate pins · uv exited 2: <uv's stderr>`
-- PIN-64: with `next: quality check again`, and nothing stays in `environments/`.
+- PIN-64: with `next: quality check again`, and nothing stays in `environments/`; a uv that ran out of time or left no
+  `quality` executable is the same pair with its own cause and the same `next: quality check again`.
 - PIN-65: uv's stderr shows as its last five lines only once gitleaks clears all of it, else as
   `3 stderr lines withheld · not cleared by gitleaks`.
-- PIN-66: PIN-29's time limit bounds `uv venv` and `uv pip install` together.
+- PIN-66: The time limit of PIN-64 bounds `uv venv` and `uv pip install` together.
 - PIN-30: Where uv is not installed the pair is
-  `error: cannot fetch quality v0.10.1, which the gate pins · uv is not installed` with
+  `error: cannot fetch quality v0.34.0, which the gate pins · uv is not installed` with
   `next: install uv, then run quality check again`;
 - PIN-31: where it cannot start, the pair names the cause after
   `cannot run uv:` and its one step is the uv command;
 - PIN-32: where the prepared quality cannot start, the pair is
-  `error: cannot start quality v0.10.1 · <cause>` with `next: quality check again`. While quality fetches or
+  `error: cannot start quality v0.34.0 · <cause>` with `next: quality check again`. While quality fetches or
   prepares the release, a terminal's stderr shows the live line ([output](output.md#colour-and-the-live-line)).
 - PIN-33: Ctrl-C or
   SIGTERM while uv prepares ends quality, uv and every process uv started.
@@ -149,8 +145,8 @@ What a run that names areas judges and prints is in [rules](rules.md).
   commit quality's remote shows that release's tag at, asked and remembered as PIN-21 and PIN-22 say.
 - PIN-52: Where that ask fails, the run is the pair of PIN-27; where the tag stands at another commit than the pin, the
   pair of a misnamed pin (PIN-10).
-- PIN-53: A wheel from any other address, a local file included, never runs as a pinned commit, so the run prepares the pinned
-  release as PIN-24 says.
+- PIN-53: A wheel from any other address, a local file included, never runs as a pinned commit, so the run installs the pinned
+  release from its wheel set as PIN-54 says.
 
 - PIN-36: `quality merge` judges at the release its target's gate pins at the pull request's merge commit,
 - PIN-37: read through
@@ -168,7 +164,7 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-45: no
   gate,
 - PIN-46: an unknown pin,
-- PIN-47: a pin below v0.10.0
+- PIN-47: a pin below v0.31.0
 - PIN-48: and a preparation that fails are the pair alone,
   nothing changed; so are a merge commit `gh` names that is no commit sha,
 - PIN-49: a workflow listing or file `gh`
@@ -181,10 +177,10 @@ Ruled by the operator:
 
 - The release row always (PIN-5), also in the commit hook, as a grey note: proof that locally the same release judges as
   in the gate.
-- The release is missing: quality fetches exactly the pin through uv (PIN-24) and says so in the release row (PIN-6);
+- The release is missing: quality fetches exactly the pin through uv (PIN-54) and says so in the release row (PIN-6);
   offline is exit 2 (PIN-27).
 - No pin, old pin, quality itself: no workflow calls `gate.yml` is exit 2 (PIN-8), except for `check secrets --staged`,
-  which judges with the installed release (PIN-12); a pin older than the release with `check` is exit 2 with "raise the
+  which judges with the installed release (PIN-12); a pin older than the first release with a wheel set is exit 2 with "raise the
   gate pin" (PIN-11); in quality itself the checkout judges (PIN-2).
 
 ## `quality check --fix`

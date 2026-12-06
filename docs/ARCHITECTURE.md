@@ -90,7 +90,7 @@ sequenceDiagram
     participant Output as output.py
     Door->>Pin: the release that judges here
     alt another commit
-        Pin->>uv: prepare (tag query once, then a cached environment or the release's wheel set installed; a release before v0.31.0 built from git), then exec the release's quality
+        Pin->>uv: prepare (tag query once, then a cached environment or the release's wheel set installed), then exec the release's quality
     end
     Door->>Check: named areas, or all
     loop each selected area, in Area's order
@@ -127,7 +127,7 @@ isolation, held to the backends the lock pins by hash, by a script that runs in 
 `scripts/verify_release.py` in the environment the set installs into; its tag job publishes the set and calls `release-tag.yml` and is the only job that writes to the repository
 ([release](release.md)). `image.yml` is the reusable image build an app's release calls; it pushes to GHCR and attests
 ([release](release.md)). Locally, `check` runs at the repository's pinned release and `merge` at its target's pin, which quality prepares
-from the release's wheel set into its cache directory, or by uv from git into uv's cache for a release before v0.31.0; quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
+from the release's wheel set into its cache directory; quality then becomes that release's process. quality keeps one empty record per checked release under the user's cache
 directory.
 
 ## 5. Crosscutting Concepts
@@ -139,12 +139,12 @@ that `repository.py` has read, never a path, so no symlink is followed out of th
 The one exception is the files `quality secrets` is handed: `handed_files.py` opens each itself without following a link at the
 last step of its name and copies it into the scratch directory before gitleaks reads it. The secret scan reads a mirror clone's history and, for the rules its config tags `tree`, HEAD's tree in a scratch repository that borrows the clone's objects, so it reads no checkout file. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
 redirect. The fleet report's listing is public repositories only (a private one an operator's token can list is dropped
-before any line, so no file names one either), and its token, which also reads each repository's branch rules (a read it cannot make fails closed), goes to `api.github.com` only: `process.network_git` withholds it from anonymous git, which the report's clones and tag read use, and no git ever prompts on the terminal. The door's fetch asks gh's helper alone, with an empty home; the pin's tag read runs in the operator's own git configuration, as uv's fetch right after it does. `check`'s `workflows` area reads quality's release tags and their commits' dates anonymously from github.com (`pin-lag`), and a run fails closed, exit `2`, when it cannot. The weekly CI-time file is
+before any line, so no file names one either), and its token, which also reads each repository's branch rules (a read it cannot make fails closed), goes to `api.github.com` only: `process.network_git` withholds it from anonymous git, which the report's clones and tag read use, and no git ever prompts on the terminal. The door's fetch asks gh's helper alone, with an empty home; the pin's tag read runs in the operator's own git configuration. `check`'s `workflows` area reads quality's release tags and their commits' dates anonymously from github.com (`pin-lag`), and a run fails closed, exit `2`, when it cannot. The weekly CI-time file is
 public by design: repository names and numbers, no commit author and no run text; the deploy job runs no repository code and holds
 the Pages permissions in its job only, and the consumer needs no token. A workflow's pin selects which code runs
 locally. The install action works in the runner's temp directory with `uv --no-config`, no cache and no build, so a
 caller's checkout can neither take the installed quality in nor configure it; a checkout is bound to its commit by its
-hash, and a release wheel to its tag by GitHub's immutable release and quality's release run. A pin from v0.31.0 is installed from its release's wheel set, held by the hashes there, and nothing is built; an older pin is still built from git. quality builds or runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
+hash, and a release wheel to its tag by GitHub's immutable release and quality's release run. A pin is installed from its release's wheel set, held by the hashes there, and nothing is built; a pin before v0.31.0 is refused. quality runs a pinned commit only after quality's remote showed the comment's release tag at that commit:
 asked before every fetch, and remembered per machine by a record that only a matched answer writes. That holds for a
 wheel too: one its installer fetched from its own version's download address on quality's release runs as a pinned commit
 only after the same ask, and a wheel from any other address never does. The door reads that
