@@ -119,6 +119,11 @@ def adapter_directory(test: str) -> str:
     return str(PurePosixPath(test).parent)
 
 
+def moved_directories(moves: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Each move as (old directory, new directory)."""
+    return [(adapter_directory(old), adapter_directory(new)) for old, new in moves.items()]
+
+
 def moved_adapter_counts(
     committed: AdapterCounts, moves: Mapping[str, str]
 ) -> tuple[AdapterCounts, list[tuple[str, str]]]:
@@ -127,8 +132,7 @@ def moved_adapter_counts(
     modules that leave one directory together share its count. The result depends on the committed table and the moves
     alone, so the verdict and the fix, run any number of times in any order, carry the same counts."""
     counts, planned = dict(committed), []
-    for old, new in sorted(moves.items()):
-        source, target = adapter_directory(old), adapter_directory(new)
+    for source, target in moved_directories(dict(sorted(moves.items()))):
         if source != target and counts.get(source, 0) > 0:
             counts[source] -= 1
             counts[target] = counts.get(target, 0) + 1
@@ -159,8 +163,7 @@ def fixed_adapter_counts(
     told move explains is told as lowered or dropped."""
     carried, planned = (held, []) if committed is None else moved_adapter_counts(committed, moves)
     brought = {target for _, target in planned}
-    directories = [(adapter_directory(old), adapter_directory(new)) for old, new in moves.items()]
-    touched = {directory for pair in directories if pair[0] != pair[1] for directory in pair}
+    touched = {directory for pair in moved_directories(moves) if pair[0] != pair[1] for directory in pair}
     followed = {
         directory: _followed_adapter_count(directory, held, carried, brought, touched) for directory in {*held, *carried}
     }
