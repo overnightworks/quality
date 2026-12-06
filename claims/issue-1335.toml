@@ -1,7 +1,0 @@
-claim_id = "330cdfb5f5d34dcb8073f9ec3b0abb39"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "011625212896d536ad9d17ae612b8401d5f20c5e"
-branch = "claude/issue-1335-sonar-workflow-tests"
-scope = ["tests/workflows/test_gate_sonar.py"]
-opened_commit = "bc5d9f6b89cda8aa915ca3c3205da6f95481fdba"
