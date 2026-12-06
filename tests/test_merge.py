@@ -218,7 +218,7 @@ def test_the_door_reads_nothing_from_stdin_and_needs_no_terminal(monkeypatch):
     [
         ({}, {"new": 1}, "adds findings"),
         ({"checks": {**LEGACY_RED, "tests": "failure"}}, {}, "tests (failure)"),
-        ({"checks": {**LEGACY_RED, "tests": "skipped"}}, {}, "tests (skipped)"),
+        ({"checks": {**LEGACY_RED, "tests": "cancelled"}}, {}, "tests (cancelled)"),
         ({"checks": {**LEGACY_RED, "tests": None}}, {}, "running        tests"),
         ({"statuses": {"external-ci": "failure"}}, {}, "external-ci (failure)"),
         ({"statuses": {"external-ci": "pending"}}, {}, "running        external-ci"),
@@ -261,7 +261,7 @@ def test_the_door_reads_nothing_from_stdin_and_needs_no_terminal(monkeypatch):
         ({}, {"pull_requests": [{"key": "6", "commit": {"sha": SHA}}]}, f"Sonar analysed nothing, head is {SHA}"),
     ],
     ids=[
-        "new finding", "other red check", "other skipped check", "pending check", "failing status", "pending status",
+        "new finding", "other red check", "other cancelled check", "pending check", "failing status", "pending status",
         "nothing red", "verdict running", "sonar green, nothing re-derived", "sonar timed out",
         "sonar cancelled", "no sonar run", "verdict green", "undeclared removal",
         "a stale declaration", "the removed job still runs red", "only the head sha declares",

@@ -877,7 +877,7 @@ known residual risk.
 - MERGE-58: `next:` naming `gh pr ready`);
 - MERGE-59: no check is still running;
 - MERGE-60: every check run and commit status
-  other than `quality / sonar` and `quality / verdict` is green;
+  other than `quality / sonar` and `quality / verdict` succeeded, was skipped or ended neutral;
 - MERGE-61: `quality / verdict` has failed;
 - MERGE-62: and `quality / sonar` is green or has failed (it did not run, or it ended `timed_out`, `cancelled` or anything else:
   refused).

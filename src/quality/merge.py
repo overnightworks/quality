@@ -69,9 +69,11 @@ from quality.sonar import (
     require_resolved,
 )
 from quality.verdict import (
+    CONCLUDED_AS,
     MERGE_COMMAND,
     SUCCESS,
     Job,
+    JobEvent,
     Verdict,
     blocking_lines,
     declaration_line,
@@ -85,6 +87,7 @@ EXIT_COULD_NOT_DO = 2
 
 SONAR_CHECK = f"{CALLER_JOB} / sonar"
 LEGACY_CHECKS = (SONAR_CHECK, VERDICT_CHECK)
+PASSING_OTHER_CHECK_EVENTS = frozenset({JobEvent.SUCCESS, JobEvent.SKIPPED, JobEvent.NEUTRAL})
 RED = "failure"
 COMPLETED = "completed"
 PENDING_STATUS = "pending"
@@ -185,6 +188,14 @@ class Check:
     @property
     def green(self) -> bool:
         return self.status == COMPLETED and self.conclusion == SUCCESS
+
+    @property
+    def passes(self) -> bool:
+        """Sonar and the verdict pass only when green; any other check also passes when skipped or neutral, as GitHub counts
+        it for a required check."""
+        if self.name in LEGACY_CHECKS:
+            return self.green
+        return self.status == COMPLETED and CONCLUDED_AS.get(self.conclusion or "") in PASSING_OTHER_CHECK_EVENTS
 
     @property
     def pending(self) -> bool:
@@ -488,7 +499,7 @@ def unsettled_row(checks: Sequence[Check]) -> Row | None:
     pending = [check.name for check in checks if check.pending]
     if pending:
         return Row(Glyph.NEEDS_YOU, "checks", DoorEvent.RUNNING, ", ".join(pending), descriptive=True)
-    other_red = [f"{check.name} ({check.conclusion})" for check in checks if not check.green and check.name not in LEGACY_CHECKS]
+    other_red = [f"{check.name} ({check.conclusion})" for check in checks if not check.passes and check.name not in LEGACY_CHECKS]
     if other_red:
         return Row(Glyph.NEEDS_YOU, "checks", DoorEvent.RED, f"{', '.join(other_red)} beside {VERDICT_CHECK}", descriptive=True)
     return None
@@ -498,7 +509,7 @@ def checks_row(checks: Sequence[Check], refused: Pair) -> Row:
     unsettled = unsettled_row(checks)
     if unsettled:
         raise Stopped(unsettled, *refused)
-    if all(check.green for check in checks):
+    if all(check.passes for check in checks):
         raise Refused("no check is red: the door is not the only way, land the pull request normally")
     red = [name for name in LEGACY_CHECKS if any(check.name == name and check.conclusion == RED for check in checks)]
     if VERDICT_CHECK not in red:
