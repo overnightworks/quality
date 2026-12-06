@@ -119,6 +119,11 @@ def adapter_directory(test: str) -> str:
     return str(PurePosixPath(test).parent)
 
 
+def moved_directories(moves: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Each move as (old directory, new directory)."""
+    return [(adapter_directory(old), adapter_directory(new)) for old, new in moves.items()]
+
+
 def moved_adapter_counts(
     committed: AdapterCounts, moves: Mapping[str, str]
 ) -> tuple[AdapterCounts, list[tuple[str, str]]]:
@@ -127,8 +132,7 @@ def moved_adapter_counts(
     modules that leave one directory together share its count. The result depends on the committed table and the moves
     alone, so the verdict and the fix, run any number of times in any order, carry the same counts."""
     counts, planned = dict(committed), []
-    for old, new in sorted(moves.items()):
-        source, target = adapter_directory(old), adapter_directory(new)
+    for source, target in moved_directories(dict(sorted(moves.items()))):
         if source != target and counts.get(source, 0) > 0:
             counts[source] -= 1
             counts[target] = counts.get(target, 0) + 1
@@ -146,10 +150,11 @@ def fixed_adapter_counts(
     held: AdapterCounts, committed: AdapterCounts | None, moves: Mapping[str, str], measured: Mapping[str, int]
 ) -> tuple[AdapterCounts, list[Note]]:
     """The counts `--fix` writes for the held table, and a note for each change from the held table to them. The held
-    counts follow the committed ones as the verdict carries them, then fall to the measured counts and never rise
-    beyond a carried move. A directory a move brings a count to takes the carried count, even where a hand edit lowered
+    counts of the directories a move touches, as a source or a target, follow the committed ones as the verdict carries
+    them; every other directory keeps its held count. Then all fall to the measured counts and never rise beyond a
+    carried move. A directory a move brings a count to takes the carried count, even where a hand edit lowered
     the held one: the carry is what the verdict allows, and the lowering to the measured counts caps it. Any other
-    directory keeps no more than the carry and no more than it holds, and one the carry lacks goes. Size and job
+    touched directory keeps no more than the carry and no more than it holds, and one the carry lacks goes. Size and job
     entries move the held value so a hand-lowered entry stays lowered; a brought directory differs on purpose, since
     capping it at the held value would make the written counts depend on the order of the runs. Without a committed
     table nothing is carried. The committed table, the moves and the measured counts alone give the result, so a fix run
@@ -158,12 +163,24 @@ def fixed_adapter_counts(
     told move explains is told as lowered or dropped."""
     carried, planned = (held, []) if committed is None else moved_adapter_counts(committed, moves)
     brought = {target for _, target in planned}
+    touched = {directory for pair in moved_directories(moves) if pair[0] != pair[1] for directory in pair}
     followed = {
-        directory: carried[directory] if directory in brought else min(held.get(directory, 0), carried[directory])
-        for directory in carried
+        directory: _followed_adapter_count(directory, held, carried, brought, touched) for directory in {*held, *carried}
     }
     counts = {directory: now for directory, count in followed.items() if (now := min(count, measured.get(directory, 0)))}
     return counts, _adapter_notes(held, counts, planned)
+
+
+def _followed_adapter_count(
+    directory: str, held: AdapterCounts, carried: AdapterCounts, brought: set[str], touched: set[str]
+) -> int:
+    """The count of `directory` before the measured counts cap it: the carried one where a move brought it, no more than
+    the carry and the held count where a move touched it, the held count otherwise."""
+    if directory in brought:
+        return carried[directory]
+    if directory in touched:
+        return min(held.get(directory, 0), carried.get(directory, 0))
+    return held.get(directory, 0)
 
 
 def _adapter_notes(held: AdapterCounts, counts: AdapterCounts, planned: list[tuple[str, str]]) -> list[Note]:
