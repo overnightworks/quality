@@ -1,0 +1,8 @@
+claim_id = "7d50645a0aba4b7898c0763215741a6e"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "61fb8ea489ec96daf2aabd556f5b1a53645a4d86"
+branch = "claude/issue-1347-fleet-pin-form-entry"
+scope = ["docs/output.md", "docs/release.md", "docs/rules.md", "src/quality/dependabot_updates.py", "src/quality/fleet_sources.py", "src/quality/report.py", "tests/test_dependabot_updates.py", "tests/test_fleet_sources.py"]
+opened_commit = "c8aa6d8069dc52a19ad77a8315c5833968db8464"
+whole_reason = "The form check, the entry check, the ruled sentences and their documents change together: one without the others leaves the standard unenforced or a check without its source, and the rule ships enforced in one release."
