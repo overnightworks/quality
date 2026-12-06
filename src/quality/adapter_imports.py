@@ -30,6 +30,10 @@ UNMARKED_FACT = f"module not marked {pytest_marks.INTEGRATION}"
 UNREGISTERED_FACT = f"{pytest_marks.INTEGRATION} is not registered"
 UNUSED_FACT = f"the {pytest_marks.IMPORTS_ADAPTER} mark exempts no adapter import"
 UNUSED_FIX = f"remove the {pytest_marks.IMPORTS_ADAPTER} mark"
+UNLISTED_FACT = "{module} reaches no adapter and is neither core nor an adapter"
+UNLISTED_FIX = 'list {module} in source_modules of "{contract}" in {config}, or in forbidden_modules where the core must not import it'
+OVERLAP_FACT = "{adapter} overlaps the core module {core}"
+OVERLAP_FIX = "remove {adapter} from forbidden_modules, since a module leaves the core only through source_modules"
 COUNT_FIX = "import no adapter in one of them, or move it into the integration suite"
 
 
@@ -40,6 +44,8 @@ class Split:
     core: tuple[str, ...]
     adapters: tuple[str, ...]
     as_packages: bool
+    contract: str
+    config: str
 
     def adapter_of(self, name: str) -> str | None:
         """The adapter `name` is or lies inside."""
@@ -48,6 +54,14 @@ class Split:
     def in_core(self, subject: str) -> bool:
         """Whether `subject` is a source module, or lies inside one when the contract treats its modules as packages."""
         return any(subject == module or (self.as_packages and subject.startswith(f"{module}.")) for module in self.core)
+
+    def overlaps(self) -> list[tuple[str, str]]:
+        """Each forbidden module with the core module it is, or with `as_packages` contains or lies inside, as
+        import-linter's forbidden contract skips such pairs."""
+        return [
+            (adapter, core) for adapter in self.adapters for core in self.core
+            if adapter == core or (self.as_packages and (adapter.startswith(f"{core}.") or core.startswith(f"{adapter}.")))
+        ]
 
     def is_core_test(self, subject: str | None) -> bool:
         """A test with no subject is a core test, so no declaration becomes a path allowlist."""
@@ -69,7 +83,7 @@ def split_of(read: architecture.ContractsRead | None) -> Split | None:
             " the adapter-import rule judges plain module names only"
         )
     core, adapters = (tuple(sorted(expression.expression for expression in expressions)) for expressions in lists)
-    return Split(core, adapters, bool(contract.as_packages))
+    return Split(core, adapters, bool(contract.as_packages), contract.name, read.config.name)
 
 
 class _Red(NamedTuple):
@@ -88,6 +102,51 @@ def _reach(split: Split, graph: grimp.ImportGraph) -> dict[str, str]:
             for module in graph.find_downstream_modules(adapter, as_package=True):
                 reach.setdefault(module, adapter)
     return reach
+
+
+def _repository_findings(split: Split, read: architecture.ContractsRead, reach: Mapping[str, str]) -> list[Finding]:
+    """The adapters that overlap the core, at the config, and the modules of the repository that are listed nowhere, at
+    their files."""
+    overlaps = [
+        Finding(Rule.ADAPTER_IMPORT, split.config, None, OVERLAP_FACT.format(adapter=adapter, core=core),
+                OVERLAP_FIX.format(adapter=adapter), event=FindingEvent.CONFLICT)
+        for adapter, core in split.overlaps()
+    ]
+    unlisted = [
+        Finding(Rule.ADAPTER_IMPORT, path, None, UNLISTED_FACT.format(module=module),
+                UNLISTED_FIX.format(module=module, contract=split.contract, config=split.config), event=FindingEvent.UNLISTED)
+        for module, path in _unlisted_modules(split, read, reach).items()
+    ]
+    return [*overlaps, *unlisted]
+
+
+def _unlisted_modules(split: Split, read: architecture.ContractsRead, reach: Mapping[str, str]) -> dict[str, str]:
+    """Each tracked module of a root package that reaches no adapter and is listed nowhere, with its file, as listing would
+    name it: never a namespace above a listed module, with `as_packages` never a package that holds a module that is or
+    reaches an adapter, and then only the outermost of a pure package's modules."""
+    listed = [*split.core, *split.adapters]
+
+    def is_or_reaches_adapter(module: str) -> bool:
+        return module in reach or split.adapter_of(module) is not None
+
+    def named(module: str) -> bool:
+        return (
+            not split.in_core(module) and not is_or_reaches_adapter(module)
+            and not any(name.startswith(f"{module}.") for name in listed)
+            and not (split.as_packages and any(is_or_reaches_adapter(inner) for inner in read.graph.find_descendants(module)))
+        )
+
+    files = {module: path for module in read.graph.modules if module.partition(".")[0] in read.roots
+             and (path := architecture.tracked_file(read, module)) is not None}
+    named_modules = {module: path for module, path in sorted(files.items()) if named(module)}
+    if not split.as_packages:
+        return named_modules
+    return {module: path for module, path in named_modules.items() if not any(ancestor in named_modules for ancestor in _ancestors(module))}
+
+
+def _ancestors(module: str) -> list[str]:
+    parts = module.split(".")
+    return [".".join(parts[:count]) for count in range(1, len(parts))]
 
 
 @dataclass(frozen=True)
@@ -214,7 +273,7 @@ def _unmarked_findings(path: str, content: bytes, reds: list[tuple[layout.Module
 
 
 def measure_adapter_imports(
-    split: Split, graph: grimp.ImportGraph, modes: Mapping[str, str], contents: Mapping[str, bytes],
+    split: Split, read: architecture.ContractsRead, modes: Mapping[str, str], contents: Mapping[str, bytes],
     allowances: Sequence[LayoutAllowance],
 ) -> Measure:
     """One finding per import statement of a core test that is red, itself or through a support module it imports, unless
@@ -223,15 +282,16 @@ def measure_adapter_imports(
     line. One finding per other test module that reaches an adapter without the registered `integration` mark in its
     `pytestmark`, script and workflow tests among them, which `adapter-import` judges none of. Findings are sorted by path
     and line, the extents are the core tests and the other test modules judged. `contents` holds the bytes of
-    `candidates`."""
-    judgement = _Judgement(split, _reach(split, graph))
+    `candidates`. The repository's own findings, its unlisted modules and overlapping adapters, stand beside them."""
+    reach = _reach(split, read.graph)
+    judgement = _Judgement(split, reach)
     imports = _Imports(layout.ImportTargets.support(modes), contents)
     projects = layout.test_project_files(modes)
     subjects = layout.test_subjects(modes, allowances)
     present = {path: subject for path, subject in subjects.items() if path in contents}
     core = {path for path, subject in present.items() if split.is_core_test(subject)}
     outside_source = layout.outside_source_tests(modes) & contents.keys()
-    findings = _unused_mark_findings(sorted(present.keys() - core), contents)
+    findings = [*_repository_findings(split, read, reach), *_unused_mark_findings(sorted(present.keys() - core), contents)]
     unmarked: list[Finding] = []
     counts: Counter[str] = Counter()
     refusals: dict[Rule, Unparsable] = {}
