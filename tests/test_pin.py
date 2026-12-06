@@ -507,7 +507,8 @@ def test_the_record_directory_follows_the_cache_variables(environment, expected)
 
 
 def test_a_record_names_one_commit_and_one_release(tmp_path):
-    """PIN-22: a record names one commit and one release, and a directory that refuses it keeps none."""
+    """PIN-22: a record names one commit and one release, and neither a directory that refuses it nor a missing cache directory
+    keeps one."""
     records = tmp_path / "records"
     pin.keep_record(records, pinned_commit(), "v0.34.1")
     locked = tmp_path / "locked"

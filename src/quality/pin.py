@@ -433,7 +433,8 @@ def _check_release(
 
 
 def _prepared_offline(this_checkout: ThisCheckout, environment: Mapping[str, str]) -> Path | None:
-    """The checkout from uv's cache, None where uv cannot give it; the online preparation then reaches the same failure again."""
+    """The checkout from uv's cache, None where uv cannot give it: a missing or unstartable uv fails the same way online, so
+    suppressing it here loses nothing, and anything else is fetched online."""
     with suppress(Failed):
         return _prepare(this_checkout.preparation("--offline", "--quiet"), environment)
     return None

@@ -448,7 +448,7 @@ def test_quality_s_checkout_reexecutes_through_uv_run(scene, cached, flags, guar
     ],
 )
 def test_a_checkout_uv_cannot_prepare_is_the_pair(scene, uv_unavailable, cause):
-    """PIN-34: where uv is missing or left no `quality` executable in quality's checkout, the run is the pair that names
+    """PIN-35: where uv is missing or left no `quality` executable in quality's checkout, the run is the pair that names
     the cause and asks to run the command through `uv run`."""
     checkout = new_repo(scene.root / "quality", own_gate_ci())
     git(checkout, "remote", "add", "origin", QUALITY_URL)
