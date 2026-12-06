@@ -160,7 +160,7 @@ def fixed_adapter_counts(
     carried, planned = (held, []) if committed is None else moved_adapter_counts(committed, moves)
     brought = {target for _, target in planned}
     directories = [(adapter_directory(old), adapter_directory(new)) for old, new in moves.items()]
-    touched = set() if committed is None else {directory for pair in directories if pair[0] != pair[1] for directory in pair}
+    touched = {directory for pair in directories if pair[0] != pair[1] for directory in pair}
     followed = {
         directory: _followed_adapter_count(directory, held, carried, brought, touched) for directory in {*held, *carried}
     }

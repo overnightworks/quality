@@ -571,8 +571,8 @@ It applies these rules:
   writes under the new directory and reports as `moved` as it does for `[job_minutes]` (FIX-34); each report is a change
   of the written table against the held one, so a fix run again before the commit tells none. Only a directory a marked
   move touches, as a source or a target, follows the committed table; every other directory keeps its held count until it
-  falls to the measured one. It records the measured
-  counts (`recorded  K adapter import exceptions · quality/baseline.toml`, `to record` in a dry run) where the file has no
+  falls to the measured one. It records the measured counts (`recorded  K adapter import exceptions ·
+  quality/baseline.toml`, `to record` in a dry run) where the file has no
   table, a marked module exempts an import and git never held the table, as FIX-12, FIX-13 and FIX-46 say for every
   held table; a table git holds and the tree lost refuses with the restore step.
 

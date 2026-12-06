@@ -542,6 +542,18 @@ def test_a_directory_no_move_touches_keeps_its_held_count_down_to_the_measured_o
     assert fixed(held, committed, renamed({}), {"tests/c": 36}) == ({"tests/c": 36}, [Note("tests/c", NoteEvent.LOWERED, "51 → 36 adapter import exceptions")])
 
 
+UNTOUCHED_OR_UNPLANNED = [
+    pytest.param({"tests/new": 3}, renamed({}), {"tests/new": 3}, id="an untouched directory the committed table lacks keeps its held count"),
+    pytest.param({"tests/a": 3}, MOVE_A_TO_B, {}, id="an unplanned move makes its source follow the committed table"),
+]
+
+
+@pytest.mark.parametrize(("held_counts", "renames", "expected"), UNTOUCHED_OR_UNPLANNED)
+def test_only_a_directory_a_move_touches_follows_the_committed_table_even_where_the_move_carries_no_count(held_counts, renames, expected):
+    """ADAPTERIMPORT-28: a move touches its source and target planned or not; any other held count stays."""
+    assert fixed(adapters(held_counts), adapters({}), renames, {"tests/a": 3, "tests/b": 3, "tests/new": 3})[0] == expected
+
+
 def test_a_hand_lowered_directory_a_move_brings_back_is_told_once_per_count():
     """ADAPTERIMPORT-28: the carry brings the committed count back with the moved one; the move is told from its source
     and the count that was only restored is told as restored, not as a second move."""
