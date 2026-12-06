@@ -121,7 +121,7 @@ What a run that names areas judges and prints is in [rules](rules.md).
 - PIN-63: Where github.com answered but uv could not make or fill a set's environment, the pair is
   `error: cannot prepare quality v0.34.0, which the gate pins · uv exited 2: <uv's stderr>`
 - PIN-64: with `next: quality check again`, and nothing stays in `environments/`; a uv that ran out of time or left no
-  `quality` executable is the same pair.
+  `quality` executable is the same pair with its own cause and the same `next: quality check again`.
 - PIN-65: uv's stderr shows as its last five lines only once gitleaks clears all of it, else as
   `3 stderr lines withheld · not cleared by gitleaks`.
 - PIN-66: The time limit of PIN-64 bounds `uv venv` and `uv pip install` together.
