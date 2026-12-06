@@ -70,7 +70,8 @@ def py_filler_source(topic: str, index: int) -> bytes:
 
 def unit_from(repo: str, path: str, source: bytes, *, package: str = "app") -> CodeUnit:
     extracted = idx.extract_file(path, source)
-    assert not extracted.unread and len(extracted.functions) == 1
+    assert not extracted.unread
+    assert len(extracted.functions) == 1
     scope = idx.scope_of(path) or Scope.PROD
     return idx.materialize(extracted.functions[0], repo, package, path, scope)
 
@@ -224,7 +225,8 @@ def test_scan_clusters_separates_prod_and_support_builds_components_and_determin
     second = idx.scan_clusters(list(reversed(all_units)))
     assert first == second
     assert len(first) == 3
-    assert first[0].scope is Scope.PROD and first[0].lang is LanguageFamily.PYTHON
+    assert first[0].scope is Scope.PROD
+    assert first[0].lang is LanguageFamily.PYTHON
     assert first[0].repos == ("org/a", "org/b", "org/c")
     assert len(first[0].files) == 4
     assert first[0].loosest <= first[0].closest
@@ -326,7 +328,8 @@ def test_python_lex_uses_ast_names_only_weights_name_2x_and_handles_non_ascii_do
     assert not extracted.unread
     assert [f.symbol for f in extracted.functions] == ["unique_certificate_title", "multi_umlaut_doc"]
     lex_counts = dict(extracted.functions[0].lex)
-    assert lex_counts["unique"] == 2 and lex_counts["title"] == 2
+    assert lex_counts["unique"] == 2
+    assert lex_counts["title"] == 2
     assert {"marker", "umlaut", "named", "exponent", "nested", "helper"}.issubset(lex_counts)
     assert {"prose_string_only_token", "ignored", "literal", "trailing", "comment"}.isdisjoint(lex_counts)
 

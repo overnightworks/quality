@@ -304,30 +304,30 @@ def _package_label_from_name(name: object) -> str:
     return name if isinstance(name, str) and name.startswith(fleet_sources.FLEET_PREFIX) else APP_LABEL
 
 
-def _build_package_maps(tracked: Sequence[str], contents: Mapping[str, bytes]) -> tuple[_PackageMaps, int]:
-    py_labels: dict[str, str] = {}
-    fe_labels: dict[str, str] = {}
+def _read_manifest_labels(
+    directories: Sequence[str], filename: str, contents: Mapping[str, bytes], read_name: Callable[[str, bytes], object]
+) -> tuple[dict[str, str], int]:
+    labels: dict[str, str] = {}
     unread = 0
-    for project in layout.python_projects(tracked):
-        manifest = str(PurePosixPath(project.directory) / layout.PROJECT_FILE)
-        if manifest in contents:
-            try:
-                doc = naming.parsed_pyproject(manifest, contents[manifest])
-            except Unparsable:
-                unread += 1
-            else:
-                proj = doc.get("project")
-                py_labels[project.directory] = _package_label_from_name(proj.get("name") if isinstance(proj, dict) else None)
-    for directory in layout.frontend_projects(tracked):
-        manifest = str(PurePosixPath(directory) / layout.PACKAGE_FILE)
-        if manifest in contents:
-            try:
-                doc = layout.package_document(manifest, contents[manifest])
-            except Unparsable:
-                unread += 1
-            else:
-                fe_labels[directory] = _package_label_from_name(doc.get("name"))
-    return _PackageMaps(py_labels, fe_labels), unread
+    for directory in directories:
+        manifest = str(PurePosixPath(directory) / filename)
+        if manifest not in contents:
+            continue
+        try:
+            labels[directory] = _package_label_from_name(read_name(manifest, contents[manifest]))
+        except Unparsable:
+            unread += 1
+    return labels, unread
+
+
+def _python_project_name(manifest: str, raw: bytes) -> object:
+    return proj.get("name") if isinstance(proj := naming.parsed_pyproject(manifest, raw).get("project"), dict) else None
+
+
+def _build_package_maps(tracked: Sequence[str], contents: Mapping[str, bytes]) -> tuple[_PackageMaps, int]:
+    py_labels, py_unread = _read_manifest_labels([p.directory for p in layout.python_projects(tracked)], layout.PROJECT_FILE, contents, _python_project_name)
+    fe_labels, fe_unread = _read_manifest_labels(layout.frontend_projects(tracked), layout.PACKAGE_FILE, contents, lambda p, b: layout.package_document(p, b).get("name"))
+    return _PackageMaps(py_labels, fe_labels), py_unread + fe_unread
 
 
 def _cache_file_for(cache_dir: Path | None, repo_name: str) -> Path | None:
@@ -372,6 +372,23 @@ def _manifest_paths(tracked: Sequence[str]) -> list[str]:
     return sorted(set(paths))
 
 
+def _extract_candidates(
+    target_name: str, candidates: Sequence[tuple[str, Scope, str]], cached: Mapping[str, ExtractedFile], fetched: Mapping[str, bytes], package_maps: _PackageMaps
+) -> tuple[list[CodeUnit], dict[str, ExtractedFile], int]:
+    active_cache: dict[str, ExtractedFile] = {}
+    units: list[CodeUnit] = []
+    unread = 0
+    for path, scope, cache_key in candidates:
+        if cache_key not in active_cache:
+            active_cache[cache_key] = cached[cache_key] if cache_key in cached else fleet_twins_index.extract_file(path, fetched[path])
+        extracted = active_cache[cache_key]
+        if extracted.unread:
+            unread += 1
+        else:
+            units.extend(fleet_twins_index.materialize(f, target_name, package_maps.label_for(path, f.lang), path, scope) for f in extracted.functions)
+    return units, active_cache, unread
+
+
 def index_repository(
     target: SearchTarget,
     cache_dir: Path | None,
@@ -386,34 +403,19 @@ def index_repository(
     manifest_bytes = read_blobs(target.path, target.commit, manifests) if manifests else {}
     generated, config_unread = parse_generated_paths(manifest_bytes.get(config_entries.CONFIG_PATH))
     package_maps, manifest_unread = _build_package_maps(tracked, manifest_bytes)
-    unread_files = int(config_unread) + manifest_unread
-
     cache_path = _cache_file_for(cache_dir, target.name)
     cached = read_repo_cache(cache_path)
-    candidates: list[tuple[str, Scope, str]] = []
-    misses: list[str] = []
-    for path in tracked:
-        if path in generated or (scope := fleet_twins_index.scope_of(path)) is None:
-            continue
-        cache_key = f"{PurePosixPath(path).suffix}:{blobs[path]}"
-        candidates.append((path, scope, cache_key))
-        if cache_key not in cached:
-            misses.append(path)
-
+    candidates = [
+        (path, scope, f"{PurePosixPath(path).suffix}:{blobs[path]}")
+        for path in tracked
+        if path not in generated and (scope := fleet_twins_index.scope_of(path)) is not None
+    ]
+    misses = [path for path, _, key in candidates if key not in cached]
     fetched = read_blobs(target.path, target.commit, misses) if misses else {}
-    active_cache: dict[str, ExtractedFile] = {}
-    units: list[CodeUnit] = []
-    for path, scope, cache_key in candidates:
-        if cache_key not in active_cache:
-            active_cache[cache_key] = cached[cache_key] if cache_key in cached else fleet_twins_index.extract_file(path, fetched[path])
-        extracted = active_cache[cache_key]
-        if extracted.unread:
-            unread_files += 1
-        else:
-            units.extend(fleet_twins_index.materialize(f, target.name, package_maps.label_for(path, f.lang), path, scope) for f in extracted.functions)
+    units, active_cache, extracted_unread = _extract_candidates(target.name, candidates, cached, fetched, package_maps)
     if misses or set(active_cache) != set(cached):
         write_repo_cache(cache_path, active_cache)
-    return _RepoIndexResult(tuple(units), unread_files)
+    return _RepoIndexResult(tuple(units), int(config_unread) + manifest_unread + extracted_unread)
 
 
 @dataclass(frozen=True)
@@ -580,6 +582,22 @@ def _load_like_targets(spec: str, work_root: Path, targets: Sequence[SearchTarge
     return [fleet_twins_index.materialize(func, repo_name, package_maps.label_for(rel_path, func.lang), rel_path, scope) for func in selected]
 
 
+def _diff_file_units(
+    extracted: ExtractedFile, prior_by_symbol: Mapping[str, ExtractedFunction], repo_name: str, package_maps: _PackageMaps, path: str, scope: Scope
+) -> tuple[list[CodeUnit], set[UnitIdentity]]:
+    changed: list[CodeUnit] = []
+    edited_ids: set[UnitIdentity] = set()
+    for func in extracted.functions:
+        prior = prior_by_symbol.get(func.symbol)
+        if prior is not None and (prior.body_hash, prior.lex, prior.struct) == (func.body_hash, func.lex, func.struct):
+            continue
+        unit = fleet_twins_index.materialize(func, repo_name, package_maps.label_for(path, func.lang), path, scope)
+        changed.append(unit)
+        if prior is not None:
+            edited_ids.add(unit.identity)
+    return changed, edited_ids
+
+
 def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: TwinsPorts) -> tuple[list[CodeUnit], set[UnitIdentity], int]:
     package_maps, generated, unread = _current_package_maps(work_root, ports)
     changed: list[CodeUnit] = []
@@ -595,18 +613,10 @@ def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: Twi
         if extracted.unread:
             unread += 1
             continue
-        prior_by_symbol: dict[str, ExtractedFunction] = {}
-        if difference.in_commit:
-            base_extracted = fleet_twins_index.extract_file(difference.path, ports.read_base_blob(work_root, f"{base_commit}:{difference.path}"))
-            prior_by_symbol = {func.symbol: func for func in base_extracted.functions}
-        for func in extracted.functions:
-            prior = prior_by_symbol.get(func.symbol)
-            if prior is not None and (prior.body_hash, prior.lex, prior.struct) == (func.body_hash, func.lex, func.struct):
-                continue
-            unit = fleet_twins_index.materialize(func, repo_name, package_maps.label_for(difference.path, func.lang), difference.path, scope)
-            changed.append(unit)
-            if prior is not None:
-                edited_ids.add(unit.identity)
+        base_fns = fleet_twins_index.extract_file(difference.path, ports.read_base_blob(work_root, f"{base_commit}:{difference.path}")).functions if difference.in_commit else ()
+        file_changed, file_edited = _diff_file_units(extracted, {f.symbol: f for f in base_fns}, repo_name, package_maps, difference.path, scope)
+        changed.extend(file_changed)
+        edited_ids.update(file_edited)
     return changed, edited_ids, unread
 
 

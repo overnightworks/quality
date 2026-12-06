@@ -289,7 +289,8 @@ def test_online_scan_refuses_stale_and_missing_while_find_warns_and_continues(tm
     fresh_raw = graphql_response([repo_node("overnightworks/alpha", "1" * 40)])
     channels, out, err = channels_pair()
     assert fleet_twins.run_twins("scan", gh_runner=lambda _a, _s: fresh_raw, environment={}, channels=channels, ports=ports) == 0
-    assert "checked: online" in out.getvalue() and err.getvalue() == ""
+    assert "checked: online" in out.getvalue()
+    assert err.getvalue() == ""
 
     channels, out, err = channels_pair()
     code = fleet_twins.run_twins("scan", as_json=True, gh_runner=gh_ok, environment={}, channels=channels, ports=ports)
@@ -298,9 +299,13 @@ def test_online_scan_refuses_stale_and_missing_while_find_warns_and_continues(tm
 
     channels, out, err = channels_pair()
     code = fleet_twins.run_twins("find", words=["self", "signed", "cert"], gh_runner=gh_ok, environment={}, channels=channels, ports=ports)
-    assert code == 0 and err.getvalue() == ""
+    assert code == 0
+    assert err.getvalue() == ""
     text = out.getvalue()
-    assert "checked: online" in text and "not searched:" in text and "behind:" in text and "overnightworks/alpha" in text
+    assert "checked: online" in text
+    assert "not searched:" in text
+    assert "behind:" in text
+    assert "overnightworks/alpha" in text
 
 
 def _offline_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, LocalClone], dict[Path, dict[str, bytes]], dict[tuple[Path, str], str]]:
@@ -438,7 +443,8 @@ def test_offline_diff_uses_default_branch_skips_unchanged_and_handles_missing_ba
             data = json.loads(out.getvalue())
             assert (data["ok"], data["base"], len(data["matches"]), len(data["edited_twins"]), data["unread_files"]) == (True, "origin/trunk", 3, 1, 1)
         else:
-            assert "base: origin/trunk" in out.getvalue() and "edited twins:" in out.getvalue()
+            assert "base: origin/trunk" in out.getvalue()
+            assert "edited twins:" in out.getvalue()
 
     channels, _, err = channels_pair()
     assert fleet_twins.run_twins("diff", base="origin/nope", offline=True, environment={}, channels=channels, ports=ports) == 2
@@ -447,7 +453,8 @@ def test_offline_diff_uses_default_branch_skips_unchanged_and_handles_missing_ba
     new_only_ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk"}, diffs=[checkout.Difference("src/fresh.py", False)])
     channels, out, _ = channels_pair()
     assert fleet_twins.run_twins("diff", offline=True, environment={}, channels=channels, ports=new_only_ports) == 0
-    assert "matches:" in out.getvalue() and "edited twins:" not in out.getvalue()
+    assert "matches:" in out.getvalue()
+    assert "edited twins:" not in out.getvalue()
 
     clean_diff_ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk"}, diffs=[])
     channels, out, _ = channels_pair()

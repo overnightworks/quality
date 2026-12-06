@@ -41,7 +41,9 @@ TOP_SHARED_TERMS = 5
 DEFAULT_LIMIT = 20
 CLUSTER_ID_LENGTH = 12
 
-SUBTOKEN_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|[0-9]+")
+CAMEL_LOWER_RE = re.compile(r"([a-z])([A-Z])")
+CAMEL_ACRONYM_RE = re.compile(r"([A-Z])([A-Z][a-z])")
+TOKEN_RUN_RE = re.compile(r"[A-Za-z]+|\d+")
 TS_STRUCT_RE = re.compile(
     r"\b(?:if|else|for|while|switch|case|return|throw|try|catch|finally|await|async|new|typeof|null|undefined)\b"
     r"|=>|===|!==|\?\?|\?\."
@@ -225,7 +227,8 @@ def scope_of(path: str) -> Scope | None:
 
 def subtokens(text: str) -> list[str]:
     """Split camelCase, snake_case and digits into lowercase tokens of length >= 2, excluding stop words."""
-    return [token for match in SUBTOKEN_RE.finditer(text) if len(token := match.group(0).lower()) >= 2 and token not in STOP_WORDS]
+    separated = CAMEL_ACRONYM_RE.sub(r"\1 \2", CAMEL_LOWER_RE.sub(r"\1 \2", text))
+    return [token for raw in TOKEN_RUN_RE.findall(separated) if len(token := raw.lower()) >= 2 and token not in STOP_WORDS]
 
 
 def bigrams(tokens: Sequence[str]) -> list[str]:
@@ -424,23 +427,24 @@ def _prefix_weight(query_token: str, vocab_term: str) -> float:
     return SHARED_PREFIX_WEIGHT * (common / max(len(query_token), len(vocab_term)))
 
 
+def _match_query_token(token: str, idf: Mapping[str, float], by_prefix: Mapping[str, list[str]]) -> dict[str, float]:
+    matched = {token: EXACT_MATCH_WEIGHT * idf[token]} if token in idf else {}
+    if len(token) >= MIN_PREFIX_LENGTH:
+        for vocab_term in by_prefix.get(token[:MIN_PREFIX_LENGTH], ()):
+            if vocab_term != token:
+                matched[vocab_term] = _prefix_weight(token, vocab_term) * idf[vocab_term]
+    return matched
+
+
 def _query_candidates(
     query_tokens: Sequence[str], idf: dict[str, float], by_prefix: dict[str, list[str]]
 ) -> list[tuple[str, dict[str, float]]]:
-    groups: list[tuple[str, dict[str, float]]] = []
-    for token in dict.fromkeys(query_tokens):
-        matched: dict[str, float] = {}
-        if token in idf:
-            matched[token] = EXACT_MATCH_WEIGHT * idf[token]
-        if len(token) >= MIN_PREFIX_LENGTH:
-            for vocab_term in by_prefix.get(token[:MIN_PREFIX_LENGTH], ()):
-                if vocab_term != token:
-                    matched[vocab_term] = _prefix_weight(token, vocab_term) * idf[vocab_term]
-        if matched:
-            groups.append((token, matched))
-    for pair in dict.fromkeys(bigrams(query_tokens)):
-        if pair in idf:
-            groups.append((pair, {pair: EXACT_MATCH_WEIGHT * idf[pair]}))
+    groups = [
+        (token, matched)
+        for token in dict.fromkeys(query_tokens)
+        if (matched := _match_query_token(token, idf, by_prefix))
+    ]
+    groups.extend((pair, {pair: EXACT_MATCH_WEIGHT * idf[pair]}) for pair in dict.fromkeys(bigrams(query_tokens)) if pair in idf)
     return groups
 
 

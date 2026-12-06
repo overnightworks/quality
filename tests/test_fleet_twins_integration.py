@@ -45,26 +45,17 @@ def test_real_sibling_repos_and_linked_worktree_drive_find_diff_scan_and_cache(t
     workspace = tmp_path / "fleet"
     workspace.mkdir()
     cache_home = tmp_path / "cache"
-    alpha = seed_sibling_repo(
-        workspace,
-        "alpha",
-        "overnightworks/alpha",
-        {
-            ".gitattributes": "src/tls.py export-ignore\n",
-            "pyproject.toml": '[project]\nname = "overnightworks-alpha"\n',
-            "src/tls.py": CERT_SOURCE,
-        },
-        branch="trunk",
-    )
-    beta = seed_sibling_repo(
-        workspace,
-        "beta",
-        "overnightworks/beta",
-        {
-            "pyproject.toml": '[project]\nname = "beta"\n',
-            "src/cert.py": CERT_SOURCE.replace("subject", "identity").replace("write_self_signed_certificate", "make_loopback_cert"),
-        },
-    )
+    alpha_files = {
+        ".gitattributes": "src/tls.py export-ignore\n",
+        "pyproject.toml": '[project]\nname = "overnightworks-alpha"\n',
+        "src/tls.py": CERT_SOURCE,
+    }
+    beta_files = {
+        "pyproject.toml": '[project]\nname = "beta"\n',
+        "src/cert.py": CERT_SOURCE.replace("subject", "identity").replace("write_self_signed_certificate", "make_loopback_cert"),
+    }
+    alpha = seed_sibling_repo(workspace, "alpha", "overnightworks/alpha", alpha_files, branch="trunk")
+    beta = seed_sibling_repo(workspace, "beta", "overnightworks/beta", beta_files)
     (beta / "src" / "link.py").symlink_to("cert.py")
     git(beta, "add", "src/link.py")
     git(beta, "commit", "-q", "-m", "symlink")
@@ -92,7 +83,8 @@ def test_real_sibling_repos_and_linked_worktree_drive_find_diff_scan_and_cache(t
     # Repeated scan --offline reuses warm cache and clusters alpha + beta
     assert door_in(worktree, "twins", "scan", "--offline", "--json", environment=env) == 0
     scanned = json.loads(capsys.readouterr().out)
-    assert scanned["ok"] is True and len(scanned["clusters"]) == 1
+    assert scanned["ok"] is True
+    assert len(scanned["clusters"]) == 1
     assert scanned["clusters"][0]["repos"] == ["overnightworks/alpha", "overnightworks/beta"]
 
     # Edit twin function in worktree -> diff --offline detects match + edited twin notice using origin/trunk
