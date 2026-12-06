@@ -68,8 +68,8 @@ def one_file_programs(files: dict[str, str]) -> set[str]:
     ],
 )
 def test_a_guarded_script_outside_every_package_that_no_module_imports_is_a_one_file_program(files, programs):
-    """OWNER-6, OWNER-7, OWNER-8, OWNER-9: a one-file program has a top-level `__main__` guard, lies outside every package and is imported by no file
-    that `test-import` does not judge; an import by a test does not count and a name that might be the file's does."""
+    """OWNER-6, OWNER-7, OWNER-8, OWNER-9: a one-file program has a top-level `__main__` guard, lies outside every package, is no file `test-import`
+    judges and is imported by no file that `test-import` does not judge; an import by a test does not count and a name that might be the file's does."""
     assert one_file_programs(files) == programs
 
 

@@ -411,23 +411,24 @@ def test_an_owner_stands_as_an_allowed_row_and_an_entry_that_clears_nothing_as_a
 
 
 @pytest.mark.integration
-def test_a_script_another_script_imports_is_no_one_file_program_and_its_findings_stay_red(drive_code):
-    """OWNER-6, OWNER-8: a script that a module imports owns nothing by rule, so its print and process start are red."""
-    run = drive_code({"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "scripts/other.py": '"""Uses it."""\n\nimport run_it\n'})
-    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == [
-        ("scripts/run_it.py:7", FindingEvent.INSECURE), ("scripts/run_it.py:8", FindingEvent.PRINT_CALL)
-    ]
-    assert run.area.notes == ()
-
-
-@pytest.mark.integration
-def test_a_guarded_test_file_is_no_one_file_program_and_its_print_and_process_start_stay_red(drive_code):
-    """OWNER-6: a file `test-import` judges owns nothing by rule, so its print and its S606 process start are red."""
-    body = f'import os\n\nos.execv("/bin/true", ["true"])\n{PRINT}\n'
-    run = drive_code({**COMMANDS, "tests/test_a.py": body + SCRIPT_GUARD})
-    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == [
-        ("tests/test_a.py:3", FindingEvent.INSECURE), ("tests/test_a.py:4", FindingEvent.PRINT_CALL)
-    ]
+@pytest.mark.parametrize(
+    ("files", "rows"),
+    [
+        (
+            {"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "scripts/other.py": '"""Uses it."""\n\nimport run_it\n'},
+            [("scripts/run_it.py:7", FindingEvent.INSECURE), ("scripts/run_it.py:8", FindingEvent.PRINT_CALL)],
+        ),
+        (
+            {**COMMANDS, "tests/test_a.py": f'import os\n\nos.execv("/bin/true", ["true"])\n{PRINT}\n' + SCRIPT_GUARD},
+            [("tests/test_a.py:3", FindingEvent.INSECURE), ("tests/test_a.py:4", FindingEvent.PRINT_CALL)],
+        ),
+    ],
+    ids=["imported by a sibling script", "a guarded test file"],
+)
+def test_a_file_that_is_no_one_file_program_owns_nothing_and_its_print_and_process_start_stay_red(drive_code, files, rows):
+    """OWNER-6, OWNER-8: a script that a module imports and a file `test-import` judges own nothing by rule, so their print and process start are red."""
+    run = drive_code(files)
+    assert [(location, row.event) for location, row in area_finding_rows(run.out, Area.CODE)] == rows
     assert run.area.notes == ()
 
 
