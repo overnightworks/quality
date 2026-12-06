@@ -1,0 +1,7 @@
+claim_id = "fd42b08017b845d8b8f43a48f9ee6114"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "562cc32e3e6a0aac526eb9df3ab088951843f7b0"
+branch = "claude/issue-1323-gate-waits-for-push-run"
+scope = [".github/workflows/release-gate.yml", "docs/release.md", "tests/workflows/test_release_gate.py"]
+opened_commit = "ce3a361a5f19cf6cd5176b280802b65e439d55c6"
