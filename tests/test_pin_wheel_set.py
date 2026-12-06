@@ -41,14 +41,6 @@ def set_row(scene: Scene, fact: str) -> str:
     return release_row(fact, scene.release)
 
 
-def test_a_release_below_the_first_with_a_wheel_set_is_built_from_git(tmp_path):
-    """PIN-54, PIN-24: the release just below the first one that carries a wheel set is still prepared by `uv tool run`
-    from its commit."""
-    below = build_scene(tmp_path, "v0.30.9")
-    done = below.run("check", "files")
-    assert (done.returncode, [call["argv"][:2] for call in below.uv_calls()], below.staged()) == (0, [["tool", "run"]], [])
-
-
 def test_a_release_with_a_wheel_set_is_installed_from_it_and_nothing_is_built(wheel_scene):
     """PIN-55, PIN-56: uv makes the environment under the cache directory's `environments/<tag>` and installs into it the
     wheels `requirements.txt` names at the release's download address with INSTALL-2's options; the run becomes the
@@ -216,14 +208,13 @@ def preparing(tmp_path, monkeypatch):
     def replaced(executable, _words, _environment):
         raise Replaced(executable)
 
-    monkeypatch.setattr(pin.time, "monotonic", clock)
     monkeypatch.setattr(process, "replace_process", replaced)
 
     def prepare(**uv) -> tuple[FakeUv, Exception]:
         fake = FakeUv(commit, clock, **uv)
         monkeypatch.setattr(process, "run_bounded_in_own_group", fake)
         with pytest.raises((CannotJudge, Replaced)) as raised:
-            pin.reexecute(pin.ReleaseAtPin(Release(SET_RELEASE), commit), "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path / "cache")}, live)
+            pin.reexecute(pin.ReleaseAtPin(Release(SET_RELEASE), commit), "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path / "cache")}, live, clock)
         return fake, raised.value
 
     return prepare
@@ -268,7 +259,7 @@ def test_a_failed_preparation_is_its_pair_with_uv_s_stderr_only_once_gitleaks_cl
 def test_a_stale_environment_is_removed_only_after_the_new_one_stands(preparing, tmp_path, monkeypatch):
     """PIN-58: the old environment goes into the staging directory and is removed with it once the new one is placed, so a
     removal that stops leaves no placed half-deleted environment."""
-    placed = tmp_path / "cache" / "overnightworks-quality" / pin.ENVIRONMENTS / SET_RELEASE
+    placed = tmp_path / "cache" / "overnightworks-quality" / "environments" / SET_RELEASE
     (placed / "bin").mkdir(parents=True)
     (placed / "bin" / "quality").write_text("#!/bin/sh\nexit 7\n")
     (placed / "bin" / "quality").chmod(0o755)

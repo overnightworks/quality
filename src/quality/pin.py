@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from quality import DISTRIBUTION, __version__, checkout, gate_calls, installation, output, process, scanners
+from quality.deadline import Deadline
 from quality.gate_calls import GatePin, GateState, NoGatePin, OwnGate, UnknownGatePin
 from quality.installation import ArchiveOrigin, DirectoryOrigin, VcsOrigin
 from quality.output import Glyph, Row
@@ -489,16 +490,16 @@ def _after(offset: int, every_second: Callable[[int], None]) -> Callable[[int], 
 
 
 def _install_wheel_set(
-    pin: ReleaseAtPin, built: Path, environment: Mapping[str, str], scratch: Path, every_second: Callable[[int], None]
+    pin: ReleaseAtPin, built: Path, environment: Mapping[str, str], scratch: Path, every_second: Callable[[int], None],
+    deadline: Deadline,
 ) -> None:
     """uv's two commands under one deadline: the second gets the time the first left. A uv that exits is `Failed` with
     the vetted tail of its stderr."""
-    started = time.monotonic()
     for command in wheel_set_commands(pin.release.tag, built):
-        elapsed = time.monotonic() - started
-        if elapsed >= PREPARE_TIMEOUT_SECONDS:
+        left = deadline.left()
+        if left <= 0:
             raise Failed(Failure.UV_TIMED_OUT)
-        done = _run_uv(command, PREPARE_TIMEOUT_SECONDS - elapsed, environment, scratch, _after(round(elapsed), every_second))
+        done = _run_uv(command, left, environment, scratch, _after(round(PREPARE_TIMEOUT_SECONDS - left), every_second))
         if done.returncode != 0:
             raise Failed(Failure.UV_EXITED, f"{done.returncode}{scanners.vetted_tail(done.stderr)}")
 
@@ -523,21 +524,23 @@ def _place(built: Path, placed: Path, scratch: Path) -> Path:
 
 
 def _installed_wheel_set(
-    pin: ReleaseAtPin, environment: Mapping[str, str], environments: Path, every_second: Callable[[int], None]
+    pin: ReleaseAtPin, environment: Mapping[str, str], environments: Path, every_second: Callable[[int], None],
+    monotonic: Callable[[], float],
 ) -> Path:
     """The `quality` of the release's wheel set, installed beside its place in `environments` and moved there."""
     try:
         environments.mkdir(parents=True, exist_ok=True)
         with process.scratch_directory(parent=environments) as scratch:
             built = scratch / "environment"
-            _install_wheel_set(pin, built, environment, scratch, every_second)
+            deadline = Deadline(monotonic() + PREPARE_TIMEOUT_SECONDS, monotonic)
+            _install_wheel_set(pin, built, environment, scratch, every_second, deadline)
             return _place(built, environments / pin.release.tag, scratch)
     except OSError as error:
         raise Failed(Failure.CACHE_REFUSES, f"cannot make {environments}: {error.strerror or error}") from error
 
 
 def _prepared_from_wheel_set(
-    pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, live: output.LiveLine
+    pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, live: output.LiveLine, monotonic: Callable[[], float]
 ) -> tuple[Path, Fetch]:
     """A complete environment of the release where a record stands, without github.com or uv; else one question to
     quality's remote, then that environment or the release's wheel set installed."""
@@ -552,26 +555,29 @@ def _prepared_from_wheel_set(
         _check_release(pin, environment, records, show_query)
         if placed is not None:
             return placed, Fetch.CACHED
-        return _installed_wheel_set(pin, environment, environments, show_preparation), Fetch.FETCHED
+        return _installed_wheel_set(pin, environment, environments, show_preparation, monotonic), Fetch.FETCHED
 
 
 def _prepared(
-    reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine
+    reexecution: Reexecution, environment: Mapping[str, str], records: Path | None, live: output.LiveLine, monotonic: Callable[[], float]
 ) -> tuple[Path, Fetch]:
     if isinstance(reexecution, ReleaseAtPin) and reexecution.has_wheel_set:
-        return _prepared_from_wheel_set(reexecution, environment, records, live)
+        return _prepared_from_wheel_set(reexecution, environment, records, live, monotonic)
     executable = _prepared_offline(reexecution, environment, records)
     if executable is not None:
         return executable, Fetch.CACHED
     return _prepared_online(reexecution, environment, records, live), Fetch.FETCHED
 
 
-def reexecute(reexecution: Reexecution, command: str, words: Sequence[str], environment: Mapping[str, str], live: output.LiveLine) -> NoReturn:
+def reexecute(
+    reexecution: Reexecution, command: str, words: Sequence[str], environment: Mapping[str, str], live: output.LiveLine,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> NoReturn:
     """Prepares `reexecution` and becomes its `quality` with the same `words` and `environment` plus the guard; every
     failure on the way is a refusal raised in this process."""
     records = release_records(environment)
     try:
-        executable, fetch = _prepared(reexecution, environment, records, live)
+        executable, fetch = _prepared(reexecution, environment, records, live, monotonic)
         output.flush_streams()
         try:
             process.replace_process(executable, words, {**environment, RUN_AT_PIN_VARIABLE: fetch.value})

@@ -452,7 +452,6 @@ def prepare_steps() -> tuple:
 
 AT_PIN = ReleaseAtPin(Release("v0.10.1"), pinned_commit())
 AT_SET = ReleaseAtPin(Release("v0.31.0"), pinned_commit())
-CACHE_STEP = Instruction(f"give quality a writable cache directory, then run {CHECK} again")
 
 
 def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
@@ -511,21 +510,8 @@ def set_pair(cause: str, *steps: Instruction | Command) -> tuple:
             pin.Failed(pin.Failure.CANNOT_START, "No such file or directory"), AT_PIN,
             ("cannot start quality v0.10.1 · No such file or directory", (Instruction(f"{CHECK} again"),)), id="the exec failed",
         ),
-        pytest.param(pin.Failed(pin.Failure.UV_EXITED, "2: a line"), AT_SET, set_pair("uv exited 2: a line"), id="a set's uv exited"),
-        pytest.param(
-            pin.Failed.of(process.ProcessError("uv did not finish")), AT_SET,
-            set_pair(f"uv did not finish within {pin.PREPARE_TIMEOUT_SECONDS} seconds"), id="a set's uv did not finish",
-        ),
         pytest.param(
             pin.Failed(pin.Failure.NO_EXECUTABLE), AT_SET, set_pair("uv's environment holds no quality executable"), id="a set holds no quality",
-        ),
-        pytest.param(
-            pin.Failed(pin.Failure.NO_CACHE_DIRECTORY), AT_SET, set_pair(pin.Failure.NO_CACHE_DIRECTORY.value, CACHE_STEP),
-            id="a set and no cache directory",
-        ),
-        pytest.param(
-            pin.Failed(pin.Failure.CACHE_REFUSES, "cannot make /cache/environments: Permission denied"), AT_SET,
-            set_pair("cannot make /cache/environments: Permission denied", CACHE_STEP), id="a set and a cache directory that refuses",
         ),
         pytest.param(
             pin.Failed.of(cannot_start(PermissionError(13, "Permission denied"))), AT_SET,

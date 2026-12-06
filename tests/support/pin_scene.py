@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from quality import checkout, pin, process
+from quality import checkout, pin
 from tests.support.door import LAUNCH_DRIVER, door_environment
 from tests.support.git_repositories import git, head_commit, make_repo
 from tests.support.wheels import tiny_wheel
@@ -101,7 +101,7 @@ class Scene:
 
     @property
     def environments(self) -> Path:
-        return process.user_cache_directory({"XDG_CACHE_HOME": str(self.root / "cache")}) / pin.ENVIRONMENTS
+        return self.records.parent / "environments"
 
     @property
     def placed(self) -> Path:
