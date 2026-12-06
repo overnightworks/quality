@@ -813,17 +813,20 @@ door (SCANNER-5).
 
 ## `quality twins`
 
-Search, compare and cluster cross-repository twin functions across local sibling clones of the fleet:
+Search, compare and cluster cross-repository twin functions and data shapes across local sibling clones of the fleet:
 
-- `quality twins find [WORDS ...] [--like FILE[:NAME]] [--json] [--offline]` searches indexed production and
-  test-support functions by words (with common-prefix matching of 4 or more characters) or by similarity to a
-  reference file or named function. Passing both `WORDS` and `--like`, or neither, refuses with exit `2`.
-- `quality twins diff [BASE] [--json] [--offline]` compares functions added or edited since `BASE` (default: the
-  repository's own `origin/<default branch>`) against the fleet, excluding each function's earlier version, and
-  reports edited functions that have sibling twins in other repositories.
-- `quality twins scan [--json] [--offline]` clusters cross-repository twin functions into connected components with
-  deterministic short SHA-256 cluster IDs, file roll-ups, score ranges and top shared terms. Production (`prod`) and
-  test-support (`support`: files under `support/` or `conftest.py`) pools are never mixed.
+- `quality twins find [WORDS ...] [--like FILE[:NAME]] [--kind KIND] [--json] [--offline]` searches indexed
+  production and test-support functions and data shapes by words (with common-prefix matching of 4 or more characters)
+  or by similarity to a reference file or named symbol. Passing both `WORDS` and `--like`, or neither, refuses with
+  exit `2`.
+- `quality twins diff [BASE] [--kind KIND] [--json] [--offline]` compares functions and data shapes added or edited
+  since `BASE` (default: the repository's own `origin/<default branch>`) against the fleet, excluding each item's
+  earlier version, and reports edited items that have sibling twins in other repositories.
+- `quality twins scan [--kind KIND] [--json] [--offline]` clusters cross-repository twin functions and data shapes into
+  connected components with deterministic short SHA-256 cluster IDs, file roll-ups, score ranges and top shared terms.
+  Production (`prod`) and test-support (`support`: files under `support/` or `conftest.py`) pools are never mixed.
+- `--kind KIND` selects `all` (default), `functions` or `shapes`; any other word refuses with exit `2`
+  (`no kind <word> · kinds: all, functions, shapes`) and names that subcommand's `--help`.
 
 **Discovery and freshness.** Sibling clones are discovered in the directory holding the repository's main checkout
 (`.parent.parent` of `git rev-parse --git-common-dir`), working identically from main checkouts and linked worktrees,
@@ -835,13 +838,19 @@ checkouts locally using `refs/remotes/origin/HEAD` (falling back to `main`) and 
 
 **Extraction, cache and output.** Python functions are extracted through `clones.functions` after docstring stripping
 and script functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) through `ratchet_scripts.script_functions`, keeping
-functions with at least 12 non-blank body lines and 20 tokens; regular test files and other file suffixes are not
-searched. Files declared under `[[size.generated]]` in a
-repository's `quality/config.toml` are skipped leniently (unknown keys ignored; unreadable configs and source files
-are counted in `unread`). Each hit carries a package label (`overnightworks-*` from its `pyproject.toml` or
-`package.json`, or `app`). Extracted features are cached atomically per repository by blob SHA and extractor
-fingerprint under `<user cache>/overnightworks-quality/twins/`. Human output prints `checked:`, `not searched:` and
-`unread:` headers, package labels and `shared:` terms; `--json` writes one JSON object on stdout (including
+functions with at least 12 non-blank body lines and 20 tokens. Data shapes with at least 4 normalized non-private
+members are extracted from Python (`@dataclass`, `BaseModel`/`TypedDict`/`NamedTuple`, `Enum`/`StrEnum`/`IntEnum`/
+`Flag`/`IntFlag`, skipping `ClassVar` and private/dunder members) and from TypeScript, Svelte and Vue (`interface`,
+object `type` aliases and string literal unions via `typescript_tokens.tokenize` and `HTMLParser`); `.js`/`.mjs` files
+produce no shapes. Data shapes are matched across Python and TypeScript by exact member-name Jaccard similarity
+(`>= 0.75` and at least 3 shared normalized members) within the same `prod` or `support` pool. Regular test files and
+other file suffixes are not searched. Files declared under `[[size.generated]]` in a repository's `quality/config.toml`
+are skipped leniently (unknown keys ignored; unreadable configs and source files are counted in `unread`). Each hit
+carries a package label (`overnightworks-*` from its `pyproject.toml` or `package.json`, or `app`). Extracted features
+are cached atomically per repository by blob SHA and combined extractor fingerprint under
+`<user cache>/overnightworks-quality/twins/`. Human output prints `checked:`, `not searched:` and `unread:` headers,
+package labels and `shared:` terms; `--json` writes one JSON object on stdout (including `kind`, `shapes_indexed`,
+`changed_shapes`, `shape_kind` and `members` alongside the function fields, and
 `{"ok": false, "reason": ..., "next": [...]}` on operational refusals). Exit codes: `0` answered, `2` could not
 answer, `130` interrupted.
 
