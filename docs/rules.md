@@ -1206,7 +1206,7 @@ It applies these rules:
   first and the owner below it.
 
   - PRINT-14: Each honoured owner stands as a [row](output.md#notes) under the `code` row, after its findings, `·
-    scripts/verify_release.py:14  allowed  output owner · <reason>`,
+    src/shop/cli.py:3  allowed  output owner · <reason>`,
   - PRINT-15: and a clean row counts it (`· 1 allowed`); an owner that names no code found in its file is an `unused`
     row on its line, to delete.
   - PRINT-16: python-print reads the comments of each file with a print finding or the text `# ruff:`, and one whose

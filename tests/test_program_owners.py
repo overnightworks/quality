@@ -88,13 +88,14 @@ def pyprojects() -> dict[str, bytes]:
 
 def test_an_entry_names_a_command_of_a_tracked_pyproject():
     """OWNER-2: an entry whose program is a key of some tracked `[project.scripts]` is read."""
-    program_owners.require_declared([program_owner(program="tool", process="a.py")], pyprojects)
+    entries = (program_owner(program="tool", process="a.py"),)
+    assert program_owners.require_declared(entries, pyprojects) == entries
 
 
 def test_an_entry_for_a_program_no_pyproject_declares_cannot_be_judged_and_names_the_entry():
     """OWNER-5: an entry whose program no tracked `[project.scripts]` declares is `cannot judge`, naming the entry and the program."""
     with pytest.raises(CannotJudge) as refusal:
-        program_owners.require_declared([program_owner(program="tool", process="a.py"), program_owner(position=2, program="other")], pyprojects)
+        program_owners.require_declared((program_owner(program="tool", process="a.py"), program_owner(position=2, program="other")), pyprojects)
     assert refusal.value.reason.fact == (
         'quality/config.toml [[program.owner]] entry 2 names program = "other", '
         "which no tracked pyproject.toml declares in [project.scripts]"
@@ -107,10 +108,10 @@ def test_a_config_without_an_entry_reads_no_pyproject():
     def unread() -> dict[str, bytes]:
         raise AssertionError("a pyproject was read")
 
-    program_owners.require_declared([], unread)
+    program_owners.require_declared((), unread)
 
 
 def test_a_pyproject_python_cannot_read_is_unparsable_for_an_entry():
     """OWNER-5: a tracked `pyproject.toml` that is no TOML cannot be searched for the program of an entry."""
     with pytest.raises(Unparsable, match="pyproject.toml is not UTF-8 TOML"):
-        program_owners.require_declared([program_owner(program="tool")], lambda: {"pyproject.toml": b"x = [\n"})
+        program_owners.require_declared((program_owner(program="tool"),), lambda: {"pyproject.toml": b"x = [\n"})
