@@ -18,6 +18,7 @@ from quality import (
     cli_help,
     fleet,
     fleet_twins,
+    fleet_twins_format,
     handed_files,
     installation,
     pin,
@@ -184,6 +185,7 @@ def _run_twins_door(arguments: argparse.Namespace, gh: GhRunner, environment: Ma
         words=getattr(arguments, "words", ()),
         like=getattr(arguments, "like", None),
         base=getattr(arguments, "base", None),
+        kind=arguments.kind,
         as_json=arguments.as_json,
         offline=arguments.offline,
         gh_runner=gh,
@@ -294,6 +296,19 @@ def named_area(word: str) -> Area:
         return Area(word)
     except ValueError as error:
         raise CannotJudge(f"no area {word}{SEPARATOR}areas: {', '.join(Area)}", help_step("quality check")) from error
+
+
+def named_twins_kind(subcommand: str) -> Callable[[str], fleet_twins_format.TwinsKind]:
+    """Validate `--kind` for one `quality twins` subcommand, refusing unknown words with that subcommand's help."""
+
+    def parse(word: str) -> fleet_twins_format.TwinsKind:
+        try:
+            return fleet_twins_format.TwinsKind(word)
+        except ValueError as error:
+            kinds = ", ".join(fleet_twins_format.TwinsKind)
+            raise CannotJudge(f"no kind {word}{SEPARATOR}kinds: {kinds}", help_step(f"quality twins {subcommand}")) from error
+
+    return parse
 
 
 @dataclass(frozen=True)
@@ -435,7 +450,8 @@ def _add_twins_parser(commands: argparse._SubParsersAction) -> None:
     diff_parser.add_argument("base", nargs="?", default=None, metavar="BASE")
     scan_parser = twins_commands.add_parser("scan", allow_abbrev=False)
     scan_parser.ruled_help = cli_help.TWINS_SCAN_HELP
-    for subparser in (find_parser, diff_parser, scan_parser):
+    for name, subparser in (("find", find_parser), ("diff", diff_parser), ("scan", scan_parser)):
+        subparser.add_argument("--kind", default=fleet_twins_format.TwinsKind.ALL, type=named_twins_kind(name), metavar="KIND")
         subparser.add_argument("--json", dest="as_json", action="store_true")
         subparser.add_argument("--offline", action="store_true")
         subparser.add_argument("-v", dest="verbose", action="store_true")
