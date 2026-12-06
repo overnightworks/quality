@@ -422,7 +422,7 @@ def _prepare(command: list[str], environment: Mapping[str, str], every_second: C
 def _check_release(
     pin: ReleaseAtPin, environment: Mapping[str, str], records: Path | None, every_second: Callable[[int], None] | None = None
 ) -> None:
-    """quality's remote must show the comment's tag at the pinned commit before uv builds or runs any of it."""
+    """quality's remote must show the comment's tag at the pinned commit before uv installs or runs any of it."""
     try:
         tagged = checkout.read_release_tags(process.AsOperator(_preparation_environment(environment)), every_second).get(pin.release.tag)
     except process.ProcessError:

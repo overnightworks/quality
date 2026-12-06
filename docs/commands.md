@@ -124,7 +124,7 @@ What a run that names areas judges and prints is in [rules](rules.md).
   `quality` executable is the same pair.
 - PIN-65: uv's stderr shows as its last five lines only once gitleaks clears all of it, else as
   `3 stderr lines withheld · not cleared by gitleaks`.
-- PIN-66: The time limit of PIN-63 bounds `uv venv` and `uv pip install` together.
+- PIN-66: The time limit of PIN-64 bounds `uv venv` and `uv pip install` together.
 - PIN-30: Where uv is not installed the pair is
   `error: cannot fetch quality v0.34.0, which the gate pins · uv is not installed` with
   `next: install uv, then run quality check again`;
