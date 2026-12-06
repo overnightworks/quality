@@ -174,9 +174,10 @@ rows, by area:
   both with the host's `[tool.uv.sources]` lines as the fix. A lock that holds a fleet package from a tag and no Dependabot
   `uv` entry that covers it is a `missing` finding at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`,
   `no uv entry covers the uv.lock of <directory>`), its fix the entry or the file; a `uv` entry that falls short is `missing`
-  at its line (`the uv entry does not update every day of the week`, `the uv entry has no first group of overnightworks-* without
-  update-types or dependency-type`, `the uv entry holds overnightworks-* in a cooldown`, `the uv entry sets versioning-strategy
-  lockfile-only`, `the uv entry sets open-pull-requests-limit 0`, `the uv entry has an allow list that leaves a fleet name out`,
+  at its line (`the uv entry does not update every day of the week`, `the uv entry has no first group that takes every fleet
+  name of its locks, and only those, for every bump`, `the uv entry holds overnightworks-* in a cooldown`, `the uv entry sets
+  versioning-strategy lockfile-only`, `the uv entry sets open-pull-requests-limit 0`, `the uv entry has an allow list that
+  leaves a fleet name out`,
   `the uv entry ignores fleet names by a pattern (<names>)`, `the uv entry ignores fleet names by name, though it is neither a
   package of its own workspace nor a client package (<names>)`, joined by ` · `) ([rules](rules.md)).
   A `pytest-random` finding is `missing` at a `uv.lock` that locks pytest without pytest-randomly (`pytest <version> is

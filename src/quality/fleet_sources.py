@@ -31,7 +31,7 @@ REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
-NOT_FLEET_GROUP = dependabot_updates.group_gap(f"has no first group of {FLEET_PATTERN} without update-types or dependency-type", "fleet", FLEET_PATTERN)
+NOT_FLEET_GROUP = dependabot_updates.group_gap("has no first group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
 FLEET_COOLDOWN = dependabot_updates.cooldown_gap(FLEET_PATTERN)
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
