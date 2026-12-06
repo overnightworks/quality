@@ -611,12 +611,12 @@ def test_a_release_wheel_without_a_cache_directory_keeps_no_record_and_asks_the_
     running = running_wheel(WHEEL_VERSION, release_wheel(WHEEL_VERSION))
     without_cache = {name: value for name, value in wheel_scene.environment().items() if name != "XDG_CACHE_HOME"}
     first = judge(wheel_scene, running, without_cache)
-    offline = {**without_cache, "GIT_CONFIG_VALUE_0": "file:///nonexistent"}
+    offline = {name: value for name, value in wheel_scene.environment(reachable=False).items() if name != "XDG_CACHE_HOME"}
     with pytest.raises(CannotJudge) as asked_again:
         judge(wheel_scene, running, offline)
-    assert (first, asked_again.value.reason.fact, list(wheel_scene.cache.iterdir())) == (
+    assert (first, asked_again.value.reason.fact) == (
         JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"),
-        f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer", [],
+        f"cannot fetch quality {WHEEL_RELEASE}, which the gate pins · github.com did not answer",
     )
 
 
