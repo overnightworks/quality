@@ -91,7 +91,7 @@ def lines_to_copy(repo: Path) -> str:
             id="a cooldown that includes the gate's path and excludes it again",
         ),
         pytest.param(
-            calls_with(entry("schedule:\n  interval: cron\n  cronjob: |\n    0 5 * * *\n", GROUPED)), 1, id="an every-day cronjob written as a block scalar"
+            calls_with(entry("schedule:\n  interval: |\n    cron\n  cronjob: \"0 5 * * *\"\n", GROUPED)), 1, id="a cron interval written as a block scalar"
         ),
         pytest.param(calls_with(clean_entry() + "  - package-ecosystem: uv\n    directory: /\n"), 1, id="another ecosystem beside it"),
         pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),

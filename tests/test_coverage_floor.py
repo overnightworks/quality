@@ -193,9 +193,10 @@ def test_a_named_pyproject_that_holds_its_floor_is_counted_once_beside_the_root(
     [
         ("app/ci/coverage.ini", "app", True),
         ("app/ci/coverage.ini", "app", False),
+        ("app/ci/coverage.ini", "|\n          app", True),
         (INI, "${{ matrix.directory }}", True),
     ],
-    ids=["the step's working directory", "the job's default working directory", "an expression stands for the root"],
+    ids=["the step's working directory", "the job's default working directory", "a step's working directory written as a block scalar", "an expression stands for the root"],
 )
 def test_a_named_file_is_read_in_the_working_directory_of_its_step_else_its_job(build_repo, tracked, directory, step):
     """COVFLOOR-2: the name is read under the step's `working-directory`, else the job's default, else the root, which an expression stands for."""
