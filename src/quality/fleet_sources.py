@@ -24,7 +24,6 @@ INDEX_SOURCE = "registry"
 GIT_SOURCE = "git"
 OWN_SOURCES = frozenset({"editable", "virtual", "directory", "path"})
 PINNED_SOURCES = frozenset({GIT_SOURCE, "url", *OWN_SOURCES})
-COMMIT = re.compile(r"[0-9a-f]{40}")
 CLIENT_PACKAGES = frozenset({"overnightworks-speech-client", "overnightworks-video-client"})
 ECOSYSTEM = "uv"
 STANDARD = 'docs/release.md, "Depending on a fleet package"'
@@ -32,18 +31,14 @@ REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
-NOT_FLEET_GROUP = Gap(
-    f"has no first group of {FLEET_PATTERN} without update-types or dependency-type",
-    "put the fleet group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
-    ("groups:", f"{INDENT}fleet:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{FLEET_PATTERN}"'),
-)
+NOT_FLEET_GROUP = dependabot_updates.group_gap(f"has no first group of {FLEET_PATTERN} without update-types or dependency-type", "fleet", FLEET_PATTERN)
 FLEET_COOLDOWN = dependabot_updates.cooldown_gap(FLEET_PATTERN)
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
 ALLOW_LEAVES_OUT = Gap(
     "has an allow list that leaves a fleet name out", "add the fleet to its allow list", ("allow:", f'{INDENT}- dependency-name: "{FLEET_PATTERN}"')
 )
-FLEET_ENTRY_KEYS = tuple(line for gap in (dependabot_updates.NOT_EVERY_DAY, NOT_FLEET_GROUP, FLEET_COOLDOWN) for line in gap.lines)
+ENTRY_GAPS = (dependabot_updates.NOT_EVERY_DAY, NOT_FLEET_GROUP, FLEET_COOLDOWN)
 
 
 class TagLock(NamedTuple):
@@ -105,7 +100,7 @@ def locked_versions(lock: dict) -> dict[str, str]:
 
 def _unpinned(query: dict[str, list[str]]) -> str | None:
     """What a git source's query pins when it is neither a tag nor a commit, in words: a revision, a branch or no ref."""
-    if "tag" in query or any(COMMIT.fullmatch(revision) for revision in query.get("rev", [])):
+    if "tag" in query or any(checkout.COMMIT_SHA.fullmatch(revision) for revision in query.get("rev", [])):
         return None
     if "rev" in query:
         return f"revision {query['rev'][0]}"
@@ -149,9 +144,10 @@ def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
 
 def _entry_findings(root: Path, tracked: Sequence[str], tag_locks: list[TagLock]) -> list[Finding]:
     """What the `uv` entries of `.github/dependabot.yml` lack for the locks that hold a fleet package from a git tag."""
-    if DEPENDABOT_CONFIG not in tracked:
-        return [_uncovered(f"no tracked {DEPENDABOT_CONFIG}", f"create and commit {DEPENDABOT_CONFIG} like this", tag_locks, whole_file=True)]
-    document = workflow_document.composed(DEPENDABOT_CONFIG, checkout.judged(repository.read_text, root, DEPENDABOT_CONFIG))
+    text = dependabot_updates.tracked_text(root, tracked)
+    if text is None:
+        return [dependabot_updates.missing_file(Rule.FLEET_SOURCE, _entry_for(tag_locks), REFERENCE)]
+    document = workflow_document.composed(DEPENDABOT_CONFIG, text)
     findings = []
     covered_directories: set[str] = set()
     for line, entry in dependabot_updates.entries(document, DEPENDABOT_CONFIG, ECOSYSTEM):
@@ -164,16 +160,15 @@ def _entry_findings(root: Path, tracked: Sequence[str], tag_locks: list[TagLock]
     if uncovered:
         directories = ", ".join(lock.directory for lock in uncovered)
         fact = f"no {ECOSYSTEM} entry covers the {LOCK_FILE} of {directories}"
-        findings.append(_uncovered(fact, f"add this entry under updates in {DEPENDABOT_CONFIG}", uncovered, whole_file=False))
+        findings.append(dependabot_updates.missing_entry(Rule.FLEET_SOURCE, fact, _entry_for(uncovered), REFERENCE))
     return findings
 
 
-def _uncovered(fact: str, label: str, locks: list[TagLock], *, whole_file: bool) -> Finding:
-    """The finding for locks no entry covers, its fix the entry for their directories, in a whole file or alone."""
+def _entry_for(locks: list[TagLock]) -> tuple[str, ...]:
+    """The entry that covers the directories of the locks and holds what the standard asks."""
     directories = [lock.directory for lock in locks]
     where = (f"directory: {directories[0]}",) if len(directories) == 1 else ("directories:", *(f'{INDENT}- "{path}"' for path in directories))
-    entry = (f"- package-ecosystem: {ECOSYSTEM}", *(f"{INDENT}{line}" for line in (*where, *FLEET_ENTRY_KEYS)))
-    return dependabot_updates.finding(Rule.FLEET_SOURCE, fact, None, f"{label}{REFERENCE}", dependabot_updates.file_with(entry) if whole_file else entry)
+    return dependabot_updates.entry_lines(ECOSYSTEM, where, ENTRY_GAPS)
 
 
 def _covers(document: workflow_document.Document, entry: dict[str, Node], directory: str) -> bool:

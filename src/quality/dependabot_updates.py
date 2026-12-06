@@ -4,7 +4,7 @@ dependency in one group, and keeps them out of any cooldown; the finding names w
 reader of an entry for another ecosystem: `fleet-source` judges the `uv` entry with it."""
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -41,11 +41,15 @@ NOT_EVERY_DAY = Gap(
     "replace its schedule, or add it where it has none",
     ("schedule:", f"{INDENT}interval: {CRON_INTERVAL}", f'{INDENT}cronjob: "{CRONJOB}"'),
 )
-NOT_GROUPED = Gap(
-    f"has no one group of {DEPENDENCIES}",
-    "put the quality group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
-    ("groups:", f"{INDENT}quality:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{DEPENDENCIES}"'),
-)
+
+
+def group_gap(fact: str, group_name: str, pattern: str) -> Gap:
+    """What an entry lacks when no first group holds `pattern`: the group `group_name` of it."""
+    return Gap(
+        fact,
+        f"put the {group_name} group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
+        ("groups:", f"{INDENT}{group_name}:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{pattern}"'),
+    )
 
 
 def cooldown_gap(dependencies: str) -> Gap:
@@ -56,9 +60,9 @@ def cooldown_gap(dependencies: str) -> Gap:
     )
 
 
-IN_COOLDOWN = cooldown_gap(DEPENDENCIES)
-ENTRY_HEAD = (f"- package-ecosystem: {ECOSYSTEM}", f"{INDENT}directory: /")
-ENTRY = (*ENTRY_HEAD, *(f"{INDENT}{line}" for gap in (NOT_EVERY_DAY, NOT_GROUPED) for line in gap.lines))
+def entry_lines(ecosystem: str, where: tuple[str, ...], gaps: tuple[Gap, ...]) -> tuple[str, ...]:
+    """The lines of one entry of `updates`: its ecosystem, the lines that say where it applies and the lines of each gap."""
+    return (f"- package-ecosystem: {ecosystem}", *(f"{INDENT}{line}" for line in (*where, *(line for gap in gaps for line in gap.lines))))
 
 
 def file_with(entry: tuple[str, ...]) -> tuple[str, ...]:
@@ -66,7 +70,9 @@ def file_with(entry: tuple[str, ...]) -> tuple[str, ...]:
     return ("version: 2", "updates:", *(f"{INDENT}{line}" for line in entry))
 
 
-FILE = file_with(ENTRY)
+NOT_GROUPED = group_gap(f"has no one group of {DEPENDENCIES}", "quality", DEPENDENCIES)
+IN_COOLDOWN = cooldown_gap(DEPENDENCIES)
+ENTRY = entry_lines(ECOSYSTEM, ("directory: /",), (NOT_EVERY_DAY, NOT_GROUPED))
 
 
 def matches(pattern: str, name: str) -> bool:
@@ -172,8 +178,24 @@ def entries(document: workflow_document.Document, name: str, ecosystem: str) -> 
             yield workflow_document.line_of(node), entry
 
 
-def finding(rule: Rule, fact: str, line: int | None, label: str, lines: tuple[str, ...]) -> Finding:
-    return Finding(rule, DEPENDABOT_CONFIG, line, fact, Example(label, lines), event=FindingEvent.MISSING)
+def tracked_text(root: Path, tracked: Sequence[str]) -> str | None:
+    """The text of the tracked `.github/dependabot.yml`, None where none is tracked; `.yaml` is not read."""
+    return checkout.judged(repository.read_text, root, DEPENDABOT_CONFIG) if DEPENDABOT_CONFIG in tracked else None
+
+
+def missing_file(rule: Rule, entry: tuple[str, ...], reference: str = "") -> Finding:
+    """The finding for a repository with no tracked `.github/dependabot.yml`, its fix the file holding the entry."""
+    return Finding(
+        rule, DEPENDABOT_CONFIG, None, f"no tracked {DEPENDABOT_CONFIG}",
+        Example(f"create and commit {DEPENDABOT_CONFIG} like this{reference}", file_with(entry)), event=FindingEvent.MISSING,
+    )
+
+
+def missing_entry(rule: Rule, fact: str, entry: tuple[str, ...], reference: str = "") -> Finding:
+    """The finding for a file with no entry for the ecosystem or the directory, its fix the entry."""
+    return Finding(
+        rule, DEPENDABOT_CONFIG, None, fact, Example(f"add this entry under updates in {DEPENDABOT_CONFIG}{reference}", entry), event=FindingEvent.MISSING
+    )
 
 
 def gaps_finding(rule: Rule, ecosystem: str, line: int, gaps: list[Gap], reference: str = "") -> Finding:
@@ -190,11 +212,11 @@ def gaps_finding(rule: Rule, ecosystem: str, line: int, gaps: list[Gap], referen
 def _judged(text: str | None) -> Finding | None:
     """The finding a repository's `.github/dependabot.yml` text earns, None when its `github-actions` entries are right."""
     if text is None:
-        return finding(RULE, f"no tracked {DEPENDABOT_CONFIG}", None, f"create and commit {DEPENDABOT_CONFIG} like this", FILE)
+        return missing_file(RULE, ENTRY)
     document = workflow_document.composed(DEPENDABOT_CONFIG, text)
     found = list(entries(document, DEPENDABOT_CONFIG, ECOSYSTEM))
     if not found:
-        return finding(RULE, f"no {ECOSYSTEM} entry", None, f"add this entry under updates in {DEPENDABOT_CONFIG}", ENTRY)
+        return missing_entry(RULE, f"no {ECOSYSTEM} entry", ENTRY)
     for line, entry in found:
         gaps = _gaps(document, DEPENDABOT_CONFIG, entry)
         if gaps:
@@ -202,7 +224,7 @@ def _judged(text: str | None) -> Finding | None:
     return None
 
 
-def check_dependabot_updates(root: Path, tracked: list[str]) -> RuleResult:
+def check_dependabot_updates(root: Path, tracked: Sequence[str]) -> RuleResult:
     """The `.github/dependabot.yml` of a repository whose workflows call quality's gate or install action pinned, judged;
     the extent is 1 for such a repository, 0 for any other."""
     workflows = gate_calls.read_workflows(root, tracked)
@@ -210,6 +232,5 @@ def check_dependabot_updates(root: Path, tracked: list[str]) -> RuleResult:
         raise workflow_document.unreadable(name, "the workflow cannot be read, so its calls to quality are unknown")
     if not any(call.ref is not None for call in (*workflows.gate, *workflows.install)):
         return RuleResult([], 0, False)
-    text = checkout.judged(repository.read_text, root, DEPENDABOT_CONFIG) if DEPENDABOT_CONFIG in tracked else None
-    finding = _judged(text)
+    finding = _judged(tracked_text(root, tracked))
     return RuleResult([] if finding is None else [finding], 1, False)
