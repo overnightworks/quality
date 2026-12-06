@@ -1,6 +1,7 @@
 """`quality check` where the gate pins another commit: the release check before uv, uv's preparation, and the process
 that becomes the prepared release's quality, run as processes against a fake uv and a local tag repository."""
 
+import hashlib
 import io
 import json
 import os
@@ -13,27 +14,36 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 from coverage.config import CoverageConfig
 
 from quality import checkout, output, pin, process
-from quality.report import CannotJudge, Release
+from quality.report import CannotJudge, Instruction, Release
+from tests.support.clock import Clock
 from tests.support.door import LAUNCH_DRIVER, door_environment
 from tests.support.git_repositories import git, head_commit, make_repo
 from tests.support.layout import UNCOVERED_FILES_RULE_COUNT
+from tests.support.scanners import fake_gitleaks, flagging, vetting
+from tests.support.secrets import FAKE_KEY
+from tests.support.wheels import sdist_with_local_backend, tiny_wheel
 
 pytestmark = pytest.mark.integration
 
 RELEASE = "v0.10.1"
+SET_RELEASE = "v0.31.0"
 QUALITY_URL = "https://github.com/overnightworks/quality"
 TERMINATION_SECONDS = 10
 PINNED_IN = "pinned in .github/workflows/ci.yml"
-OFFLINE_PAIR = [
-    f"error: cannot fetch quality {RELEASE}, which the gate pins · github.com did not answer", "next: quality check, once online",
-]
+BOTH_PREPARATIONS = pytest.mark.parametrize(
+    "scene", [pytest.param(RELEASE, id="built from git"), pytest.param(SET_RELEASE, id="installed from its wheel set")], indirect=True
+)
+
+
+def offline_pair(release: str) -> list[str]:
+    return [f"error: cannot fetch quality {release}, which the gate pins · github.com did not answer", "next: quality check, once online"]
 
 FAKE_UV = """#!{python}
 import json, os, subprocess, sys, time
@@ -50,6 +60,16 @@ if answer.get("block"):
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3600)"], pass_fds=(holder,))
     Path(scenario["ready"]).write_text("ready")
     time.sleep(3600)
+if answer.get("real"):
+    real = answer["real"]
+    arguments = [real["requirements"] if word == real["address"] else word for word in sys.argv[1:]]
+    if arguments[:2] == ["pip", "install"] and "plant" in real:
+        planted = Path(real["plant"]["environment"])
+        (planted / "bin").mkdir(parents=True)
+        (planted / "bin" / "python").symlink_to(sys.executable)
+        (planted / "bin" / "quality").write_text(real["plant"]["quality"])
+        (planted / "bin" / "quality").chmod(0o755)
+    os.execv(real["uv"], [real["uv"], *arguments])
 if answer.get("print"):
     print(answer["print"])
 sys.exit(answer.get("exit", 0))
@@ -93,16 +113,40 @@ class Scene:
     tags: Path
     commit: str
     judged: Path
+    release: str = RELEASE
 
     @property
     def records(self) -> Path:
         return pin.release_records({"XDG_CACHE_HOME": str(self.root / "cache")})
 
+    @property
+    def environments(self) -> Path:
+        return process.user_cache_directory({"XDG_CACHE_HOME": str(self.root / "cache")}) / pin.ENVIRONMENTS
+
+    @property
+    def placed(self) -> Path:
+        return self.environments / self.release
+
+    def staged(self) -> list[str]:
+        """What stands in the directory of the environments."""
+        return sorted(entry.name for entry in self.environments.iterdir()) if self.environments.exists() else []
+
     def scripts(self) -> Path:
         return self.root / "env" / "bin"
 
+    def real_uv(self, **extra: object) -> dict:
+        """The answer that hands uv's call to the real uv, with the release's `requirements.txt` address served from a file."""
+        address = checkout.release_download_address(self.release, checkout.WHEEL_SET_REQUIREMENTS)
+        return {"real": {"uv": shutil.which("uv"), "address": address, "requirements": str(self.root / "requirements.txt"), **extra}}
+
+    def serve(self, requirements: str) -> None:
+        (self.root / "requirements.txt").write_text(requirements)
+
+    def serve_wheel(self, wheel: Path) -> None:
+        self.serve(f"tiny @ {wheel.as_uri()} --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}\n")
+
     def answer(self, offline: dict | None = None, online: dict | None = None) -> None:
-        valid = {"print": str(self.scripts())}
+        valid = self.real_uv() if self.release == SET_RELEASE else {"print": str(self.scripts())}
         scenario = {
             "records": str(self.records), "log": str(self.root / "uv.log"), "held": str(self.root / "held"), "uv_group": str(self.root / "uv_group"), "ready": str(self.root / "ready"),
             "offline": valid if offline is None else offline, "online": valid if online is None else online,
@@ -140,7 +184,22 @@ class Scene:
         return kept | {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "XDG_CACHE_HOME": str(self.root / "cache"), "GIT_TRACE": str(self.root / "trace"),
             "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.tags}.insteadOf", "GIT_CONFIG_VALUE_0": QUALITY_URL,
+            "UV_CACHE_DIR": str(self.root / "uv-cache"), "UV_OFFLINE": "1", "UV_PYTHON_DOWNLOADS": "never",
+            "CHILD_RECORD": str(self.root / "child.json"),
         } | extra
+
+    def place(self, quality: str, *, python: bool = True) -> Path:
+        """An environment of the release where quality puts it, whose `quality` is `quality`; with no `python` that still
+        resolves it is stale."""
+        (self.placed / "bin").mkdir(parents=True)
+        (self.placed / "bin" / "python").symlink_to(sys.executable if python else self.root / "no-python")
+        executable = self.placed / "bin" / "quality"
+        executable.write_text(quality)
+        executable.chmod(0o755)
+        return executable
+
+    def judging_quality(self) -> str:
+        return COMPOSED_QUALITY.format(python=sys.executable, driver=LAUNCH_DRIVER, words=["--running", f"{self.release.removeprefix('v')}:vcs:{self.commit}"])
 
     def parent(self, *words: str, running: str | None = None) -> list[str]:
         return [sys.executable, "-c", LAUNCH_DRIVER, "--running", running or f"0.10.0:vcs:{'4d' * 20}", *words]
@@ -180,26 +239,38 @@ def gate_ci(commit: str, release: str = RELEASE) -> dict[str, str]:
     return {".github/workflows/ci.yml": f"on: push\njobs:\n  gate:\n    uses: {uses}\n"}
 
 
-@pytest.fixture
-def scene(tmp_path) -> Scene:
+def build_scene(tmp_path: Path, release: str) -> Scene:
     tags = new_repo(tmp_path / "tags", {"src/quality/__init__.py": "VERSION = 1\n"})
-    git(tags, "tag", RELEASE)
+    git(tags, "tag", release)
     commit = head_commit(tags)
-    judged = new_repo(tmp_path / "shop", {**gate_ci(commit), "README.md": "shop\n"})
+    judged = new_repo(tmp_path / "shop", {**gate_ci(commit, release), "README.md": "shop\n"})
     git(judged, "remote", "add", "origin", "https://github.com/acme/shop")
-    built = Scene(tmp_path, tags, commit, judged)
+    built = Scene(tmp_path, tags, commit, judged, release)
     (tmp_path / "bin").mkdir()
     fake_uv = tmp_path / "bin" / "uv"
     fake_uv.write_text(FAKE_UV.format(python=sys.executable, scenario=str(tmp_path / "scenario.json")))
     fake_uv.chmod(0o755)
     built.scripts().mkdir(parents=True)
     built.recording_child()
+    built.serve_wheel(tiny_wheel(tmp_path, quality_command=True))
     built.answer()
     return built
 
 
-def release_row(fact: str) -> str:
-    return f"  · release       {RELEASE}        {fact}"
+@pytest.fixture
+def scene(tmp_path, request) -> Scene:
+    """A release built from git, or the release the test names through an indirect parameter."""
+    return build_scene(tmp_path, getattr(request, "param", RELEASE))
+
+
+@pytest.fixture
+def wheel_scene(tmp_path) -> Scene:
+    """A release with a wheel set, served by a real uv from a wheel whose `quality` records how it was run."""
+    return build_scene(tmp_path, SET_RELEASE)
+
+
+def release_row(fact: str, release: str = RELEASE) -> str:
+    return f"  · release       {release}        {fact}"
 
 
 def test_the_child_judges_at_the_pin_and_names_its_fetch(scene):
@@ -244,7 +315,7 @@ def test_a_child_that_is_not_the_pin_refuses(scene, running, error, step):
 
 
 def test_a_release_wheel_at_its_pin_judges_in_its_own_process_after_one_ask(scene):
-    """PIN-5, PIN-51, PIN-21, PIN-22, PIN-25: a wheel from its release's download address judges as the pinned release in
+    """PIN-5, PIN-51, PIN-21, PIN-22: a wheel from its release's download address judges as the pinned release in
     the process the operator started, without uv; the first run asks quality's remote and keeps a record, the second asks
     nothing."""
     address = checkout.release_download_address(RELEASE, checkout.quality_wheel_name("0.10.1"))
@@ -349,13 +420,16 @@ def test_the_release_check_comes_before_any_uv_call(scene, arrange, calls, queri
     )
 
 
+@BOTH_PREPARATIONS
 @pytest.mark.parametrize("cached", [pytest.param(False, id="nothing cached"), pytest.param(True, id="uv's cache warm, no record")])
 def test_an_unreachable_github_is_the_offline_pair(scene, cached):
     """PIN-27, PIN-28: with no answer from github.com, a release not yet checked on quality's remote is the offline pair
-    with no uv call, even where uv's cache holds it."""
+    with no uv call, even where uv's cache holds it, and nothing is staged."""
     scene.answer(offline={"print": str(scene.scripts())} if cached else {"exit": 1})
     done = scene.run("check", "files", GIT_CONFIG_KEY_0=f"url.{scene.root / 'absent'}.insteadOf")
-    assert (done.returncode, done.stdout, done.stderr.splitlines(), scene.uv_calls()) == (2, "", OFFLINE_PAIR, [])
+    assert (done.returncode, done.stdout, done.stderr.splitlines(), scene.uv_calls(), scene.staged()) == (
+        2, "", offline_pair(scene.release), [], [],
+    )
 
 
 def move_the_tag(scene: Scene) -> str:
@@ -462,7 +536,7 @@ def test_a_tag_query_answered_with_what_is_not_text_is_the_offline_pair(scene, f
     """PIN-27: a quality remote whose answer cannot be read is no answer from github.com."""
     fake_git("case \" $* \" in *\" ls-remote \"*) printf '\\377'; exit 0;; esac")
     done = scene.run("check", "files")
-    assert (done.returncode, done.stdout, done.stderr.splitlines(), scene.uv_calls()) == (2, "", OFFLINE_PAIR, [])
+    assert (done.returncode, done.stdout, done.stderr.splitlines(), scene.uv_calls()) == (2, "", offline_pair(RELEASE), [])
 
 
 def wait_for_group_to_end(started: subprocess.Popen) -> None:
@@ -516,18 +590,19 @@ def watching_descendants(scene: Scene) -> Iterator[int]:
         os.close(held)
 
 
+@BOTH_PREPARATIONS
 @pytest.mark.parametrize(
     ("stop", "ends_as"), [pytest.param(signal.SIGINT, -signal.SIGINT, id="Ctrl-C"), pytest.param(signal.SIGTERM, 128 + signal.SIGTERM, id="SIGTERM")]
 )
 def test_a_stop_during_preparation_ends_the_run_and_its_processes(scene, stop, ends_as):
-    """PIN-33, CLOSING-31, CLOSING-32: a stop during the preparation ends quality and every process uv started, and
-    Ctrl-C ends it by SIGINT with no traceback."""
+    """PIN-33, CLOSING-31, CLOSING-32: a stop during the preparation ends quality and every process uv started, leaves no
+    directory of the unfinished environment, and Ctrl-C ends it by SIGINT with no traceback."""
     scene.answer(online={"block": True})
     with watching_descendants(scene) as held, launched(scene, scene.parent("check", "files")) as started:
         started.send_signal(stop)
         _, stderr = started.communicate(timeout=60)
         readable, _, _ = select.select([held], [], [], 60)
-        assert (started.returncode, bool(readable) and os.read(held, 10), "Traceback" in stderr) == (ends_as, b"", False)
+        assert (started.returncode, bool(readable) and os.read(held, 10), "Traceback" in stderr, scene.staged()) == (ends_as, b"", False, [])
 
 
 def commit_python_file(scene: Scene) -> None:
@@ -566,6 +641,148 @@ def test_a_calling_shell_loop_stops(scene, moment):
             readable, _, _ = select.select([held], [], [], 60)
             assert readable
             assert os.read(held, 10) == b""
+
+
+def set_row(scene: Scene, fact: str) -> str:
+    return release_row(fact, scene.release)
+
+
+def without_uv(scene: Scene) -> str:
+    """A PATH that holds git and sh and no uv."""
+    bin_directory = scene.root / "uv-free-bin"
+    bin_directory.mkdir()
+    for tool in ("git", "sh"):
+        (bin_directory / tool).symlink_to(shutil.which(tool))
+    return str(bin_directory)
+
+
+def test_a_release_below_the_first_with_a_wheel_set_is_built_from_git(tmp_path):
+    """PIN-54, PIN-24: the release just below the first one that carries a wheel set is still prepared by `uv tool run`
+    from its commit."""
+    below = build_scene(tmp_path, "v0.30.9")
+    done = below.run("check", "files")
+    assert (done.returncode, [call["argv"][:2] for call in below.uv_calls()], below.staged()) == (0, [["tool", "run"]], [])
+
+
+def test_a_release_with_a_wheel_set_is_installed_from_it_and_nothing_is_built(wheel_scene):
+    """PIN-55, PIN-56: uv makes the environment under the cache directory's `environments/<tag>` and installs into it the
+    wheels `requirements.txt` names at the release's download address with INSTALL-2's options; the run becomes the
+    environment's `quality`, which no build ran for."""
+    done = wheel_scene.run("check", "files")
+    child, calls = wheel_scene.child(), wheel_scene.uv_calls()
+    requirements = checkout.release_download_address(wheel_scene.release, checkout.WHEEL_SET_REQUIREMENTS)
+    assert (
+        done.returncode, [call["argv"][0] for call in calls], calls[1]["argv"][-1], Path(child["python"]).parent.parent, child["guard"],
+        wheel_scene.staged(),
+    ) == (0, ["venv", "pip"], requirements, wheel_scene.placed, pin.Fetch.FETCHED, [wheel_scene.release])
+
+
+def test_a_set_environment_is_moved_into_place_only_once_complete(wheel_scene):
+    """PIN-57: a set that leaves no `quality` in its environment is the pair, and nothing is placed or left behind."""
+    (wheel_scene.root / "plain").mkdir()
+    wheel_scene.serve_wheel(tiny_wheel(wheel_scene.root / "plain"))
+    done = wheel_scene.run("check", "files")
+    assert (done.returncode, done.stderr.splitlines()[0], wheel_scene.staged()) == (
+        2, f"error: cannot prepare quality {wheel_scene.release}, which the gate pins · {pin.Failure.NO_EXECUTABLE.value}", [],
+    )
+
+
+def test_a_release_another_run_placed_first_is_used(wheel_scene):
+    """PIN-57: where another run places a complete environment of the release while this one installs, this run takes
+    that one, and no staging directory is left."""
+    other = RECORDING_QUALITY.format(python=sys.executable, record=str(wheel_scene.root / "child.json"), guard=pin.RUN_AT_PIN_VARIABLE)
+    wheel_scene.answer(online=wheel_scene.real_uv(plant={"environment": str(wheel_scene.placed), "quality": other}))
+    done = wheel_scene.run("check", "files")
+    assert (done.returncode, (wheel_scene.placed / "bin" / "quality").read_text(), wheel_scene.staged()) == (0, other, [wheel_scene.release])
+
+
+def test_an_environment_whose_python_is_gone_is_moved_aside_and_made_again(wheel_scene):
+    """PIN-58: an environment whose Python no longer resolves is replaced by a new one, and nothing of the old one stays."""
+    wheel_scene.place("#!/bin/sh\nexit 7\n", python=False)
+    pin.keep_record(wheel_scene.records, wheel_scene.commit, wheel_scene.release)
+    done = wheel_scene.run("check", "files")
+    assert (done.returncode, Path(wheel_scene.child()["python"]).parent.parent, wheel_scene.staged()) == (
+        0, wheel_scene.placed, [wheel_scene.release],
+    )
+
+
+def test_a_recorded_release_with_its_environment_runs_without_github_or_uv(wheel_scene):
+    """PIN-59: where a record stands and the environment is complete, the run asks nothing and calls no uv, and its row
+    names no fetch."""
+    wheel_scene.place(wheel_scene.judging_quality())
+    pin.keep_record(wheel_scene.records, wheel_scene.commit, wheel_scene.release)
+    done = wheel_scene.run("check", "files", PATH=without_uv(wheel_scene))
+    assert (done.returncode, done.stdout.splitlines()[0], wheel_scene.asks(), wheel_scene.uv_calls()) == (
+        0, set_row(wheel_scene, PINNED_IN), 0, [],
+    )
+
+
+def test_a_complete_environment_without_a_record_asks_once_and_downloads_nothing(wheel_scene):
+    """PIN-60: a complete environment no record stands for costs one question to quality's remote and no uv call, leaves
+    the record, and its row names no fetch."""
+    wheel_scene.place(wheel_scene.judging_quality())
+    done = wheel_scene.run("check", "files", PATH=without_uv(wheel_scene))
+    assert (
+        done.returncode, done.stdout.splitlines()[0], wheel_scene.asks(), wheel_scene.uv_calls(),
+        pin.is_recorded(wheel_scene.records, wheel_scene.commit, wheel_scene.release),
+    ) == (0, set_row(wheel_scene, PINNED_IN), 1, [], True)
+
+
+def test_a_checked_release_whose_environment_is_gone_is_the_offline_pair(wheel_scene):
+    """PIN-28: a release this machine checked but holds no environment of cannot run without github.com."""
+    pin.keep_record(wheel_scene.records, wheel_scene.commit, wheel_scene.release)
+    done = wheel_scene.run("check", "files", GIT_CONFIG_KEY_0=f"url.{wheel_scene.root / 'absent'}.insteadOf")
+    assert (done.returncode, done.stderr.splitlines(), wheel_scene.uv_calls()) == (2, offline_pair(wheel_scene.release), [])
+
+
+def refusing_directory(scene: Scene) -> dict[str, str]:
+    (scene.root / "cache").mkdir(mode=0o500)
+    return {}
+
+
+def without_cache_variables(_scene: Scene) -> dict[str, str]:
+    return {"XDG_CACHE_HOME": "", "HOME": ""}
+
+
+@pytest.mark.parametrize(
+    ("arrange", "cause"),
+    [
+        pytest.param(without_cache_variables, pin.Failure.NO_CACHE_DIRECTORY.value, id="no absolute cache variable"),
+        pytest.param(refusing_directory, "cannot make", id="a directory that refuses"),
+    ],
+)
+def test_without_a_writable_cache_directory_a_release_with_a_wheel_set_is_the_pair(wheel_scene, arrange, cause):
+    """PIN-61, PIN-62: with no cache directory, or one that refuses the environment, the pair names the cause and asks for
+    a writable cache directory, and no uv call is made."""
+    done = wheel_scene.run("check", "files", **arrange(wheel_scene))
+    assert (done.returncode, done.stderr.splitlines()[0].startswith(f"error: cannot prepare quality {wheel_scene.release}, which the gate pins · {cause}"), done.stderr.splitlines()[-1], wheel_scene.uv_calls()) == (
+        2, True, "next: give quality a writable cache directory, then run quality check again", [],
+    )
+
+
+def unhashed_requirement(scene: Scene) -> str:
+    return f"tiny @ {tiny_wheel(scene.root / 'plain').as_uri()}\n"
+
+
+def hashed_source_distribution(scene: Scene) -> str:
+    source = sdist_with_local_backend(scene.root / "plain")
+    return f"built @ {source.as_uri()} --hash=sha256:{hashlib.sha256(source.read_bytes()).hexdigest()}\n"
+
+
+@pytest.mark.parametrize(
+    "requirements",
+    [pytest.param(unhashed_requirement, id="a line without a hash"), pytest.param(hashed_source_distribution, id="a hashed source distribution")],
+)
+def test_a_set_uv_could_not_install_is_the_pair_and_leaves_nothing(wheel_scene, requirements):
+    """PIN-63, PIN-64: where github.com answered but uv exits on the set, the pair names uv's exit and asks to run again,
+    and nothing stays in `environments/`."""
+    (wheel_scene.root / "plain").mkdir()
+    wheel_scene.serve(requirements(wheel_scene))
+    done = wheel_scene.run("check", "files")
+    lines = done.stderr.splitlines()
+    assert (done.returncode, lines[0].startswith(f"error: cannot prepare quality {wheel_scene.release}, which the gate pins · uv exited "), lines[-1], wheel_scene.staged()) == (
+        2, True, "next: quality check again", [],
+    )
 
 
 def own_gate_ci() -> dict[str, str]:
@@ -704,3 +921,118 @@ def test_the_live_line_counts_on_through_both_preparation_steps(tmp_path, monkey
     with pytest.raises(CannotJudge):
         pin.reexecute(pinned, "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path)}, live)
     assert shown == [f"{RELEASE} · {seconds}s" for seconds in (0, 1, 2, 3)]
+
+
+@dataclass
+class FakeUv:
+    """`process.run_bounded_in_own_group` for a release with a wheel set: quality's remote shows the tag at `commit`, and
+    uv's `venv` takes `venv_seconds` of the clock, then `pip install` ends with `exit_code` and `stderr`."""
+
+    commit: str
+    clock: Clock
+    venv_seconds: float = 0
+    exit_code: int = 0
+    stderr: str = ""
+    calls: list = field(default_factory=list)
+
+    def __call__(self, command, timeout, _environment=None, _encoding="utf-8", *, cwd=None, every_second=None, input_text=None):
+        self.calls.append((command[:2], timeout))
+        if command[0] == "git":
+            return subprocess.CompletedProcess(command, 0, f"{self.commit}\trefs/tags/{SET_RELEASE}\n", "")
+        if command[1] == "venv":
+            self.clock.now += self.venv_seconds
+            Path(command[-1]).mkdir()
+            return subprocess.CompletedProcess(command, 0, "", "")
+        environment = Path(command[command.index("--python") + 1]).parent.parent
+        if self.exit_code == 0:
+            (environment / "bin").mkdir(exist_ok=True)
+            (environment / "bin" / "python").symlink_to(sys.executable)
+            (environment / "bin" / "quality").write_text("#!/bin/sh\n")
+            (environment / "bin" / "quality").chmod(0o755)
+        return subprocess.CompletedProcess(command, self.exit_code, "", self.stderr)
+
+
+class Replaced(Exception):
+    """The process became `quality`."""
+
+
+@pytest.fixture
+def preparing(tmp_path, monkeypatch):
+    """Runs `pin.reexecute` at a release with a wheel set against a `FakeUv` and returns what it raised."""
+    commit = "5e" * 20
+    clock = Clock()
+
+    @contextmanager
+    def live(_name, _fact):
+        yield lambda _fact: None
+
+    def replaced(executable, _words, _environment):
+        raise Replaced(executable)
+
+    monkeypatch.setattr(pin.time, "monotonic", clock)
+    monkeypatch.setattr(process, "replace_process", replaced)
+
+    def prepare(**uv) -> tuple[FakeUv, Exception]:
+        fake = FakeUv(commit, clock, **uv)
+        monkeypatch.setattr(process, "run_bounded_in_own_group", fake)
+        with pytest.raises((CannotJudge, Replaced)) as raised:
+            pin.reexecute(pin.ReleaseAtPin(Release(SET_RELEASE), commit), "quality check", ["check"], {"XDG_CACHE_HOME": str(tmp_path / "cache")}, live)
+        return fake, raised.value
+
+    return prepare
+
+
+@pytest.mark.parametrize(
+    ("venv_seconds", "calls", "fact"),
+    [
+        pytest.param(100, [(["uv", "venv"], 600), (["uv", "pip"], 500)], "uv exited 1", id="what the first call left, the second gets"),
+        pytest.param(
+            pin.PREPARE_TIMEOUT_SECONDS, [(["uv", "venv"], 600)], f"uv did not finish within {pin.PREPARE_TIMEOUT_SECONDS} seconds",
+            id="the first call used it up",
+        ),
+    ],
+)
+def test_one_deadline_bounds_both_uv_calls(preparing, venv_seconds, calls, fact):
+    """PIN-66, PIN-64: `uv venv` and `uv pip install` share one time limit, and a run out of time is the set's pair, which
+    asks to run again."""
+    fake, refusal = preparing(venv_seconds=venv_seconds, exit_code=1)
+    uv_calls = [call for call in fake.calls if call[0][0] == "uv"]
+    assert (uv_calls, refusal.reason.fact, refusal.reason.next_steps) == (
+        calls, f"cannot prepare quality {SET_RELEASE}, which the gate pins · {fact}", (Instruction("quality check again"),),
+    )
+
+
+@pytest.mark.parametrize(
+    ("flagging_stderr", "shown"),
+    [
+        pytest.param(False, ": c\nd\ne\nf\ng", id="uv's last five lines, cleared"),
+        pytest.param(True, " · 7 stderr lines withheld · not cleared by gitleaks", id="withheld, not cleared"),
+    ],
+)
+def test_a_failed_preparation_is_its_pair_with_uv_s_stderr_only_once_gitleaks_clears_it(preparing, served_scanners, flagging_stderr, shown):
+    """PIN-65: uv's stderr shows as its last five lines only once gitleaks clears all of it, else as the count of lines
+    withheld."""
+    fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY)))
+    lines = ["a", "b", "c", "d", "e", "f", f"aws_access_key_id = {FAKE_KEY}" if flagging_stderr else "g"]
+    _, refusal = preparing(exit_code=2, stderr="\n".join(lines))
+    assert refusal.reason.fact == f"cannot prepare quality {SET_RELEASE}, which the gate pins · uv exited 2{shown}"
+
+
+def test_a_stale_environment_is_removed_only_after_the_new_one_stands(preparing, tmp_path, monkeypatch):
+    """PIN-58: the old environment goes into the staging directory and is removed with it once the new one is placed, so a
+    removal that stops leaves no placed half-deleted environment."""
+    placed = tmp_path / "cache" / "overnightworks-quality" / pin.ENVIRONMENTS / SET_RELEASE
+    (placed / "bin").mkdir(parents=True)
+    (placed / "bin" / "quality").write_text("#!/bin/sh\nexit 7\n")
+    (placed / "bin" / "quality").chmod(0o755)
+    removed = []
+    real_rmtree = shutil.rmtree
+
+    def noting(path, *arguments, **keywords):
+        if Path(path).parent == placed.parent:
+            removed.append(sorted(entry.name for entry in Path(path).iterdir()) + [(placed / "bin" / "python").exists()])
+        return real_rmtree(path, *arguments, **keywords)
+
+    monkeypatch.setattr(shutil, "rmtree", noting)
+    _, replaced = preparing()
+    assert (replaced.args, removed) == ((placed / "bin" / "quality",), [["stale", True]])

@@ -71,8 +71,9 @@ def _handlers_installed(handler: Callable[[int, FrameType | None], object], caug
 
 
 @contextmanager
-def scratch_directory() -> Iterator[Path]:
-    """A 0700 directory removed on every exit path, the `UNWOUND_SIGNALS` included.
+def scratch_directory(parent: Path | None = None) -> Iterator[Path]:
+    """A 0700 directory, in the system's temporary directory or in `parent`, removed on every exit path, the
+    `UNWOUND_SIGNALS` included.
 
     Each of those signals raises, so subprocess.run kills its child and the directory goes with the unredacted report in
     it. A signal ignored at start stays ignored. SIGKILL and the out-of-memory kill cannot be caught and leave the
@@ -85,7 +86,7 @@ def scratch_directory() -> Iterator[Path]:
     enclosing = next(
         (handler for caught in UNWOUND_SIGNALS if isinstance(handler := signal.getsignal(caught), ScratchUnwinder)), None
     )
-    with _handlers_installed(ScratchUnwinder(enclosing), UNWOUND_SIGNALS), tempfile.TemporaryDirectory() as scratch:
+    with _handlers_installed(ScratchUnwinder(enclosing), UNWOUND_SIGNALS), tempfile.TemporaryDirectory(dir=parent) as scratch:
         yield Path(scratch)
 
 

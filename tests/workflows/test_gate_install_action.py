@@ -1,19 +1,18 @@
 import hashlib
-import io
 import os
 import re
+import shlex
 import shutil
 import sys
-import tarfile
 import tomllib
-import zipfile
 from pathlib import Path
 
 import pytest
 from packaging.specifiers import SpecifierSet
 from verify_release import RELEASE_TAG, install_action_releases
 
-from quality import checkout, scanners
+from quality import checkout, pin, scanners
+from tests.support.wheels import sdist_with_local_backend, tiny_wheel
 from tests.support.workflow_steps import (
     INSTALL_ACTION,
     INSTALL_ACTION_JOB,
@@ -133,47 +132,6 @@ def test_a_source_other_than_release_or_checkout_is_refused_before_anything_is_i
     assert done.stderr == (f"Refused: from is {source}, not release or checkout.\n" if refused else "")
 
 
-def tiny_wheel(directory: Path) -> Path:
-    """A wheel that asks for a distribution nothing provides, so installing it without its dependencies is the proof."""
-    wheel = directory / "tiny-1.0-py3-none-any.whl"
-    with zipfile.ZipFile(wheel, "w") as archive:
-        archive.writestr("tiny.py", "ANSWER = 1\n")
-        archive.writestr("tiny-1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: tiny\nVersion: 1.0\nRequires-Dist: absent-distribution\n")
-        archive.writestr("tiny-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
-        archive.writestr("tiny-1.0.dist-info/RECORD", "")
-    return wheel
-
-
-def sdist_with_local_backend(directory: Path) -> Path:
-    """A source distribution whose in-tree build backend needs no network, so building it succeeds offline unless the
-    install forbids builds."""
-    backend = (
-        "import zipfile\n"
-        "def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):\n"
-        "    name = 'built-1.0-py3-none-any.whl'\n"
-        "    with zipfile.ZipFile(wheel_directory + '/' + name, 'w') as archive:\n"
-        "        archive.writestr('built.py', 'ANSWER = 1\\n')\n"
-        "        archive.writestr('built-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\\nName: built\\nVersion: 1.0\\n')\n"
-        "        archive.writestr('built-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')\n"
-        "        archive.writestr('built-1.0.dist-info/RECORD', '')\n"
-        "    return name\n"
-        "def get_requires_for_build_wheel(config_settings=None):\n"
-        "    return []\n"
-    )
-    files = {
-        "built-1.0/pyproject.toml": '[project]\nname = "built"\nversion = "1.0"\n[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n',
-        "built-1.0/backend.py": backend,
-    }
-    source = directory / "built-1.0.tar.gz"
-    with tarfile.open(source, "w:gz") as archive:
-        for name, text in files.items():
-            data = text.encode()
-            member = tarfile.TarInfo(name)
-            member.size = len(data)
-            archive.addfile(member, io.BytesIO(data))
-    return source
-
-
 CALLER_CONFIGURATION = {
     "a uv.toml": ("uv.toml", f'required-version = "{UNSATISFIABLE_UV}"\n'),
     "a pyproject.toml tool.uv table": ("pyproject.toml", f'[project]\nname = "caller"\nversion = "0"\n[tool.uv]\nrequired-version = "{UNSATISFIABLE_UV}"\n'),
@@ -261,7 +219,22 @@ def test_the_release_names_its_requirements_at_the_address_the_gate_repository_s
     release.serve("tiny @ {wheel} --hash=sha256:{digest}\n")
     release.install()
     named = install_action_releases(INSTALL_ACTION.read_text(encoding="utf-8"))
-    assert release.addresses() == [checkout.release_download_address(named[0], "requirements.txt")]
+    assert release.addresses() == [checkout.release_download_address(named[0], checkout.WHEEL_SET_REQUIREMENTS)]
+
+
+def options_after(words: list[str], subcommand: list[str]) -> list[str]:
+    """The options among the words that follow `subcommand` in `words`."""
+    at = next(place for place in range(len(words)) if words[place : place + len(subcommand)] == subcommand)
+    return [word for word in words[at + len(subcommand) :] if word.startswith("--")]
+
+
+def test_the_action_and_the_machine_preparation_install_a_set_with_the_same_words(action):
+    """PIN-55, INSTALL-2: the options of the install in CI and on a machine are the same, each from its own owner; uv's
+    `--no-config` stands before the subcommand and is no option of the install."""
+    script = step_script(action, INSTALL_ACTION_JOB, RELEASE_STEP)
+    action_install = next(line for line in script.splitlines() if " pip install " in line)
+    _, machine_install = pin.wheel_set_commands("v0.34.0", Path("environment"))
+    assert options_after(shlex.split(action_install), ["pip", "install"]) == options_after(machine_install, ["pip", "install"])
 
 
 def test_the_action_names_one_release_which_is_a_release_tag():

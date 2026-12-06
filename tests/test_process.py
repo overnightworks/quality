@@ -262,6 +262,37 @@ def test_nested_scratch_directories_survive_a_second_unwound_signal_and_give_the
     assert (ended.returncode, ended.stdout.split(), list(parent.iterdir())) == (128 + signal.SIGTERM, ["True", "True"], [])
 
 
+UNWOUND_UNDER_A_PARENT = """
+import os, signal, sys
+from pathlib import Path
+from quality import process
+
+with process.scratch_directory(parent=Path(sys.argv[1])) as scratch:
+    (scratch / "environment").write_text("half made")
+    os.kill(os.getpid(), signal.SIGTERM)
+"""
+
+
+@pytest.mark.parametrize("ending", [pytest.param(None, id="done"), pytest.param(RuntimeError("stop"), id="an error")])
+def test_a_scratch_directory_under_a_given_parent_is_made_there_and_goes_on_every_exit(tmp_path, ending):
+    """SECRET-30: the directory is made inside the parent, so a rename out of it stays on the parent's filesystem, and
+    it is gone once the context leaves, by return or by an error."""
+    with suppress(RuntimeError), process.scratch_directory(parent=tmp_path) as scratch:
+        assert list(tmp_path.iterdir()) == [scratch]
+        if ending:
+            raise ending
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.integration
+def test_a_scratch_directory_under_a_given_parent_goes_on_an_unwound_signal(tmp_path):
+    """SECRET-30: a SIGTERM that unwinds the context removes the directory under the parent with what it holds."""
+    ended = subprocess.run(
+        [sys.executable, "-I", "-c", UNWOUND_UNDER_A_PARENT, str(tmp_path)], capture_output=True, text=True, check=False
+    )
+    assert (ended.returncode, list(tmp_path.iterdir())) == (128 + signal.SIGTERM, [])
+
+
 HELD_BY_THE_PARENT = """
 from quality import process
 
