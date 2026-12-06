@@ -1,8 +1,0 @@
-claim_id = "7b76cd3b976543f28719c3336334c0a7"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "287aa3b5620c00952aa2706fe807165974513410"
-branch = "antigravity-e7a98c23/issue-1344-quality-twins-shapes"
-scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "pyproject.toml", "src/quality/cli.py", "src/quality/cli_help.py", "src/quality/fleet_twins.py", "src/quality/fleet_twins_format.py", "src/quality/fleet_twins_index.py", "src/quality/fleet_twins_shapes.py", "tests/test_cli_help.py", "tests/test_cli_twins.py", "tests/test_fleet_twins.py", "tests/test_fleet_twins_format.py", "tests/test_fleet_twins_index.py", "tests/test_fleet_twins_integration.py", "tests/test_fleet_twins_shapes.py"]
-opened_commit = "d4822062e2e74c541ae2eb51fad0ef0c3f44a8f8"
-whole_reason = "One vertical slice adding shape twins (extractor, shared index helpers, format split, --kind CLI/JSON, import-linter layers, docs and tests); split, the extractor or CLI option would be unreachable dead code."
