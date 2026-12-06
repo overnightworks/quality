@@ -1,0 +1,8 @@
+claim_id = "e5e15d883ed149ae97fc3115945b5a0a"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "287aa3b5620c00952aa2706fe807165974513410"
+branch = "claude/issue-1314-unlisted-core-modules"
+scope = ["docs/output.md", "docs/rules.md", "src/quality/adapter_imports.py", "src/quality/architecture.py", "src/quality/check.py", "src/quality/report.py", "tests/test_adapter_imports.py", "tests/test_adapter_imports_integration.py"]
+opened_commit = "7e003f923412ce59f590085ec8c068247a73be86"
+whole_reason = "The finding needs the read's tracked module map (architecture, check), the rule's reach (adapter_imports), its spec and output lines and its tests; apart, the rule would name modules its docs do not state."
