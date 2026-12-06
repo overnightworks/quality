@@ -1,0 +1,412 @@
+"""Unit tests for `quality.fleet_twins`: discovery, GraphQL freshness, config/package reading, cache and formatting."""
+
+import io
+import json
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import pytest
+
+from quality import checkout, fleet, fleet_twins, fleet_twins_index, gh, output
+from quality.fleet_twins import LocalClone, SearchTarget, TwinsPorts
+from quality.report import CannotJudge, Command
+
+CERT_PY = (
+    b"def write_self_signed_certificate(target_path, hostname, days=365):\n"
+    b"    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+    b"    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)])\n"
+    b"    builder = x509.CertificateBuilder()\n"
+    b"    builder = builder.subject_name(subject)\n"
+    b"    builder = builder.issuer_name(subject)\n"
+    b"    builder = builder.public_key(private_key.public_key())\n"
+    b"    builder = builder.serial_number(x509.random_serial_number())\n"
+    b"    builder = builder.not_valid_before(datetime.now(UTC))\n"
+    b"    builder = builder.not_valid_after(datetime.now(UTC) + timedelta(days=days))\n"
+    b"    cert_bytes = builder.sign(private_key, hashes.SHA256()).public_bytes(Encoding.PEM)\n"
+    b"    key_bytes = private_key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())\n"
+    b"    target_path.write_bytes(cert_bytes + key_bytes)\n"
+    b"    return target_path\n"
+)
+
+CERT_PY_VARIANT = CERT_PY.replace(b"subject", b"identity").replace(b"write_self_signed_certificate", b"make_loopback_certificate")
+
+TS_ACCOUNT = (
+    b"export async function readSignedInAccount(endpoint: string, token: string): Promise<Account | null> {\n"
+    b"  if (!endpoint || !token) {\n"
+    b"    return null;\n"
+    b"  }\n"
+    b"  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };\n"
+    b"  const response = await fetch(`${endpoint}/session/account`, { headers });\n"
+    b"  if (response.status === 401 || response.status === 403) {\n"
+    b"    return null;\n"
+    b"  }\n"
+    b"  if (!response.ok) {\n"
+    b"    throw new Error(`account request failed with ${response.status}`);\n"
+    b"  }\n"
+    b"  const payload = await response.json();\n"
+    b"  const label = payload.displayName ?? payload.email ?? 'anonymous';\n"
+    b"  return { accountId: payload.sub, label, roles: payload.roles ?? [] };\n"
+    b"}\n"
+)
+
+
+def channels_pair() -> tuple[output.Channels, io.StringIO, io.StringIO]:
+    out, err = io.StringIO(), io.StringIO()
+    return output.Channels(output.Channel(out, False, None), output.Channel(err, False, None)), out, err
+
+
+def fake_ports(
+    work_root: Path,
+    clones: Mapping[str, LocalClone],
+    trees: Mapping[Path, Mapping[str, bytes]],
+    *,
+    commits: Mapping[tuple[Path, str], str] = (),
+    branches: Mapping[Path, str] = (),
+    fleet_spec: fleet.Fleet | None = None,
+    origin: str | None = "overnightworks/alpha",
+    diffs: Sequence[checkout.Difference] = (),
+    base_blobs: Mapping[str, bytes] = (),
+    tracked: Sequence[str] = (),
+) -> TwinsPorts:
+    commit_map = dict(commits)
+    branch_map = dict(branches)
+
+    def list_blobs(clone: Path, _commit: str) -> dict[str, str]:
+        return {path: f"blob-{abs(hash(content))}" for path, content in trees[clone].items()}
+
+    def read_blobs(clone: Path, _commit: str, paths: Sequence[str]) -> dict[str, bytes]:
+        return {path: trees[clone][path] for path in paths if path in trees[clone]}
+
+    return TwinsPorts(
+        sibling_root=lambda _p: work_root.parent,
+        discover_clones=lambda _p: dict(clones),
+        resolve_fleet=lambda _p: fleet_spec or fleet.Fleet(("overnightworks",), (), ()),
+        local_default_branch=lambda p: branch_map.get(p, "main"),
+        resolve_commit=lambda p, rev: commit_map.get((p, rev)),
+        list_blobs=list_blobs,
+        read_blobs=read_blobs,
+        differences_from=lambda _p, _c: list(diffs),
+        read_base_blob=lambda _p, spec: base_blobs[spec],
+        tracked_files=lambda _p: list(tracked),
+        origin_repository=lambda _p: origin,
+        work_tree_top=lambda _p: work_root,
+    )
+
+
+def graphql_response(org_nodes: list[object], repo_nodes: Mapping[str, object] = ()) -> str:
+    data: dict[str, object] = {"org0": {"repositories": {"nodes": org_nodes}}}
+    data.update(repo_nodes)
+    return json.dumps({"data": data})
+
+
+def repo_node(name: str, oid: str, *, branch: str = "main", archived: bool = False, fork: bool = False, private: bool = False, empty: bool = False) -> dict[str, object]:
+    return {
+        "nameWithOwner": name,
+        "isArchived": archived,
+        "isFork": fork,
+        "isPrivate": private,
+        "defaultBranchRef": None if empty else {"name": branch, "target": {"oid": oid}},
+    }
+
+
+def test_discover_local_clones_deduplicates_and_prefers_main_over_worktree(tmp_path):
+    (tmp_path / "plain_file").write_text("hi")
+    (tmp_path / "not_git").mkdir()
+    wt = tmp_path / "a-worktree"
+    wt.mkdir()
+    (wt / ".git").write_text("gitdir: ../b-main/.git/worktrees/a")
+    main = tmp_path / "b-main"
+    (main / ".git").mkdir(parents=True)
+    second_wt = tmp_path / "c-worktree"
+    second_wt.mkdir()
+    (second_wt / ".git").write_text("gitdir: ../b-main/.git/worktrees/c")
+    no_origin = tmp_path / "d-no-origin"
+    (no_origin / ".git").mkdir(parents=True)
+
+    origins = {wt: "overnightworks/alpha", main: "overnightworks/alpha", second_wt: "overnightworks/alpha", no_origin: None}
+    found = fleet_twins.discover_local_clones(tmp_path, origin_of=lambda p: origins[p])
+    assert list(found) == ["overnightworks/alpha"]
+    assert found["overnightworks/alpha"] == LocalClone("overnightworks/alpha", main, True)
+
+
+def test_resolve_fleet_reads_toml_or_falls_back_to_origin_and_refuses_missing_origin(tmp_path, monkeypatch):
+    with_toml = tmp_path / "with_toml"
+    (with_toml / "quality").mkdir(parents=True)
+    (with_toml / "quality" / "fleet.toml").write_text('organizations = ["acme"]\n')
+    assert fleet_twins.resolve_fleet(with_toml) == fleet.Fleet(("acme",), (), ())
+
+    no_toml = tmp_path / "no_toml"
+    no_toml.mkdir()
+    monkeypatch.setattr(checkout, "origin_repository", lambda _p: "overnightworks/webauth")
+    assert fleet_twins.resolve_fleet(no_toml) == fleet.Fleet(("overnightworks",), (), ())
+
+    monkeypatch.setattr(checkout, "origin_repository", lambda _p: None)
+    with pytest.raises(CannotJudge, match="no quality/fleet.toml"):
+        fleet_twins.resolve_fleet(no_toml)
+
+    bad_toml = tmp_path / "bad_toml"
+    (bad_toml / "quality" / "fleet.toml").mkdir(parents=True)
+    with pytest.raises(CannotJudge):
+        fleet_twins.resolve_fleet(bad_toml)
+
+
+def test_fetch_remote_fleet_filters_visibility_excludes_and_handles_graphql_failures():
+    spec = fleet.Fleet(("overnightworks",), ("other/forked", "other/dropped"), ("overnightworks/excluded", "other/dropped"))
+    raw = graphql_response(
+        [
+            "not-a-dict",
+            repo_node("overnightworks/keep", "a" * 40, branch="trunk"),
+            repo_node("overnightworks/excluded", "b" * 40),
+            repo_node("overnightworks/priv", "c" * 40, private=True),
+            repo_node("overnightworks/arch", "d" * 40, archived=True),
+            repo_node("overnightworks/fork", "e" * 40, fork=True),
+            repo_node("overnightworks/empty", "f" * 40, empty=True),
+            {"nameWithOwner": "overnightworks/badref", "defaultBranchRef": {"name": "main", "target": None}},
+        ],
+        {"repo0": repo_node("other/forked", "9" * 40, fork=True), "repo1": repo_node("other/dropped", "8" * 40)},
+    )
+    remotes = fleet_twins.fetch_remote_fleet(spec, lambda _args, _stdin: raw, Command("quality twins scan --offline"))
+    assert [(r.name, r.default_branch, r.oid) for r in remotes] == [
+        ("other/forked", "main", "9" * 40),
+        ("overnightworks/keep", "trunk", "a" * 40),
+    ]
+
+    def fail_gh(_args, _stdin):
+        raise gh.GhFailed("network down")
+
+    for runner, expected in [
+        (fail_gh, "GitHub query failed"),
+        (lambda _a, _s: "not-json", "invalid JSON"),
+        (lambda _a, _s: json.dumps({"errors": [{"message": "boom"}]}), "returned an error"),
+    ]:
+        with pytest.raises(CannotJudge, match=expected):
+            fleet_twins.fetch_remote_fleet(spec, runner, Command("quality twins find --offline"))
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_paths", "expected_unread"),
+    [
+        pytest.param(None, frozenset(), False, id="absent"),
+        pytest.param(b"[unknown]\nfoo = 1\n", frozenset(), False, id="unknown keys ignored"),
+        pytest.param(b"[size]\nother = 1\n", frozenset(), False, id="size without generated"),
+        pytest.param(b'[size]\n[[size.generated]]\npath = "src/gen.py"\nextra = 1\n', frozenset({"src/gen.py"}), False, id="generated path with extra key"),
+        pytest.param(b"not = [toml\n", frozenset(), True, id="invalid toml"),
+        pytest.param(b'size = "bad"\n', frozenset(), True, id="size not table"),
+        pytest.param(b'[size]\ngenerated = "bad"\n', frozenset(), True, id="generated not list"),
+        pytest.param(b'[size]\ngenerated = [{ path = "ok.py" }, { nope = 1 }]\n', frozenset({"ok.py"}), True, id="malformed entry marks unread"),
+    ],
+)
+def test_parse_generated_paths_is_lenient_and_counts_unread(content, expected_paths, expected_unread):
+    assert fleet_twins.parse_generated_paths(content) == (expected_paths, expected_unread)
+
+
+def test_repo_cache_roundtrip_corruption_fingerprint_mismatch_noop_and_write_cleanup(tmp_path, monkeypatch):
+    assert fleet_twins.read_repo_cache(None) == {}
+    fleet_twins.write_repo_cache(None, {})
+
+    cache_file = tmp_path / "twins" / "org__repo.json"
+    assert fleet_twins.read_repo_cache(cache_file) == {}
+
+    extracted = fleet_twins_index.extract_file("src/tls.py", CERT_PY)
+    fleet_twins.write_repo_cache(cache_file, {".py:abc": extracted})
+    assert fleet_twins.read_repo_cache(cache_file) == {".py:abc": extracted}
+
+    cache_file.write_text("{corrupt", encoding="utf-8")
+    assert fleet_twins.read_repo_cache(cache_file) == {}
+
+    cache_file.write_text(json.dumps({"fingerprint": "stale", "blobs": {}}), encoding="utf-8")
+    assert fleet_twins.read_repo_cache(cache_file) == {}
+
+    cache_file.write_text(json.dumps({"fingerprint": fleet_twins.CACHE_FINGERPRINT, "blobs": {".py:bad": "x"}}), encoding="utf-8")
+    assert fleet_twins.read_repo_cache(cache_file) == {}
+
+    monkeypatch.setattr("quality.fleet_twins.os.replace", lambda _a, _b: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        fleet_twins.write_repo_cache(cache_file, {".py:abc": extracted})
+    assert not list(cache_file.parent.glob("*.tmp"))
+
+
+def test_index_repository_caches_blobs_labels_packages_excludes_generated_and_counts_unread(tmp_path):
+    clone = tmp_path / "repo"
+    files: dict[str, bytes] = {
+        "pyproject.toml": b'[project]\nname = "overnightworks-webauth"\n',
+        "frontend/package.json": b'{"name": "webauth-ui"}',
+        "badpkg/pyproject.toml": b"not = [toml",
+        "badfe/package.json": b"{bad json",
+        "quality/config.toml": b'[[size.generated]]\npath = "src/gen.py"\n',
+        "src/gen.py": CERT_PY,
+        "src/tls.py": CERT_PY,
+        "src/copy_same_blob.py": CERT_PY,
+        "src/broken.py": b"def broken(:\n",
+        "frontend/src/account.ts": TS_ACCOUNT,
+        "tests/test_ignored.py": CERT_PY,
+    }
+    read_calls: list[list[str]] = []
+
+    def list_blobs(_p: Path, _c: str) -> dict[str, str]:
+        return {k: f"sha-{abs(hash(v))}" for k, v in files.items()}
+
+    def read_blobs(_p: Path, _c: str, paths: Sequence[str]) -> dict[str, bytes]:
+        read_calls.append(list(paths))
+        return {k: files[k] for k in paths}
+
+    target = SearchTarget("overnightworks/webauth", clone, "main", "1" * 40)
+    first = fleet_twins.index_repository(target, tmp_path / "cache", list_blobs=list_blobs, read_blobs=read_blobs)
+    assert first.unread_files == 3  # badpkg pyproject + badfe package.json + src/broken.py
+    by_path = {u.path: u for u in first.units}
+    assert set(by_path) == {"src/tls.py", "src/copy_same_blob.py", "frontend/src/account.ts"}
+    assert by_path["src/tls.py"].package == "overnightworks-webauth"
+    assert by_path["frontend/src/account.ts"].package == "app"
+
+    read_calls.clear()
+    second = fleet_twins.index_repository(target, tmp_path / "cache", list_blobs=list_blobs, read_blobs=read_blobs)
+    assert second == first
+    assert len(read_calls) == 1  # manifests only; zero source blobs re-read on warm cache
+
+
+def test_online_scan_refuses_stale_and_missing_while_find_warns_and_continues(tmp_path):
+    repo_a, repo_b = tmp_path / "alpha", tmp_path / "beta"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    clones = {"overnightworks/alpha": LocalClone("overnightworks/alpha", repo_a, True), "overnightworks/beta": LocalClone("overnightworks/beta", repo_b, True)}
+    trees = {repo_a: {"src/tls.py": CERT_PY}, repo_b: {"src/tls.py": CERT_PY_VARIANT}}
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits={(repo_a, "refs/remotes/origin/main"): "1" * 40},  # beta missing origin/main; gamma missing clone
+    )
+    raw = graphql_response([repo_node("overnightworks/alpha", "2" * 40), repo_node("overnightworks/beta", "3" * 40), repo_node("overnightworks/gamma", "4" * 40)])
+    gh_ok = lambda _a, _s: raw
+
+    channels, out, err = channels_pair()
+    code = fleet_twins.run_twins("scan", gh_runner=gh_ok, environment={}, channels=channels, ports=ports)
+    assert code == 2
+    assert out.getvalue() == ""
+    assert "2 repositories missing, 1 repository behind" in err.getvalue()
+    assert "fetch origin main" in err.getvalue()
+
+    fresh_raw = graphql_response([repo_node("overnightworks/alpha", "1" * 40)])
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("scan", gh_runner=lambda _a, _s: fresh_raw, environment={}, channels=channels, ports=ports) == 0
+    assert "checked: online" in out.getvalue() and err.getvalue() == ""
+
+    channels, out, err = channels_pair()
+    code = fleet_twins.run_twins("scan", as_json=True, gh_runner=gh_ok, environment={}, channels=channels, ports=ports)
+    payload = json.loads(out.getvalue())
+    assert (code, err.getvalue(), payload["ok"]) == (2, "", False)
+
+    channels, out, err = channels_pair()
+    code = fleet_twins.run_twins("find", words=["self", "signed", "cert"], gh_runner=gh_ok, environment={}, channels=channels, ports=ports)
+    assert code == 0 and err.getvalue() == ""
+    text = out.getvalue()
+    assert "checked: online" in text and "not searched:" in text and "behind:" in text and "overnightworks/alpha" in text
+
+
+def _offline_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, LocalClone], dict[Path, dict[str, bytes]], dict[tuple[Path, str], str]]:
+    repo_a, repo_b, repo_c = tmp_path / "alpha", tmp_path / "beta", tmp_path / "other"
+    for folder in (repo_a, repo_b, repo_c):
+        folder.mkdir()
+    (repo_a / "src").mkdir()
+    (repo_a / "src" / "tls.py").write_bytes(CERT_PY)
+    (repo_a / "src" / "two.py").write_bytes(CERT_PY + b"\n" + CERT_PY_VARIANT)
+    (repo_a / "src" / "fresh.py").write_bytes(CERT_PY_VARIANT)
+    (repo_a / "src" / "broken.py").write_bytes(b"def broken(:\n")
+    outside = tmp_path / "outside.py"
+    outside.write_bytes(CERT_PY)
+    clones = {
+        "overnightworks/alpha": LocalClone("overnightworks/alpha", repo_a, True),
+        "overnightworks/beta": LocalClone("overnightworks/beta", repo_b, True),
+        "stranger/other": LocalClone("stranger/other", repo_c, True),
+    }
+    trees = {
+        repo_a: {"pyproject.toml": b'[project]\nname = "overnightworks-alpha"\n', "src/tls.py": CERT_PY},
+        repo_b: {"src/cert.py": CERT_PY_VARIANT},
+    }
+    commits = {
+        (repo_a, "refs/remotes/origin/trunk"): "a" * 40,
+        (repo_a, "origin/trunk"): "a" * 40,
+        (repo_b, "refs/remotes/origin/main"): "b" * 40,
+    }
+    return repo_a, outside, clones, trees, commits
+
+
+def test_offline_find_like_and_scan_text_and_json_paths(tmp_path, monkeypatch):
+    repo_a, outside, clones, trees, commits = _offline_fixture(tmp_path)
+    ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk", repo_b: "main"} if (repo_b := tmp_path / "beta") else {}, tracked=["pyproject.toml", "package.json", "src/tls.py"])
+    monkeypatch.chdir(repo_a)
+
+    for spec, as_json, expected_code in [
+        ("src/tls.py:write_self_signed_certificate", False, 0),
+        ("src/two.py", True, 0),
+        (str(outside), False, 0),
+        ("missing.py", False, 2),
+        ("src/broken.py", False, 2),
+        ("src/tls.py:nonexistent", True, 2),
+    ]:
+        channels, _, _ = channels_pair()
+        assert fleet_twins.run_twins("find", like=spec, as_json=as_json, offline=True, environment={}, channels=channels, ports=ports) == expected_code
+
+    channels, out, _ = channels_pair()
+    assert fleet_twins.run_twins("find", words=["zzzzunknown"], offline=True, environment={}, channels=channels, ports=ports) == 0
+    assert "no matches" in out.getvalue()
+
+    for as_json in (False, True):
+        channels, out, err = channels_pair()
+        assert fleet_twins.run_twins("scan", as_json=as_json, offline=True, environment={}, channels=channels, ports=ports) == 0
+        assert err.getvalue() == ""
+        assert (json.loads(out.getvalue())["ok"] and len(json.loads(out.getvalue())["clusters"]) == 1) if as_json else ("files:" in out.getvalue() and "functions:" in out.getvalue())
+
+    empty_ports = fake_ports(repo_a, {"overnightworks/alpha": LocalClone("overnightworks/alpha", repo_a, True)}, {repo_a: {}}, commits={})
+    channels, out, _ = channels_pair()
+    assert fleet_twins.run_twins("scan", offline=True, environment={}, channels=channels, ports=empty_ports) == 0
+    assert "no clusters" in out.getvalue() and "missing origin/main" in out.getvalue()
+
+
+def test_offline_diff_uses_default_branch_skips_unchanged_and_handles_missing_base(tmp_path, monkeypatch):
+    repo_a, _, clones, trees, commits = _offline_fixture(tmp_path)
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits=commits,
+        branches={repo_a: "trunk", tmp_path / "beta": "main"},
+        diffs=[
+            checkout.Difference("src/tls.py", True),
+            checkout.Difference("src/two.py", True),
+            checkout.Difference("src/fresh.py", False),
+            checkout.Difference("src/deleted.py", True),
+            checkout.Difference("src/broken.py", False),
+            checkout.Difference("README.md", False),
+        ],
+        base_blobs={
+            f"{'a' * 40}:src/tls.py": CERT_PY.replace(b"days=365", b"days=30"),
+            f"{'a' * 40}:src/two.py": CERT_PY,
+        },
+        tracked=["pyproject.toml", "package.json", "src/tls.py"],
+    )
+    monkeypatch.chdir(repo_a)
+
+    for as_json in (False, True):
+        channels, out, err = channels_pair()
+        assert fleet_twins.run_twins("diff", as_json=as_json, offline=True, environment={}, channels=channels, ports=ports) == 0
+        assert err.getvalue() == ""
+        if as_json:
+            data = json.loads(out.getvalue())
+            assert (data["ok"], data["base"], len(data["matches"]), len(data["edited_twins"]), data["unread_files"]) == (True, "origin/trunk", 3, 1, 1)
+        else:
+            assert "base: origin/trunk" in out.getvalue() and "edited twins:" in out.getvalue()
+
+    channels, _, err = channels_pair()
+    assert fleet_twins.run_twins("diff", base="origin/nope", offline=True, environment={}, channels=channels, ports=ports) == 2
+    assert "unknown base revision" in err.getvalue()
+
+    new_only_ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk"}, diffs=[checkout.Difference("src/fresh.py", False)])
+    channels, out, _ = channels_pair()
+    assert fleet_twins.run_twins("diff", offline=True, environment={}, channels=channels, ports=new_only_ports) == 0
+    assert "matches:" in out.getvalue() and "edited twins:" not in out.getvalue()
+
+    clean_diff_ports = fake_ports(repo_a, clones, trees, commits=commits, branches={repo_a: "trunk"}, diffs=[])
+    channels, out, _ = channels_pair()
+    assert fleet_twins.run_twins("diff", offline=True, environment={}, channels=channels, ports=clean_diff_ports) == 0
+    assert "no matches" in out.getvalue()

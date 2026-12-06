@@ -1,5 +1,4 @@
 import argparse
-import dataclasses
 import os
 import re
 import sys
@@ -16,7 +15,9 @@ from typing import NoReturn, TextIO
 from quality import (
     __version__,
     baseline_file,
+    cli_help,
     fleet,
+    fleet_twins,
     handed_files,
     installation,
     pin,
@@ -45,21 +46,7 @@ from quality.check import (
     judge_staged_change,
 )
 from quality.checkout import COMMIT_SHA, OutsideWorkTree
-from quality.cli_help import (
-    CHECK_HELP,
-    MERGE_HELP,
-    QUALITY_HELP,
-    REPORT_HELP,
-    RESTORE_HELP,
-    SECRETS_HELP,
-    SONAR_FINDINGS_HELP,
-    SONAR_HELP,
-    SONAR_PROPERTIES_HELP,
-    SONAR_SCANNER_HELP,
-    VERDICT_HELP,
-)
 from quality.config_entries import REPOSITORY_NAME
-from quality.deadline import RunDeadline
 from quality.gate_calls import gate_pin
 from quality.gate_switch import RESTORE_COMMAND, run_restore
 from quality.gh import GhRunner, run_gh
@@ -74,12 +61,9 @@ from quality.output import (
     SubLine,
     Verdict,
     counted,
-    format_duration,
     live_line,
     open_channels,
     set_up_streams,
-    subject_width,
-    write_closing_line,
     write_findings_and_notes,
     write_help,
     write_pair,
@@ -91,7 +75,6 @@ from quality.report import (
     CannotJudge,
     Command,
     Extent,
-    FindingEvent,
     Instruction,
     NoteEvent,
     StagedExtent,
@@ -183,18 +166,41 @@ def main(
     if arguments.command == "restore-gate":
         return run_restore(arguments.repository, gh, channels)
     if arguments.command == "secrets":
-        return run_secrets(arguments.verbose, stdin, clock, channels)
+        return handed_files.run_secrets(arguments.verbose, stdin, clock, channels)
     if arguments.command == "verdict":
         return run_verdict(fetcher_for, sleep, clock, channels, environment)
     if arguments.command == "report":
         return fleet.run_report(release_tags, fetch_listing, clock, now(), channels, environment, arguments.ci_time_json)
+    if arguments.command == "twins":
+        return _run_twins_door(arguments, gh, environment, channels)
     if arguments.command == "sonar":
-        if arguments.sonar_command == "properties":
-            return sonar_properties.run_properties(environment, clock, channels)
-        if arguments.sonar_command == "scanner":
-            return sonar_scanner.run_scanner(environment, clock, channels)
-        return sonar.run_findings(environment, transport, sleep, clock, channels)
+        return _run_sonar_door(arguments, environment, transport, sleep, clock, channels)
     return _run_check_door(arguments, ports, reexecute, environment, clock, channels)
+
+
+def _run_twins_door(arguments: argparse.Namespace, gh: GhRunner, environment: Mapping[str, str], channels: Channels) -> int:
+    return fleet_twins.run_twins(
+        arguments.twins_command,
+        words=getattr(arguments, "words", ()),
+        like=getattr(arguments, "like", None),
+        base=getattr(arguments, "base", None),
+        as_json=arguments.as_json,
+        offline=arguments.offline,
+        gh_runner=gh,
+        environment=environment,
+        channels=channels,
+    )
+
+
+def _run_sonar_door(
+    arguments: argparse.Namespace, environment: Mapping[str, str], transport: Transport, sleep: Sleep,
+    clock: Callable[[], float], channels: Channels,
+) -> int:
+    if arguments.sonar_command == "properties":
+        return sonar_properties.run_properties(environment, clock, channels)
+    if arguments.sonar_command == "scanner":
+        return sonar_scanner.run_scanner(environment, clock, channels)
+    return sonar.run_findings(environment, transport, sleep, clock, channels)
 
 
 def _run_check_door(
@@ -342,7 +348,8 @@ def read_invocation(argv: list[str] | None) -> argparse.Namespace:
     parser = build_parser()
     arguments, stray = parser.parse_known_args(argv)
     if stray:
-        command = " ".join(filter(None, (parser.prog, arguments.command, getattr(arguments, "sonar_command", None))))
+        subcommand = getattr(arguments, "sonar_command", None) or getattr(arguments, "twins_command", None)
+        command = " ".join(filter(None, (parser.prog, arguments.command, subcommand)))
         raise CannotJudge(f"unknown argument{SEPARATOR}{' '.join(stray)}", help_step(command))
     if arguments.command == "check":
         _refuse_what_check_does_not_take(arguments)
@@ -368,11 +375,11 @@ def _refuse_what_check_does_not_take(arguments: argparse.Namespace) -> None:
 
 def build_parser() -> DoorParser:
     parser = DoorParser(prog="quality", color=False)
-    parser.ruled_help = QUALITY_HELP
+    parser.ruled_help = cli_help.QUALITY_HELP
     parser.add_argument("--version", action=VersionAction)
     commands = parser.add_subparsers(dest="command")
     check_parser = commands.add_parser("check", allow_abbrev=False)
-    check_parser.ruled_help = CHECK_HELP
+    check_parser.ruled_help = cli_help.CHECK_HELP
     check_parser.intermixed = True
     check_parser.add_argument("areas", nargs="*", type=named_area, metavar="AREA")
     check_parser.add_argument("--staged", action="store_true")
@@ -380,36 +387,58 @@ def build_parser() -> DoorParser:
     check_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     check_parser.add_argument("-v", dest="verbose", action="store_true")
     secrets_parser = commands.add_parser("secrets", allow_abbrev=False)
-    secrets_parser.ruled_help = SECRETS_HELP
+    secrets_parser.ruled_help = cli_help.SECRETS_HELP
     secrets_parser.add_argument("--files0-from", dest="names_source", required=True, type=named_names_source, metavar="-")
     secrets_parser.add_argument("-v", dest="verbose", action="store_true")
     merge_parser = commands.add_parser("merge", allow_abbrev=False)
-    merge_parser.ruled_help = MERGE_HELP
+    merge_parser.ruled_help = cli_help.MERGE_HELP
     merge_parser.intermixed = True
     merge_parser.add_argument("pull_request", nargs="?", type=named_pull_request, metavar="OWNER/REPO#N")
     merge_parser.add_argument(HEAD_OPTION, type=named_head, metavar="SHA")
     merge_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     merge_parser.add_argument("-v", dest="verbose", action="store_true")
     restore_parser = commands.add_parser("restore-gate", allow_abbrev=False)
-    restore_parser.ruled_help = RESTORE_HELP
+    restore_parser.ruled_help = cli_help.RESTORE_HELP
     restore_parser.intermixed = True
     restore_parser.add_argument("repository", nargs="?", type=named_repository, metavar="OWNER/REPO")
     restore_parser.add_argument("-v", dest="verbose", action="store_true")
     report_parser = commands.add_parser("report", allow_abbrev=False)
-    report_parser.ruled_help = REPORT_HELP
+    report_parser.ruled_help = cli_help.REPORT_HELP
     report_parser.add_argument("--ci-time-json", dest="ci_time_json", action="store_true")
     report_parser.add_argument("-v", dest="verbose", action="store_true")
+    _add_twins_parser(commands)
     verdict_parser = commands.add_parser("verdict", allow_abbrev=False)
-    verdict_parser.ruled_help = VERDICT_HELP
+    verdict_parser.ruled_help = cli_help.VERDICT_HELP
     verdict_parser.add_argument("-v", dest="verbose", action="store_true")
     sonar_parser = commands.add_parser("sonar", allow_abbrev=False)
-    sonar_parser.ruled_help = SONAR_HELP
+    sonar_parser.ruled_help = cli_help.SONAR_HELP
     sonar_commands = sonar_parser.add_subparsers(dest="sonar_command")
-    for word, ruled_help in (("properties", SONAR_PROPERTIES_HELP), ("scanner", SONAR_SCANNER_HELP), ("findings", SONAR_FINDINGS_HELP)):
+    for word, ruled_help in (("properties", cli_help.SONAR_PROPERTIES_HELP), ("scanner", cli_help.SONAR_SCANNER_HELP), ("findings", cli_help.SONAR_FINDINGS_HELP)):
         step_parser = sonar_commands.add_parser(word, allow_abbrev=False)
         step_parser.ruled_help = ruled_help
         step_parser.add_argument("-v", dest="verbose", action="store_true")
     return parser
+
+
+def _add_twins_parser(commands: argparse._SubParsersAction) -> None:
+    twins_parser = commands.add_parser("twins", allow_abbrev=False)
+    twins_parser.ruled_help = cli_help.TWINS_HELP
+    twins_commands = twins_parser.add_subparsers(dest="twins_command")
+    find_parser = twins_commands.add_parser("find", allow_abbrev=False)
+    find_parser.ruled_help = cli_help.TWINS_FIND_HELP
+    find_parser.intermixed = True
+    find_parser.add_argument("words", nargs="*", metavar="WORDS")
+    find_parser.add_argument("--like", default=None, metavar="FILE[:NAME]")
+    diff_parser = twins_commands.add_parser("diff", allow_abbrev=False)
+    diff_parser.ruled_help = cli_help.TWINS_DIFF_HELP
+    diff_parser.intermixed = True
+    diff_parser.add_argument("base", nargs="?", default=None, metavar="BASE")
+    scan_parser = twins_commands.add_parser("scan", allow_abbrev=False)
+    scan_parser.ruled_help = cli_help.TWINS_SCAN_HELP
+    for subparser in (find_parser, diff_parser, scan_parser):
+        subparser.add_argument("--json", dest="as_json", action="store_true")
+        subparser.add_argument("--offline", action="store_true")
+        subparser.add_argument("-v", dest="verbose", action="store_true")
 
 
 class AreaEvent(StrEnum):
@@ -691,51 +720,6 @@ def _spoken_folder(folder: Path) -> str:
 def refusal_steps(refusal: CannotJudge, command: str) -> tuple[Step, ...]:
     """The steps the refusal carries, or the general one: fix what the error names, then run `command` again."""
     return refusal.reason.next_steps or (Instruction(f"fix what the error names, then run {command} again"),)
-
-
-def _handed_rows(scan: handed_files.HandedScan) -> tuple[Row, ...]:
-    """The finding rows, the last with the fix, then the `✗` rows, each at its file's position."""
-    findings = tuple(
-        Row(Glyph.NEEDS_YOU, str(leak.position) if leak.line is None else f"{leak.position}:{leak.line}", FindingEvent.SECRET, scanners.leak_fact(leak.rule))
-        for leak in scan.leaks
-    )
-    unchecked = tuple(Row(Glyph.COULD_NOT_CHECK, str(file.position), AreaEvent.NOT_CHECKED, file.fact, descriptive=True) for file in scan.not_checked)
-    return (*findings[:-1], dataclasses.replace(findings[-1], fix=handed_files.FIX), *unchecked) if findings else unchecked
-
-
-def _handed_error(scan: handed_files.HandedScan) -> str:
-    error = f"{len(scan.not_checked)} of {counted(scan.files, 'file')} could not be checked"
-    return f"{error}{SEPARATOR}{counted(len(scan.leaks), 'finding')} in the others" if scan.leaks else error
-
-
-def _handed_closing_parts(scan: handed_files.HandedScan, seconds: float) -> tuple[Glyph, list[str]]:
-    flagged = len({leak.position for leak in scan.leaks})
-    clean = scan.files - flagged
-    if not scan.leaks:
-        return Glyph.CLEAN, ["clean", counted(scan.files, "file"), format_duration(seconds)]
-    parts = [f"{counted(len(scan.leaks), 'finding')} in {counted(flagged, 'file')}", f"{counted(clean, 'file')} clean" if clean else "", format_duration(seconds)]
-    return Glyph.NEEDS_YOU, list(filter(None, parts))
-
-
-def run_secrets(verbose: bool, stdin: Callable[[], bytes], clock: Callable[[], float], channels: Channels) -> int:
-    """`quality secrets --files0-from -`: the rows of the handed files' leaks and of the files not checked, then the
-    closing line; a run that cannot scan prints the pair alone."""
-    started = clock()
-    runs, log = scanners.run_log(verbose)
-    try:
-        scan = handed_files.scan(handed_files.read_names(stdin()), RunDeadline.starting(clock), log)
-    except CannotJudge as error:
-        write_scanner_runs(runs, channels.out)
-        write_pair(error.reason.fact, refusal_steps(error, handed_files.COMMAND), channels.err)
-        return EXIT_CANNOT_JUDGE
-    rows = _handed_rows(scan)
-    write_rows(rows, channels.out, subject_width(rows))
-    write_scanner_runs(runs, channels.out)
-    if scan.not_checked:
-        write_pair(_handed_error(scan), (refused_next(handed_files.COMMAND),), channels.err)
-        return EXIT_CANNOT_JUDGE
-    write_closing_line(*_handed_closing_parts(scan, clock() - started), channels.out)
-    return EXIT_FINDINGS if scan.leaks else EXIT_CLEAN
 
 
 def run_check(

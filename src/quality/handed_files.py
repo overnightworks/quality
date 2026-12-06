@@ -2,18 +2,42 @@
 directory under its position, and gitleaks reads only those copies, batch by batch, so a leak maps back to the exact
 file by a number and no name or value is ever printed."""
 
+import dataclasses
 import errno
 import os
 import shutil
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
 from quality import process, scanners
 from quality.deadline import RunDeadline
-from quality.output import SEPARATOR
-from quality.report import CannotJudge, Command
+from quality.output import (
+    SEPARATOR,
+    Channels,
+    Glyph,
+    Row,
+    counted,
+    format_duration,
+    subject_width,
+    write_closing_line,
+    write_pair,
+    write_rows,
+    write_scanner_runs,
+)
+from quality.report import CannotJudge, Command, FindingEvent, Instruction, Step
+
+EXIT_CLEAN = 0
+EXIT_FINDINGS = 1
+EXIT_CANNOT_JUDGE = 2
+
+
+class HandedEvent(StrEnum):
+    """What a handed-file refusal row says happened."""
+
+    NOT_CHECKED = "not checked"
 
 COMMAND = "quality secrets"
 FIX = "rotate it, then remove it from the file"
@@ -197,3 +221,52 @@ def _scan(names: list[str], deadline: RunDeadline, log: scanners.ScannerLog) -> 
                 unchecked.append(refused)
         leaks += batch.judged(binary, scratch, deadline, log)
     return HandedScan(len(names), tuple(sorted(leaks, key=lambda leak: leak.order)), tuple(unchecked))
+
+
+def _handed_rows(scan_result: HandedScan) -> tuple[Row, ...]:
+    """The finding rows, the last with the fix, then the `✗` rows, each at its file's position."""
+    findings = tuple(
+        Row(Glyph.NEEDS_YOU, str(leak.position) if leak.line is None else f"{leak.position}:{leak.line}", FindingEvent.SECRET, scanners.leak_fact(leak.rule))
+        for leak in scan_result.leaks
+    )
+    unchecked = tuple(Row(Glyph.COULD_NOT_CHECK, str(file.position), HandedEvent.NOT_CHECKED, file.fact, descriptive=True) for file in scan_result.not_checked)
+    return (*findings[:-1], dataclasses.replace(findings[-1], fix=FIX), *unchecked) if findings else unchecked
+
+
+def _handed_error(scan_result: HandedScan) -> str:
+    error = f"{len(scan_result.not_checked)} of {counted(scan_result.files, 'file')} could not be checked"
+    return f"{error}{SEPARATOR}{counted(len(scan_result.leaks), 'finding')} in the others" if scan_result.leaks else error
+
+
+def _handed_closing_parts(scan_result: HandedScan, seconds: float) -> tuple[Glyph, list[str]]:
+    flagged = len({leak.position for leak in scan_result.leaks})
+    clean = scan_result.files - flagged
+    if not scan_result.leaks:
+        return Glyph.CLEAN, ["clean", counted(scan_result.files, "file"), format_duration(seconds)]
+    parts = [f"{counted(len(scan_result.leaks), 'finding')} in {counted(flagged, 'file')}", f"{counted(clean, 'file')} clean" if clean else "", format_duration(seconds)]
+    return Glyph.NEEDS_YOU, list(filter(None, parts))
+
+
+def _refusal_steps(error: CannotJudge) -> tuple[Step, ...]:
+    return error.reason.next_steps or (Instruction(f"fix what the error names, then run {COMMAND} again"),)
+
+
+def run_secrets(verbose: bool, stdin: Callable[[], bytes], clock: Callable[[], float], channels: Channels) -> int:
+    """`quality secrets --files0-from -`: the rows of the handed files' leaks and of the files not checked, then the
+    closing line; a run that cannot scan prints the pair alone."""
+    started = clock()
+    runs, log = scanners.run_log(verbose)
+    try:
+        scan_result = scan(read_names(stdin()), RunDeadline.starting(clock), log)
+    except CannotJudge as error:
+        write_scanner_runs(runs, channels.out)
+        write_pair(error.reason.fact, _refusal_steps(error), channels.err)
+        return EXIT_CANNOT_JUDGE
+    rows = _handed_rows(scan_result)
+    write_rows(rows, channels.out, subject_width(rows))
+    write_scanner_runs(runs, channels.out)
+    if scan_result.not_checked:
+        write_pair(_handed_error(scan_result), (Instruction(f"fix what the ✗ rows name, then run {COMMAND} again"),), channels.err)
+        return EXIT_CANNOT_JUDGE
+    write_closing_line(*_handed_closing_parts(scan_result, clock() - started), channels.out)
+    return EXIT_FINDINGS if scan_result.leaks else EXIT_CLEAN
