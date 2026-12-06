@@ -254,21 +254,22 @@ def _is_classvar(annotation: ast.expr) -> bool:
     return _base_name(target) == "ClassVar"
 
 
+def _py_stmt_members(stmt: ast.stmt, kind: ShapeKind) -> list[str]:
+    if (
+        isinstance(stmt, ast.AnnAssign)
+        and isinstance(stmt.target, ast.Name)
+        and (kind is not ShapeKind.ENUM or stmt.value is not None)
+        and not _is_classvar(stmt.annotation)
+        and not stmt.target.id.startswith("_")
+    ):
+        return [stmt.target.id]
+    if kind is ShapeKind.ENUM and isinstance(stmt, ast.Assign):
+        return [target.id for target in stmt.targets if isinstance(target, ast.Name) and not target.id.startswith("_")]
+    return []
+
+
 def _py_raw_members(node: ast.ClassDef, kind: ShapeKind) -> list[str]:
-    members: list[str] = []
-    for stmt in node.body:
-        if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-            if (
-                (kind is not ShapeKind.ENUM or stmt.value is not None)
-                and not _is_classvar(stmt.annotation)
-                and not stmt.target.id.startswith("_")
-            ):
-                members.append(stmt.target.id)
-        elif kind is ShapeKind.ENUM and isinstance(stmt, ast.Assign):
-            for target in stmt.targets:
-                if isinstance(target, ast.Name) and not target.id.startswith("_"):
-                    members.append(target.id)
-    return members
+    return [member for stmt in node.body for member in _py_stmt_members(stmt, kind)]
 
 
 def _extract_python_shapes(path: str, source: bytes) -> ExtractedShapes:

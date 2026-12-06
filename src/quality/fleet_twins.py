@@ -752,25 +752,37 @@ def _write_refusal(error: CannotJudge, command: str, as_json: bool, channels: Ch
     return EXIT_REFUSED
 
 
+def _find_like_hits(ctx: _RunContext, index: FleetIndex, like: str) -> list[tuple[str | None, AnyHit]]:
+    fn_targets, shape_targets = _load_like_targets(like, ctx.work_root, index.targets, ctx.ports, ctx.kind)
+    multi = len(fn_targets) + len(shape_targets) > 1
+    hits: list[tuple[str | None, AnyHit]] = []
+    for target in fn_targets:
+        label = target.symbol if multi else None
+        hits.extend((label, hit) for hit in fleet_twins_index.find_like(index.units, target))
+    for target in shape_targets:
+        label = target.symbol if multi else None
+        hits.extend((label, hit) for hit in fleet_twins_shapes.find_like_shape(index.shapes, target))
+    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    return hits
+
+
+def _find_word_hits(ctx: _RunContext, index: FleetIndex, words: Sequence[str]) -> list[tuple[str | None, AnyHit]]:
+    hits: list[tuple[str | None, AnyHit]] = []
+    if ctx.kind.includes_functions:
+        hits.extend((None, hit) for hit in fleet_twins_index.find_words(index.units, words))
+    if ctx.kind.includes_shapes:
+        hits.extend((None, hit) for hit in fleet_twins_shapes.find_shape_words(index.shapes, words))
+    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    return hits[: fleet_twins_index.DEFAULT_LIMIT]
+
+
 def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
     index = build_fleet_index(ctx, strict_freshness=False, offline_step=Command(f"{FIND_COMMAND} --offline"))
-    hits: list[tuple[str | None, AnyHit]] = []
     if like is not None:
-        fn_targets, shape_targets = _load_like_targets(like, ctx.work_root, index.targets, ctx.ports, ctx.kind)
-        multi = len(fn_targets) + len(shape_targets) > 1
-        for target in fn_targets:
-            hits.extend((target.symbol if multi else None, h) for h in fleet_twins_index.find_like(index.units, target))
-        for target in shape_targets:
-            hits.extend((target.symbol if multi else None, h) for h in fleet_twins_shapes.find_like_shape(index.shapes, target))
-        hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+        hits = _find_like_hits(ctx, index, like)
         query_json: dict[str, object] = {"like": like}
     else:
-        if ctx.kind.includes_functions:
-            hits.extend((None, h) for h in fleet_twins_index.find_words(index.units, words))
-        if ctx.kind.includes_shapes:
-            hits.extend((None, h) for h in fleet_twins_shapes.find_shape_words(index.shapes, words))
-        hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
-        hits = hits[: fleet_twins_index.DEFAULT_LIMIT]
+        hits = _find_word_hits(ctx, index, words)
         query_json = {"words": list(words)}
     summary = _summary(index, ctx.kind)
     if ctx.as_json:
