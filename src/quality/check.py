@@ -519,7 +519,7 @@ class RunInputs:
 
     @cached_property
     def program_owners(self) -> tuple[ProgramOwner, ...]:
-        """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked pyproject, read once."""
+        """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked pyproject, once."""
         entries = _from_config(self.document, ConfigDocument.program)
         return program_owners.require_resolvable(entries, self.modes, partial(_pyproject_contents, self.root))
 

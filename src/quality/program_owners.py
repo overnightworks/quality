@@ -82,7 +82,11 @@ def require_resolvable(
     if isinstance(modes, CannotJudge):
         raise modes
     _require_tracked(entries, modes)
-    declared = {command for path, content in pyprojects(modes).items() for command in naming.commands(naming.parsed_pyproject(path, content))}
+    declared = {
+        command
+        for path, content in pyprojects(modes).items()
+        for command in naming.commands(naming.parsed_pyproject(path, content))
+    }
     for entry in entries:
         if entry.program not in declared:
             raise CannotJudge(
