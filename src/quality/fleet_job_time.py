@@ -136,7 +136,7 @@ def read_job_time(
             break
         calls += 1
         try:
-            body, _ = fetch(JOBS_URL.format(name=name, run_id=commit.run_id, attempts=LATEST), headers, _unreadable)
+            body, _ = fetch(JOBS_URL.format(name=name, run_id=commit.run_id, attempts=LATEST), headers, unreadable)
             listed, timed = _listed_jobs(body)
         except CannotJudge:
             continue
@@ -174,8 +174,8 @@ def read_landing(name: str, landing: Landing, headers: Mapping[str, str], fetch:
     if deadline.left() <= 0:
         return JobsCut(CUT_BY_TIME)
     try:
-        first_commit = _first_commit(fetch(FIRST_COMMIT_URL.format(name=name, number=landing.number), headers, _unreadable)[0])
-        running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, _unreadable)[0]) for run_id in landing.run_ids]
+        first_commit = _first_commit(fetch(FIRST_COMMIT_URL.format(name=name, number=landing.number), headers, unreadable)[0])
+        running = [_running(fetch(JOBS_URL.format(name=name, run_id=run_id, attempts=ALL), headers, unreadable)[0]) for run_id in landing.run_ids]
     except CannotJudge:
         return JobsUnread(UNREADABLE)
     return LandingTime(sum(running, timedelta()), float(len(landing.run_ids)), landing.merged - first_commit, 1)
@@ -198,7 +198,7 @@ def landing_cells(reading: LandingTime | JobsUnread | JobsCut | None) -> tuple[s
         return (reading.reason, DASH, DASH, DASH)
     if reading is None:
         return (DASH,) * 4
-    return (str(reading.landings), _duration(reading.minutes), f"{reading.runs:.1f}", _duration(reading.wait))
+    return (str(reading.landings), duration(reading.minutes), f"{reading.runs:.1f}", duration(reading.wait))
 
 
 def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, str, str, str, str]:
@@ -211,14 +211,14 @@ def table_cells(reading: JobTime | JobsUnread | JobsCut | None) -> tuple[str, st
     if reading is None:
         return (DASH,) * 5
     over = ", ".join(f"{name} {output.format_duration(wall.total_seconds())}" for name, wall in reading.over_limit)
-    return (str(reading.commits), _duration(reading.chain), _duration(reading.waiting), _duration(reading.queue_p90), over or "none")
+    return (str(reading.commits), duration(reading.chain), duration(reading.waiting), duration(reading.queue_p90), over or "none")
 
 
-def _unreadable(error: Exception) -> CannotJudge:
+def unreadable(error: Exception) -> CannotJudge:
     return CannotJudge(UNREADABLE)
 
 
-def _duration(wall: timedelta | None) -> str:
+def duration(wall: timedelta | None) -> str:
     return DASH if wall is None else output.format_duration(wall.total_seconds())
 
 
@@ -234,20 +234,20 @@ def _listed_jobs(body: bytes) -> tuple[list[_ListedJob], list[tuple[str, timedel
         page = json.loads(body)
         entries = page["jobs"]
         if page.get("total_count", 0) > len(entries):
-            raise _unreadable(ValueError(page["total_count"]))
+            raise unreadable(ValueError(page["total_count"]))
         for entry in entries:
             created, started, completed = (ci_time.parsed_moment(entry.get(key)) for key in ("created_at", "started_at", "completed_at"))
             if not isinstance(entry["name"], str):
-                raise _unreadable(ValueError(entry))
+                raise unreadable(ValueError(entry))
             listed.append(_ListedJob(entry["name"], entry["conclusion"], created, started, completed))
             if entry["conclusion"] in NOT_RAN:
                 continue
             if created is None or started is None or completed is None:
-                raise _unreadable(ValueError(entry))
+                raise unreadable(ValueError(entry))
             timed.append((entry["name"], started - created, completed - started))
         return listed, timed
     except (ValueError, KeyError, TypeError, RecursionError) as error:
-        raise _unreadable(error) from error
+        raise unreadable(error) from error
 
 
 def _running(body: bytes) -> timedelta:
@@ -260,9 +260,9 @@ def _first_commit(body: bytes) -> datetime:
     try:
         authored = ci_time.parsed_moment(json.loads(body)[0]["commit"]["author"]["date"])
     except (ValueError, KeyError, IndexError, TypeError, RecursionError) as error:
-        raise _unreadable(error) from error
+        raise unreadable(error) from error
     if authored is None:
-        raise _unreadable(ValueError(body))
+        raise unreadable(ValueError(body))
     return authored
 
 

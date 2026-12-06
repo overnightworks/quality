@@ -211,3 +211,21 @@ def test_a_called_workflow_gone_from_the_tree_is_refused():
     with pytest.raises(workflow_document.UnfollowableCall) as refusal:
         reached(files, [A])
     assert (refusal.value.caller, refusal.value.uses) == (A, f"./{B}")
+
+
+def scalar_at(text: str, *keys: str) -> str | None:
+    document = workflow_document.composed_document(text)
+    return workflow_document.scalar_at("w.yml", document, document.root, *keys)
+
+
+@pytest.mark.parametrize(
+    ("text", "keys", "expected"),
+    [
+        pytest.param("a:\n  b: plain\n", ("a", "b"), "plain", id="a plain scalar"),
+        pytest.param("a:\n  b: |\n    block\n", ("a", "b"), "block", id="a block scalar without its final line break"),
+        pytest.param("a:\n  b: plain\n", ("a", "c"), None, id="a missing key"),
+        pytest.param("a:\n  b: [x]\n", ("a", "b"), None, id="a node that is no scalar"),
+    ],
+)
+def test_a_scalar_is_read_at_a_key_path_by_its_content(text, keys, expected):
+    assert scalar_at(text, *keys) == expected

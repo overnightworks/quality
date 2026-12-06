@@ -115,6 +115,12 @@ def spans_lines(reason: str) -> bool:
 def is_one_line_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip()) and not spans_lines(value)
 
+
+def ran_out(until: datetime.date, today: datetime.date) -> bool:
+    """An allowance holds through `until`, so it has run out from the day after."""
+    return today > until
+
+
 def is_date_without_time(value: object) -> bool:
     """A TOML date: tomllib reads a date with a time as a datetime, which is a date too."""
     return isinstance(value, datetime.date) and not isinstance(value, datetime.datetime)

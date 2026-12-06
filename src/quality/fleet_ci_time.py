@@ -153,7 +153,7 @@ def table_cells(name: str, fleet: FleetCiTime) -> tuple[str, ...]:
     if reading.median is None or reading.p90 is None:
         return (name, "0", *[DASH] * (len(COLUMNS) - 2))
     jobs = fleet.jobs.get(name)
-    walls = (str(reading.commits), _duration(reading.median), _duration(reading.p90), _breach(reading.median, jobs), reading.red.cell(), reading.red_on_main.cell(), str(reading.reruns), str(reading.green_on_rerun))
+    walls = (str(reading.commits), fleet_job_time.duration(reading.median), fleet_job_time.duration(reading.p90), _breach(reading.median, jobs), reading.red.cell(), reading.red_on_main.cell(), str(reading.reruns), str(reading.green_on_rerun))
     return (name, *walls, *fleet_job_time.table_cells(jobs), *fleet_job_time.landing_cells(fleet.landings.get(name)))
 
 
@@ -202,10 +202,6 @@ def _instant(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _duration(wall: timedelta) -> str:
-    return output.format_duration(wall.total_seconds())
-
-
 def _read_landings(
     window_runs: Mapping[str, list[_Run]], window_start: datetime, headers: Mapping[str, str], fetch: RunsFetch, default_branch: str, budget: int, deadline: RunDeadline
 ) -> tuple[dict[str, fleet_job_time.LandingTime | fleet_job_time.JobsUnread | fleet_job_time.JobsCut | None], int]:
@@ -241,7 +237,7 @@ def _pulled_landings(
     if deadline.left() <= 0:
         return fleet_job_time.JobsCut(fleet_job_time.CUT_BY_TIME)
     try:
-        body, _ = fetch(PULLS_URL.format(name=name), headers, _unreadable)
+        body, _ = fetch(PULLS_URL.format(name=name), headers, fleet_job_time.unreadable)
         return _landings(body, runs, window_start, default_branch)
     except CannotJudge:
         return fleet_job_time.JobsUnread(fleet_job_time.UNREADABLE)
@@ -261,7 +257,7 @@ def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_bra
                 continue
             opened = ci_time.parsed_moment(entry["created_at"])
             if opened is None:
-                raise _unreadable(ValueError(entry))
+                raise fleet_job_time.unreadable(ValueError(entry))
             own = [run for run in by_branch[entry["head"]["ref"]] if opened <= run.created <= merged]
             if not own:
                 continue
@@ -269,7 +265,7 @@ def _landings(body: bytes, runs: list[_Run], window_start: datetime, default_bra
             landings.append(fleet_job_time.Landing(entry["number"], tuple(run.run_id for run in landed), min(run.created for run in landed), merged))
         return landings
     except (ValueError, KeyError, TypeError, RecursionError) as error:
-        raise _unreadable(error) from error
+        raise fleet_job_time.unreadable(error) from error
 
 
 def _finished_runs_by_branch_and_push(runs: list[_Run], default_branch: str) -> tuple[dict[str, list[_Run]], dict[str, list[_Run]]]:
@@ -292,7 +288,7 @@ def _read_repository(
     try:
         while pages < budget and deadline.left() > 0:
             pages += 1
-            body, _ = fetch(RUNS_URL.format(name=name, size=PAGE_SIZE, page=pages), headers, _unreadable)
+            body, _ = fetch(RUNS_URL.format(name=name, size=PAGE_SIZE, page=pages), headers, fleet_job_time.unreadable)
             page = _parse_page(body)
             runs.update({run.run_id: run for run in page.runs if run.created >= window_start})
             if page.oldest is not None and page.oldest < window_start:
@@ -309,10 +305,6 @@ def _read_repository(
 def _read(runs: dict[int, _Run], default_branch: str, pages: int) -> tuple[WeeklyCiTime, list[fleet_job_time.CommitToSample], list[_Run], int]:
     commits = _counted_commits(list(runs.values()))
     return _weekly(list(runs.values()), commits, default_branch), [_sampled(commit) for commit in commits if all(run.attempt == 1 for run in commit)], list(runs.values()), pages
-
-
-def _unreadable(error: Exception) -> CannotJudge:
-    return CannotJudge(UNREADABLE)
 
 
 @dataclass(frozen=True)
@@ -332,18 +324,18 @@ def _parse_page(body: bytes) -> _Page:
         page = json.loads(body)
         total = page["total_count"]
         if not isinstance(total, int):
-            raise _unreadable(ValueError(total))
+            raise fleet_job_time.unreadable(ValueError(total))
         entries = page["workflow_runs"]
         created = [_created(entry) for entry in entries]
         return _Page([run for entry, moment in zip(entries, created, strict=True) if (run := _run(entry, moment))], min(created, default=None), entries, total)
     except (ValueError, KeyError, TypeError, RecursionError) as error:
-        raise _unreadable(error) from error
+        raise fleet_job_time.unreadable(error) from error
 
 
 def _created(entry: Mapping[str, object]) -> datetime:
     created = ci_time.parsed_moment(entry["created_at"])
     if created is None:
-        raise _unreadable(ValueError(entry))
+        raise fleet_job_time.unreadable(ValueError(entry))
     return created
 
 
@@ -356,7 +348,7 @@ def _run(entry: Mapping[str, object], created: datetime) -> _Run | None:
     attempt = entry["run_attempt"]
     numbers_typed = type(run_id) is int and type(workflow_id) is int and type(attempt) is int
     if updated is None or not numbers_typed or not isinstance(sha, str) or not isinstance(branch, str):
-        raise _unreadable(ValueError(entry))
+        raise fleet_job_time.unreadable(ValueError(entry))
     conclusion = entry["conclusion"]
     return _Run(run_id, workflow_id, sha, entry["event"], branch, created, updated, entry["status"] == ci_time.COMPLETED, conclusion if isinstance(conclusion, str) else None, attempt)
 

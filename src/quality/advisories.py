@@ -155,7 +155,7 @@ def apply_allowances(
             conflicts.setdefault(matching, None)
         if len(matching) != 1:
             findings.append(group.finding())
-        elif matching[0].until < today:
+        elif matching[0].ran_out(today):
             findings.append(group.finding(f"allowance ran out on {matching[0].until} ({matching[0].item})"))
         else:
             notes.append(_allowed_note(group, matching[0]))

@@ -185,8 +185,7 @@ class MarkerAllowance:
         return self.path, self.tool, self.rule
 
     def ran_out(self, today: datetime.date) -> bool:
-        """The entry holds through `until`, so it has run out from the day after."""
-        return today > self.until
+        return config_entries.ran_out(self.until, today)
 
 
 @dataclass(frozen=True)
