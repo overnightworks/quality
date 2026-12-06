@@ -2,7 +2,8 @@
 
 A change is what the work tree holds beyond the merge base of `HEAD` and `origin/main`, uncommitted edits included. A rule is
 untouched when the base defines its ID with the same words in any file, so a re-wrap or a move touches nothing, or holds its ID
-in an unread form whose own text has the rule's words, so converting that form touches nothing. Git is asked only where the
+in an unread form whose own text has the rule's words, so converting that form touches nothing. Words that only lose some of a
+base definition's words, in order, are untouched too, since a deletion never makes a rule longer. Git is asked only where the
 tree holds a live rule over the limit, and a clone without that merge base cannot judge.
 """
 
@@ -51,8 +52,31 @@ def _unread_forms(base_texts: dict[str, str], defined: set[str]) -> defaultdict[
     return unread
 
 
+def _only_removes(base_words: tuple[str, ...], words: tuple[str, ...]) -> bool:
+    """Whether `words` are `base_words` with some removed, keeping their order; equal words remove none."""
+    remaining = iter(base_words)
+    return all(word in remaining for word in words)
+
+
+def _base_words(
+    root: Path, base: str, differences: list[checkout.Difference], markdown: Markdown, changed: set[str]
+) -> tuple[defaultdict[str, set[tuple[str, ...]]], defaultdict[str, list[tuple[str, ...]]]]:
+    """The words the base holds for each ID: `held` from definitions and unread forms, `defined` from definitions alone."""
+    unchanged = ((identifier, definition) for identifier, definition in _live(markdown.definitions) if definition.site.path not in changed)
+    unchanged_texts = {name: text for name, text in markdown.texts.items() if name not in changed}
+    held: defaultdict[str, set[tuple[str, ...]]] = defaultdict(set)
+    defined: defaultdict[str, list[tuple[str, ...]]] = defaultdict(list)
+    base_texts = _base_texts(root, base, differences)
+    for identifier, definition in chain(_live(spec_definitions.define(base_texts)), unchanged):
+        held[identifier].add(definition.words)
+        defined[identifier].append(definition.words)
+    for identifier, runs in _unread_forms({**unchanged_texts, **base_texts}, set(held)).items():
+        held[identifier].update(runs)
+    return held, defined
+
+
 def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
-    """The live rules over the limit that the base neither defines with the same words nor holds in an unread form whose own text
+    """The live rules over the limit that the base neither defines with the same words, or with them only removed, nor holds in an unread form whose own text
     has them; no finding and no git where none is over."""
     over = sorted((definition, identifier) for identifier, definition in _live(markdown.definitions) if len(definition.words) > WORD_LIMIT)
     if not over:
@@ -60,18 +84,12 @@ def check_spec_length(root: Path, markdown: Markdown) -> RuleResult:
     base = checkout.merge_base_with_default_branch(root, NO_BASE_FACT)
     differences = checkout.differences_from(root, base)
     changed = {difference.path for difference in differences}
-    unchanged = ((identifier, definition) for identifier, definition in _live(markdown.definitions) if definition.site.path not in changed)
-    unchanged_texts = {name: text for name, text in markdown.texts.items() if name not in changed}
-    held: defaultdict[str, set[tuple[str, ...]]] = defaultdict(set)
-    base_texts = _base_texts(root, base, differences)
-    for identifier, definition in chain(_live(spec_definitions.define(base_texts)), unchanged):
-        held[identifier].add(definition.words)
-    for identifier, runs in _unread_forms({**unchanged_texts, **base_texts}, set(held)).items():
-        held[identifier].update(runs)
+    held, defined = _base_words(root, base, differences, markdown, changed)
     findings = [
         Finding(Rule.SPEC_LENGTH, definition.site.path, definition.site.line, too_long_fact(identifier, len(definition.words)), FIX, event=FindingEvent.TOO_LONG)
         for definition, identifier in over
         if definition.site.path in changed
         and definition.words not in held[identifier]
+        and not any(_only_removes(base_words, definition.words) for base_words in defined[identifier])
     ]
     return RuleResult(findings, 0, False)
