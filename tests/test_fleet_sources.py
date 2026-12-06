@@ -250,6 +250,9 @@ BREACHES = [
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "*"\n'}, "no first group", id="a group of every name"
     ),
     pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-logline"\n'}, "no first group", id="a group of the locked names only"
+    ),
+    pytest.param(
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    update-types:\n      - patch\n'}, "no first group", id="update-types on the group"
     ),
     pytest.param(
@@ -351,6 +354,18 @@ def test_a_nested_lock_a_directories_pattern_covers_is_clean(build_repo, directo
     text = dependabot(directory=f"directories:\n  - /\n{directories}\n")
     repo = build_repo({"uv.lock": lock("overnightworks-logline", TAG), "service/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: text})
     assert entry_findings(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("pattern", "findings"),
+    [("/**", 0), ("/*/*", 0), ("/*", 1), ("/a/c", 1)],
+    ids=["every folder", "two folder names", "one folder name", "another folder"],
+)
+def test_a_lock_two_folders_down_is_covered_by_every_folder_and_not_by_one_folder_name(build_repo, pattern, findings):
+    """SOURCE-11: `**` stands for any folders, `*` for one folder name."""
+    text = dependabot(directory=f'directories:\n  - "{pattern}"\n')
+    repo = build_repo({"a/b/uv.lock": lock("overnightworks-logline", TAG), DEPENDABOT: text})
+    assert len(entry_findings(repo)) == findings
 
 
 @pytest.mark.parametrize(
