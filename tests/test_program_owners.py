@@ -99,8 +99,9 @@ def test_an_entry_names_a_command_of_a_tracked_pyproject():
 def test_an_entry_for_a_program_no_pyproject_declares_cannot_be_judged_and_names_the_entry():
     """OWNER-5: an entry whose program no tracked `[project.scripts]` declares is `cannot judge`, naming the entry and the program."""
     entries = (program_owner(program="tool", process="a.py"), program_owner(position=2, program="other"))
+    tracked = modes()
     with pytest.raises(CannotJudge) as refusal:
-        program_owners.require_resolvable(entries, modes(), pyprojects)
+        program_owners.require_resolvable(entries, tracked, pyprojects)
     assert refusal.value.reason.fact == (
         'quality/config.toml [[program.owner]] entry 2 names program = "other", '
         "which no tracked pyproject.toml declares in [project.scripts]"
@@ -121,8 +122,9 @@ def test_an_entry_for_a_program_no_pyproject_declares_cannot_be_judged_and_names
 def test_an_entry_whose_path_is_no_tracked_file_cannot_be_judged_and_names_the_entry(key, path, printed):
     """OWNER-21: an `output` or `process` that is no tracked file is `cannot judge`, naming the entry, the key and the path."""
     tracked = {"src/demo/door.py": "100644", "src/demo/gitlink": layout.GITLINK_MODE}
+    entries = (program_owner(position=3, **{key: path}),)
     with pytest.raises(CannotJudge) as refusal:
-        program_owners.require_resolvable((program_owner(position=3, **{key: path}),), tracked, pyprojects)
+        program_owners.require_resolvable(entries, tracked, pyprojects)
     assert refusal.value.reason.fact == (
         f'quality/config.toml [[program.owner]] entry 3 names {key} = "{printed}", which is not a tracked file'
     )
@@ -146,13 +148,15 @@ def test_a_config_without_an_entry_reads_no_pyproject():
 def test_a_pyproject_python_cannot_read_is_unparsable_for_an_entry():
     """OWNER-5: a tracked `pyproject.toml` that is no TOML cannot be searched for the program of an entry."""
     entries = (program_owner(program="tool"),)
+    tracked = modes()
     with pytest.raises(Unparsable, match="pyproject.toml is not UTF-8 TOML"):
-        program_owners.require_resolvable(entries, modes(), lambda _modes: {"pyproject.toml": b"x = [\n"})
+        program_owners.require_resolvable(entries, tracked, lambda _modes: {"pyproject.toml": b"x = [\n"})
 
 
 def test_a_tree_that_cannot_be_read_refuses_an_entry_with_its_own_refusal():
     """OWNER-5: an entry cannot be judged against a tree that could not be read, and the refusal is that tree's."""
     unread = CannotJudge("the tree is unreadable")
+    entries = (program_owner(),)
     with pytest.raises(CannotJudge) as refusal:
-        program_owners.require_resolvable((program_owner(),), unread, pyprojects)
+        program_owners.require_resolvable(entries, unread, pyprojects)
     assert refusal.value is unread
