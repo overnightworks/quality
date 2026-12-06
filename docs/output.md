@@ -110,7 +110,9 @@ rows, by area:
   none is `unused` at its `pytestmark` line, and the held counts of marked modules are `grew`, `new debt` or `can
   fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-26); a non-core test module that reaches an adapter without the `integration`
   mark is an `unmarked` finding at its first red statement, as in `imports shop.adapters · module not marked
-  integration` (INTEGRATION-6);
+  integration` (INTEGRATION-6); a module of the repository that reaches no adapter and is neither core nor an adapter is an
+  `unlisted` finding at its file (ADAPTERIMPORT-32), and a forbidden module that overlaps the core a `conflict` finding at
+  the config (ADAPTERIMPORT-36);
   - ROW-23: a broken contract is a `broken` finding; an unmatched ignore is an
     `unused` finding at `error` and an `unused` note at `warn`; a grimp or import-linter warning is a `warning` note;
 

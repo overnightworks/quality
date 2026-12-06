@@ -480,7 +480,7 @@ It applies these rules:
 
   On a pull request `quality verdict` and the door also hold the head's import contracts against the base's (see
   "The import contracts only tighten" below).
-- `adapter-import`: a core unit test imports no adapter.
+- `adapter-import`: a core unit test imports no adapter, and every module of the repository is core, an adapter or reaches one.
   - ADAPTERIMPORT-1: It judges a repository whose import-linter config (IMPORT-2)
     holds a `forbidden` contract with the `id` `core-imports-no-adapter`, read from the raw contract options (a TOML key,
     or an INI section suffix): the contract's `source_modules` are the core and its `forbidden_modules`
@@ -529,6 +529,21 @@ It applies these rules:
     `✗ not checked` with the reason (exit `2`).
   - ADAPTERIMPORT-19: A `[[layout.allow]]` entry naming the rule is refused
     like any rule outside the layout rules.
+
+  Ruled by the operator: a module that reaches no adapter but is not listed as core is a finding (#1308, line 2, A).
+
+  - ADAPTERIMPORT-31: A module of the repository is a module of a root package whose `.py` or `__init__.py` git tracks; it is
+    listed when it is core (ADAPTERIMPORT-5) or equal to or inside a forbidden module.
+  - ADAPTERIMPORT-32: An unlisted module that reaches no forbidden module, by the one reach of ADAPTERIMPORT-14, is
+    `unlisted` at its file, its fact `<module> reaches no adapter and is neither core nor an adapter`.
+  - ADAPTERIMPORT-33: Its fix is `list <module> in source_modules of "<contract>" in <config>, or in forbidden_modules where the
+    core must not import it`; both are tightenings (LOOSE-27), and only a loosening clears it otherwise.
+  - ADAPTERIMPORT-34: An ancestor of a listed module is a namespace and is not named; with `as_packages`, neither is a package
+    holding a module that is or reaches a forbidden module, since listing it would take that module in.
+  - ADAPTERIMPORT-35: With `as_packages`, a module inside a package ADAPTERIMPORT-32 names is not named on its own, because
+    listing the package lists it; without `as_packages`, each module is named.
+  - ADAPTERIMPORT-36: A forbidden module that overlaps a core module by import-linter's overlap rule is a `conflict` finding
+    at the config naming both; its fix: remove it from `forbidden_modules`, since a module leaves the core only through `source_modules`.
 
   The imports area reads the config and builds the graph once
   per run; `import-contract`, `adapter-import` and `integration-marker` judge that one read.
@@ -588,7 +603,10 @@ It applies these rules:
   `conftest.py` injects, string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
   of a forbidden module, the `ignore_imports` of the contract (the raw graph is asked), `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
-  test-side fake, which is caught only through a forbidden module it imports.
+  test-side fake, which is caught only through a forbidden module it imports; for the unlisted modules: the own code of a
+  namespace's or a mixed package's `__init__`, a reach hidden by a string import (`importlib.import_module("aco.cli")` hides
+  `aco.__main__`'s), and, under `allow_indirect_imports = true`, a module that reaches an adapter only indirectly, which
+  could be core but is not named.
 - `integration-marker`: a test module outside the core and outside `tests/e2e/` that reaches an adapter carries the
   `integration` mark in its module `pytestmark`.
   - INTEGRATION-1: It judges where `adapter-import` judges, from the same contract read, and without the contract that

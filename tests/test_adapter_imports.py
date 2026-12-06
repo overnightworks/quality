@@ -24,11 +24,14 @@ from tests.support.merge import ONE_JOB
 pytestmark = pytest.mark.integration
 
 
+REPOSITORY_EVENTS = (FindingEvent.UNLISTED, FindingEvent.CONFLICT)
+
+
 @pytest.fixture
 def red(build_repo):
     def locate(tests: dict[str, str], contract: dict | None = None, extra: dict[str, str] | None = None, **session) -> list[str]:
         repo = build_repo({**shop_with_adapters(tests, contract, **session), **(extra or {})})
-        return [finding.location for finding in adapter_findings(repo)]
+        return [finding.location for finding in adapter_findings(repo) if finding.event not in REPOSITORY_EVENTS]
 
     return locate
 
@@ -274,6 +277,136 @@ def test_findings_are_all_printed_sorted_by_path_and_line(red):
         CORE_TEST: "import os\nimport shop.main\n\n" + ADAPTER_IMPORT,
     }
     assert red(tests) == [f"{CORE_TEST}:2", f"{CORE_TEST}:4", "tests/core/test_config_stores.py:2"]
+
+
+def shop_plus(files: dict[str, str], tests: dict[str, str] | None = None, contract: dict | None = None, **session) -> dict[str, str]:
+    """The `shop` repository with `files` added to its source."""
+    return {**shop_with_adapters(tests or {}, contract, **session), **files}
+
+
+def unlisted_files(repo) -> list[str]:
+    return [finding.path for finding in adapter_findings(repo) if finding.event is FindingEvent.UNLISTED]
+
+
+PRICING = {"src/shop/pricing.py": ""}
+WEB = {"src/shop/web/__init__.py": "", "src/shop/web/views.py": "import shop.main\n", "src/shop/web/forms.py": ""}
+PRICING_PACKAGE = {"src/shop/pricing/__init__.py": "", "src/shop/pricing/rules.py": ""}
+CORE_MODULES = ["src/shop/core/config.py", "src/shop/core/config_stores.py"]
+FOLDED = {True: ["src/shop/pricing/__init__.py"], False: [*CORE_MODULES, "src/shop/pricing/__init__.py", "src/shop/pricing/rules.py"]}
+
+
+def test_a_module_that_reaches_no_adapter_and_is_neither_core_nor_an_adapter_is_unlisted_at_its_file(build_repo):
+    """ADAPTERIMPORT-32, ADAPTERIMPORT-33: the row names the module and the lists that would take it."""
+    (finding,) = adapter_findings(build_repo(shop_plus(PRICING)))
+    assert (finding.event, finding.path, finding.line, finding.fact) == (
+        FindingEvent.UNLISTED, "src/shop/pricing.py", None, "shop.pricing reaches no adapter and is neither core nor an adapter",
+    )
+    assert finding.fix == (
+        'list shop.pricing in source_modules of "guard" in pyproject.toml, or in forbidden_modules where the core must not import it'
+    )
+
+
+@pytest.mark.parametrize(
+    ("pricing", "session"),
+    [
+        pytest.param("import shop.main\n", {}, id="two hops to an adapter"),
+        pytest.param("import uvicorn.config\n", {"include_external_packages": True}, id="a forbidden external package"),
+    ],
+)
+def test_a_module_that_reaches_an_adapter_by_any_hop_is_not_unlisted(build_repo, pricing, session):
+    """ADAPTERIMPORT-32: the one reach of ADAPTERIMPORT-14 decides, not the module's own imports or an adapter's name."""
+    contract = adapter_contract(forbidden=("shop.adapters", "uvicorn"))
+    repo = build_repo(shop_plus({"src/shop/pricing.py": pricing}, contract=contract, **session))
+    assert unlisted_files(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "as_packages", "expected"),
+    [
+        pytest.param("src/shop/adapters/cache.py", True, [], id="inside an adapter"),
+        pytest.param("src/shop/core/rates.py", True, [], id="inside the core as packages"),
+        pytest.param("src/shop/core/rates.py", False, [*CORE_MODULES, "src/shop/core/rates.py"],
+                     id="inside the core, not as packages"),
+    ],
+)
+def test_a_module_is_listed_when_it_is_core_or_inside_an_adapter(build_repo, path, as_packages, expected):
+    """ADAPTERIMPORT-31: core by ADAPTERIMPORT-5's match, an adapter with everything inside it."""
+    repo = build_repo(shop_plus({path: ""}, contract=adapter_contract(as_packages=as_packages)))
+    assert unlisted_files(repo) == expected
+
+
+def test_an_untracked_module_is_no_module_of_the_repository(build_repo):
+    """ADAPTERIMPORT-31: only a `.py` that git tracks is a module."""
+    repo = build_repo(shop_with_adapters({}))
+    (repo / "src/shop/scratch.py").write_text("", encoding="utf-8")
+    assert unlisted_files(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("files", "as_packages", "expected"),
+    [
+        pytest.param(WEB, True, ["src/shop/web/forms.py"], id="a mixed package is not named as packages"),
+        pytest.param(WEB, False, [*CORE_MODULES, "src/shop/web/__init__.py", "src/shop/web/forms.py"], id="a mixed package is named, not as packages"),
+        pytest.param(PRICING_PACKAGE, True, FOLDED[True], id="a pure package is one row as packages"),
+        pytest.param(PRICING_PACKAGE, False, FOLDED[False], id="each module of a pure package is named, not as packages"),
+    ],
+)
+def test_a_package_is_named_when_listing_it_takes_in_no_adapter_and_its_modules_fold_into_it(build_repo, files, as_packages, expected):
+    """ADAPTERIMPORT-34, ADAPTERIMPORT-35: with `as_packages` listing a package lists what lies inside it."""
+    repo = build_repo(shop_plus(files, contract=adapter_contract(as_packages=as_packages)))
+    assert unlisted_files(repo) == expected
+
+
+def test_the_namespace_above_the_core_and_the_adapters_is_not_named(build_repo):
+    """ADAPTERIMPORT-34: an ancestor of a listed module is a namespace."""
+    assert unlisted_files(build_repo(shop_with_adapters({}))) == []
+
+
+def test_an_unlisted_module_is_sorted_with_the_other_findings(build_repo):
+    """ADAPTERIMPORT-17: the findings print sorted by path and line, the unlisted row among them."""
+    repo = build_repo(shop_plus(PRICING, {CORE_TEST: ADAPTER_IMPORT}))
+    assert [finding.location for finding in adapter_findings(repo)] == ["src/shop/pricing.py", f"{CORE_TEST}:1"]
+
+
+@pytest.mark.parametrize(
+    ("files", "contract", "event", "module"),
+    [
+        pytest.param(PRICING, None, FindingEvent.UNLISTED, "shop.pricing", id="an unlisted module"),
+        pytest.param(
+            {"src/shop/core/foo.py": ""},
+            adapter_contract(forbidden=("shop.adapters", "shop.core.foo")),
+            FindingEvent.CONFLICT,
+            "shop.core.foo",
+            id="a forbidden module overlapping the core",
+        ),
+    ],
+)
+def test_a_listing_finding_fails_the_check_and_prints_as_its_kind(build_repo, capsys, files, contract, event, module):
+    """ADAPTERIMPORT-32, ADAPTERIMPORT-36, ROW-14: the finding is a row of the run under `imports`, whose exit is 1."""
+    repo = build_repo(shop_plus(files, contract=contract))
+    assert_prints_as_kind(capsys, repo, Rule.ADAPTER_IMPORT, event, module)
+    assert check_output(capsys, repo)[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("forbidden", "as_packages", "overlapping"),
+    [
+        pytest.param(("shop.adapters", "shop.core.foo"), True, "shop.core.foo", id="a module inside the core"),
+        pytest.param(("shop.adapters", "shop.core"), True, "shop.core", id="the core module itself"),
+        pytest.param(("shop.adapters", "shop"), True, "shop", id="a package holding the core"),
+        pytest.param(("shop.adapters", "shop.core.foo"), False, None, id="inside the core, not as packages"),
+        pytest.param(("shop.adapters", "shop.core"), False, "shop.core", id="the core module itself, not as packages"),
+    ],
+)
+def test_a_forbidden_module_that_overlaps_the_core_is_refused_at_the_config(build_repo, forbidden, as_packages, overlapping):
+    """ADAPTERIMPORT-36: import-linter skips an overlapping pair, so the module would leave the core unseen."""
+    contract = adapter_contract(forbidden=forbidden, as_packages=as_packages)
+    repo = build_repo(shop_plus({"src/shop/core/foo.py": ""}, contract=contract))
+    refused = [finding for finding in adapter_findings(repo) if finding.event is FindingEvent.CONFLICT]
+    assert [(finding.path, finding.fact) for finding in refused] == (
+        [] if overlapping is None else [("pyproject.toml", f"{overlapping} overlaps the core module shop.core")]
+    )
+    assert all("source_modules" in finding.fix for finding in refused)
 
 
 @pytest.mark.parametrize(
