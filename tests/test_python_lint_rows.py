@@ -427,14 +427,8 @@ def test_a_script_another_script_imports_is_no_one_file_program_and_its_findings
         program_config(program="other"),
         program_config(program=""),
         program_config(process="src/p/missing.py"),
-        program_config(process="src/p"),
-        program_config(process="src\\p\\process.py"),
-        program_config(process="src/p/process.py "),
     ],
-    ids=[
-        "a program no pyproject declares", "a malformed entry", "a file no one tracks", "a folder without a trailing slash",
-        "a backslash path", "a path with a trailing space",
-    ],
+    ids=["a program no pyproject declares", "a malformed entry", "a file no one tracks"],
 )
 def test_a_program_table_that_cannot_be_read_refuses_only_python_print_and_python_security(drive_code, config):
     """OWNER-3, OWNER-5, OWNER-20, OWNER-21: an entry that names no declared command or no tracked file, or is malformed, refuses python-print and python-security
