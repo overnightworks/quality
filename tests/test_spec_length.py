@@ -168,6 +168,7 @@ def numbered(count: int, first: int = 0) -> str:
 
 
 LOST_A_WORD = numbered(HELD).replace("w3 ", "", 1)
+SWAPPED_WORDS = numbered(HELD).replace("w3 w4", "w4 w3", 1)
 
 
 @pytest.mark.integration
@@ -176,6 +177,7 @@ LOST_A_WORD = numbered(HELD).replace("w3 ", "", 1)
     [
         pytest.param(LOST_A_WORD, [], id="only loses a word"),
         pytest.param(f"{LOST_A_WORD} extra", [("X-1", HELD)], id="loses one word and gains another"),
+        pytest.param(SWAPPED_WORDS, [("X-1", HELD)], id="only reorders words"),
     ],
 )
 def test_a_long_rule_that_only_loses_words_is_untouched_and_one_that_also_gains_a_word_is_edited(branched, capsys, kept, expected):
