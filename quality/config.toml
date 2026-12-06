@@ -9,9 +9,9 @@ allow = [
 
 [[gate.loosened]]
 what = "import contract \"quality's layers, top to bottom\" changes layers"
-item = "overnightworks/quality#1079"
-date = 2026-11-26
-reason = "root_layout reuses layout's manifest names, so it moves one layer above its former siblings; a layers change is a loosening"
+item = "overnightworks/quality#1033"
+date = 2026-12-06
+reason = "fleet_sources reads the dependabot.yml entries through dependabot_updates, so that module moves to its own layer below fleet_sources; a layers change is a loosening"
 
 [[program.owner]]
 program = "quality"
