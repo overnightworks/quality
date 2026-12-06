@@ -1,5 +1,6 @@
-"""`quality twins`: sibling discovery, freshness checks, atomic blob-SHA cache and output for `find`, `diff` and `scan`."""
+"""`quality twins`: sibling discovery, freshness checks, atomic blob-SHA cache and dispatch for `find`, `diff` and `scan`."""
 
+import hashlib
 import io
 import json
 import os
@@ -14,7 +15,9 @@ from quality import (
     config_entries,
     fleet,
     fleet_sources,
+    fleet_twins_format,
     fleet_twins_index,
+    fleet_twins_shapes,
     gh,
     layout,
     naming,
@@ -22,16 +25,26 @@ from quality import (
     process,
     repository,
 )
+from quality.fleet_twins_format import (
+    AnyCluster,
+    AnyDiffMatch,
+    AnyEditedNotice,
+    AnyHit,
+    BehindClone,
+    DiffPayload,
+    FleetSummary,
+    NotSearched,
+    TwinsKind,
+)
 from quality.fleet_twins_index import (
     CodeUnit,
     ExtractedFile,
     ExtractedFunction,
     LanguageFamily,
-    PairHit,
     Scope,
     UnitIdentity,
-    WordHit,
 )
+from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes, ShapeUnit
 from quality.output import SEPARATOR, Channels, counted
 from quality.report import CannotJudge, Command, Instruction, Step, Unparsable, shell_word
 
@@ -43,7 +56,12 @@ ARCHIVE_CHUNK_SIZE = 500
 FIND_COMMAND = "quality twins find"
 DIFF_COMMAND = "quality twins diff"
 SCAN_COMMAND = "quality twins scan"
-CACHE_FINGERPRINT = fleet_twins_index.EXTRACTOR_FINGERPRINT
+CACHE_FINGERPRINT = hashlib.sha256(
+    f"{fleet_twins_index.EXTRACTOR_SPEC}|{fleet_twins_shapes.SHAPE_EXTRACTOR_SPEC}".encode()
+).hexdigest()
+
+_LIKE_PLURAL = {TwinsKind.ALL: "functions or shapes", TwinsKind.FUNCTIONS: "functions", TwinsKind.SHAPES: "shapes"}
+_LIKE_SINGULAR = {TwinsKind.ALL: "function or shape", TwinsKind.FUNCTIONS: "function", TwinsKind.SHAPES: "shape"}
 
 
 @dataclass(frozen=True)
@@ -61,19 +79,6 @@ class RemoteRepo:
 
 
 @dataclass(frozen=True)
-class NotSearched:
-    repo: str
-    reason: str
-    hint: str
-
-
-@dataclass(frozen=True)
-class BehindClone:
-    repo: str
-    hint: str
-
-
-@dataclass(frozen=True)
 class SearchTarget:
     name: str
     path: Path
@@ -82,10 +87,19 @@ class SearchTarget:
 
 
 @dataclass(frozen=True)
+class CachedBlob:
+    """Combined function and shape extraction cached per `(suffix, blob_sha)`."""
+
+    functions: ExtractedFile
+    shapes: ExtractedShapes
+
+
+@dataclass(frozen=True)
 class FleetIndex:
     checked: str
     targets: tuple[SearchTarget, ...]
     units: tuple[CodeUnit, ...]
+    shapes: tuple[ShapeUnit, ...]
     not_searched: tuple[NotSearched, ...]
     behind: tuple[BehindClone, ...]
     unread_files: int
@@ -94,7 +108,17 @@ class FleetIndex:
 @dataclass(frozen=True)
 class _RepoIndexResult:
     units: tuple[CodeUnit, ...]
+    shapes: tuple[ShapeUnit, ...]
     unread_files: int
+
+
+@dataclass(frozen=True)
+class _ChangedSet:
+    functions: list[CodeUnit]
+    edited_functions: set[UnitIdentity]
+    shapes: list[ShapeUnit]
+    edited_shapes: set[UnitIdentity]
+    unread: int
 
 
 @dataclass(frozen=True)
@@ -337,7 +361,17 @@ def _cache_file_for(cache_dir: Path | None, repo_name: str) -> Path | None:
     return cache_dir / CACHE_SUBDIR / f"{owner}__{name}.json"
 
 
-def read_repo_cache(path: Path | None) -> dict[str, ExtractedFile]:
+def _decode_cached_blob(raw: object) -> CachedBlob | None:
+    functions = fleet_twins_index.decode_extracted(raw)
+    shapes = fleet_twins_shapes.decode_shapes(raw)
+    return CachedBlob(functions, shapes) if functions is not None and shapes is not None else None
+
+
+def _encode_cached_blob(blob: CachedBlob) -> dict[str, object]:
+    return {**fleet_twins_index.encode_extracted(blob.functions), **fleet_twins_shapes.encode_shapes(blob.shapes)}
+
+
+def read_repo_cache(path: Path | None) -> dict[str, CachedBlob]:
     """Read a per-repo blob-SHA cache; missing, stale-fingerprint or corrupt files return `{}`."""
     if path is None or not path.is_file():
         return {}
@@ -347,14 +381,14 @@ def read_repo_cache(path: Path | None) -> dict[str, ExtractedFile]:
         return {}
     if not isinstance(document, dict) or document.get("fingerprint") != CACHE_FINGERPRINT or not isinstance(blobs := document.get("blobs"), dict):
         return {}
-    return {key: entry for key, raw in blobs.items() if isinstance(key, str) and (entry := fleet_twins_index.decode_extracted(raw)) is not None}
+    return {key: entry for key, raw in blobs.items() if isinstance(key, str) and (entry := _decode_cached_blob(raw)) is not None}
 
 
-def write_repo_cache(path: Path | None, entries: Mapping[str, ExtractedFile]) -> None:
+def write_repo_cache(path: Path | None, entries: Mapping[str, CachedBlob]) -> None:
     """Atomically write a per-repo blob-SHA JSON cache via temp file + `os.replace`; no-op when `path` is `None`."""
     if path is None:
         return
-    serialized = {"fingerprint": CACHE_FINGERPRINT, "blobs": {key: fleet_twins_index.encode_extracted(entry) for key, entry in sorted(entries.items())}}
+    serialized = {"fingerprint": CACHE_FINGERPRINT, "blobs": {key: _encode_cached_blob(entry) for key, entry in sorted(entries.items())}}
     path.parent.mkdir(parents=True, exist_ok=True)
     scratch = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
@@ -372,21 +406,32 @@ def _manifest_paths(tracked: Sequence[str]) -> list[str]:
     return sorted(set(paths))
 
 
+def _extract_blob(path: str, source: bytes) -> CachedBlob:
+    return CachedBlob(fleet_twins_index.extract_file(path, source), fleet_twins_shapes.extract_shapes(path, source))
+
+
 def _extract_candidates(
-    target_name: str, candidates: Sequence[tuple[str, Scope, str]], cached: Mapping[str, ExtractedFile], fetched: Mapping[str, bytes], package_maps: _PackageMaps
-) -> tuple[list[CodeUnit], dict[str, ExtractedFile], int]:
-    active_cache: dict[str, ExtractedFile] = {}
+    target_name: str,
+    candidates: Sequence[tuple[str, Scope, str]],
+    cached: Mapping[str, CachedBlob],
+    fetched: Mapping[str, bytes],
+    package_maps: _PackageMaps,
+) -> tuple[list[CodeUnit], list[ShapeUnit], dict[str, CachedBlob], int]:
+    active_cache: dict[str, CachedBlob] = {}
     units: list[CodeUnit] = []
+    shapes: list[ShapeUnit] = []
     unread = 0
     for path, scope, cache_key in candidates:
         if cache_key not in active_cache:
-            active_cache[cache_key] = cached[cache_key] if cache_key in cached else fleet_twins_index.extract_file(path, fetched[path])
-        extracted = active_cache[cache_key]
-        if extracted.unread:
+            active_cache[cache_key] = cached[cache_key] if cache_key in cached else _extract_blob(path, fetched[path])
+        blob = active_cache[cache_key]
+        if blob.functions.unread or blob.shapes.unread:
             unread += 1
-        else:
-            units.extend(fleet_twins_index.materialize(f, target_name, package_maps.label_for(path, f.lang), path, scope) for f in extracted.functions)
-    return units, active_cache, unread
+        if not blob.functions.unread:
+            units.extend(fleet_twins_index.materialize(f, target_name, package_maps.label_for(path, f.lang), path, scope) for f in blob.functions.functions)
+        if not blob.shapes.unread:
+            shapes.extend(fleet_twins_shapes.materialize_shape(s, target_name, package_maps.label_for(path, s.lang), path, scope) for s in blob.shapes.shapes)
+    return units, shapes, active_cache, unread
 
 
 def index_repository(
@@ -412,10 +457,10 @@ def index_repository(
     ]
     misses = [path for path, _, key in candidates if key not in cached]
     fetched = read_blobs(target.path, target.commit, misses) if misses else {}
-    units, active_cache, extracted_unread = _extract_candidates(target.name, candidates, cached, fetched, package_maps)
+    units, shapes, active_cache, extracted_unread = _extract_candidates(target.name, candidates, cached, fetched, package_maps)
     if misses or set(active_cache) != set(cached):
         write_repo_cache(cache_path, active_cache)
-    return _RepoIndexResult(tuple(units), int(config_unread) + manifest_unread + extracted_unread)
+    return _RepoIndexResult(tuple(units), tuple(shapes), int(config_unread) + manifest_unread + extracted_unread)
 
 
 @dataclass(frozen=True)
@@ -439,6 +484,7 @@ class TwinsPorts:
 @dataclass(frozen=True)
 class _RunContext:
     work_root: Path
+    kind: TwinsKind
     as_json: bool
     offline: bool
     gh_runner: gh.GhRunner
@@ -509,12 +555,14 @@ def build_fleet_index(ctx: _RunContext, *, strict_freshness: bool, offline_step:
         if strict_freshness and (not_searched or behind):
             _refuse_stale_scan(not_searched, behind)
     units: list[CodeUnit] = []
+    shapes: list[ShapeUnit] = []
     unread_files = 0
     for target in targets:
         indexed = index_repository(target, ctx.cache_dir, list_blobs=ctx.ports.list_blobs, read_blobs=ctx.ports.read_blobs)
         units.extend(indexed.units)
+        shapes.extend(indexed.shapes)
         unread_files += indexed.unread_files
-    return FleetIndex(checked, tuple(targets), tuple(units), tuple(not_searched), tuple(behind), unread_files)
+    return FleetIndex(checked, tuple(targets), tuple(units), tuple(shapes), tuple(not_searched), tuple(behind), unread_files)
 
 
 def _refuse_stale_scan(not_searched: Sequence[NotSearched], behind: Sequence[BehindClone]) -> None:
@@ -552,140 +600,143 @@ def _current_package_maps(work_root: Path, ports: TwinsPorts) -> tuple[_PackageM
     return package_maps, generated, unread + int(config_unread) + manifest_unread
 
 
-def _load_like_targets(spec: str, work_root: Path, targets: Sequence[SearchTarget], ports: TwinsPorts) -> list[CodeUnit]:
+def _filter_by_symbol[T: (ExtractedFunction, ExtractedShape)](items: Sequence[T], has_symbol: bool, symbol_part: str) -> list[T]:
+    if not has_symbol:
+        return list(items)
+    return [item for item in items if item.symbol == symbol_part or item.symbol.split(".")[-1] == symbol_part]
+
+
+def _resolve_like_context(
+    target_path: Path, work_root: Path, targets: Sequence[SearchTarget], ports: TwinsPorts
+) -> tuple[str, str, _PackageMaps]:
+    resolved, root_resolved = target_path.resolve(), work_root.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        return target_path.name, "", _PackageMaps({}, {})
+    rel_path = resolved.relative_to(root_resolved).as_posix()
+    current_repo = ports.origin_repository(work_root) or ""
+    matched = _match_target(targets, current_repo)
+    repo_name = matched.name if matched is not None else current_repo
+    package_maps, _, _ = _current_package_maps(work_root, ports)
+    return rel_path, repo_name, package_maps
+
+
+def _load_like_targets(
+    spec: str, work_root: Path, targets: Sequence[SearchTarget], ports: TwinsPorts, kind: TwinsKind
+) -> tuple[list[CodeUnit], list[ShapeUnit]]:
     file_part, has_symbol, symbol_part = spec.partition(":")
     target_path = Path(file_part)
     try:
         content = target_path.read_bytes()
     except OSError as error:
         raise CannotJudge(f"cannot read {file_part}{SEPARATOR}{repository.os_error_reason(error)}", (Command(f"{FIND_COMMAND} --help"),)) from error
-    resolved, root_resolved = target_path.resolve(), work_root.resolve()
-    if resolved.is_relative_to(root_resolved):
-        rel_path = resolved.relative_to(root_resolved).as_posix()
-        current_repo = ports.origin_repository(work_root) or ""
-        matched = _match_target(targets, current_repo)
-        repo_name = matched.name if matched is not None else current_repo
-        package_maps, _, _ = _current_package_maps(work_root, ports)
-    else:
-        rel_path, repo_name, package_maps = target_path.name, "", _PackageMaps({}, {})
-    extracted = fleet_twins_index.extract_file(rel_path, content)
-    if extracted.unread or not extracted.functions:
-        raise CannotJudge(f"no qualifying functions in {file_part}", (Command(f"{FIND_COMMAND} --help"),))
-    selected = (
-        [f for f in extracted.functions if f.symbol == symbol_part or f.symbol.split(".")[-1] == symbol_part]
-        if has_symbol
-        else list(extracted.functions)
-    )
-    if not selected:
-        raise CannotJudge(f"no qualifying function {symbol_part} in {file_part}", (Command(f"{FIND_COMMAND} --help"),))
+    rel_path, repo_name, package_maps = _resolve_like_context(target_path, work_root, targets, ports)
+    extracted_fns = fleet_twins_index.extract_file(rel_path, content) if kind.includes_functions else ExtractedFile(())
+    extracted_shapes = fleet_twins_shapes.extract_shapes(rel_path, content) if kind.includes_shapes else ExtractedShapes(())
+    raw_fns = () if extracted_fns.unread else extracted_fns.functions
+    raw_shapes = () if extracted_shapes.unread else extracted_shapes.shapes
+    if not raw_fns and not raw_shapes:
+        raise CannotJudge(f"no qualifying {_LIKE_PLURAL[kind]} in {file_part}", (Command(f"{FIND_COMMAND} --help"),))
+    sel_fns = _filter_by_symbol(raw_fns, has_symbol, symbol_part)
+    sel_shapes = _filter_by_symbol(raw_shapes, has_symbol, symbol_part)
+    if not sel_fns and not sel_shapes:
+        raise CannotJudge(f"no qualifying {_LIKE_SINGULAR[kind]} {symbol_part} in {file_part}", (Command(f"{FIND_COMMAND} --help"),))
     scope = fleet_twins_index.scope_of(rel_path) or Scope.PROD
-    return [fleet_twins_index.materialize(func, repo_name, package_maps.label_for(rel_path, func.lang), rel_path, scope) for func in selected]
+    fn_units = [fleet_twins_index.materialize(f, repo_name, package_maps.label_for(rel_path, f.lang), rel_path, scope) for f in sel_fns]
+    shape_units = [fleet_twins_shapes.materialize_shape(s, repo_name, package_maps.label_for(rel_path, s.lang), rel_path, scope) for s in sel_shapes]
+    return fn_units, shape_units
 
 
-def _diff_file_units(
-    extracted: ExtractedFile, prior_by_symbol: Mapping[str, ExtractedFunction], repo_name: str, package_maps: _PackageMaps, path: str, scope: Scope
-) -> tuple[list[CodeUnit], set[UnitIdentity]]:
-    changed: list[CodeUnit] = []
+def _diff_extracted[T: (ExtractedFunction, ExtractedShape), U: (CodeUnit, ShapeUnit)](
+    items: Sequence[T],
+    prior_by_symbol: Mapping[str, T],
+    materialize: Callable[[T], U],
+    signature: Callable[[T], object],
+) -> tuple[list[U], set[UnitIdentity]]:
+    changed: list[U] = []
     edited_ids: set[UnitIdentity] = set()
-    for func in extracted.functions:
-        prior = prior_by_symbol.get(func.symbol)
-        if prior is not None and (prior.body_hash, prior.lex, prior.struct) == (func.body_hash, func.lex, func.struct):
+    for item in items:
+        prior = prior_by_symbol.get(item.symbol)
+        if prior is not None and signature(prior) == signature(item):
             continue
-        unit = fleet_twins_index.materialize(func, repo_name, package_maps.label_for(path, func.lang), path, scope)
+        unit = materialize(item)
         changed.append(unit)
         if prior is not None:
             edited_ids.add(unit.identity)
     return changed, edited_ids
 
 
-def _changed_units(work_root: Path, base_commit: str, repo_name: str, ports: TwinsPorts) -> tuple[list[CodeUnit], set[UnitIdentity], int]:
+@dataclass(frozen=True)
+class _DiffFileContext:
+    repo_name: str
+    package_maps: _PackageMaps
+    kind: TwinsKind
+
+
+def _diff_one_file(
+    path: str, scope: Scope, content: bytes, base_bytes: bytes | None, file_ctx: _DiffFileContext
+) -> _ChangedSet:
+    fns = fleet_twins_index.extract_file(path, content) if file_ctx.kind.includes_functions else ExtractedFile(())
+    shapes = fleet_twins_shapes.extract_shapes(path, content) if file_ctx.kind.includes_shapes else ExtractedShapes(())
+    unread = int(fns.unread or shapes.unread)
+    changed_fns: list[CodeUnit] = []
+    edited_fns: set[UnitIdentity] = set()
+    if file_ctx.kind.includes_functions and not fns.unread:
+        prior_fns = {f.symbol: f for f in fleet_twins_index.extract_file(path, base_bytes).functions} if base_bytes is not None else {}
+        changed_fns, edited_fns = _diff_extracted(
+            fns.functions,
+            prior_fns,
+            lambda f: fleet_twins_index.materialize(f, file_ctx.repo_name, file_ctx.package_maps.label_for(path, f.lang), path, scope),
+            lambda f: (f.body_hash, f.lex, f.struct),
+        )
+    changed_shapes: list[ShapeUnit] = []
+    edited_shapes: set[UnitIdentity] = set()
+    if file_ctx.kind.includes_shapes and not shapes.unread:
+        prior_shapes = {s.symbol: s for s in fleet_twins_shapes.extract_shapes(path, base_bytes).shapes} if base_bytes is not None else {}
+        changed_shapes, edited_shapes = _diff_extracted(
+            shapes.shapes,
+            prior_shapes,
+            lambda s: fleet_twins_shapes.materialize_shape(s, file_ctx.repo_name, file_ctx.package_maps.label_for(path, s.lang), path, scope),
+            lambda s: (s.body_hash, s.members),
+        )
+    return _ChangedSet(changed_fns, edited_fns, changed_shapes, edited_shapes, unread)
+
+
+def _changed_items(work_root: Path, base_commit: str, repo_name: str, ports: TwinsPorts, kind: TwinsKind) -> _ChangedSet:
     package_maps, generated, unread = _current_package_maps(work_root, ports)
-    changed: list[CodeUnit] = []
-    edited_ids: set[UnitIdentity] = set()
+    file_ctx = _DiffFileContext(repo_name, package_maps, kind)
+    changed_fns: list[CodeUnit] = []
+    edited_fns: set[UnitIdentity] = set()
+    changed_shapes: list[ShapeUnit] = []
+    edited_shapes: set[UnitIdentity] = set()
     for difference in ports.differences_from(work_root, base_commit):
-        if difference.path in generated or (scope := fleet_twins_index.scope_of(difference.path)) is None:
+        path = difference.path
+        if path in generated or (scope := fleet_twins_index.scope_of(path)) is None:
             continue
-        content, failed = _read_working_bytes(work_root, difference.path)
+        content, failed = _read_working_bytes(work_root, path)
         if failed or content is None:
             unread += int(failed)
             continue
-        extracted = fleet_twins_index.extract_file(difference.path, content)
-        if extracted.unread:
-            unread += 1
-            continue
-        base_fns = fleet_twins_index.extract_file(difference.path, ports.read_base_blob(work_root, f"{base_commit}:{difference.path}")).functions if difference.in_commit else ()
-        file_changed, file_edited = _diff_file_units(extracted, {f.symbol: f for f in base_fns}, repo_name, package_maps, difference.path, scope)
-        changed.extend(file_changed)
-        edited_ids.update(file_edited)
-    return changed, edited_ids, unread
+        base_bytes = ports.read_base_blob(work_root, f"{base_commit}:{path}") if difference.in_commit else None
+        one = _diff_one_file(path, scope, content, base_bytes, file_ctx)
+        changed_fns.extend(one.functions)
+        edited_fns.update(one.edited_functions)
+        changed_shapes.extend(one.shapes)
+        edited_shapes.update(one.edited_shapes)
+        unread += one.unread
+    return _ChangedSet(changed_fns, edited_fns, changed_shapes, edited_shapes, unread)
 
 
-def _header_lines(index: FleetIndex, unread_files: int) -> list[str]:
-    not_searched = ", ".join(f"{item.repo} ({item.reason})" for item in index.not_searched) or "none"
-    lines = [
-        f"checked: {index.checked} ({counted(len(index.targets), 'repo')}, {counted(len(index.units), 'function')})",
-        f"not searched: {not_searched}",
-        f"unread: {unread_files}",
-    ]
-    if index.behind:
-        lines.append(f"behind: {', '.join(f'{item.repo} ({item.hint})' for item in index.behind)}")
-    return lines
-
-
-def _format_hit(score: float, unit: CodeUnit, shared: Sequence[str], *, prefix: str = "") -> list[str]:
-    return [
-        f"{prefix}{score:.3f}  {unit.repo}  [{unit.package}]  {unit.path}:{unit.start_line}  {unit.symbol}  ({unit.scope})",
-        f"{prefix}       shared: {', '.join(shared)}",
-    ]
-
-
-def _format_find_text(index: FleetIndex, hits: Sequence[tuple[str | None, WordHit | PairHit]]) -> list[str]:
-    lines = _header_lines(index, index.unread_files)
-    if not hits:
-        return [*lines, "no matches"]
-    for for_symbol, hit in hits:
-        lines.extend(_format_hit(hit.score, hit.unit, hit.shared, prefix=f"[{for_symbol}] " if for_symbol is not None else ""))
-    return lines
-
-
-def _format_diff_text(index: FleetIndex, base: str, result: fleet_twins_index.DiffResult, unread_files: int) -> list[str]:
-    lines = [*_header_lines(index, unread_files), f"base: {base}"]
-    if not result.matches:
-        return [*lines, "no matches"]
-    lines.append("matches:")
-    for match in result.matches:
-        lines.append(f"  {match.changed.path}:{match.changed.start_line}  {match.changed.symbol}")
-        for hit in match.hits:
-            lines.extend(_format_hit(hit.score, hit.unit, hit.shared, prefix="    "))
-    if result.edited_twins:
-        lines.append("edited twins:")
-        for notice in result.edited_twins:
-            lines.append(f"  {notice.changed.path}:{notice.changed.start_line}  {notice.changed.symbol} has sibling twins in:")
-            for sibling in notice.siblings:
-                lines.extend(_format_hit(sibling.score, sibling.unit, sibling.shared, prefix="    "))
-    return lines
-
-
-def _format_scan_text(index: FleetIndex, clusters: Sequence[fleet_twins_index.TwinCluster]) -> list[str]:
-    lines = _header_lines(index, index.unread_files)
-    if not clusters:
-        return [*lines, "no clusters"]
-    for cluster in clusters:
-        summary = SEPARATOR.join((counted(len(cluster.repos), "repo"), counted(len(cluster.files), "file"), counted(len(cluster.units), "function"), f"{cluster.loosest:.3f}..{cluster.closest:.3f}"))
-        lines.extend((f"[{cluster.id}]  {cluster.scope}  {summary}", f"  shared: {', '.join(cluster.shared)}", "  files:"))
-        lines.extend(f"    {f.repo}  [{f.package}]  {f.path}  ({counted(f.functions, 'function')})" for f in cluster.files)
-        lines.append("  functions:")
-        lines.extend(f"    {u.repo}  [{u.package}]  {u.path}:{u.start_line}  {u.symbol}" for u in cluster.units)
-    return lines
-
-
-def _json_envelope(command: str, index: FleetIndex, unread_files: int) -> dict[str, object]:
-    return {
-        "ok": True, "command": command, "checked": index.checked, "repos_searched": len(index.targets),
-        "functions_indexed": len(index.units), "unread_files": unread_files,
-        "not_searched": [{"repo": i.repo, "reason": i.reason, "hint": i.hint} for i in index.not_searched],
-        "behind": [{"repo": i.repo, "hint": i.hint} for i in index.behind],
-    }
+def _summary(index: FleetIndex, kind: TwinsKind, *, unread_files: int | None = None) -> FleetSummary:
+    return FleetSummary(
+        checked=index.checked,
+        repos_searched=len(index.targets),
+        functions_indexed=len(index.units),
+        shapes_indexed=len(index.shapes),
+        unread_files=index.unread_files if unread_files is None else unread_files,
+        not_searched=index.not_searched,
+        behind=index.behind,
+        kind=kind,
+    )
 
 
 def _write_json(payload: dict[str, object], channels: Channels) -> None:
@@ -701,23 +752,43 @@ def _write_refusal(error: CannotJudge, command: str, as_json: bool, channels: Ch
     return EXIT_REFUSED
 
 
+def _find_like_hits(ctx: _RunContext, index: FleetIndex, like: str) -> list[tuple[str | None, AnyHit]]:
+    fn_targets, shape_targets = _load_like_targets(like, ctx.work_root, index.targets, ctx.ports, ctx.kind)
+    multi = len(fn_targets) + len(shape_targets) > 1
+    hits: list[tuple[str | None, AnyHit]] = []
+    for target in fn_targets:
+        label = target.symbol if multi else None
+        hits.extend((label, hit) for hit in fleet_twins_index.find_like(index.units, target))
+    for target in shape_targets:
+        label = target.symbol if multi else None
+        hits.extend((label, hit) for hit in fleet_twins_shapes.find_like_shape(index.shapes, target))
+    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    return hits
+
+
+def _find_word_hits(ctx: _RunContext, index: FleetIndex, words: Sequence[str]) -> list[tuple[str | None, AnyHit]]:
+    hits: list[tuple[str | None, AnyHit]] = []
+    if ctx.kind.includes_functions:
+        hits.extend((None, hit) for hit in fleet_twins_index.find_words(index.units, words))
+    if ctx.kind.includes_shapes:
+        hits.extend((None, hit) for hit in fleet_twins_shapes.find_shape_words(index.shapes, words))
+    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    return hits[: fleet_twins_index.DEFAULT_LIMIT]
+
+
 def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
     index = build_fleet_index(ctx, strict_freshness=False, offline_step=Command(f"{FIND_COMMAND} --offline"))
-    hits: list[tuple[str | None, WordHit | PairHit]] = []
     if like is not None:
-        targets = _load_like_targets(like, ctx.work_root, index.targets, ctx.ports)
-        multi = len(targets) > 1
-        for target in targets:
-            hits.extend((target.symbol if multi else None, h) for h in fleet_twins_index.find_like(index.units, target))
-        hits.sort(key=lambda item: (-item[1].score, item[1].unit.repo, item[1].unit.path, item[1].unit.start_line))
+        hits = _find_like_hits(ctx, index, like)
         query_json: dict[str, object] = {"like": like}
     else:
-        hits = [(None, h) for h in fleet_twins_index.find_words(index.units, words)]
+        hits = _find_word_hits(ctx, index, words)
         query_json = {"words": list(words)}
+    summary = _summary(index, ctx.kind)
     if ctx.as_json:
-        _write_json({**_json_envelope("find", index, index.unread_files), "query": query_json, "hits": [fleet_twins_index.hit_to_json(h, s) for s, h in hits]}, ctx.channels)
+        _write_json(fleet_twins_format.find_json(summary, query_json, hits), ctx.channels)
     else:
-        output.write_lines(_format_find_text(index, hits), ctx.channels.out)
+        output.write_lines(fleet_twins_format.format_find_text(summary, hits), ctx.channels.out)
     return EXIT_OK
 
 
@@ -730,30 +801,41 @@ def _run_diff(ctx: _RunContext, base: str | None) -> int:
     base_ref = base or f"{checkout.ORIGIN_REMOTE}/{default_branch}"
     if (base_commit := ctx.ports.resolve_commit(ctx.work_root, base_ref)) is None:
         raise CannotJudge(f"unknown base revision{SEPARATOR}{base_ref}", (Command(f"git fetch {checkout.ORIGIN_REMOTE} {default_branch}"),))
-    changed, edited_ids, diff_unread = _changed_units(ctx.work_root, base_commit, canonical_repo, ctx.ports)
-    result = fleet_twins_index.diff_units(index.units, changed, edited_identities=edited_ids)
-    total_unread = index.unread_files + diff_unread
+    changed = _changed_items(ctx.work_root, base_commit, canonical_repo, ctx.ports, ctx.kind)
+    matches: list[AnyDiffMatch] = []
+    edited_twins: list[AnyEditedNotice] = []
+    if ctx.kind.includes_functions:
+        fn_result = fleet_twins_index.diff_units(index.units, changed.functions, edited_identities=changed.edited_functions)
+        matches.extend(fn_result.matches)
+        edited_twins.extend(fn_result.edited_twins)
+    if ctx.kind.includes_shapes:
+        shape_result = fleet_twins_shapes.diff_shapes(index.shapes, changed.shapes, edited_identities=changed.edited_shapes)
+        matches.extend(shape_result.matches)
+        edited_twins.extend(shape_result.edited_twins)
+    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    edited_twins.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    summary = _summary(index, ctx.kind, unread_files=index.unread_files + changed.unread)
+    payload = DiffPayload(base_ref, len(changed.functions), len(changed.shapes), tuple(matches), tuple(edited_twins))
     if ctx.as_json:
-        _write_json(
-            {
-                **_json_envelope("diff", index, total_unread), "base": base_ref, "changed_functions": len(changed),
-                "matches": [{"changed": fleet_twins_index.unit_ref_json(m.changed), "hits": [fleet_twins_index.hit_to_json(h) for h in m.hits]} for m in result.matches],
-                "edited_twins": [{"changed": fleet_twins_index.unit_ref_json(n.changed), "siblings": [fleet_twins_index.hit_to_json(s) for s in n.siblings]} for n in result.edited_twins],
-            },
-            ctx.channels,
-        )
+        _write_json(fleet_twins_format.diff_json(summary, payload), ctx.channels)
     else:
-        output.write_lines(_format_diff_text(index, base_ref, result, total_unread), ctx.channels.out)
+        output.write_lines(fleet_twins_format.format_diff_text(summary, payload), ctx.channels.out)
     return EXIT_OK
 
 
 def _run_scan(ctx: _RunContext) -> int:
     index = build_fleet_index(ctx, strict_freshness=True, offline_step=Command(f"{SCAN_COMMAND} --offline"))
-    clusters = fleet_twins_index.scan_clusters(index.units)
+    clusters: list[AnyCluster] = []
+    if ctx.kind.includes_functions:
+        clusters.extend(fleet_twins_index.scan_clusters(index.units))
+    if ctx.kind.includes_shapes:
+        clusters.extend(fleet_twins_shapes.scan_shape_clusters(index.shapes))
+    clusters.sort(key=fleet_twins_format.cluster_sort_key)
+    summary = _summary(index, ctx.kind)
     if ctx.as_json:
-        _write_json({**_json_envelope("scan", index, index.unread_files), "clusters": [fleet_twins_index.cluster_to_json(c) for c in clusters]}, ctx.channels)
+        _write_json(fleet_twins_format.scan_json(summary, clusters), ctx.channels)
     else:
-        output.write_lines(_format_scan_text(index, clusters), ctx.channels.out)
+        output.write_lines(fleet_twins_format.format_scan_text(summary, clusters), ctx.channels.out)
     return EXIT_OK
 
 
@@ -763,6 +845,7 @@ def run_twins(
     words: Sequence[str] = (),
     like: str | None = None,
     base: str | None = None,
+    kind: TwinsKind = TwinsKind.ALL,
     as_json: bool = False,
     offline: bool = False,
     folder: Path = Path("."),
@@ -778,7 +861,9 @@ def run_twins(
         if subcommand == "find" and bool(words) == (like is not None):
             fact = "use either WORDS or --like, not both" if words else f"no query{SEPARATOR}pass WORDS or --like FILE[:NAME]"
             raise CannotJudge(fact, (Command(f"{FIND_COMMAND} --help"),))
-        ctx = _RunContext(used_ports.work_tree_top(folder), as_json, offline, gh_runner, process.user_cache_directory(environment), channels, used_ports)
+        ctx = _RunContext(
+            used_ports.work_tree_top(folder), kind, as_json, offline, gh_runner, process.user_cache_directory(environment), channels, used_ports
+        )
         if subcommand == "find":
             return _run_find(ctx, words, like)
         if subcommand == "diff":

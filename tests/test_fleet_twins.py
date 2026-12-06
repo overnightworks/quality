@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from quality import checkout, fleet, fleet_twins, fleet_twins_index, gh, output
-from quality.fleet_twins import LocalClone, SearchTarget, TwinsPorts
+from quality import checkout, fleet, fleet_twins, fleet_twins_index, fleet_twins_shapes, gh, output
+from quality.fleet_twins import CachedBlob, LocalClone, SearchTarget, TwinsPorts
+from quality.fleet_twins_format import TwinsKind
 from quality.report import CannotJudge, Command
 
 CERT_PY = (
@@ -207,7 +208,10 @@ def test_repo_cache_roundtrip_corruption_fingerprint_mismatch_noop_and_write_cle
     cache_file = tmp_path / "twins" / "org__repo.json"
     assert fleet_twins.read_repo_cache(cache_file) == {}
 
-    extracted = fleet_twins_index.extract_file("src/tls.py", CERT_PY)
+    extracted = CachedBlob(
+        fleet_twins_index.extract_file("src/tls.py", CERT_PY),
+        fleet_twins_shapes.extract_shapes("src/tls.py", CERT_PY),
+    )
     fleet_twins.write_repo_cache(cache_file, {".py:abc": extracted})
     assert fleet_twins.read_repo_cache(cache_file) == {".py:abc": extracted}
 
@@ -368,7 +372,7 @@ def test_offline_find_like_and_scan_text_and_json_paths(tmp_path, monkeypatch):
 
     for spec, expected_err in [
         ("missing.py", "cannot read missing.py"),
-        ("src/broken.py", "no qualifying functions in src/broken.py"),
+        ("src/broken.py", "no qualifying functions or shapes in src/broken.py"),
     ]:
         channels, out, err = channels_pair()
         assert fleet_twins.run_twins("find", like=spec, offline=True, environment={}, channels=channels, ports=ports) == 2
@@ -526,3 +530,72 @@ def test_diff_counts_unreadable_repository_files_instead_of_crashing(tmp_path, m
     assert fleet_twins.run_twins("diff", as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
     data = json.loads(out.getvalue())
     assert (err.getvalue(), data["ok"], data["unread_files"]) == ("", True, 2)
+
+
+def _kind_fixture(tmp_path: Path, *, unchanged_shape: bool = False) -> tuple[Path, TwinsPorts]:
+    py_account = b"from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass AccountRecord:\n    id: str\n    kind: str\n    role: str\n    username: str\n"
+    ts_account = b"export interface StoredAccount {\n  id: string;\n  kind: string;\n  role: string;\n  username: string;\n}\n"
+    repo_a, repo_b = tmp_path / "alpha", tmp_path / "beta"
+    (repo_a / "src").mkdir(parents=True, exist_ok=True)
+    repo_b.mkdir(exist_ok=True)
+    (repo_a / "src" / "account.py").write_bytes(py_account)
+    clones = {
+        "overnightworks/alpha": LocalClone("overnightworks/alpha", repo_a, True),
+        "overnightworks/beta": LocalClone("overnightworks/beta", repo_b, True),
+    }
+    trees = {
+        repo_a: {"src/tls.py": CERT_PY, "src/account.py": py_account},
+        repo_b: {"src/cert.py": CERT_PY_VARIANT, "frontend/src/account.ts": ts_account},
+    }
+    commits = {
+        (repo_a, "refs/remotes/origin/main"): "a" * 40,
+        (repo_a, "origin/main"): "a" * 40,
+        (repo_b, "refs/remotes/origin/main"): "b" * 40,
+    }
+    base_account = py_account if unchanged_shape else py_account.replace(b"username", b"user_name")
+    ports = fake_ports(
+        repo_a, clones, trees, commits=commits,
+        diffs=[checkout.Difference("src/account.py", True)],
+        base_blobs={f"{'a' * 40}:src/account.py": base_account},
+    )
+    return repo_a, ports
+
+
+def test_kind_filtering_drives_shapes_and_functions_across_find_diff_and_scan(tmp_path, monkeypatch):
+    repo_a, ports = _kind_fixture(tmp_path)
+    monkeypatch.chdir(repo_a)
+
+    for kwargs, expected_kind, expected_hit_kind in [
+        ({"words": ["account", "username"], "kind": TwinsKind.SHAPES}, "shapes", "shape"),
+        ({"words": ["certificate"], "kind": TwinsKind.FUNCTIONS}, "functions", "function"),
+    ]:
+        channels, out, err = channels_pair()
+        assert fleet_twins.run_twins("find", as_json=True, offline=True, environment={}, channels=channels, ports=ports, **kwargs) == 0
+        found = json.loads(out.getvalue())
+        assert (err.getvalue(), found["kind"], found["shapes_indexed"]) == ("", expected_kind, 2)
+        assert all(h["kind"] == expected_hit_kind for h in found["hits"])
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("find", like="src/account.py:AccountRecord", kind=TwinsKind.SHAPES, as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    assert (err.getvalue(), [h["symbol"] for h in json.loads(out.getvalue())["hits"]]) == ("", ["StoredAccount"])
+
+    for kind, expected_kinds in [(TwinsKind.SHAPES, ["shape"]), (TwinsKind.FUNCTIONS, ["function"]), (TwinsKind.ALL, ["function", "shape"])]:
+        channels, out, err = channels_pair()
+        assert fleet_twins.run_twins("scan", kind=kind, as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+        assert (err.getvalue(), sorted(c["kind"] for c in json.loads(out.getvalue())["clusters"])) == ("", expected_kinds)
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("diff", kind=TwinsKind.SHAPES, as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    diffed = json.loads(out.getvalue())
+    assert (err.getvalue(), diffed["changed_functions"], diffed["changed_shapes"], len(diffed["edited_twins"])) == ("", 0, 1, 1)
+    assert diffed["edited_twins"][0]["siblings"][0]["symbol"] == "StoredAccount"
+
+    channels, out, err = channels_pair()
+    assert fleet_twins.run_twins("diff", kind=TwinsKind.FUNCTIONS, as_json=True, offline=True, environment={}, channels=channels, ports=ports) == 0
+    diffed_fn = json.loads(out.getvalue())
+    assert (err.getvalue(), diffed_fn["changed_functions"], diffed_fn["changed_shapes"], diffed_fn["matches"]) == ("", 0, 0, [])
+
+    _, same_ports = _kind_fixture(tmp_path, unchanged_shape=True)
+    channels, out, _ = channels_pair()
+    assert fleet_twins.run_twins("diff", kind=TwinsKind.SHAPES, as_json=True, offline=True, environment={}, channels=channels, ports=same_ports) == 0
+    assert json.loads(out.getvalue())["changed_shapes"] == 0
