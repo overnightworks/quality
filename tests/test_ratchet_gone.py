@@ -8,18 +8,18 @@ import pytest
 from quality.baseline_file import BASELINE_PATH, Key, Metric, load_baseline
 from quality.config import GeneratedFile
 from quality.config_entries import CONFIG_PATH
-from quality.ratchet import Measured, gone_entries
+from quality.ratchet import Measured, TreeMeasurement, gone_entries
 from tests.support.baselines import rendered_with_clones
 from tests.support.door import CHECK_WORD, FIX_WORDS, digest, fixed
 from tests.support.generated_files import MANDATORY_JOB, gate_declaring, generated_config
 from tests.support.git_repositories import git, put
-from tests.support.source_code import branchy_function, long_file, long_function
+from tests.support.source_code import branchy_function, long_function
 from tests.support.verdict import ONLY_DECLARED, gate_config, verdict_streams, verdict_view
 from tests.support.verdict import declared as declared_line_of
 from tests.support.verdict_renames import commit_all
 
 
-def entry(metric: Metric, path: str, symbol: str = "") -> Key:
+def entry(metric: Metric, path: str, symbol: str) -> Key:
     return Key(metric, path, symbol)
 
 
@@ -32,76 +32,68 @@ def checked(capsys, repo: Path) -> tuple[int, str, str]:
 
 
 @pytest.mark.parametrize(
-    ("held", "measured", "tracked", "generated", "expected"),
+    ("held", "files", "measured", "tracked", "generated", "expected"),
     [
-        pytest.param(entry(Metric.FILE_LINES, "src/legacy.py"), [], {"src/a.py"}, [], "file is gone", id="a file the index no longer tracks"),
-        pytest.param(entry(Metric.FUNCTION_LINES, "src/legacy.py", "long_one"), [], {"src/a.py"}, [], "function long_one is gone", id="a function of that file"),
+        pytest.param(entry(Metric.FUNCTION_LINES, "src/legacy.py", "long_one"), [], [], {"src/a.py"}, [], "function long_one is gone", id="a function of a file the index no longer tracks"),
         pytest.param(
-            entry(Metric.FUNCTION_LINES, "src/a.py", "long_one"),
-            [entry(Metric.FILE_LINES, "src/a.py")],
-            {"src/a.py"},
-            [],
-            "function long_one is gone",
-            id="a function its Python file lost",
+            entry(Metric.FUNCTION_LINES, "src/a.py", "long_one"), ["src/a.py"], [], {"src/a.py"}, [], "function long_one is gone", id="a function its Python file lost"
         ),
-        pytest.param(
-            entry(Metric.CCN, "src/a.py", "branchy"),
-            [entry(Metric.FILE_LINES, "src/a.py")],
-            {"src/a.py"},
-            [],
-            "function branchy is gone",
-            id="a CCN entry its Python file lost",
-        ),
-        pytest.param(
-            entry(Metric.FILE_LINES, "gen/api.py"),
-            [entry(Metric.FILE_LINES, "src/a.py")],
-            {"src/a.py", "gen/api.py"},
-            declared("gen/api.py"),
-            "file is left out as generated",
-            id="a declared generated file",
-        ),
+        pytest.param(entry(Metric.CCN, "src/a.py", "branchy"), ["src/a.py"], [], {"src/a.py"}, [], "function branchy is gone", id="a CCN entry its Python file lost"),
         pytest.param(
             entry(Metric.FUNCTION_LINES, "gen/api.py", "long_one"),
+            ["src/a.py"],
             [],
-            {"gen/api.py"},
+            {"src/a.py", "gen/api.py"},
             declared("gen/api.py"),
             "function long_one is left out as generated",
             id="a function of a declared generated file",
         ),
-        pytest.param(entry(Metric.FILE_LINES, "gen/old.py"), [], {"src/a.py"}, declared("gen/old.py"), "file is gone", id="declared and untracked is gone"),
-        pytest.param(entry(Metric.FILE_LINES, "src/a.py"), [], {"src/a.py"}, [], None, id="tracked and off the disk stands"),
         pytest.param(
-            entry(Metric.FILE_LINES, "src/a.py"), [], {"src/a.py"}, declared("src/a.py"), "file is left out as generated", id="tracked, off the disk and declared is left out"
+            entry(Metric.FUNCTION_LINES, "gen/old.py", "long_one"), [], [], {"src/a.py"}, declared("gen/old.py"), "function long_one is gone", id="declared and untracked is gone"
         ),
+        pytest.param(entry(Metric.FUNCTION_LINES, "src/a.py", "long_one"), [], [], {"src/a.py"}, [], None, id="tracked and off the disk stands"),
         pytest.param(
-            entry(Metric.FUNCTION_LINES, "src/a.ts", "big"),
-            [entry(Metric.FILE_LINES, "src/a.ts")],
-            {"src/a.ts"},
+            entry(Metric.FUNCTION_LINES, "src/a.py", "long_one"),
             [],
-            "function big is gone",
-            id="a function entry its TypeScript file lost",
+            [],
+            {"src/a.py"},
+            declared("src/a.py"),
+            "function long_one is left out as generated",
+            id="tracked, off the disk and declared is left out",
         ),
         pytest.param(
-            entry(Metric.FUNCTION_LINES, "src/a.tsx", "big"),
-            [entry(Metric.FILE_LINES, "src/a.tsx")],
-            {"src/a.tsx"},
+            entry(Metric.FUNCTION_LINES, "src/a.ts", "big"), ["src/a.ts"], [], {"src/a.ts"}, [], "function big is gone", id="a function entry its TypeScript file lost"
+        ),
+        pytest.param(
+            entry(Metric.FUNCTION_LINES, "src/a.tsx", "big"), [], [], {"src/a.tsx"}, [], None, id="a function entry under a suffix the rule does not read stands"
+        ),
+        pytest.param(entry(Metric.FUNCTION_LINES, "docs.md", "big"), [], [], {"docs.md"}, [], None, id="an undeclared file in no measured language stands"),
+        pytest.param(
+            entry(Metric.FUNCTION_LINES, "docs.md", "big"),
+            [],
+            [],
+            {"docs.md"},
+            declared("docs.md"),
+            "function big is left out as generated",
+            id="a declared file in no measured language is left out",
+        ),
+        pytest.param(
+            entry(Metric.FUNCTION_LINES, "src/a.py", "long_one"),
+            ["src/a.py"],
+            [entry(Metric.FUNCTION_LINES, "src/a.py", "long_one")],
+            {"src/a.py"},
             [],
             None,
-            id="a function entry under a lines-only suffix stands",
+            id="a measured entry is not gone",
         ),
-        pytest.param(entry(Metric.FILE_LINES, "docs.md"), [], {"docs.md"}, [], None, id="an undeclared file in no measured language stands"),
-        pytest.param(
-            entry(Metric.FILE_LINES, "docs.md"), [], {"docs.md"}, declared("docs.md"), "file is left out as generated", id="a declared file in no measured language is left out"
-        ),
-        pytest.param(entry(Metric.FILE_LINES, "src/a.py"), [entry(Metric.FILE_LINES, "src/a.py")], {"src/a.py"}, [], None, id="a measured entry is not gone"),
     ],
 )
-def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_index_and_the_declarations(held, measured, tracked, generated, expected):
+def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_index_and_the_declarations(held, files, measured, tracked, generated, expected):
     """CEILING-1, CEILING-7, CEILING-8, GENERATED-10: an entry whose path the index no longer tracks, or whose Python
     or script file lost the function, is gone; a tracked file off the disk and an entry under no measured function stand; a
     declared file's entry is left out as generated."""
-    measurements = {key: Measured(90, 1) for key in measured}
-    gone = gone_entries({held: 900}, measurements, frozenset(tracked), generated)
+    tree = TreeMeasurement({path: 90 for path in files}, {key: Measured(90, 1) for key in measured}, {})
+    gone = gone_entries({held: 900}, tree, frozenset(tracked), generated)
     assert gone == ({} if expected is None else {held: expected})
 
 
@@ -109,18 +101,6 @@ def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_in
 @pytest.mark.parametrize(
     ("files", "held", "checking", "fixing"),
     [
-        pytest.param(
-            {"src/a.py": "x = 1\n"},
-            '[file_lines]\n"src/legacy.py" = 802\n',
-            "  ! debt          1 finding\n"
-            "    ! src/legacy.py  can fall  file is gone · ceiling 802 lines\n"
-            "      fix: quality check --fix\n"
-            "! 1 finding in 1 area · <1s\n",
-            "  ✓ debt          lowered        1 entry · quality/baseline.toml\n"
-            "    ✓ src/legacy.py  dropped  file is gone\n"
-            "✓ clean · ceiling lowered by 1 entry · 1 area · <1s\n",
-            id="file",
-        ),
         pytest.param(
             {"src/a.py": "x = 1\n"},
             '[function_lines."src/a.py"]\nlong_one = 70\n',
@@ -146,18 +126,6 @@ def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_in
             id="ccn",
         ),
         pytest.param(
-            {"gen/types.ts": "export {};\n" * 900, CONFIG_PATH: gate_declaring("gen/types.ts")},
-            '[file_lines]\n"gen/types.ts" = 850\n',
-            "  ! debt          1 finding\n"
-            "    ! gen/types.ts  can fall  file is left out as generated · ceiling 850 lines\n"
-            "      fix: quality check --fix\n"
-            "! 1 finding in 1 area · <1s\n",
-            "  ✓ debt          lowered        1 entry · quality/baseline.toml\n"
-            "    ✓ gen/types.ts  dropped  file is left out as generated\n"
-            "✓ clean · ceiling lowered by 1 entry · 1 area · <1s\n",
-            id="generated file",
-        ),
-        pytest.param(
             {"gen/api.py": long_function(70), CONFIG_PATH: gate_declaring("gen/api.py")},
             '[function_lines."gen/api.py"]\nlong_one = 70\n',
             "  ! debt          1 finding\n"
@@ -172,7 +140,7 @@ def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_in
     ],
 )
 def test_a_gone_entry_can_fall_and_the_fix_drops_it(build_repo, capsys, files, held, checking, fixing):
-    """FIX-8, CEILING-7, GENERATED-10, ROW-18: the entry of a gone path or of a declared file is a `can fall` row with
+    """FIX-8, CEILING-7, CEILING-10, GENERATED-10, ROW-18: the entry of a gone path or of a declared file is a `can fall` row with
     no line and the fix `quality check --fix`; once the fix drops it, counted among the lowered, the clean row counts no
     entry."""
     repo = build_repo({**files, BASELINE_PATH: rendered_with_clones(held)})
@@ -186,21 +154,21 @@ def test_a_gone_entry_can_fall_and_the_fix_drops_it(build_repo, capsys, files, h
 def test_a_gone_entry_row_follows_the_measured_can_fall_rows(build_repo, capsys):
     """FIX-3, FIX-8, CEILING-6, CEILING-7: the rows of entries the tree measures lower stand first, the row of a gone
     entry after them with no line; the fix lowers the first and drops the second, counted among the lowered."""
-    held = '[ccn."src/cart.py"]\nbranchy = 19\n\n[file_lines]\n"src/orders.py" = 826\n"src/legacy.py" = 802\n'
-    repo = build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_file(812), BASELINE_PATH: rendered_with_clones(held)})
+    held = '[ccn."src/cart.py"]\nbranchy = 19\n\n[function_lines."src/legacy.py"]\nlong_one = 80\n\n[function_lines."src/orders.py"]\nlong_one = 70\n'
+    repo = build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_function(65), BASELINE_PATH: rendered_with_clones(held)})
     checking = (
         "  ! debt          3 findings\n"
-        "    ! src/cart.py:1  can fall  function branchy has CCN 17 · ceiling 19\n"
-        "    ! src/orders.py  can fall  file has 812 lines · ceiling 826\n"
-        "    ! src/legacy.py  can fall  file is gone · ceiling 802 lines\n"
+        "    ! src/cart.py:1    can fall  function branchy has CCN 17 · ceiling 19\n"
+        "    ! src/orders.py:1  can fall  function long_one has 65 lines · ceiling 70\n"
+        "    ! src/legacy.py    can fall  function long_one is gone · ceiling 80 lines\n"
         "      fix: quality check --fix\n"
         "! 3 findings in 1 area · <1s\n"
     )
     fixing = (
         "  ✓ debt          lowered        3 entries · quality/baseline.toml\n"
-        "    ✓ src/cart.py:1  lowered  function branchy CCN 19 → 17\n"
-        "    ✓ src/orders.py  lowered  file 826 → 812 lines\n"
-        "    ✓ src/legacy.py  dropped  file is gone\n"
+        "    ✓ src/cart.py:1    lowered  function branchy CCN 19 → 17\n"
+        "    ✓ src/orders.py:1  lowered  function long_one 70 → 65 lines\n"
+        "    ✓ src/legacy.py    dropped  function long_one is gone\n"
         "✓ clean · ceiling lowered by 3 entries · 1 area · <1s\n"
     )
     assert checked(capsys, repo) == (1, checking, "")
@@ -305,7 +273,7 @@ def test_a_deletion_on_disk_only_stands_until_it_is_staged(build_repo, capsys):
 def test_an_unparsable_file_refuses_before_anything_is_gone(build_repo, capsys):
     """SIZE-10, SIZE-11: a file Python cannot parse refuses the check and the fix before any entry is judged gone, and
     the fix writes nothing."""
-    held = rendered_with_clones('[file_lines]\n"src/legacy.py" = 802\n')
+    held = rendered_with_clones('[function_lines."src/legacy.py"]\nlong_one = 80\n')
     repo = build_repo({"src/bad.py": "def broken(:\n", BASELINE_PATH: held})
     before = digest(repo)
     for words in ((CHECK_WORD, "debt"), FIX_WORDS):

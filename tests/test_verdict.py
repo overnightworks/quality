@@ -267,7 +267,7 @@ def test_only_the_head_baseline_is_told_to_rewrite_itself(capsys, pull_request, 
     assert (code, output.count("restore quality/baseline.toml from git, or repair it by hand")) == (2, hints), output
 
 
-UNKNOWN_TABLE_FACT = f"has an unknown table [future]; quality {__version__} knows ccn, file_lines, function_lines, clones"
+UNKNOWN_TABLE_FACT = f"has an unknown table [future]; quality {__version__} knows ccn, function_lines, clones"
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ from quality.baseline_file import BASELINE_PATH
 from quality.config_entries import CONFIG_PATH
 from quality.report import FindingEvent, NoteEvent
 from quality.rules import Rule
-from tests.support.baselines import SIZE_AND_CLONES, rendered, spec_table
+from tests.support.baselines import EMPTY_CLONES_TABLE, rendered, spec_table
 from tests.support.check import area_fact, check_output, refusals, rule_findings, rule_notes
 from tests.support.git_repositories import put
 from tests.support.specs import (
@@ -37,10 +37,10 @@ def id_table(header: str, second: str = "Text") -> list[str]:
     return [f"| {header} | {second} |", "| --- | --- |", "| X-1 | a row |", "| not an id | a row |"]
 
 
-CEILING = SIZE_AND_CLONES + "\n"
+CEILING = EMPTY_CLONES_TABLE + "\n"
 WITHOUT_THE_TABLE = {
     "no ceiling file": {},
-    "a ceiling file without the table": {BASELINE_PATH: rendered(SIZE_AND_CLONES)},
+    "a ceiling file without the table": {BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)},
 }
 STALE_TABLES = {
     "an empty table": CEILING + "[spec_citations]\n",
@@ -368,7 +368,7 @@ def test_every_definition_after_the_first_is_a_duplicate_naming_the_first(build_
 def test_a_repository_whose_ids_are_all_cited_is_clean_and_its_debt_row_counts_no_spec_part(build_repo, capsys):
     """CITE-8, ROW-18, ROW-41: a retired ID needs no test, no note stands and the row ends with its clone pairs."""
     spec = spec_with("- X-1: a.", "- X-2 (retired).")
-    repo = build_repo({**spec, **cited_by_python("X-1: it."), BASELINE_PATH: rendered(SIZE_AND_CLONES)})
+    repo = build_repo({**spec, **cited_by_python("X-1: it."), BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)})
     code, output = check_output(capsys, repo)
     assert (code, rule_notes(repo, Rule.SPEC_CITATION)) == (0, [])
     assert area_fact(output, "debt").endswith("0 clone pairs")
@@ -418,7 +418,7 @@ def test_a_markdown_file_the_filesystem_refuses_makes_the_rule_cannot_judge(buil
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("baseline", [WITHOUT_THE_TABLE["no ceiling file"], {BASELINE_PATH: rendered(SIZE_AND_CLONES)}], ids=["no ceiling file", "a ceiling file"])
+@pytest.mark.parametrize("baseline", [WITHOUT_THE_TABLE["no ceiling file"], {BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)}], ids=["no ceiling file", "a ceiling file"])
 def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refuse_the_rule(build_repo, baseline):
     """CITE-24, ROW-43: the rule judges what it can read; with a ceiling file `size` refuses the area, without one it
     names the file in a `not measured` note."""

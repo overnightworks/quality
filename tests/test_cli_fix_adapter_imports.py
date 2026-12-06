@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 REGISTERED = ("imports_adapter: reads a real service",)
 MARKED = "import pytest\n\npytestmark = pytest.mark.imports_adapter\nimport shop.adapters.db\n"
 UNUSED = "import pytest\n\npytestmark = pytest.mark.imports_adapter\nimport shop.core.config\n"
-HELD = "[file_lines]\n\n[clones]\n\n[test_twins]\n"
+HELD = "[clones]\n\n[test_twins]\n"
 CORE_TEST, STORES_TEST, DEEP_TEST = "tests/core/test_config.py", "tests/core/test_config_stores.py", "tests/core/deep/test_nothing_known.py"
 
 

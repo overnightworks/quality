@@ -16,7 +16,7 @@ from quality.report import Note, NoteEvent
 from tests.support.baselines import ceiling
 
 
-def size_key(metric: Metric, symbol: str = "") -> Key:
+def size_key(metric: Metric, symbol: str) -> Key:
     return Key(metric, "src/a.py", symbol)
 
 
@@ -32,12 +32,12 @@ def fixed(held: dict[Key, int], measured: dict[Key, int | None], pairs=frozenset
 @pytest.mark.parametrize(
     ("key", "held", "measured", "expected"),
     [
-        pytest.param(size_key(Metric.FILE_LINES), 826, 812, 812, id="fell"),
-        pytest.param(size_key(Metric.FILE_LINES), 826, 826, 826, id="equal"),
-        pytest.param(size_key(Metric.FILE_LINES), 826, 900, 826, id="grew"),
-        pytest.param(size_key(Metric.FILE_LINES), 826, None, 826, id="no measurement, not gone, stands"),
-        pytest.param(size_key(Metric.FILE_LINES), 826, 790, None, id="below the threshold"),
-        pytest.param(size_key(Metric.FILE_LINES), 826, 0, None, id="zero"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 75, 75, id="fell"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 90, 90, id="equal"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 100, 90, id="grew"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, None, 90, id="no measurement, not gone, stands"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 59, None, id="below the threshold"),
+        pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 90, 0, None, id="zero"),
         pytest.param(size_key(Metric.CCN, "work"), 19, 17, 17, id="ccn"),
         pytest.param(size_key(Metric.CCN, "work"), 17, 15, None, id="ccn below the threshold"),
         pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 70, 62, 62, id="a function"),
@@ -53,7 +53,6 @@ def test_each_held_entry_falls_goes_or_stays(key, held, measured, expected):
 @pytest.mark.parametrize(
     ("key", "held"),
     [
-        pytest.param(size_key(Metric.FILE_LINES), 826, id="a file"),
         pytest.param(size_key(Metric.FUNCTION_LINES, "work"), 70, id="a function"),
         pytest.param(size_key(Metric.CCN, "work"), 19, id="ccn"),
     ],
@@ -69,26 +68,26 @@ def test_no_entry_ever_rises(key, held, offset, written_offset):
 
 def test_a_gone_entry_is_dropped_and_noted_with_its_reason():
     """FIX-8: an entry `check` calls gone goes, noted `dropped` with the reason `check` gave."""
-    file = size_key(Metric.FILE_LINES)
-    fix = fixed({file: 826}, {}, gone={file: "file is gone"})
-    assert (fix.ceiling.size, fix.changes) == ({}, (Note("src/a.py", NoteEvent.DROPPED, "file is gone"),))
+    function = size_key(Metric.FUNCTION_LINES, "work")
+    fix = fixed({function: 90}, {}, gone={function: "function work is gone"})
+    assert (fix.ceiling.size, fix.changes) == ({}, (Note("src/a.py", NoteEvent.DROPPED, "function work is gone"),))
 
 
 def test_a_dropped_note_follows_the_lowered_ones_and_precedes_the_pairs():
     """FIX-3, FIX-8, FIX-9: a lowered entry, a gone entry and a gone pair each leave a note, in that order."""
-    file, function = size_key(Metric.FILE_LINES), size_key(Metric.FUNCTION_LINES, "work")
-    fix = fixed({file: 826, function: 90}, {function: 62}, held_pairs=frozenset({pair("work", "b")}), gone={file: "file is gone"})
+    gone, function = size_key(Metric.CCN, "old"), size_key(Metric.FUNCTION_LINES, "work")
+    fix = fixed({gone: 19, function: 90}, {function: 62}, held_pairs=frozenset({pair("work", "b")}), gone={gone: "function old is gone"})
     assert [(note.event, note.fact) for note in fix.changes] == [
         (NoteEvent.LOWERED, "function work 90 → 62 lines"),
-        (NoteEvent.DROPPED, "file is gone"),
+        (NoteEvent.DROPPED, "function old is gone"),
         (NoteEvent.DROPPED, "pair src/a.py work <-> src/b.py work is gone"),
     ]
 
 
 def test_a_new_key_never_enters():
     """FIX-6: an entry the ceiling does not hold stays out of it, however far past its threshold."""
-    file, function = size_key(Metric.FILE_LINES), size_key(Metric.FUNCTION_LINES, "work")
-    assert fixed({file: 826}, {file: 812, function: 90}).ceiling.size == {file: 812}
+    held, new = size_key(Metric.CCN, "work"), size_key(Metric.FUNCTION_LINES, "work")
+    assert fixed({held: 19}, {held: 17, new: 90}).ceiling.size == {held: 17}
 
 
 def test_a_pair_the_tree_lost_goes_and_a_new_one_stays_out():
@@ -107,11 +106,11 @@ def test_a_file_without_clones_records_its_pairs():
 
 def test_a_lowered_entry_is_noted_with_its_fall_and_a_dropped_one_with_its_threshold():
     """FIX-3, FIX-4: a lowered entry is noted with its fall and a dropped one with its fall and its threshold."""
-    file, complexity = size_key(Metric.FILE_LINES), size_key(Metric.CCN, "work")
-    fix = fixed({file: 826, complexity: 19}, {file: 790, complexity: 17}, held_pairs=frozenset())
+    function, complexity = size_key(Metric.FUNCTION_LINES, "work"), size_key(Metric.CCN, "work")
+    fix = fixed({function: 90, complexity: 19}, {function: 59, complexity: 17}, held_pairs=frozenset())
     assert [(note.event, note.fact) for note in fix.changes] == [
         (NoteEvent.LOWERED, "function work CCN 19 → 17"),
-        (NoteEvent.DROPPED, "file 826 → 790 lines · debt from 800 lines"),
+        (NoteEvent.DROPPED, "function work 90 → 59 lines · debt from 60 lines"),
     ]
 
 
@@ -119,6 +118,6 @@ def test_a_lowered_entry_is_noted_with_its_fall_and_a_dropped_one_with_its_thres
 @pytest.mark.parametrize("held_pairs", [None, frozenset()], ids=["no clone table", "a clone table"])
 def test_lowering_size_entries_hands_a_held_job_table_on_unchanged(jobs, held_pairs):
     """TIMEOUT-17, FIX-31: a fix that lowers, drops or records leaves the job table as it was held."""
-    file = size_key(Metric.FILE_LINES)
-    fix = lower_ceiling(ceiling({file: 826}, held_pairs, jobs), {file: Measured(812, 3)}, frozenset(), {})
-    assert (fix.ceiling.size, fix.ceiling.job_minutes) == ({file: 812}, jobs)
+    function = size_key(Metric.FUNCTION_LINES, "work")
+    fix = lower_ceiling(ceiling({function: 90}, held_pairs, jobs), {function: Measured(75, 3)}, frozenset(), {})
+    assert (fix.ceiling.size, fix.ceiling.job_minutes) == ({function: 75}, jobs)

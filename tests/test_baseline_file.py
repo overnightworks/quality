@@ -25,8 +25,7 @@ SPELLINGS = [
     pytest.param('["{name}"]\n', True, id="a quoted header"),
     pytest.param('["{name}"."a.yml"]\n', True, id="a dotted key"),
     pytest.param("[function_lines]\n{name} = 5\n", False, id="a function named so"),
-    pytest.param('[file_lines]\n"{name}" = 120\n', False, id="a file named so"),
-    pytest.param("# {name}\n[file_lines]\n", False, id="a comment naming it"),
+    pytest.param("# {name}\n[function_lines]\n", False, id="a comment naming it"),
 ]
 
 
@@ -49,7 +48,7 @@ def test_a_version_holding_one_table_does_not_hold_the_other(held, asked):
 
 UNREAD_NAMING = [
     pytest.param("[{name}", id="not TOML"),
-    pytest.param("[{name}]\n[file_lines\n", id="a header and a broken line"),
+    pytest.param("[{name}]\n[ccn\n", id="a header and a broken line"),
     pytest.param("\xff[{name}]", id="not UTF-8"),
 ]
 UNREAD_NOT_NAMING = [
@@ -142,10 +141,10 @@ def test_the_job_minutes_table_renders_after_the_size_and_clone_tables_sorted_by
     """TIMEOUT-13."""
     text = (
         '[job_minutes."z.yml"]\nb = 30\na = 20\n\n[job_minutes."a.yml"]\n"my job" = 17\n\n'
-        '[clones."src/a.py"]\nf = [["src/b.py", "g"]]\n\n[ccn."src/a.py"]\nf = 18\n\n[file_lines]\n"src/a.py" = 820\n'
+        '[clones."src/a.py"]\nf = [["src/b.py", "g"]]\n\n[ccn."src/a.py"]\nf = 18\n\n[function_lines."src/a.py"]\nf = 80\n'
     )
     assert render_baseline(load_baseline(text)) == (
-        f'{BASELINE_HEADER}\n[ccn."src/a.py"]\n"f" = 18\n\n[file_lines]\n"src/a.py" = 820\n\n'
+        f'{BASELINE_HEADER}\n[ccn."src/a.py"]\n"f" = 18\n\n[function_lines."src/a.py"]\n"f" = 80\n\n'
         '[clones."src/a.py"]\nf = [["src/b.py", "g"]]\n\n[job_minutes."a.yml"]\n"my job" = 17\n\n'
         '[job_minutes."z.yml"]\na = 20\nb = 30\n'
     )
@@ -198,9 +197,9 @@ def test_an_adapter_imports_table_that_is_not_a_map_of_counts_is_the_malformed_f
 
 
 def test_the_adapter_imports_table_renders_after_the_job_limits_with_the_directories_sorted():
-    text = '[adapter_imports]\n"tests/b" = 2\n"tests/a" = 1\n\n[job_minutes]\n\n[file_lines]\n"src/a.py" = 820\n'
+    text = '[adapter_imports]\n"tests/b" = 2\n"tests/a" = 1\n\n[job_minutes]\n\n[function_lines."src/a.py"]\nf = 80\n'
     assert render_baseline(load_baseline(text)) == (
-        f'{BASELINE_HEADER}\n[file_lines]\n"src/a.py" = 820\n\n[job_minutes]\n\n[adapter_imports]\n"tests/a" = 1\n"tests/b" = 2\n'
+        f'{BASELINE_HEADER}\n[function_lines."src/a.py"]\n"f" = 80\n\n[job_minutes]\n\n[adapter_imports]\n"tests/a" = 1\n"tests/b" = 2\n'
     )
 
 
@@ -256,9 +255,9 @@ def test_a_test_twins_table_that_is_not_a_map_of_counts_is_the_malformed_file_er
 
 def test_the_test_twins_table_renders_last_with_the_files_sorted_and_twins_before_helpers():
     """TWIN-10."""
-    text = f'[test_twins]\n"{B}" = {{ helpers = 1 }}\n"{A}" = {{ helpers = 1, twins = 2 }}\n\n[adapter_imports]\n"tests/a" = 1\n\n[file_lines]\n"src/a.py" = 820\n'
+    text = f'[test_twins]\n"{B}" = {{ helpers = 1 }}\n"{A}" = {{ helpers = 1, twins = 2 }}\n\n[adapter_imports]\n"tests/a" = 1\n\n[function_lines."src/a.py"]\nf = 80\n'
     assert render_baseline(load_baseline(text)) == (
-        f'{BASELINE_HEADER}\n[file_lines]\n"src/a.py" = 820\n\n[adapter_imports]\n"tests/a" = 1\n\n'
+        f'{BASELINE_HEADER}\n[function_lines."src/a.py"]\n"f" = 80\n\n[adapter_imports]\n"tests/a" = 1\n\n'
         f'[test_twins]\n"{A}" = {{ twins = 2, helpers = 1 }}\n"{B}" = {{ helpers = 1 }}\n'
     )
 

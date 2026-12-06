@@ -174,8 +174,9 @@ def test_every_script_block_of_a_component_is_read_at_the_lines_of_the_file_and_
 @pytest.mark.parametrize(
     "path", ["src/api.tsx", "src/api.jsx", "src/api.mts", "src/api.cts", "src/api.cjs", "src/app.css"]
 )
-def test_a_file_of_a_lines_only_suffix_has_no_function_entry(build_repo, capsys, path):
-    """SIZE-4: a 120-line function in a file of a suffix measured by lines only is no finding, and neither is a CSS file."""
+def test_a_file_of_a_suffix_whose_functions_are_not_read_is_not_measured(build_repo, capsys, path):
+    """SIZE-1, SIZE-4: a 120-line function in a file of a suffix whose functions are not read is no finding and no note,
+    and so is a stylesheet: the size rule does not measure such a file."""
     repo = build_repo({"src/a.py": "x = 1\n", path: typescript_function(120), BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
     assert (code, rule_notes(repo, Rule.SIZE), rule_findings(repo, Rule.SIZE)) == (0, [], []), output
@@ -197,15 +198,6 @@ def test_a_function_of_120_lines_in_a_measured_script_suffix_is_new_debt_at_its_
         2 if suffix in {"svelte", "vue"} else 1,
         True,
     ), output
-
-
-@pytest.mark.integration
-def test_a_css_file_of_800_lines_is_new_debt_with_no_function_entry(build_repo, capsys):
-    """SIZE-1, SIZE-3: a CSS file is debt from 800 lines and is read for no function."""
-    repo = build_repo({"src/app.css": ".a { color: red; }\n" * 800, BASELINE_PATH: EMPTY_BASELINE})
-    code, output = run(capsys, repo)
-    (finding,) = rule_findings(repo, Rule.SIZE)
-    assert (code, finding.path, finding.event, finding.line) == (1, "src/app.css", FindingEvent.NEW_DEBT, None), output
 
 
 NESTED = "(" * 5_000 + "1" + ")" * 5_000

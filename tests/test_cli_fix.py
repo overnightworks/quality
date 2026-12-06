@@ -16,7 +16,7 @@ from tests.support.config_refusals import check_refusals
 from tests.support.door import FIX_WORDS, digest, door_in, fixed, restore_step, tree_of
 from tests.support.generated_files import gate_declaring, generated_config
 from tests.support.git_repositories import git, put, shallow_clone
-from tests.support.source_code import branchy_function, long_file, long_function
+from tests.support.source_code import branchy_function, long_function
 from tests.support.verdict import verdict_streams
 
 
@@ -27,18 +27,18 @@ def held_ceiling(value: int = 62, clones: bool = True) -> str:
 @pytest.mark.integration
 def test_a_fix_lowers_each_entry_and_judges_the_tree_against_the_lowered_file(build_repo, capsys):
     """FIX-2, FIX-3: each entry falls to its measured value and the tree is judged clean against the lowered file."""
-    held = '[ccn."src/cart.py"]\nbranchy = 19\n\n[file_lines]\n"src/orders.py" = 826\n\n[clones]\n'
-    repo = build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_file(812), BASELINE_PATH: held})
+    held = '[ccn."src/cart.py"]\nbranchy = 19\n\n[function_lines."src/orders.py"]\nlong_one = 70\n\n[clones]\n'
+    repo = build_repo({"src/cart.py": branchy_function(17), "src/orders.py": long_function(65), BASELINE_PATH: held})
     printed = (
         "  ✓ debt          lowered        2 entries · quality/baseline.toml\n"
-        "    ✓ src/cart.py:1  lowered  function branchy CCN 19 → 17\n"
-        "    ✓ src/orders.py  lowered  file 826 → 812 lines\n"
+        "    ✓ src/cart.py:1    lowered  function branchy CCN 19 → 17\n"
+        "    ✓ src/orders.py:1  lowered  function long_one 70 → 65 lines\n"
         "✓ clean · ceiling lowered by 2 entries · 1 area · <1s\n"
     )
     assert fixed(capsys, repo, *FIX_WORDS) == (0, printed, "")
     assert load_baseline((repo / BASELINE_PATH).read_text()).size == {
         Key(Metric.CCN, "src/cart.py", "branchy"): 17,
-        Key(Metric.FILE_LINES, "src/orders.py"): 812,
+        Key(Metric.FUNCTION_LINES, "src/orders.py", "long_one"): 65,
     }
 
 
@@ -69,7 +69,7 @@ def test_a_first_recording_counts_the_clone_pairs_it_records(build_repo, capsys)
 def test_adopting_the_clones_table_says_the_ceiling_was_recorded(build_repo, capsys):
     """FIX-15, FIX-18: a ceiling without a `[clones]` table takes the pairs, and the row says `recorded` with the pairs
     counted."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "[file_lines]\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
+    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
     printed = (
         "  ✓ debt          recorded       1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
         "    ✓ quality/baseline.toml  recorded  1 clone pair\n"
@@ -94,14 +94,14 @@ def test_adopting_the_clones_table_says_the_ceiling_was_recorded(build_repo, cap
             id="grew alone",
         ),
         pytest.param(
-            {"src/a.py": long_function(62), "src/orders.py": long_file(850)},
-            '[function_lines."src/a.py"]\nlong_one = 80\n\n[file_lines]\n"src/orders.py" = 840\n\n[clones]\n',
+            {"src/a.py": long_function(62), "src/orders.py": branchy_function(20)},
+            '[function_lines."src/a.py"]\nlong_one = 80\n\n[ccn."src/orders.py"]\nbranchy = 19\n\n[clones]\n',
             "  ! debt          1 finding      1 entry lowered · quality/baseline.toml\n"
-            "    ! src/orders.py  grew     file has 850 lines · ceiling 840\n"
-            "      fix: bring it back to 840 lines or below; a raise is a hand edit and a declared loosening\n"
-            "    ✓ src/a.py:1     lowered  function long_one 80 → 62 lines\n"
+            "    ! src/orders.py:1  grew     function branchy has CCN 20 · ceiling 19\n"
+            "      fix: bring it back to CCN 19 or below; a raise is a hand edit and a declared loosening\n"
+            "    ✓ src/a.py:1       lowered  function long_one 80 → 62 lines\n"
             "! 1 finding in 1 area · ceiling lowered by 1 entry · <1s\n",
-            '[file_lines]\n"src/orders.py" = 840\n\n[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n',
+            '[ccn."src/orders.py"]\n"branchy" = 19\n\n[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n',
             id="grew beside a fall",
         ),
     ],
@@ -126,8 +126,8 @@ def test_a_ceiling_that_renders_byte_for_byte_keeps_its_bytes(build_repo, capsys
 
 @pytest.mark.integration
 def test_a_new_entry_is_never_added_to_a_held_ceiling(build_repo, capsys):
-    """FIX-6: a file that is new debt stays a finding and never enters the held ceiling."""
-    repo = build_repo({"src/a.py": long_function(62), "src/b.py": long_file(850), BASELINE_PATH: held_ceiling()})
+    """FIX-6: a function that is new debt stays a finding and never enters the held ceiling."""
+    repo = build_repo({"src/a.py": long_function(62), "src/b.py": branchy_function(20), BASELINE_PATH: held_ceiling()})
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, "src/b.py" in out, "new debt" in out) == (1, True, True)
     assert "src/b.py" not in (repo / BASELINE_PATH).read_text()
@@ -515,7 +515,7 @@ def quality_is_a_file(build_repo, elsewhere) -> Path:
 
 def a_path_that_is_no_utf8(build_repo, elsewhere) -> Path:
     repo = build_repo({"src/a.py": "x = 1\n"})
-    put(repo / os.fsdecode(b"src/\xff.py"), long_file(850))
+    put(repo / os.fsdecode(b"src/\xff.py"), long_function(70))
     git(repo, "add", "-A", "-f")
     return repo
 
@@ -524,9 +524,9 @@ def a_path_that_is_no_utf8(build_repo, elsewhere) -> Path:
 @pytest.mark.parametrize(
     ("arrange", "refusal"),
     [
-        pytest.param(a_ceiling_with(b"[file_lines\n"), refused_pair(restore_step()), id="no TOML"),
+        pytest.param(a_ceiling_with(b"[ccn\n"), refused_pair(restore_step()), id="no TOML"),
         pytest.param(a_ceiling_with(b"\xff\xfe"), refused_pair(restore_step()), id="not UTF-8"),
-        pytest.param(a_ceiling_with(b'[file_lines]\n"src/a.py" = "many"\n'), refused_pair(restore_step()), id="not a count"),
+        pytest.param(a_ceiling_with(b'[ccn."src/a.py"]\nbranchy = "many"\n'), refused_pair(restore_step()), id="not a count"),
         pytest.param(a_ceiling_with(b"[future]\n"), refused_pair("run the quality release your gate pins"), id="an unknown table"),
         pytest.param(a_link_out, refused_pair(fix_rows_step()), id="a link out"),
         pytest.param(a_directory, refused_pair(fix_rows_step()), id="a directory"),
@@ -697,16 +697,16 @@ def test_under_v_a_fix_keeps_its_write_and_exit(build_repo, capsys, verbosity):
     [
         pytest.param({"src/a.py": long_function(62)}, held_ceiling(value=80), '"long_one" = 62\n\n[clones]\n', 0, id="lowered"),
         pytest.param(
-            {"src/a.py": long_function(62), "src/orders.py": long_file(850)},
-            held_ceiling(value=80) + '\n[file_lines]\n"src/orders.py" = 840\n',
-            '[file_lines]\n"src/orders.py" = 840\n\n[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n',
+            {"src/a.py": long_function(62), "src/orders.py": branchy_function(20)},
+            held_ceiling(value=80) + '\n[ccn."src/orders.py"]\nbranchy = 19\n',
+            '[ccn."src/orders.py"]\n"branchy" = 19\n\n[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n',
             1,
             id="grew beside a fall",
         ),
         pytest.param({"src/a.py": long_function(62)}, None, '[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n', 0, id="first recording"),
         pytest.param(
             {"src/a.py": "x = 1\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")},
-            "[file_lines]\n",
+            "",
             '[clones."tests/test_a.py"]\nrun = [["tests/test_b.py", "check"]]\n\n[test_twins]\n',
             0,
             id="clones recorded",
@@ -720,7 +720,7 @@ def test_under_v_a_fix_keeps_its_write_and_exit(build_repo, capsys, verbosity):
         ),
         pytest.param(
             {"src/a.py": long_function(62)},
-            held_ceiling(62, clones=False) + '\n[file_lines]\n"src/gone.py" = 900\n\n[clones]\n',
+            held_ceiling(62, clones=False) + '\n[function_lines."src/gone.py"]\nlong_one = 90\n\n[clones]\n',
             '[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n',
             0,
             id="a gone entry dropped",

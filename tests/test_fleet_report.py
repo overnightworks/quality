@@ -82,11 +82,11 @@ def test_a_measured_fleet_prints_its_rows_on_stderr_and_only_the_tables_on_stdou
     assert lines[:6] == [
         f"**Fleet report, 2026-11-06, quality {__version__}**",
         "",
-        ("| Repo | Commit | Languages | Lines prod / test | test:prod | Files ≥ 800 prod / test | Functions ≥ 60 prod / test "
+        ("| Repo | Commit | Languages | Lines prod / test | test:prod | Functions ≥ 60 prod / test "
         "| CCN \\> 15 prod / test | Clone pairs prod / test | Note |"),
-        "|---" * 10 + "|",
-        f"| o/alpha | {alpha_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
-        f"| o/beta-repository | {beta_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
+        "|---" * 9 + "|",
+        f"| o/alpha | {alpha_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
+        f"| o/beta-repository | {beta_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
     ]
     assert lines[6:9] == ["", "**Repo × rule, newest release v0.10.0**", ""]
     assert [cells[:3] for cells in (row(printed.out, alpha, 1), row(printed.out, beta, 1))] == [

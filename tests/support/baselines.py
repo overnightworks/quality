@@ -33,7 +33,7 @@ def ceiling(
     return Baseline(size, clones, job_minutes, adapter_imports=adapter_imports, test_twins=test_twins)
 
 
-SIZE_AND_CLONES = "[file_lines]\n\n[clones]\n"
+EMPTY_CLONES_TABLE = "[clones]\n"
 
 
 def spec_table(*identifiers: str) -> str:
@@ -58,7 +58,7 @@ def twin_table(counts: dict[str, dict[str, int]]) -> str:
 
 def held_twin_baseline(counts: dict[str, dict[str, int]]) -> str:
     """The rendered baseline file that holds the size and clone tables and `counts` as its `[test_twins]` table."""
-    return rendered(SIZE_AND_CLONES + twin_table(counts))
+    return rendered(EMPTY_CLONES_TABLE + twin_table(counts))
 
 
 # Every state of the baseline a report-only debt rule must leave as it is; None is no baseline file.
@@ -72,4 +72,4 @@ DEBT_BASELINE_STATES = {
 
 
 # A baseline a merge left with its conflict markers: no parser reads it, and it names no table.
-CONFLICT_MARKERS = b"[file_lines]\n<<<<<<< ours\n\"a.py\" = 900\n=======\n\"a.py\" = 800\n>>>>>>> theirs\n"
+CONFLICT_MARKERS = b"[ccn.\"a.py\"]\n<<<<<<< ours\nf = 19\n=======\nf = 17\n>>>>>>> theirs\n"

@@ -21,28 +21,29 @@ from tests.support.check import (
 from tests.support.check import check_output as run
 from tests.support.door import FIX_WORDS, door_in
 from tests.support.generated_files import MANDATORY_JOB, TYPES_FILE, generated_config
-from tests.support.source_code import long_function, typescript_branchy_function, typescript_file
+from tests.support.source_code import long_function, typescript_branchy_function, typescript_function
 
 pytestmark = pytest.mark.integration
 
 GATE = f'[gate]\nmandatory_jobs = ["{MANDATORY_JOB}"]\n'
+TYPES_FUNCTION_ENTRY = f'[function_lines."{TYPES_FILE}"]\nbig = 70\n'
 
 
 @pytest.mark.parametrize(
     ("files", "declared", "baseline", "expected"),
     [
-        ({TYPES_FILE: typescript_file(900)}, True, "", []),
-        ({TYPES_FILE: typescript_file(900)}, False, "", [(TYPES_FILE, FindingEvent.NEW_DEBT)]),
-        ({TYPES_FILE: typescript_file(900)}, True, f'[file_lines]\n"{TYPES_FILE}" = 850\n', [(TYPES_FILE, FindingEvent.CAN_FALL)]),
+        ({TYPES_FILE: typescript_function(70)}, True, "", []),
+        ({TYPES_FILE: typescript_function(70)}, False, "", [(f"{TYPES_FILE}:1", FindingEvent.NEW_DEBT)]),
+        ({TYPES_FILE: typescript_function(70)}, True, TYPES_FUNCTION_ENTRY, [(TYPES_FILE, FindingEvent.CAN_FALL)]),
         ({"gen/api.py": long_function(70)}, True, "", []),
         ({"gen/api.py": long_function(70)}, False, "", [("gen/api.py:1", FindingEvent.NEW_DEBT)]),
         ({"gen/bundle.ts": typescript_branchy_function(16)}, True, "", []),
         ({"gen/bundle.ts": typescript_branchy_function(16)}, False, "", [("gen/bundle.ts:1", FindingEvent.NEW_DEBT)]),
     ],
     ids=[
-        "a declared TypeScript file",
-        "the same file undeclared",
-        "grown past its leftover entry",
+        "a declared TypeScript function",
+        "the same function undeclared",
+        "a declared file past its leftover entry",
         "a declared Python function",
         "undeclared Python function",
         "a declared TypeScript bundle's CCN",
@@ -50,7 +51,7 @@ GATE = f'[gate]\nmandatory_jobs = ["{MANDATORY_JOB}"]\n'
     ],
 )
 def test_a_declared_file_is_clean_at_any_size_and_the_same_file_undeclared_is_debt(build_repo, capsys, files, declared, baseline, expected):
-    """GENERATED-1, GENERATED-10: lines, functions and the held entry of a declared file are not judged, where the same
+    """GENERATED-1, GENERATED-10: functions and the held entry of a declared file are not judged, where the same
     file undeclared is debt; an entry the declared file has grown past can fall and never grew."""
     path = next(iter(files))
     config = GATE + (generated_config(path=path) if declared else "")
@@ -65,7 +66,7 @@ def test_the_not_recorded_count_leaves_a_declared_file_out(build_repo, capsys, d
     """GENERATED-2, GENERATED-3, SIZE-6: without a baseline the not-recorded count leaves a declared file out and equals
     the entries a first fix records."""
     config = GATE + (generated_config() if declared else "")
-    repo = build_repo({TYPES_FILE: typescript_file(900), CONFIG_PATH: config})
+    repo = build_repo({TYPES_FILE: typescript_function(70), CONFIG_PATH: config})
     _, output = run(capsys, repo)
     assert leading_count(area_fact(output, "debt")) == recorded_entries(repo) == (0 if declared else 1)
 
@@ -122,8 +123,8 @@ def test_a_declared_file_python_cannot_parse_is_no_note_without_a_baseline(build
 def test_a_fix_drops_the_entry_of_a_declared_file(build_repo, capsys):
     """GENERATED-3, GENERATED-10: the fix leaves a declared file out of its measurement and drops the entries held under
     its path."""
-    files = {TYPES_FILE: typescript_file(900), "gen/api.py": long_function(70), CONFIG_PATH: GATE + generated_config(path="gen/api.py") + generated_config(path=TYPES_FILE)}
-    repo = build_repo({**files, BASELINE_PATH: f'[file_lines]\n"{TYPES_FILE}" = 850\n'})
+    files = {TYPES_FILE: typescript_function(70), "gen/api.py": long_function(70), CONFIG_PATH: GATE + generated_config(path="gen/api.py") + generated_config(path=TYPES_FILE)}
+    repo = build_repo({**files, BASELINE_PATH: TYPES_FUNCTION_ENTRY})
     assert door_in(repo, *FIX_WORDS) == 0
     capsys.readouterr()
     assert load_baseline((repo / BASELINE_PATH).read_text()).size == {}
