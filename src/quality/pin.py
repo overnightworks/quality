@@ -433,13 +433,10 @@ def _check_release(
 
 
 def _prepared_offline(this_checkout: ThisCheckout, environment: Mapping[str, str]) -> Path | None:
-    """The checkout from uv's cache; uv missing or not able to start is its pair at once."""
-    try:
+    """The checkout from uv's cache, None where uv cannot give it; the online preparation then reaches the same failure again."""
+    with suppress(Failed):
         return _prepare(this_checkout.preparation("--offline", "--quiet"), environment)
-    except Failed as failed:
-        if failed.failure in {Failure.UV_MISSING, Failure.UV_CANNOT_RUN}:
-            raise
-        return None
+    return None
 
 
 @contextmanager

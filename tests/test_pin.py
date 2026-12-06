@@ -513,6 +513,7 @@ def test_a_record_names_one_commit_and_one_release(tmp_path):
     locked = tmp_path / "locked"
     locked.mkdir(mode=0o500)
     pin.keep_record(locked / "records", pinned_commit(), "v0.34.1")
+    pin.keep_record(None, pinned_commit(), "v0.34.1")
     assert (
         pin.is_recorded(records, pinned_commit(), "v0.34.1"),
         pin.is_recorded(records, pinned_commit(), "v0.34.0"),

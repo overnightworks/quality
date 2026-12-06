@@ -440,6 +440,27 @@ def test_quality_s_checkout_reexecutes_through_uv_run(scene, cached, flags, guar
     )
 
 
+@pytest.mark.parametrize(
+    ("uv_unavailable", "cause"),
+    [
+        pytest.param(True, "uv is not installed", id="uv missing"),
+        pytest.param(False, pin.Failure.NO_EXECUTABLE.value, id="uv left no quality executable"),
+    ],
+)
+def test_a_checkout_uv_cannot_prepare_is_the_pair(scene, uv_unavailable, cause):
+    """PIN-34: where uv is missing or left no `quality` executable in quality's checkout, the run is the pair that names
+    the cause and asks to run the command through `uv run`."""
+    checkout = new_repo(scene.root / "quality", own_gate_ci())
+    git(checkout, "remote", "add", "origin", QUALITY_URL)
+    prepared = {"print": str(scene.scripts())}
+    scene.answer(offline=prepared, online=prepared)
+    extra = {"PATH": path_without_uv(scene)} if uv_unavailable else {}
+    done = scene.run("check", "files", cwd=checkout, **extra)
+    assert (done.returncode, done.stdout, done.stderr.splitlines()) == (
+        2, "", [f"error: cannot prepare this checkout · {cause}", "next: uv run quality check"],
+    )
+
+
 def test_an_unrelated_checkout_never_runs_its_code(scene):
     """PIN-8: a repository that is not quality's and calls its own gate.yml pins no gate, so the run refuses and
     prepares nothing."""
