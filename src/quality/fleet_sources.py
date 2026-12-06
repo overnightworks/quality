@@ -11,9 +11,9 @@ from urllib.parse import parse_qs, urlsplit
 from packaging.utils import canonicalize_name
 from yaml.nodes import Node, SequenceNode
 
-from quality import checkout, dependabot_updates, repository, workflow_document
+from quality import checkout, dependabot_entries, repository, workflow_document
 from quality.checkout import DEPENDABOT_CONFIG
-from quality.dependabot_updates import INDENT, Gap
+from quality.dependabot_entries import INDENT, Gap
 from quality.report import CannotJudge, Example, Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 
@@ -31,14 +31,14 @@ REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
-NOT_FLEET_GROUP = dependabot_updates.group_gap("has no first group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
-FLEET_COOLDOWN = dependabot_updates.cooldown_gap(FLEET_PATTERN)
+NOT_FLEET_GROUP = dependabot_entries.group_gap("has no first group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
+FLEET_COOLDOWN = dependabot_entries.cooldown_gap(FLEET_PATTERN)
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
 ALLOW_LEAVES_OUT = Gap(
     "has an allow list that leaves a fleet name out", "add the fleet to its allow list", ("allow:", f'{INDENT}- dependency-name: "{FLEET_PATTERN}"')
 )
-ENTRY_GAPS = (dependabot_updates.NOT_EVERY_DAY, NOT_FLEET_GROUP, FLEET_COOLDOWN)
+ENTRY_GAPS = (dependabot_entries.NOT_EVERY_DAY, NOT_FLEET_GROUP, FLEET_COOLDOWN)
 
 
 class TagLock(NamedTuple):
@@ -156,23 +156,23 @@ def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
 
 def _entry_findings(root: Path, tracked: Sequence[str], tag_locks: list[TagLock]) -> list[Finding]:
     """What the `uv` entries of `.github/dependabot.yml` lack for the locks that hold a fleet package from a git tag."""
-    text = dependabot_updates.tracked_text(root, tracked)
+    text = dependabot_entries.tracked_text(root, tracked)
     if text is None:
-        return [dependabot_updates.missing_file(Rule.FLEET_SOURCE, _entry_for(tag_locks), REFERENCE)]
+        return [dependabot_entries.missing_file(Rule.FLEET_SOURCE, _entry_for(tag_locks), REFERENCE)]
     document = workflow_document.composed(DEPENDABOT_CONFIG, text)
     findings = []
     covered_directories: set[str] = set()
-    for line, entry in dependabot_updates.entries(document, DEPENDABOT_CONFIG, ECOSYSTEM):
+    for line, entry in dependabot_entries.entries(document, DEPENDABOT_CONFIG, ECOSYSTEM):
         covered = [lock for lock in tag_locks if _covers(document, entry, lock.directory)]
         covered_directories.update(lock.directory for lock in covered)
         gaps = _gaps(document, entry, covered) if covered else []
         if gaps:
-            findings.append(dependabot_updates.gaps_finding(Rule.FLEET_SOURCE, ECOSYSTEM, line, gaps, REFERENCE))
+            findings.append(dependabot_entries.gaps_finding(Rule.FLEET_SOURCE, ECOSYSTEM, line, gaps, REFERENCE))
     uncovered = [lock for lock in tag_locks if lock.directory not in covered_directories]
     if uncovered:
         directories = ", ".join(lock.directory for lock in uncovered)
         fact = f"no {ECOSYSTEM} entry covers the {LOCK_FILE} of {directories}"
-        findings.append(dependabot_updates.missing_entry(Rule.FLEET_SOURCE, fact, _entry_for(uncovered), REFERENCE))
+        findings.append(dependabot_entries.missing_entry(Rule.FLEET_SOURCE, fact, _entry_for(uncovered), REFERENCE))
     return findings
 
 
@@ -180,13 +180,13 @@ def _entry_for(locks: list[TagLock]) -> tuple[str, ...]:
     """The entry that covers the directories of the locks and holds what the standard asks."""
     directories = [lock.directory for lock in locks]
     where = (f"directory: {directories[0]}",) if len(directories) == 1 else ("directories:", *(f'{INDENT}- "{path}"' for path in directories))
-    return dependabot_updates.entry_lines(ECOSYSTEM, where, ENTRY_GAPS)
+    return dependabot_entries.entry_lines(ECOSYSTEM, where, ENTRY_GAPS)
 
 
 def _covers(document: workflow_document.Document, entry: dict[str, Node], directory: str) -> bool:
     """Whether the entry's `directory` or `directories` name the directory, `*` for one folder name and `**` for any."""
     single = workflow_document.scalar_or_none(entry.get("directory"))
-    patterns = (*dependabot_updates.texts(document, DEPENDABOT_CONFIG, entry.get("directories")), *(() if single is None else (single,)))
+    patterns = (*dependabot_entries.texts(document, DEPENDABOT_CONFIG, entry.get("directories")), *(() if single is None else (single,)))
     return any(_directory_pattern(pattern).fullmatch(directory) for pattern in patterns)
 
 
@@ -211,14 +211,14 @@ def _dependency_names(document: workflow_document.Document, node: Node | None) -
 
 def _first_group_holds_the_fleet(document: workflow_document.Document, entry: dict[str, Node], names: tuple[str, ...]) -> bool:
     """Whether the first group holds every fleet name and no other, whatever bump."""
-    groups = dependabot_updates.groups(document, DEPENDABOT_CONFIG, entry)
+    groups = dependabot_entries.groups(document, DEPENDABOT_CONFIG, entry)
     if not groups:
         return False
     first = groups[0]
     return (
         FLEET_PATTERN in first.patterns
         and all(pattern.startswith(FLEET_PREFIX) for pattern in first.patterns)
-        and all(dependabot_updates.claims(first, name) for name in names)
+        and all(dependabot_entries.claims(first, name) for name in names)
         and not first.limits_bumps
         and not first.limits_dependencies
     )
@@ -227,21 +227,21 @@ def _first_group_holds_the_fleet(document: workflow_document.Document, entry: di
 def _allow_leaves_out(document: workflow_document.Document, entry: dict[str, Node], names: tuple[str, ...]) -> bool:
     """Whether the entry has an `allow` list and a fleet name matches none of its dependency names."""
     allowed = _dependency_names(document, entry.get("allow"))
-    return "allow" in entry and any(not any(dependabot_updates.matches(pattern, name) for pattern in allowed) for name in names)
+    return "allow" in entry and any(not any(dependabot_entries.matches(pattern, name) for pattern in allowed) for name in names)
 
 
 def _gaps(document: workflow_document.Document, entry: dict[str, Node], covered: list[TagLock]) -> list[Gap]:
     names = tuple(dict.fromkeys(name for lock in covered for name in lock.fleet))
     own = frozenset().union(*(lock.own for lock in covered))
     ignored = _dependency_names(document, entry.get("ignore"))
-    by_pattern = [name for name in ignored if "*" in name and any(dependabot_updates.matches(name, probe) for probe in (*names, FLEET_PATTERN))]
+    by_pattern = [name for name in ignored if "*" in name and any(dependabot_entries.matches(name, probe) for probe in (*names, FLEET_PATTERN))]
     by_name = [name for name in ignored if _is_foreign_fleet_name(name, own)]
     return [
         gap
         for gap, lacking in (
-            (dependabot_updates.NOT_EVERY_DAY, not dependabot_updates.runs_every_day(document, DEPENDABOT_CONFIG, entry)),
+            (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, DEPENDABOT_CONFIG, entry)),
             (NOT_FLEET_GROUP, not _first_group_holds_the_fleet(document, entry, names)),
-            (FLEET_COOLDOWN, dependabot_updates.in_cooldown(document, DEPENDABOT_CONFIG, entry, names)),
+            (FLEET_COOLDOWN, dependabot_entries.in_cooldown(document, DEPENDABOT_CONFIG, entry, names)),
             (LOCKFILE_ONLY, workflow_document.scalar_or_none(entry.get("versioning-strategy")) == "lockfile-only"),
             (NO_PULL_REQUESTS, workflow_document.scalar_or_none(entry.get("open-pull-requests-limit")) == "0"),
             (ALLOW_LEAVES_OUT, _allow_leaves_out(document, entry, names)),
