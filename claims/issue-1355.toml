@@ -1,8 +1,0 @@
-claim_id = "944fe97a5ffb4c65a36d496b139c1a09"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "3179373f41d8eef9b9411cc4d8ac0cfb009a6143"
-branch = "claude/issue-1355-shared-python-read"
-scope = ["docs/ARCHITECTURE.md", "src/quality/check.py", "src/quality/naming.py", "src/quality/program_owners.py", "tests/test_naming.py"]
-opened_commit = "dacbfccd95268ab2d6f4634b0a407d64b151d92c"
-whole_reason = "One shared Python read and one scripts reader, each with every caller moved onto it in the same change, so no second read or reader stands beside them."
