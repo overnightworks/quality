@@ -230,6 +230,14 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
             {"checks": {"quality / sonar": "skipped", "quality / verdict": "failure"}}, {},
             [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / sonar is skipped: the door needs it green or failed"],
         ),
+        (
+            {"checks": {"quality / sonar": "skipped", "quality / verdict": "success"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
+        ),
+        (
+            {"checks": {"quality / sonar": "success", "quality / verdict": "skipped"}}, {},
+            [release_row(), pull_row(), head_row_text(), base_row_text(), "  ! checks        refused        quality / verdict must have failed for the door to be the only way"],
+        ),
         *(
             (
                 {"checks": {"quality / sonar": "success", "quality / verdict": "success", "tests": conclusion}}, {},
@@ -274,7 +282,8 @@ def test_a_draft_flag_that_is_no_boolean_cannot_be_judged(draft, capsys):
         *(f"a {conclusion.replace('_', ' ')} check" for conclusion in ("cancelled", "timed_out", "action_required", "stale", "startup_failure")),
         "a check running", "two checks running", "a check and a status running", "two other red checks",
         "a check running beside a red one", "a pending status", "sonar did not run", "nothing red",
-        "sonar skipped", "a skipped check beside green quality checks", "a neutral check beside green quality checks",
+        "sonar skipped", "sonar skipped beside a green verdict", "verdict skipped beside a green sonar",
+        "a skipped check beside green quality checks", "a neutral check beside green quality checks",
         "the verdict not red", "nothing re-derived", "an undeclared loosening", "an added sonar finding",
         "a declared fail to report loosening with legacy findings",
     ],
