@@ -201,6 +201,27 @@ def test_a_pyproject_in_tests_or_a_fixture_is_not_judged_even_beside_no_root_pro
     assert judge({path: pyproject("foreign"), **packages("foreign", project=path.removesuffix("/pyproject.toml") + "/src")}) == []
 
 
+@pytest.mark.parametrize(
+    ("entry_point", "target"),
+    [
+        pytest.param("pkg.cli:run", naming.Target("pkg.cli", "run"), id="a module and an attribute"),
+        pytest.param("pkg.cli:App.run", naming.Target("pkg.cli", "App.run"), id="a dotted attribute is kept"),
+        pytest.param("pkg.cli:run [extra]", naming.Target("pkg.cli", "run"), id="the extras bracket is dropped"),
+        pytest.param("pkg.cli", None, id="a value without a colon has no target"),
+        pytest.param(7, None, id="a value that is no string has no target"),
+    ],
+)
+def test_a_script_has_the_target_its_entry_point_names(entry_point, target):
+    assert naming.scripts({"project": {"scripts": {"shop": entry_point}}}) == (naming.Script("shop", target),)
+
+
+@pytest.mark.integration
+def test_a_command_whose_value_has_no_target_is_still_judged(judge):
+    """NAMING-8."""
+    files = {"pyproject.toml": pyproject().replace("[project]", '[project.scripts]\nother = "nowhere"\n[project]', 1)}
+    assert judge(files) == [("pyproject.toml", "other")]
+
+
 @pytest.mark.integration
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-0 file, so no permission is refused")
 @pytest.mark.parametrize("path", ["fixtures/sample/package.json", "tests/sample/pyproject.toml", "web/node_modules/dep/package.json"])
