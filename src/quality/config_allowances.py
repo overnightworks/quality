@@ -32,7 +32,7 @@ PROGRAM_OWNER_KEYS = {"program", "reason"}
 PROGRAM_OWNER_PATH_KEYS = ("output", "process")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]+")
 MARKER_ALLOWANCE_KEYS = {"path", "tool", "rule", "count", "upstream", "until", "item", "date", "reason"}
-# S3's process owner decides these codes, so no exception ends one.
+# A [[program.owner]] process owner decides these codes, so no exception ends one.
 PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
 PYTHON_SECURITY_CODE = re.compile(r"S\d+")
 SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+")

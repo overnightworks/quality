@@ -712,7 +712,7 @@ def test_an_entry_that_clears_nothing_is_an_unused_finding_at_the_config(rule, e
     assert finding.fix == f"delete {key} from its {PROGRAM_OWNER_HEADING} entry in {CONFIG_PATH}"
 
 
-def test_a_one_file_program_that_owns_a_file_prints_no_row_for_a_file_it_does_not_clear():
+def test_a_one_file_program_with_nothing_to_clear_prints_no_row():
     """OWNER-12: a rule owner that clears nothing prints nothing."""
     result = printing(linted([], {SCRIPT: "x = 1\n"}, one_file=frozenset({SCRIPT})))
     assert (result.findings, result.notes) == ([], ())

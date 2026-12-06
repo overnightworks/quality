@@ -224,13 +224,6 @@ def _judge_read[T](read: T | CannotJudge, judge: Callable[[T], Judged]) -> Judge
     return read if isinstance(read, CannotJudge) else _attempt(lambda: judge(read))
 
 
-def _program_owners(inputs: RunInputs) -> tuple[ProgramOwner, ...]:
-    """The `[[program.owner]]` entries, each naming a command of a tracked `pyproject.toml`."""
-    entries = _from_config(inputs.document, ConfigDocument.program)
-    program_owners.require_declared(entries, lambda: _pyproject_contents(inputs.root, _required(inputs.modes)))
-    return entries
-
-
 def check_advisories(
     root: Path, tracked: list[str], document: ConfigDocument | CannotJudge, deadline: RunDeadline,
     log: scanners.ScannerLog, cache: Path | None,
@@ -525,6 +518,12 @@ class RunInputs:
         return _attempt(lambda: logging_rule.declares_logline(self.root, self.tracked))
 
     @cached_property
+    def program_owners(self) -> tuple[ProgramOwner, ...]:
+        """The `[[program.owner]]` entries, each naming a command of a tracked `pyproject.toml`, read once for the run."""
+        entries = _from_config(self.document, ConfigDocument.program)
+        return program_owners.require_declared(entries, lambda: _pyproject_contents(self.root, _required(self.modes)))
+
+    @cached_property
     def catalogs(self) -> catalog_rules.Catalogs | None | CannotJudge:
         """The catalogs declaration of the root `pyproject.toml`, None where it declares none."""
         return _attempt(lambda: catalog_rules.read_catalogs(self.root, self.tracked))
@@ -718,8 +717,10 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
     )
     logging_verdict = _judge_logging(inputs, lint)
     judged = {
-        Rule.PYTHON_SECURITY: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_security(linted, _from_config(inputs.document, ConfigDocument.marker), _program_owners(inputs), datetime.now(UTC).date()))),
-        Rule.PYTHON_PRINT: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_print(linted, _program_owners(inputs)))),
+        Rule.PYTHON_SECURITY: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_security(
+            linted, _from_config(inputs.document, ConfigDocument.marker), inputs.program_owners, datetime.now(UTC).date()))),
+        Rule.PYTHON_PRINT: _attempt(lambda: python_lint.judged(
+            lint, lambda linted: python_lint.judge_print(linted, inputs.program_owners))),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(
             lambda: private_names.check_private_names(

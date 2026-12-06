@@ -118,10 +118,7 @@ def _file(directory: str, name: str) -> str:
 
 def _python_claims(path: str, content: bytes, packages: Sequence[str]) -> list[_Claim]:
     """The distribution, import packages and commands a `pyproject.toml` with a `[project]` table writes."""
-    try:
-        document = repository.parse_toml_file(path, content)
-    except repository.TomlError as error:
-        raise Unparsable(str(error)) from error
+    document = parsed_pyproject(path, content)
     project = document.get("project")
     if not isinstance(project, dict):
         return []
@@ -134,6 +131,14 @@ def _python_claims(path: str, content: bytes, packages: Sequence[str]) -> list[_
         *(_Claim(path, NameKind.IMPORT, package) for package in packages),
         *(_Claim(path, NameKind.CLI, script) for script in commands(document)),
     ]
+
+
+def parsed_pyproject(path: str, content: bytes) -> dict:
+    """The parsed `pyproject.toml` at `path`; one that is no TOML cannot be judged."""
+    try:
+        return repository.parse_toml_file(path, content)
+    except repository.TomlError as error:
+        raise Unparsable(str(error)) from error
 
 
 def commands(pyproject: Mapping[str, object]) -> tuple[str, ...]:

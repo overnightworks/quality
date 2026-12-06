@@ -2,12 +2,12 @@
 the program's own file when that is a one-file program, a script that runs on its own and that no module imports."""
 
 import ast
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from quality import layout, naming, python_imports, ratchet, repository
-from quality.config_allowances import PROGRAM_OWNER_HEADING, ProgramOwner
+from quality import layout, naming, python_imports, ratchet
+from quality.config_allowances import PROCESS_OWNER_CODES, PROGRAM_OWNER_HEADING, ProgramOwner
 from quality.config_entries import CONFIG_PATH, entry_name, toml_string
 from quality.output import SEPARATOR
 from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, Unparsable
@@ -28,7 +28,7 @@ class Role:
 
 
 OUTPUT = Role("output", "output", "T20", lambda entry: entry.output)
-PROCESS = Role("process", "processes", "S603 or S606", lambda entry: entry.process)
+PROCESS = Role("process", "processes", " or ".join(sorted(PROCESS_OWNER_CODES)), lambda entry: entry.process)
 
 
 def one_file_programs(modes: Mapping[str, str], texts: Mapping[str, str], test_files: Collection[str]) -> frozenset[str]:
@@ -70,12 +70,12 @@ def _imported_modules(importer: str, text: str, targets: layout.ImportTargets) -
         raise Unparsable(str(error)) from error
 
 
-def require_declared(entries: Sequence[ProgramOwner], pyprojects: Callable[[], Mapping[str, bytes]]) -> None:
-    """Each entry names a command of a tracked `pyproject.toml`'s `[project.scripts]`; the files are read only for a config
-    that has an entry."""
+def require_declared(entries: tuple[ProgramOwner, ...], pyprojects: Callable[[], Mapping[str, bytes]]) -> tuple[ProgramOwner, ...]:
+    """The entries, each naming a command of a tracked `pyproject.toml`'s `[project.scripts]`; the files are read only for a
+    config that has an entry."""
     if not entries:
-        return
-    declared = {command for path, content in pyprojects().items() for command in naming.commands(_pyproject(path, content))}
+        return entries
+    declared = {command for path, content in pyprojects().items() for command in naming.commands(naming.parsed_pyproject(path, content))}
     for entry in entries:
         if entry.program not in declared:
             raise CannotJudge(
@@ -83,13 +83,7 @@ def require_declared(entries: Sequence[ProgramOwner], pyprojects: Callable[[], M
                 "which no tracked pyproject.toml declares in [project.scripts]",
                 (Instruction("name a command of [project.scripts] as its program, or delete the entry"),),
             )
-
-
-def _pyproject(path: str, content: bytes) -> dict:
-    try:
-        return repository.parse_toml_file(path, content)
-    except repository.TomlError as error:
-        raise Unparsable(str(error)) from error
+    return entries
 
 
 @dataclass(frozen=True)
