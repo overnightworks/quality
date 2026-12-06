@@ -139,6 +139,10 @@ def language_of(name: str) -> Language | None:
     return LANGUAGE_OF_SUFFIX.get(PurePosixPath(name).suffix)
 
 
+def measured_language(name: str) -> Language:
+    return LANGUAGE_OF_SUFFIX[PurePosixPath(name).suffix]
+
+
 def read_sources(root: Path, tracked: list[str]) -> dict[str, bytes]:
     """The tracked files of a table language on disk: a tracked file absent from it (deleted, sparse, a dangling link)
     is not read."""
@@ -316,9 +320,7 @@ def language_lines(tree: TreeMeasurement) -> dict[Language, int]:
     """Every measured language with its lines, production and tests together, largest first and by name on a tie."""
     lines: Counter[Language] = Counter()
     for path, count in tree.lines.items():
-        language = language_of(path)
-        assert language is not None
-        lines[language] += count
+        lines[measured_language(path)] += count
     return dict(sorted(lines.items(), key=lambda entry: (-entry[1], entry[0].value)))
 
 
