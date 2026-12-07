@@ -286,7 +286,9 @@ def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Seq
 
 
 def _callee(call: ast.Call) -> str:
-    return call.func.attr if isinstance(call.func, ast.Attribute) else call.func.id if isinstance(call.func, ast.Name) else ""
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return call.func.id if isinstance(call.func, ast.Name) else ""
 
 
 def _call_asks(call: ast.Call) -> Iterator[tuple[str, int]]:
