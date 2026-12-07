@@ -73,12 +73,14 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     everywhere = list(ast.walk(module.tree))
     marks = _module_marks(module.tree)
     marked = _requested(_walked(marks), [], everywhere)
-    scopes = _scopes(module.tree, marks)
-    testing = {id(scope) for scope in scopes if any(_is_test(node) for node in scope.nodes)} or {id(scopes[0])}
+    resolutions = _resolutions(module.tree)
+    collected = _collected_tests(module.tree, resolutions)
+    scopes = _scopes(module.tree, resolutions, marks)
+    testing = {id(scope) for scope in scopes if any(id(node) in collected for node in scope.nodes)} or {id(scopes[0])}
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
         layers = [*(_inherited(module, resolution) for resolution in scope.classes), own, *outer]
-        named = _local_requests(scope, everywhere)
+        named = _local_requests(scope, collected, everywhere)
         if id(scope) in testing:
             for name, line in _module_wide_requests(layers, marked).items():
                 named[name] = min(filter(None, (named.get(name), line)), default=None)
@@ -97,10 +99,9 @@ class _Scope(NamedTuple):
     nodes: list[ast.AST]
 
 
-def _scopes(tree: ast.Module, skipped: Sequence[ast.stmt]) -> list[_Scope]:
+def _scopes(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], skipped: Sequence[ast.stmt]) -> list[_Scope]:
     """The module's own nodes and, for each class that defines or inherits a fixture, the nodes inside it; `skipped`
     statements belong to none."""
-    resolutions = _resolutions(tree)
     scopes = [_Scope((), [])]
     pending: list[tuple[ast.AST, _Scope]] = [(tree, scopes[0])]
     while pending:
@@ -146,21 +147,29 @@ def _module_marks(tree: ast.Module) -> list[ast.stmt]:
     return [statement for statement in tree.body if any(name == PYTESTMARK for name, _, _ in assignments([statement]))]
 
 
-def _is_test(node: ast.AST) -> bool:
-    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(TEST_PREFIX)
+def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]]) -> frozenset[int]:
+    """The ids of the functions named `test…` that pytest collects: those of the module and of a class named `Test…` that has
+    no constructor, its own or one a base class the module defines has, and that no class pytest skips encloses."""
+    collected: set[int] = set()
+    pending: list[ast.AST] = [tree]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.ClassDef) and not (node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node])):
+            continue
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(TEST_PREFIX):
+            collected.add(id(node))
+        pending.extend(ast.iter_child_nodes(node))
+    return frozenset(collected)
 
 
-def _local_requests(scope: _Scope, everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
-    """The fixture names the parameters of a scope's test functions and fixtures and the calls of its nodes ask for, each with its first line."""
-    uncollected = {id(member) for node in scope.nodes if isinstance(node, ast.ClassDef) and not _is_test_class(node) for member in node.body}
-    functions = [node for node in scope.nodes if (_is_test(node) and id(node) not in uncollected) or _is_fixture(node)]
+def _constructors(resolution: Sequence[ast.ClassDef]) -> list[ast.stmt]:
+    return [member for owner in resolution for member in owner.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS]
+
+
+def _local_requests(scope: _Scope, collected: frozenset[int], everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
+    """The fixture names the parameters of a scope's collected test functions and fixtures and the calls of its nodes ask for, each with its first line."""
+    functions = [node for node in scope.nodes if id(node) in collected or _is_fixture(node)]
     return _requested(scope.nodes, functions, everywhere)
-
-
-def _is_test_class(node: ast.ClassDef) -> bool:
-    """Whether pytest collects the tests of a class: it is named `Test…` and has no constructor."""
-    constructors = (member for member in node.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS)
-    return node.name.startswith(TEST_CLASS_PREFIX) and next(constructors, None) is None
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:

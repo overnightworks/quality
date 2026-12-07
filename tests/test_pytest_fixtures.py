@@ -47,6 +47,21 @@ NAMED = [
     pytest.param("class Helper:\n    def build(self, store): ...\n", [], id="a method of a class that is no test class is no request"),
     pytest.param("class Helper:\n    def test_x(self, store): ...\n", [], id="a test method of a class that is no test class is no request"),
     pytest.param("class TestA:\n    def __init__(self): ...\n\n    def test_a(self, store): ...\n", [], id="a test method of a class with a constructor is no request"),
+    pytest.param(
+        "class Base:\n    def __init__(self): ...\n\n\nclass TestB(Base):\n    def test_a(self, store): ...\n",
+        [],
+        id="a test method of a class that inherits a constructor from a base class of the module is no request",
+    ),
+    pytest.param(
+        "class Helper:\n    class TestInner:\n        def test_a(self, store): ...\n",
+        [],
+        id="a test method of a test class nested in a class that is no test class is no request",
+    ),
+    pytest.param(
+        "class TestOuter:\n    class TestInner:\n        def test_a(self, store): ...\n",
+        [(3, ["store in tests/conftest.py"])],
+        id="a test method of a test class nested in a test class is a request",
+    ),
     pytest.param("def test_a(store=None): ...\n", [], id="a parameter with a default is no request"),
     pytest.param("def test_a(*, store=None): ...\n", [], id="a keyword-only parameter with a default is no request"),
     pytest.param("def test_a(*, store): ...\n", [(1, ["store in tests/conftest.py"])], id="a keyword-only parameter without a default is a request"),
@@ -131,7 +146,7 @@ def test_a_class_gets_the_fixture_its_method_resolution_order_picks_among_its_ba
 
 @pytest.mark.parametrize(("module", "expected"), NAMED)
 def test_a_module_uses_the_fixtures_it_names_the_ways_pytest_reads(module, expected):
-    """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""
+    """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45, ADAPTERIMPORT-54, ADAPTERIMPORT-55: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""
     assert usage(module, {CONFTEST: STORE}) == expected
 
 
@@ -144,6 +159,8 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
     [
         pytest.param("@pytest.fixture(autouse=True)", "def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="an autouse fixture the module names is used at that line"),
         pytest.param("@pytest.fixture(autouse=True)", CLASS_TEST + "\n\ndef test_c(): ...\n", [(None, ["store in tests/conftest.py"])], id="an autouse fixture is used by a test outside the class that overrides it"),
+        pytest.param("@pytest.fixture(autouse=True)", "import pytest\n\n\nclass Helper:\n    @pytest.fixture\n    def store(self): ...\n\n    def test_x(self): ...\n", [(None, ["store in tests/conftest.py"])], id="a test method of a class pytest skips does not make the class a scope for autouse fixtures"),
+        pytest.param("@pytest.fixture(autouse=True)", "import pytest\n\n\nclass Helper:\n    @pytest.fixture\n    def store(self): ...\n\n    def build(self): ...\n", [(None, ["store in tests/conftest.py"])], id="a method of a class pytest skips named like no test does not either"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(shop_store): ...\n", [(1, ["shop_store in tests/conftest.py"])], id="a fixture is requested by its name option"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(store): ...\n", [], id="a fixture is not requested by the name of its function when it has a name option"),
     ],
