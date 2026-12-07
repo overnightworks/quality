@@ -148,7 +148,7 @@ def _module_marks(tree: ast.Module) -> list[ast.stmt]:
 
 
 def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]]) -> frozenset[int]:
-    """The ids of the functions named `test…` that pytest collects: those of the module and of a class named `Test…` that has
+    """The ids of the functions named `test…` that pytest collects: those at the top level of the module and of a class named `Test…` that has
     no constructor, its own or one a base class the module defines has, and that no class pytest skips encloses."""
     collected: set[int] = set()
     pending: list[ast.AST] = [tree]
@@ -156,8 +156,10 @@ def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast
         node = pending.pop()
         if isinstance(node, ast.ClassDef) and not (node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node])):
             continue
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(TEST_PREFIX):
-            collected.add(id(node))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if node.name.startswith(TEST_PREFIX):
+                collected.add(id(node))
+            continue
         pending.extend(ast.iter_child_nodes(node))
     return frozenset(collected)
 
