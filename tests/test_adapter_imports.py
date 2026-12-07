@@ -455,6 +455,16 @@ def test_a_wildcard_in_either_list_cannot_be_judged_and_refuses_only_this_rule(b
     assert "wildcard" in str(refusals[Rule.ADAPTER_IMPORT])
 
 
+def test_a_forbidden_external_submodule_with_modules_not_as_packages_refuses_only_this_rule(build_repo):
+    """ADAPTERIMPORT-20, IMPORT-32: a contract that cannot be judged is a refusal of the rule, never a crash."""
+    contract = adapter_contract(forbidden=("shop.adapters", "agents.mcp_server"), as_packages=False)
+    repo = build_repo(shop_plus({"src/shop/pricing.py": "import agents.mcp_server\n"}, contract=contract, include_external_packages=True))
+    result = check_result(repo, named=[Area.IMPORTS])
+    refusals = {verdict.rule: verdict.refusal for verdict in result.verdicts}
+    assert (type(refusals[Rule.ADAPTER_IMPORT]), type(refusals[Rule.IMPORT_CONTRACT])) == (CannotJudge, CannotJudge)
+    assert "as_packages" in str(refusals[Rule.ADAPTER_IMPORT])
+
+
 def test_two_contracts_carrying_the_id_cannot_be_judged(build_repo):
     """ADAPTERIMPORT-3: two contracts with the id leave it open which one is the split."""
     repo = build_repo(shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}))
