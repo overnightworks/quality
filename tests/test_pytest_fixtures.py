@@ -36,6 +36,8 @@ def usage(module: str, conftests: dict[str, str] | None = None, plugins: dict[st
 
 
 CLASS_OVERRIDE = "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def store(self):\n        return None\n\n    def test_a(self, store): ...\n"
+CLASS_TEST = CLASS_OVERRIDE.replace("def test_a(self, store)", "def test_a(self)")
+MARKED = CLASS_TEST.replace("\n\n\nclass", "\n\npytestmark = pytest.mark.usefixtures('store')\n\n\nclass")
 
 
 NAMED = [
@@ -50,12 +52,33 @@ NAMED = [
     pytest.param("def test_a(request, name):\n    request.getfixturevalue(name)\n", [], id="a non-literal getfixturevalue with no string constant names nothing"),
     pytest.param("def test_a():\n    store = 1\n    return store\n", [], id="a local name is no request"),
     pytest.param("def test_a(unknown): ...\n", [], id="a name no fixture defines"),
-    pytest.param(CLASS_OVERRIDE, [], id="a class overriding the fixture with a pure one uses nothing beyond its own imports"),
+    pytest.param(
+        "import pytest\n\nNAMES = ['store']\n\n\nclass TestA:\n    @pytest.fixture\n    def other(self): ...\n\n    def test_a(self, request, i):\n        request.getfixturevalue(NAMES[i])\n",
+        [(3, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue in a fixture-defining class counts the string constants of the module",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass TestA:\n    NAMES = ['store']\n\n    @pytest.fixture\n    def other(self): ...\n\n\ndef test_a(request, i):\n    request.getfixturevalue(i)\n",
+        [(5, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue in the module counts the string constants inside a fixture-defining class",
+    ),
+    pytest.param(MARKED, [], id="a module-level usefixtures resolves for the tests of a class that overrides the fixture"),
+    pytest.param(MARKED + "\n\ndef test_c(): ...\n", [(3, ["store in tests/conftest.py"])], id="a module-level usefixtures resolves for a test outside the class"),
     pytest.param(CLASS_OVERRIDE + "\n\nclass TestB:\n    def test_b(self, store): ...\n", [(13, ["store in tests/conftest.py"])], id="the override holds for its class only"),
     pytest.param(CLASS_OVERRIDE + "\n\ndef test_c(store): ...\n", [(12, ["store in tests/conftest.py"])], id="the override holds for no function outside its class"),
     pytest.param(
         "import pytest\n\n\nclass TestA:\n    class TestInner:\n        def test_a(self, store): ...\n\n    @pytest.fixture\n    def store(self): ...\n",
         [], id="the fixture of an enclosing class serves a nested class",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def store(self): ...\n\n\nclass TestB(Base):\n    def test_b(self, store): ...\n",
+        [], id="a class gets the fixtures of a base class the module defines",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def other(self): ...\n\n\nclass TestB(Base):\n    def test_b(self, store): ...\n",
+        [(10, ["store in tests/conftest.py"])], id="a base class that does not define the fixture hides nothing",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def store(self): ...\n\n\nclass Middle(Base):\n    pass\n\n\nclass TestB(Middle):\n    def test_b(self, store): ...\n",
+        [], id="a class gets the fixtures of a base class through another",
     ),
     pytest.param(
         "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def other(self, store): ...\n\n    def test_a(self, other): ...\n",
@@ -78,6 +101,8 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
     ("decorator", "module", "expected"),
     [
         pytest.param("@pytest.fixture(autouse=True)", "def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="an autouse fixture the module names is used at that line"),
+        pytest.param("@pytest.fixture(autouse=True)", CLASS_TEST, [], id="an autouse fixture a class overrides is not used by the tests of that class"),
+        pytest.param("@pytest.fixture(autouse=True)", CLASS_TEST + "\n\ndef test_c(): ...\n", [(None, ["store in tests/conftest.py"])], id="an autouse fixture is used by a test outside the class that overrides it"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(shop_store): ...\n", [(1, ["shop_store in tests/conftest.py"])], id="a fixture is requested by its name option"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(store): ...\n", [], id="a fixture is not requested by the name of its function when it has a name option"),
     ],
@@ -120,17 +145,22 @@ def test_a_module_that_defines_the_fixture_itself_uses_nothing_beyond_its_own_im
     assert usage(STORE + "\n\ndef test_a(store): ...\n", {CONFTEST: STORE}) == []
 
 
-def test_a_fixture_that_asks_for_its_own_name_gets_the_next_definition_outward():
+@pytest.mark.parametrize(
+    ("conftests", "expected"),
+    [
+        pytest.param(
+            {"tests/api/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef store(store):\n    return store\n", CONFTEST: STORE},
+            [(1, ["store in tests/api/conftest.py", "store in tests/conftest.py"])], id="the next definition outward",
+        ),
+        pytest.param(
+            {CONFTEST: "import pytest\n\n\n@pytest.fixture\ndef store(store): ...\n"},
+            [(1, ["store in tests/conftest.py"])], id="nothing when no definition lies outward",
+        ),
+    ],
+)
+def test_a_fixture_that_asks_for_its_own_name_gets_the_next_definition_outward(conftests, expected):
     """ADAPTERIMPORT-43."""
-    inner = "import pytest\n\n\n@pytest.fixture\ndef store(store):\n    return store\n"
-    assert usage("def test_a(store): ...\n", {"tests/api/conftest.py": inner, CONFTEST: STORE}) == [
-        (1, ["store in tests/api/conftest.py", "store in tests/conftest.py"]),
-    ]
-
-
-def test_a_fixture_that_asks_for_its_own_name_with_no_definition_outward_asks_for_nothing():
-    inner = "import pytest\n\n\n@pytest.fixture\ndef store(store): ...\n"
-    assert usage("def test_a(store): ...\n", {CONFTEST: inner}) == [(1, ["store in tests/conftest.py"])]
+    assert usage("def test_a(store): ...\n", conftests) == expected
 
 
 def test_a_cycle_of_fixtures_ends():

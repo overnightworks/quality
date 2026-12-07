@@ -699,6 +699,8 @@ APP = "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
 PLAIN = "\n\n@pytest.fixture\ndef plain():\n    return None\n"
 OWN_STORE = FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    return None\n\n\n"
 CLASS_STORE = FIXTURE_IMPORT + "class TestA:\n    @pytest.fixture\n    def store(self):\n        return None\n\n    def test_a(self, store): ...\n"
+CLASS_TEST = CLASS_STORE.replace("def test_a(self, store)", "def test_a(self)")
+BASE_STORE = FIXTURE_IMPORT + "class Base:\n    @pytest.fixture\n    def store(self):\n        return None\n\n\nclass TestA(Base):\n    def test_a(self, store): ...\n"
 SCENE = "tests/support/scene.py"
 SUPPORTED_STORE = FIXTURE_IMPORT.replace("import pytest", "import pytest\nfrom tests.support import scene") + "@pytest.fixture\ndef store():\n    return scene\n"
 THROUGH_STORE = "imports shop.adapters (through fixture store in tests/conftest.py)"
@@ -738,6 +740,14 @@ FIXTURE_ROWS = [
     pytest.param(
         {CONFTEST: ADAPTER_STORE}, CLASS_STORE, CLASS_STORE, [], [],
         id="a class overriding the adapter fixture with a pure one is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, BASE_STORE, BASE_STORE, [], [],
+        id="a class inheriting a pure fixture of a base class the module defines is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE.replace("@pytest.fixture", "@pytest.fixture(autouse=True)")}, CLASS_TEST, CLASS_TEST, [], [],
+        id="an autouse adapter fixture overridden by a pure class fixture for every test is clean",
     ),
     pytest.param(
         {CONFTEST: ADAPTER_STORE, "tests/core/conftest.py": OWN_STORE}, STORE_TEST, STORE_TEST, [], [(f"{OTHER_TEST}:1", UNMARKED_FACT)],

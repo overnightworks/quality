@@ -14,6 +14,8 @@ FIXTURE = "fixture"
 USEFIXTURES = "usefixtures"
 PARAMETRIZE = "parametrize"
 GETFIXTUREVALUE = "getfixturevalue"
+PYTESTMARK = "pytestmark"
+TEST_PREFIX = "test"
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -58,43 +60,74 @@ def plugin_names(tree: ast.Module) -> list[str]:
 
 def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[Source]) -> list[Usage]:
     """The fixtures `module` uses that another file defines, as pytest resolves each name for the module's tests: the
-    fixtures of the test's class first, then the module's own, then each of `outward` (the conftests, nearest first), then
-    `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the fixtures it names,
-    every autouse fixture in scope, and each fixture those ask for."""
+    fixtures of the test's class and of the base classes the module defines first, then those of its enclosing classes, then
+    the module's own, then each of `outward` (the conftests, nearest first), then `plugins`. A fixture that asks for its own
+    name gets the next definition outward. A test uses the fixtures it names, every autouse fixture in scope, the fixtures
+    its module's `pytestmark` names, and each fixture those ask for. Autouse fixtures and `pytestmark` apply to the scopes
+    that hold a test, the module's own where none does, each resolved against its own layers."""
     own = _defined(module, module.tree)
     outer = [_defined(source, source.tree) for source in (*outward, *plugins)]
+    everywhere = list(ast.walk(module.tree))
+    marks = _module_marks(module.tree)
+    marked = _requested(_walked(marks), [], everywhere)
+    scopes = _scopes(module.tree, marks)
+    testing = [scope for scope in scopes if any(_is_test(node) for node in scope.nodes)] or scopes[:1]
     usages: dict[tuple[Fixture, ...], int | None] = {}
-    for scope in _scopes(module.tree):
+    for scope in scopes:
         layers = [*(_defined(module, owner) for owner in scope.classes), own, *outer]
-        named = _requested(scope.nodes, [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)])
-        autouse = {name for layer in layers for name, fixture in layer.items() if fixture.autouse}
-        for name in sorted(named.keys() | autouse):
+        functions = [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+        named: dict[str, int | None] = {**_requested(scope.nodes, functions, everywhere)}
+        if any(scope is held for held in testing):
+            named.update((name, min(filter(None, (named.get(name), line)))) for name, line in marked.items())
+            named.update((name, named.get(name)) for layer in layers for name, fixture in layer.items() if fixture.autouse)
+        for name in sorted(named):
             found = _resolve(layers, name, 0)
             if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found)):
-                usages[fixtures] = min((line for line in (usages.get(fixtures), named.get(name)) if line is not None), default=None)
+                usages[fixtures] = min(filter(None, (usages.get(fixtures), named[name])), default=None)
     return [Usage(line, fixtures) for fixtures, line in usages.items()]
 
 
 class _Scope(NamedTuple):
-    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them,
-    nearest first."""
+    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them:
+    each class with the base classes the module defines, nearest first."""
 
     classes: tuple[ast.ClassDef, ...]
     nodes: list[ast.AST]
 
 
-def _scopes(tree: ast.Module) -> list[_Scope]:
-    """The module's own nodes and, for each class that defines a fixture, the nodes inside it."""
+def _scopes(tree: ast.Module, skipped: Sequence[ast.stmt]) -> list[_Scope]:
+    """The module's own nodes and, for each class that defines or inherits a fixture, the nodes inside it; `skipped`
+    statements belong to none."""
+    lineages = _lineages(tree)
     scopes = [_Scope((), [])]
     pending: list[tuple[ast.AST, _Scope]] = [(tree, scopes[0])]
     while pending:
         node, scope = pending.pop()
-        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for member in node.body):
-            scope = _Scope((node, *scope.classes), [])
+        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for owner in lineages[node] for member in owner.body):
+            scope = _Scope((*lineages[node], *scope.classes), [])
             scopes.append(scope)
         scope.nodes.append(node)
-        pending.extend((child, scope) for child in ast.iter_child_nodes(node))
+        pending.extend((child, scope) for child in ast.iter_child_nodes(node) if not any(child is statement for statement in skipped))
     return scopes
+
+
+def _lineages(tree: ast.Module) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
+    """Each class of the module with the classes it inherits from that the module defines before it, nearest first, each once."""
+    named: dict[str, tuple[ast.ClassDef, ...]] = {}
+    lineages = {}
+    for node in sorted((node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)), key=lambda node: node.lineno):
+        inherited = (named[base.id] for base in node.bases if isinstance(base, ast.Name) and base.id in named)
+        lineages[node] = named[node.name] = (node, *dict.fromkeys(owner for lineage in inherited for owner in lineage))
+    return lineages
+
+
+def _module_marks(tree: ast.Module) -> list[ast.stmt]:
+    """The module-level statements that assign `pytestmark`, which marks every test of the module."""
+    return [statement for statement in tree.body if any(name == PYTESTMARK for name, _, _ in assignments([statement]))]
+
+
+def _is_test(node: ast.AST) -> bool:
+    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(TEST_PREFIX)
 
 
 def _resolve(layers: Sequence[dict[str, Fixture]], name: str, start: int) -> tuple[int, Fixture] | None:
@@ -128,7 +161,8 @@ def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixt
         if options is not None:
             name, autouse = options
             closure = _closure(bindings, statement)
-            requests = _requested(_walked(closure), [statement])
+            walked = _walked(closure)
+            requests = _requested(walked, [statement], walked)
             fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _import_lines(closure))
     return fixtures
 
@@ -179,17 +213,17 @@ def _walked(statements: Iterable[ast.AST]) -> list[ast.AST]:
     return [node for statement in statements for node in ast.walk(statement)]
 
 
-def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function]) -> dict[str, int]:
+def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> dict[str, int]:
     """The fixture names `_asks` finds, each with its first line."""
     names: dict[str, int] = {}
-    for name, line in _asks(nodes, functions):
+    for name, line in _asks(nodes, functions, searched):
         names[name] = min(line, names.get(name, line))
     return names
 
 
-def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` and the calls among `nodes` ask for; where a `getfixturevalue`
-    gets no string constant, every string constant of the nodes."""
+def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
+    """The fixture names the parameters of `functions` and the calls among `nodes` ask for; where a `getfixturevalue` among
+    `nodes` gets no string constant, every string constant among `searched`."""
     for function in functions:
         arguments = function.args
         for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
@@ -198,7 +232,7 @@ def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function]) -> Iterator[t
     for call in calls:
         yield from _call_asks(call)
     if any(_callee(call) == GETFIXTUREVALUE and not (call.args and _constant(call.args[0])) for call in calls):
-        yield from filter(None, map(_constant, nodes))
+        yield from filter(None, map(_constant, searched))
 
 
 def _callee(call: ast.Call) -> str:
