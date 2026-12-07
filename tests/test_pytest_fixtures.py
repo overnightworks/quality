@@ -241,8 +241,8 @@ IMPORT_LINES = [
         (1,), id="an import only a nested function's own parameter names",
     ),
     pytest.param(
-        "import pytest\nfrom shop.adapters import cache, db\n\n\n@pytest.fixture\ndef store():\n    return db, cache\n",
-        (1, 2), id="an import statement that binds several names the body names",
+        "import pytest\nimport shop.adapters.db\n\n\ndef helper():\n    return helper() or shop.adapters.db\n\n\n@pytest.fixture\ndef store():\n    return helper()\n",
+        (1, 2), id="an import a recursive module-level function the body names depends on",
     ),
     pytest.param(
         "import pytest\nimport shop.adapters.db\n\n\n@pytest.fixture\ndef store():\n    return lambda: shop.adapters.db\n",
