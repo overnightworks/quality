@@ -11,6 +11,7 @@ from tests.support.architecture import (
     adapter_findings,
     adapter_split,
     imports_findings,
+    pytest_markers,
     shop_with_adapters,
 )
 from tests.support.check import check_output, check_result
@@ -211,10 +212,10 @@ def test_without_the_registration_every_adapter_bound_module_is_red_and_the_fix_
     assert read(unmarked({NON_CORE: BOUND + marked + TEST_A}, markers=markers)) == red(UNREGISTERED, REGISTER)
 
 
-def test_a_mark_is_registered_by_the_pyproject_of_its_own_project(unmarked):
-    """INTEGRATION-5: the registration is the `pyproject.toml` of the project whose tests the module is in."""
+def test_a_mark_is_registered_by_the_nearest_pytest_config_not_the_root_that_registers_it(unmarked):
+    """INTEGRATION-5: the registration is the nearest pytest config above the test module."""
     member = {
-        "tool/pyproject.toml": "", "tool/src/tool/__init__.py": "", "tool/src/tool/db.py": "",
+        "tool/pyproject.toml": pytest_markers("unit"), "tool/src/tool/__init__.py": "", "tool/src/tool/db.py": "",
         "tool/tests/test_db.py": BOUND + MARK + TEST_A,
     }
     (finding,) = unmarked(member)

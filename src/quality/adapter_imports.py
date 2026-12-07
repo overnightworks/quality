@@ -190,26 +190,25 @@ class Measure:
 
 
 def candidates(modes: Mapping[str, str]) -> list[str]:
-    """The files the rule reads: the imports of each test and the `pyproject.toml` of each project that holds tests."""
+    """The files the rule reads: the imports of each test and the pytest config files above it."""
     tests = layout.test_import_candidates(modes)
-    projects = layout.test_project_files(modes)
-    return [*tests, *sorted({project for test in tests if (project := projects[test]) in modes})]
+    return [*tests, *sorted({config for test in tests for config in pytest_marks.config_files(test) if config in modes})]
 
 
 def with_marks(renames: Renames, read: Callable[[str], str | None], projects: Mapping[str, str]) -> Renames:
     """The renames with `marked`: the targets that moved to another directory and carry the registered mark. `read` gives
-    the text of a path at the side the marks are read from, None where it holds nothing; `projects` is the head's
-    `layout.test_project_files`."""
+    the text of a path at the side the marks are read from, None where it holds nothing; the keys of `projects`, the
+    head's `layout.test_project_files`, are the test modules judged."""
     marked = set()
-    registered: dict[str, bool] = {}
     for old, new in renames.moves.items():
-        project = projects.get(new)
-        if project is None or adapter_directory(old) == adapter_directory(new):
+        if new not in projects or adapter_directory(old) == adapter_directory(new):
             continue
-        if project not in registered:
-            text = read(project)
-            registered[project] = text is not None and pytest_marks.registers(text, pytest_marks.IMPORTS_ADAPTER)
-        if registered[project] and (module := read(new)) is not None and pytest_marks.imports_adapter_line(module) is not None:
+        module = read(new)
+        if (
+            module is not None
+            and pytest_marks.imports_adapter_line(module) is not None
+            and pytest_marks.registers(new, pytest_marks.IMPORTS_ADAPTER, read)
+        ):
             marked.add(new)
     return Renames(renames.moves, renames.targets, frozenset(marked))
 
@@ -256,9 +255,8 @@ class _Imports:
         return self.parsed[path]
 
 
-def _registers(projects: Mapping[str, str], contents: Mapping[str, bytes], path: str, mark: str) -> bool:
-    project = projects.get(path)
-    return project in contents and pytest_marks.registers(contents[project].decode("utf-8", "replace"), mark)
+def _registers(contents: Mapping[str, bytes], path: str, mark: str) -> bool:
+    return pytest_marks.registers(path, mark, lambda name: contents[name].decode("utf-8", "replace") if name in contents else None)
 
 
 def _unmarked_findings(path: str, content: bytes, reds: list[tuple[layout.ModuleImport, set[_Red]]], registered: bool) -> list[Finding]:
@@ -286,7 +284,6 @@ def measure_adapter_imports(
     reach = _reach(split, architecture.refined_graph(split.carrier, read))
     judgement = _Judgement(split, reach)
     imports = _Imports(layout.ImportTargets.support(modes), contents)
-    projects = layout.test_project_files(modes)
     subjects = layout.test_subjects(modes, allowances)
     present = {path: subject for path, subject in subjects.items() if path in contents}
     core = {path for path, subject in present.items() if split.is_core_test(subject)}
@@ -304,8 +301,8 @@ def measure_adapter_imports(
             refusals.setdefault(rule, Unparsable(str(error)))
             continue
         if path not in core:
-            unmarked.extend(_unmarked_findings(path, contents[path], reds, _registers(projects, contents, path, pytest_marks.INTEGRATION)))
-        elif reds and line is not None and _registers(projects, contents, path, pytest_marks.IMPORTS_ADAPTER):
+            unmarked.extend(_unmarked_findings(path, contents[path], reds, _registers(contents, path, pytest_marks.INTEGRATION)))
+        elif reds and line is not None and _registers(contents, path, pytest_marks.IMPORTS_ADAPTER):
             counts[adapter_directory(path)] += 1
         else:
             findings.extend(_module_findings(path, line, reds))

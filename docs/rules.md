@@ -565,11 +565,13 @@ It applies these rules:
     suite columns read it (`docs/commands.md`, FLEET-122); a mark on a class or a
     test exempts nothing.
 
-  - ADAPTERIMPORT-23: It exempts only where the project's `pyproject.toml` registers it, as
-    `imports_adapter` or `imports_adapter: <text>` in `[tool.pytest.ini_options] markers`; otherwise the finding stands and
+  - ADAPTERIMPORT-23: It exempts only where the pytest config that pytest uses for the test module registers it,
+    as `imports_adapter` or `imports_adapter: <text>` in `markers`; otherwise the finding stands and
     its fix is `register imports_adapter in [tool.pytest.ini_options] markers`.
-    A registration only a `conftest.py` hook,
-    pytest's native `[tool.pytest]` table, `pytest.ini`, `tox.ini` or `setup.cfg` makes is not read, so the test stays red.
+    That config is the nearest ancestor directory of the module holding a `pytest.ini`, a `pyproject.toml` with
+    `[tool.pytest.ini_options]`, a `tox.ini` with `[pytest]` or a `setup.cfg` with `[tool:pytest]`, in that order inside
+    one directory; a module with none registers nothing. A registration only a `conftest.py` hook or
+    pytest's native `[tool.pytest]` table makes is not read, so the test stays red.
   - ADAPTERIMPORT-24: Each exempted module counts once toward its direct parent directory, and parents are never summed.
   - ADAPTERIMPORT-25: A marked test module the rule would not report, a clean core test or a test that is no core test,
     registered or not, is `unused` at its `pytestmark` line with the fix `remove the imports_adapter mark`, so a stale mark
@@ -624,7 +626,7 @@ It applies these rules:
     inherited and `unittest` suites under any name, and tests it imports, star-imports or binds count with no reading of
     their own. A mark on a test, on a class or in a class `pytestmark`, and a mark that only a `conftest.py` hook,
     `pytest.param(marks=…)` or `-m` sets, does not clean the module; a module with no test is judged the same way.
-  - INTEGRATION-5: The mark counts only where the project's `pyproject.toml` registers it, as ADAPTERIMPORT-23 reads
+  - INTEGRATION-5: The mark counts only where the pytest config of the test module registers it, as ADAPTERIMPORT-23 reads
     `imports_adapter`; without the registration every adapter-bound module is unclean, marked or not, its fact ends
     `integration is not registered` and its fix is `register integration in [tool.pytest.ini_options] markers`.
 
