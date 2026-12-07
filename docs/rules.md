@@ -521,7 +521,7 @@ It applies these rules:
   - ADAPTERIMPORT-15: A name neither forbidden nor in the graph is clean.
 
   - ADAPTERIMPORT-16: One finding per statement, at the core test's `path:line`, is an `adapter import` row whose fact names each
-    forbidden module the statement's names are or reach once, with the modules they reach it through and the support
+    forbidden module the statement reaches once, with the modules and support
     modules that carried it, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`,
   - ADAPTERIMPORT-17: its fix to name the test after an adapter or composition module or to import no adapter; all
     findings print sorted by path and line.
