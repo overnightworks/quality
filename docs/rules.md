@@ -569,8 +569,8 @@ It applies these rules:
   - ADAPTERIMPORT-23: It exempts only where the pytest config pytest uses for the test module registers it, as `imports_adapter` or
     `imports_adapter: <text>` in `markers`; otherwise the finding stands and its fix is `register imports_adapter in
     [tool.pytest.ini_options] markers`.
-  - ADAPTERIMPORT-38: That config is the nearest ancestor directory holding, in that order inside one directory, a `pytest.ini`,
-    a `pyproject.toml` with `[tool.pytest.ini_options]`, a `tox.ini` with `[pytest]` or a `setup.cfg` with `[tool:pytest]`; a directory with none registers nothing.
+  - ADAPTERIMPORT-38: That config is, in the nearest ancestor directory holding one, the first of `pytest.ini`, `pyproject.toml` with
+    `[tool.pytest.ini_options]`, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`; with none up to the repository root, nothing registers.
   - ADAPTERIMPORT-39: A `conftest.py` hook registers nothing, and neither does pytest's native `[tool.pytest]` table.
   - ADAPTERIMPORT-24: Each exempted module counts once toward its direct parent directory, and parents are never summed.
   - ADAPTERIMPORT-25: A marked test module the rule would not report, a clean core test or a test that is no core test,
