@@ -612,10 +612,9 @@ def _modules_under_tests(paths: Iterable[str]) -> Iterator[tuple[PurePosixPath, 
                 yield file, directory, folders
 
 
-def test_project_files(paths: Iterable[str]) -> dict[str, str]:
-    """For each tracked `.py` under a Python project's `tests/` outside `fixtures/`, the `pyproject.toml` of that project
-    (LAYOUT-1): the one the judged `tests/` belongs to, never the one beside an outer `tests` folder of the path."""
-    return {str(file): str(directory.parent / PROJECT_FILE) for file, directory, _ in _modules_under_tests(paths)}
+def judged_test_modules(paths: Iterable[str]) -> frozenset[str]:
+    """The tracked `.py` files under a Python project's `tests/` outside `fixtures/` (LAYOUT-1): the test modules judged."""
+    return frozenset(str(file) for file, _, _ in _modules_under_tests(paths))
 
 
 @dataclass(frozen=True)

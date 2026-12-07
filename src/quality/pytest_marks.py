@@ -2,8 +2,10 @@
 runs, so a mark that only a run applies is not seen."""
 
 import ast
+import configparser
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import PurePosixPath
 
 from quality import clones, repository
 from quality.python_scopes import bound_names, dotted_name, scope_nodes
@@ -80,18 +82,65 @@ def marks_by_test(tree: ast.Module) -> Iterator[frozenset[str]]:
             pending.append((child, marks, child_visible))
 
 
-def registers(pyproject: str, mark: str) -> bool:
-    """Whether the project's `[tool.pytest.ini_options] markers` list names `mark`, alone or before a `:` and its text.
-    A registration only a conftest hook, pytest's native table or another config file makes is not read."""
+def _document_markers(text: str) -> list[object] | None:
+    """The `markers` of the `[tool.pytest.ini_options]` table; None where the document holds no such table."""
     try:
-        document = repository.parse_toml(pyproject)
+        document = repository.parse_toml(text)
     except repository.TomlError:
-        return False
+        return None
     table: object = document
     for key in ("tool", "pytest", "ini_options"):
         table = table.get(key) if isinstance(table, dict) else None
-    markers = table.get("markers") if isinstance(table, dict) else None
-    return isinstance(markers, list) and any(isinstance(entry, str) and entry.partition(":")[0].strip() == mark for entry in markers)
+    if not isinstance(table, dict):
+        return None
+    markers = table.get("markers")
+    return markers if isinstance(markers, list) else []
+
+
+def _ini_markers(section: str) -> Callable[[str], list[object] | None]:
+    """The reader of an ini-style file: its `markers` value, one marker per line; None where the file has no `section`."""
+
+    def read(text: str) -> list[object] | None:
+        parser = configparser.RawConfigParser(strict=False)
+        try:
+            parser.read_string(text)
+        except configparser.Error:
+            return None
+        return list(parser.get(section, "markers", fallback="").splitlines()) if parser.has_section(section) else None
+
+    return read
+
+
+def _pytest_ini_markers(text: str) -> list[object] | None:
+    """pytest takes a `pytest.ini` as its config whatever it holds, so it always has a table."""
+    return _ini_markers("pytest")(text) or []
+
+
+CONFIGS: dict[str, Callable[[str], list[object] | None]] = {
+    "pytest.ini": _pytest_ini_markers,
+    "pyproject.toml": _document_markers,
+    "tox.ini": _ini_markers("pytest"),
+    "setup.cfg": _ini_markers("tool:pytest"),
+}
+
+
+def config_files(test: str) -> Iterator[str]:
+    """Each path a pytest config of the test module could be at, nearest directory first, in pytest's precedence."""
+    for directory in PurePosixPath(test).parents:
+        for name in CONFIGS:
+            yield str(directory / name)
+
+
+def registers(test: str, mark: str, read: Callable[[str], str | None]) -> bool:
+    """Whether the pytest config of the test module registers `mark`, alone or before a `:` and its text. That config is
+    the first of `config_files` that holds its pytest table (pytest's own `locate_config`); `read` gives a file's text,
+    None where it holds nothing. A registration only a conftest hook or pytest's native table makes is not read."""
+    for path in config_files(test):
+        text = read(path)
+        markers = None if text is None else CONFIGS[PurePosixPath(path).name](text)
+        if markers is not None:
+            return any(isinstance(entry, str) and entry.partition(":")[0].strip() == mark for entry in markers)
+    return False
 
 
 def imports_adapter_line(source: str | bytes) -> int | None:

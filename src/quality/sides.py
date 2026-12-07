@@ -173,7 +173,7 @@ def read_renames(
 
 def _marked_at(renames: Renames, repo: Path, commit: str, env: dict[str, str] | None, tracked: Iterable[str]) -> Renames:
     """The renames with the test modules that carry the registered mark in the commit's blobs, never the working tree;
-    `tracked` is the commit's paths, which say each module's project. A blob that cannot be read has no mark, so its
+    `tracked` is the commit's paths, which say the test modules judged. A blob that cannot be read has no mark, so its
     module carries no count and the verdict shows the raise."""
 
     def read(path: str) -> str | None:
@@ -182,7 +182,7 @@ def _marked_at(renames: Renames, repo: Path, commit: str, env: dict[str, str] | 
         except process.ProcessError:
             return None
 
-    return adapter_imports.with_marks(renames, read, layout.test_project_files(tracked))
+    return adapter_imports.with_marks(renames, read, layout.judged_test_modules(tracked))
 
 
 def read_pull_tree(
