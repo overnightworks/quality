@@ -162,6 +162,10 @@ def reach(spec: str, behaviour: str, text: str, used: tuple[str, ...], expected:
             def __getattr__(name):
                 return name
         """, (), []),
+        reach("DEAD-16", "a name of two double underscores is a dunder, as PRIVATE-2 reads it", """
+            def __():
+                return 1
+        """, (), []),
         reach("DEAD-17", "the parameters of a stub are reached and those of a body are not", """
             def handler(request): ...
 

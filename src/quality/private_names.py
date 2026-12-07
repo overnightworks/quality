@@ -16,8 +16,6 @@ from quality.rules import Rule
 # The halves the rule judges, read when it runs.
 JUDGED_HALVES = frozenset({ratchet.Area.PRODUCTION, ratchet.Area.TESTS})
 FIX = "make it public at its owner, move the code that needs it into its owner, or test through the owner's public names"
-DUNDER_EDGE = "__"
-PRIVATE_EDGE = "_"
 
 
 @dataclass(frozen=True, order=True)
@@ -51,12 +49,6 @@ def _finding(path: str, reach: _Reach) -> Finding:
     return Finding(Rule.PRIVATE_NAME, path, reach.line, f"{reach.name} from {reach.module}", FIX, event=FindingEvent.PRIVATE_NAME)
 
 
-def _is_private(name: str) -> bool:
-    """A name that begins with an underscore, is longer than one character and is no dunder."""
-    dunder = name.startswith(DUNDER_EDGE) and name.endswith(DUNDER_EDGE)
-    return name.startswith(PRIVATE_EDGE) and len(name) > len(PRIVATE_EDGE) and not dunder
-
-
 def _reach_of(modules: frozenset[str], dotted: str) -> tuple[str, str] | None:
     """The module and the private name of a dotted name: the component after its longest prefix that is a module of the
     repository, when that component is private."""
@@ -64,7 +56,7 @@ def _reach_of(modules: frozenset[str], dotted: str) -> tuple[str, str] | None:
     for end in range(len(parts) - 1, 0, -1):
         module = ".".join(parts[:end])
         if module in modules:
-            return (module, parts[end]) if _is_private(parts[end]) and f"{module}.{parts[end]}" not in modules else None
+            return (module, parts[end]) if python_scopes.is_private(parts[end]) and f"{module}.{parts[end]}" not in modules else None
     return None
 
 

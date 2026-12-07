@@ -225,10 +225,6 @@ def _on_self(node: ast.Attribute) -> bool:
     return isinstance(node.value, ast.Name) and node.value.id in SELF_NAMES
 
 
-def _is_dunder(name: str) -> bool:
-    return name.startswith("__") and name.endswith("__") and len(name) > len("____")
-
-
 def _is_stub(function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | None) -> bool:
     """A function whose body holds only a docstring, `...` or `pass`."""
     return isinstance(function, FUNCTIONS) and all(
@@ -460,7 +456,7 @@ def _protocol_member(site: Site, reach: Reach) -> bool:
 
 def _library_name(site: Site, reach: Reach) -> bool:
     """A public module-level name or class member of a declared library, and an import its module lists in `__all__`."""
-    if not reach.in_library(site.module) or site.name.startswith("_"):
+    if not reach.in_library(site.module) or python_scopes.is_private(site.name):
         return False
     if site.group is _Group.IMPORT:
         return site.scope.level is _Level.MODULE and site.name in site.module.exports
@@ -491,7 +487,7 @@ def _other_object_attribute(site: Site, _reach: Reach) -> bool:
 
 
 def _dunder(site: Site, _reach: Reach) -> bool:
-    return _is_dunder(site.name) or (isinstance(site.function, FUNCTIONS) and _is_dunder(site.function.name))
+    return python_scopes.is_dunder(site.name) or (isinstance(site.function, FUNCTIONS) and python_scopes.is_dunder(site.function.name))
 
 
 def _stub_parameter(site: Site, _reach: Reach) -> bool:

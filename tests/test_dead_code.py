@@ -234,6 +234,12 @@ def test_a_declared_library_covers_its_submodules():
     assert places(files, DeadTable((), (library("shop.contract"),))) == []
 
 
+def test_in_a_declared_library_a_name_of_one_underscore_is_public():
+    """DEAD-23: a name is public unless PRIVATE-2 calls it private, and `_` alone is no private name."""
+    files = with_library("def _():\n    return 1\n\n\nclass Port:\n    def _(self):\n        return 1\n\n\nuse(Port)\n")
+    assert places(files, DeadTable((), (library("shop.contract"),))) == []
+
+
 @pytest.mark.parametrize("declared", [True, False], ids=["a library that clears names", "a library that clears nothing"])
 def test_a_declared_library_stands_as_one_allowed_note_at_its_module_whether_or_not_it_clears_a_finding(declared):
     """DEAD-29: the note reads `library · <reason>` at the module's path."""
