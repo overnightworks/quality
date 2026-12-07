@@ -516,8 +516,8 @@ It applies these rules:
     an ancestor of a forbidden module (`shop` above `shop.adapters`) counts only as a namespace: its own `__init__` is not
     judged, only `M.a`.
   - ADAPTERIMPORT-13: Any other name the import graph holds is red when it reaches a forbidden module.
-  - ADAPTERIMPORT-14: Reach is computed once per run, on the contract's refined graph that the contract check judges `core-imports-no-adapter` on (IMPORT-30), as the union of grimp's `find_downstream_modules(m, as_package=True)`
-    over the forbidden modules `m` the graph holds, as import-linter's own forbidden contract filters them; a forbidden module nothing imports is not in the graph and reaches nothing.
+  - ADAPTERIMPORT-14: Reach is computed once per run on the contract's refined graph (IMPORT-30), as the union of grimp's `find_downstream_modules(m, as_package=True)`
+    over the forbidden modules `m` the graph holds; a forbidden module nothing imports reaches nothing.
   - ADAPTERIMPORT-15: A name neither forbidden nor in the graph is clean.
 
   - ADAPTERIMPORT-16: One finding per statement, at the core test's `path:line`, is an `adapter import` row whose fact names each
