@@ -25,7 +25,7 @@ SYNTHETIC_MODULE = "module.py"
 class _CreditsNothing(Vulture):
     """vulture's visitor whose `__all__` handling credits no name: a listing in `__all__` is no use."""
 
-    def visit_Assign_unused(self, node: ast.Assign) -> None:
+    def visit_Assign(self, node: ast.Assign) -> None:
         """Nothing: vulture's own visit credits the names of a list or tuple assigned to `__all__`."""
 
 
