@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from quality import ratchet
+from quality.report import Unparsable
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,20 @@ def import_statements(path: str, content: bytes) -> list[Statement]:
 def parsed(path: str, content: bytes) -> ast.Module:
     """The module as Python's parser reads it, for a caller that reads more than the imports of one tree."""
     return ast.parse(ratchet.python_text(content), filename=path)
+
+
+def readable(path: str, content: bytes) -> ast.Module:
+    """The module `parsed` makes; one Python cannot decode or parse, or one nested too deeply for the parser, is `Unparsable`."""
+    try:
+        return parsed(path, content)
+    except RecursionError as error:
+        raise too_deep(path) from error
+    except ratchet.PARSE_ERRORS as error:
+        raise Unparsable(f"{path} is {ratchet.FunctionSource.PYTHON.value} ({error})") from error
+
+
+def too_deep(path: str) -> Unparsable:
+    return Unparsable(f"{path} is {ratchet.FunctionSource.SCRIPT_TOO_DEEP.value}")
 
 
 def tree_statements(tree: ast.Module) -> list[Statement]:

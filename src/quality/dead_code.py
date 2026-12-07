@@ -24,7 +24,7 @@ from quality.config_allowances import (
 from quality.config_entries import CONFIG_PATH, delete_entry_fix, entry_name, toml_string
 from quality.dead_reach import DeadKind
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult, Unparsable
+from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult
 from quality.rules import Rule
 
 FIX = "delete it or use it from production code"
@@ -60,7 +60,7 @@ def check_dead_code(
     names = layout.module_names(modes)
     library_paths = _library_paths(table.libraries, names)
     _require_judged(table.allowances, judged)
-    trees = {path: _parsed(path, contents[path]) for path in judged}
+    trees = {path: python_imports.readable(path, contents[path]) for path in judged}
     unused = sorted(_unused(trees))
     classes = {(item.path, item.line) for item in unused if item.kind is DeadKind.CLASS}
     reach = dead_reach.Reach(trees, names, _script_targets(pyprojects), {library.module for library in table.libraries}, classes)
@@ -173,19 +173,6 @@ def _entry_finding(cover: _Cover) -> Finding | None:
     return None
 
 
-def _too_deep(path: str) -> Unparsable:
-    return Unparsable(f"{path} is nested too deeply to read")
-
-
-def _parsed(path: str, content: bytes) -> ast.Module:
-    try:
-        return python_imports.parsed(path, content)
-    except RecursionError as error:
-        raise _too_deep(path) from error
-    except ratchet.PARSE_ERRORS as error:
-        raise Unparsable(f"{path} is not valid Python ({error})") from error
-
-
 def _script_targets(pyprojects: Mapping[str, bytes]) -> Collection[naming.Target]:
     return {
         script.target
@@ -209,5 +196,5 @@ def _unused(trees: Mapping[str, ast.Module]) -> list[_Unused]:
         try:
             vulture.visit(tree)
         except RecursionError as error:
-            raise _too_deep(path) from error
+            raise python_imports.too_deep(path) from error
     return [_Unused(paths[item.filename], item.first_lineno, item.name, DeadKind(item.typ)) for item in vulture.get_unused_code()]

@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from quality import layout, python_imports, python_scopes, ratchet
-from quality.report import Finding, FindingEvent, RuleResult, Unparsable
+from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 
 # The halves the rule judges, read when it runs.
@@ -61,10 +61,7 @@ def _reach_of(modules: frozenset[str], dotted: str) -> tuple[str, str] | None:
 
 
 def _file_reaches(path: str, content: bytes, modules: frozenset[str], own: str | None) -> list[_Reach]:
-    try:
-        tree = python_imports.parsed(path, content)
-    except ratchet.PARSE_ERRORS as error:
-        raise Unparsable(f"{path} is not valid Python ({error})") from error
+    tree = python_imports.readable(path, content)
     statements = python_imports.tree_statements(tree)
     package = layout.package_of(path, own)
     bindings = python_imports.bindings(statements, package)

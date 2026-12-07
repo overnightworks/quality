@@ -209,10 +209,18 @@ def test_the_extent_is_the_number_of_files_of_the_judged_halves():
     assert judge({**SHOP, "tests/test_a.py": "x = 1\n"}).extent == len(python_files) + 1
 
 
-def test_a_file_that_does_not_parse_leaves_the_rule_unable_to_judge():
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        ("def (:\n", "src/shop/app.py is not valid Python"),
+        ("x = " + " + ".join(["1"] * 100000) + "\n", "src/shop/app.py is nested too deeply to read"),
+    ],
+    ids=["not Python", "nested too deeply to parse"],
+)
+def test_a_file_that_does_not_parse_leaves_the_rule_unable_to_judge(source, reason):
     """PRIVATE-15: a file Python cannot parse is `unparsable`, and so is the rule's verdict."""
-    with pytest.raises(Unparsable, match="src/shop/app.py is not valid Python"):
-        judge({**SHOP, APP: "def (:\n"})
+    with pytest.raises(Unparsable, match=reason):
+        judge({**SHOP, APP: source})
 
 
 @pytest.mark.integration
