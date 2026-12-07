@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from quality.python_scopes import bound_names, dotted_name, scope_nodes
+from quality.python_scopes import assignments, bound_names, dotted_name, scope_nodes
 
 PLUGINS = "pytest_plugins"
 FIXTURE = "fixture"
@@ -49,37 +49,52 @@ class Usage:
 def plugin_names(tree: ast.Module) -> list[str]:
     """The module names a module-level `pytest_plugins` of string constants lists."""
     names: list[str] = []
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets, value = statement.targets, statement.value
-        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-            targets, value = [statement.target], statement.value
-        else:
-            continue
-        if any(isinstance(target, ast.Name) and target.id == PLUGINS for target in targets):
+    for name, value, _ in assignments(tree.body):
+        if name == PLUGINS:
             elements = value.elts if isinstance(value, ast.List | ast.Tuple) else [value]
             names.extend(element.value for element in elements if isinstance(element, ast.Constant) and isinstance(element.value, str))
     return names
 
 
 def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[Source]) -> list[Usage]:
-    """The fixtures `module` uses that another file defines, as pytest resolves each name for the module's tests: its own
-    definitions first, then each of `outward` (the conftests, nearest first), then `plugins`. A fixture that asks for its own
-    name gets the next definition outward. A module uses the fixtures it names, every autouse fixture in scope, and each fixture
-    those ask for."""
-    layers = [_defined(source) for source in (module, *outward, *plugins)]
-    named = _requested([module.tree], _functions(module.tree))
-    autouse = {name for layer in layers for name, fixture in layer.items() if fixture.autouse}
-    usages = []
-    for name in sorted(named.keys() | autouse):
-        found = _resolve(layers, name, 0)
-        if found is not None and (fixtures := _needed(layers, found)):
-            usages.append(Usage(named.get(name), fixtures))
-    return usages
+    """The fixtures `module` uses that another file defines, as pytest resolves each name for the module's tests: the
+    fixtures of the test's class first, then the module's own, then each of `outward` (the conftests, nearest first), then
+    `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the fixtures it names,
+    every autouse fixture in scope, and each fixture those ask for."""
+    own = _defined(module, module.tree)
+    outer = [_defined(source, source.tree) for source in (*outward, *plugins)]
+    usages: dict[tuple[Fixture, ...], int | None] = {}
+    for scope in _scopes(module.tree):
+        layers = [*(_defined(module, owner) for owner in scope.classes), own, *outer]
+        named = _requested(scope.nodes, [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)])
+        autouse = {name for layer in layers for name, fixture in layer.items() if fixture.autouse}
+        for name in sorted(named.keys() | autouse):
+            found = _resolve(layers, name, 0)
+            if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found)):
+                usages[fixtures] = min((line for line in (usages.get(fixtures), named.get(name)) if line is not None), default=None)
+    return [Usage(line, fixtures) for fixtures, line in usages.items()]
 
 
-def _functions(tree: ast.AST) -> list[Function]:
-    return [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+class _Scope(NamedTuple):
+    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them,
+    nearest first."""
+
+    classes: tuple[ast.ClassDef, ...]
+    nodes: list[ast.AST]
+
+
+def _scopes(tree: ast.Module) -> list[_Scope]:
+    """The module's own nodes and, for each class that defines a fixture, the nodes inside it."""
+    scopes = [_Scope((), [])]
+    pending: list[tuple[ast.AST, _Scope]] = [(tree, scopes[0])]
+    while pending:
+        node, scope = pending.pop()
+        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for member in node.body):
+            scope = _Scope((node, *scope.classes), [])
+            scopes.append(scope)
+        scope.nodes.append(node)
+        pending.extend((child, scope) for child in ast.iter_child_nodes(node))
+    return scopes
 
 
 def _resolve(layers: Sequence[dict[str, Fixture]], name: str, start: int) -> tuple[int, Fixture] | None:
@@ -87,9 +102,9 @@ def _resolve(layers: Sequence[dict[str, Fixture]], name: str, start: int) -> tup
     return next(((index, layer[name]) for index, layer in enumerate(layers) if index >= start and name in layer), None)
 
 
-def _needed(layers: Sequence[dict[str, Fixture]], first: tuple[int, Fixture]) -> tuple[Fixture, ...]:
-    """The fixtures other files define among `first` and what it asks for, transitively, each once; a module's own
-    definitions are walked and left out, since the module's own imports are judged anyway."""
+def _needed(layers: Sequence[dict[str, Fixture]], owned: int, first: tuple[int, Fixture]) -> tuple[Fixture, ...]:
+    """The fixtures other files define among `first` and what it asks for, transitively, each once; the first `owned` layers
+    are the module's own, whose definitions are walked and left out, since the module's own imports are judged anyway."""
     seen: dict[tuple[int, str], Fixture] = {}
     pending = [first]
     while pending:
@@ -101,21 +116,25 @@ def _needed(layers: Sequence[dict[str, Fixture]], first: tuple[int, Fixture]) ->
             found = _resolve(layers, name, index + 1 if name == fixture.name else 0)
             if found is not None:
                 pending.append(found)
-    return tuple(fixture for (index, _), fixture in seen.items() if index > 0)
+    return tuple(fixture for (index, _), fixture in seen.items() if index >= owned)
 
 
-def _defined(source: Source) -> dict[str, Fixture]:
-    """The fixtures a file defines by name, the last definition of a name standing."""
+def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixture]:
+    """The fixtures the body of `owner`, a module or a class of the file, defines by name, the last definition standing."""
     fixtures = {}
     bindings = _bindings(source.tree.body)
-    for statement in source.tree.body:
+    for statement in owner.body:
         options = _fixture_options(statement) if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef) else None
         if options is not None:
             name, autouse = options
             closure = _closure(bindings, statement)
-            requests = _requested(closure, [statement])
+            requests = _requested(_walked(closure), [statement])
             fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _import_lines(closure))
     return fixtures
+
+
+def _is_fixture(node: ast.AST) -> bool:
+    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _fixture_options(node) is not None
 
 
 def _fixture_options(function: Function) -> tuple[str, bool] | None:
@@ -152,33 +171,101 @@ def _closure(bindings: dict[str, list[ast.stmt]], start: ast.stmt) -> list[ast.s
     return list(closure.values())
 
 
+type _Frame = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef | ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp
+
+_FRAMES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+
+
 def _free_names(statement: ast.stmt) -> set[str]:
-    """The names the statement loads that it binds nowhere itself, as a parameter, a local or an import."""
-    nodes = list(ast.walk(statement))
-    bound = {name for node in nodes for name in bound_names(node)} | {node.arg for node in nodes if isinstance(node, ast.arg)}
-    return {node.id for node in nodes if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)} - bound
+    """The names the statement loads that no function, lambda, class or comprehension around the load binds; what a nested
+    scope binds hides only the loads inside it."""
+    own, frames = _own_nodes([statement])
+    free = _loads(own)
+    pending = [(frame, frozenset[str]()) for frame in frames]
+    while pending:
+        frame, shadowed = pending.pop()
+        own, frames = _own_nodes(_inner(frame))
+        bound = {name for node in own for name in bound_names(node)} | _parameters(frame)
+        free |= _loads(own) - shadowed - bound
+        pending.extend((nested, shadowed if isinstance(frame, ast.ClassDef) else shadowed | bound) for nested in frames)
+    return free
+
+
+def _own_nodes(parts: list[ast.AST]) -> tuple[list[ast.AST], list[_Frame]]:
+    """The nodes of the parts that belong to their own scope, the nested scopes' nodes that the enclosing scope evaluates
+    (decorators, defaults, annotations, bases, the first iterable) included, and the nested scopes."""
+    nodes: list[ast.AST] = []
+    frames: list[_Frame] = []
+    pending = list(parts)
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        if isinstance(node, _FRAMES):
+            frames.append(node)
+            pending.extend(_outer(node))
+        else:
+            pending.extend(ast.iter_child_nodes(node))
+    return nodes, frames
+
+
+def _outer(frame: _Frame) -> list[ast.AST]:
+    """The parts of a scope that the enclosing scope evaluates."""
+    if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+        arguments = frame.args
+        annotated = [] if isinstance(frame, ast.Lambda) else [frame.returns, *(argument.annotation for argument in _arguments(arguments))]
+        decorators = [] if isinstance(frame, ast.Lambda) else frame.decorator_list
+        return [part for part in (*decorators, *arguments.defaults, *arguments.kw_defaults, *annotated) if part is not None]
+    if isinstance(frame, ast.ClassDef):
+        return [*frame.decorator_list, *frame.bases, *frame.keywords]
+    return [frame.generators[0].iter]
+
+
+def _inner(frame: _Frame) -> list[ast.AST]:
+    """The parts of a scope that it evaluates itself."""
+    if isinstance(frame, ast.Lambda):
+        return [frame.body]
+    if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        return list(frame.body)
+    first, *rest = frame.generators
+    elements = [frame.key, frame.value] if isinstance(frame, ast.DictComp) else [frame.elt]
+    return [*elements, first.target, *first.ifs, *rest]
+
+
+def _arguments(arguments: ast.arguments) -> list[ast.arg]:
+    return [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, *filter(None, (arguments.vararg, arguments.kwarg))]
+
+
+def _parameters(frame: _Frame) -> set[str]:
+    return {argument.arg for argument in _arguments(frame.args)} if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) else set()
+
+
+def _loads(nodes: Iterable[ast.AST]) -> set[str]:
+    return {node.id for node in nodes if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
 
 
 def _import_lines(statements: Iterable[ast.stmt]) -> tuple[int, ...]:
     return tuple(sorted({node.lineno for statement in statements for node in ast.walk(statement) if isinstance(node, ast.Import | ast.ImportFrom)}))
 
 
-def _requested(statements: Sequence[ast.AST], functions: Iterable[Function]) -> dict[str, int]:
+def _walked(statements: Iterable[ast.AST]) -> list[ast.AST]:
+    return [node for statement in statements for node in ast.walk(statement)]
+
+
+def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function]) -> dict[str, int]:
     """The fixture names `_asks` finds, each with its first line."""
     names: dict[str, int] = {}
-    for name, line in _asks(statements, functions):
+    for name, line in _asks(nodes, functions):
         names[name] = min(line, names.get(name, line))
     return names
 
 
-def _asks(statements: Sequence[ast.AST], functions: Iterable[Function]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` and the calls inside `statements` ask for; where a `getfixturevalue`
-    gets no string constant, every string constant of the statements."""
+def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function]) -> Iterator[tuple[str, int]]:
+    """The fixture names the parameters of `functions` and the calls among `nodes` ask for; where a `getfixturevalue`
+    gets no string constant, every string constant of the nodes."""
     for function in functions:
         arguments = function.args
         for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
             yield argument.arg, argument.lineno
-    nodes = [node for statement in statements for node in ast.walk(statement)]
     calls = [node for node in nodes if isinstance(node, ast.Call)]
     for call in calls:
         yield from _call_asks(call)

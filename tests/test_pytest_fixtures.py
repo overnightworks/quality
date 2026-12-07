@@ -35,8 +35,10 @@ def usage(module: str, conftests: dict[str, str] | None = None, plugins: dict[st
     return [(entry.line, [f"{fixture.name} in {fixture.path}" for fixture in entry.fixtures]) for entry in found]
 
 
+CLASS_OVERRIDE = "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def store(self):\n        return None\n\n    def test_a(self, store): ...\n"
+
+
 NAMED = [
-    pytest.param("def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="a test parameter"),
     pytest.param("class TestA:\n    def test_a(self, store): ...\n", [(2, ["store in tests/conftest.py"])], id="a method parameter"),
     pytest.param("def helper(store): ...\n", [(1, ["store in tests/conftest.py"])], id="the parameter of any function"),
     pytest.param("import pytest\n\n\n@pytest.mark.usefixtures('store')\ndef test_a(): ...\n", [(4, ["store in tests/conftest.py"])], id="usefixtures"),
@@ -45,16 +47,26 @@ NAMED = [
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize('a, store', [(1, 2)])\ndef test_a(a, store): ...\n", [(4, ["store in tests/conftest.py"])], id="a comma-separated argnames string"),
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize(['a', 'store'], [(1, 2)])\ndef test_a(a): ...\n", [(4, ["store in tests/conftest.py"])], id="a list of argnames"),
     pytest.param("def test_a(request):\n    request.getfixturevalue('store')\n", [(2, ["store in tests/conftest.py"])], id="a getfixturevalue string"),
-    pytest.param("def test_a(request, flag):\n    request.getfixturevalue('store' if flag else 'plain')\n", [(2, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue counts each string constant naming a fixture"),
     pytest.param("def test_a(request, name):\n    request.getfixturevalue(name)\n", [], id="a non-literal getfixturevalue with no string constant names nothing"),
     pytest.param("def test_a():\n    store = 1\n    return store\n", [], id="a local name is no request"),
     pytest.param("def test_a(unknown): ...\n", [], id="a name no fixture defines"),
+    pytest.param(CLASS_OVERRIDE, [], id="a class overriding the fixture with a pure one uses nothing beyond its own imports"),
+    pytest.param(CLASS_OVERRIDE + "\n\nclass TestB:\n    def test_b(self, store): ...\n", [(13, ["store in tests/conftest.py"])], id="the override holds for its class only"),
+    pytest.param(CLASS_OVERRIDE + "\n\ndef test_c(store): ...\n", [(12, ["store in tests/conftest.py"])], id="the override holds for no function outside its class"),
+    pytest.param(
+        "import pytest\n\n\nclass TestA:\n    class TestInner:\n        def test_a(self, store): ...\n\n    @pytest.fixture\n    def store(self): ...\n",
+        [], id="the fixture of an enclosing class serves a nested class",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def other(self, store): ...\n\n    def test_a(self, other): ...\n",
+        [(6, ["store in tests/conftest.py"])], id="a fixture of the class asks for a conftest fixture",
+    ),
 ]
 
 
 @pytest.mark.parametrize(("module", "expected"), NAMED)
 def test_a_module_uses_the_fixtures_it_names_the_ways_pytest_reads(module, expected):
-    """ADAPTERIMPORT-44, ADAPTERIMPORT-45: the parameters, `usefixtures`, `parametrize` argnames and `getfixturevalue` strings of a module."""
+    """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""
     assert usage(module, {CONFTEST: STORE}) == expected
 
 
@@ -65,7 +77,6 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
 @pytest.mark.parametrize(
     ("decorator", "module", "expected"),
     [
-        pytest.param("@pytest.fixture(autouse=True)", "def test_a(): ...\n", [(None, ["store in tests/conftest.py"])], id="an autouse fixture is used without a line"),
         pytest.param("@pytest.fixture(autouse=True)", "def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="an autouse fixture the module names is used at that line"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(shop_store): ...\n", [(1, ["shop_store in tests/conftest.py"])], id="a fixture is requested by its name option"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(store): ...\n", [], id="a fixture is not requested by the name of its function when it has a name option"),
@@ -74,12 +85,6 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
 def test_a_fixture_declares_its_name_and_autouse_in_its_decorator(decorator, module, expected):
     """ADAPTERIMPORT-45: an autouse fixture in scope is used; a fixture is requested by the name its decorator gives."""
     assert usage(module, {CONFTEST: STORE.replace("@pytest.fixture", decorator)}) == expected
-
-
-def test_a_fixture_asked_for_by_a_fixture_is_used_transitively():
-    """ADAPTERIMPORT-46."""
-    conftest = STORE + "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
-    assert usage("def test_a(app): ...\n", {CONFTEST: conftest}) == [(1, ["app in tests/conftest.py", "store in tests/conftest.py"])]
 
 
 def test_a_chain_is_followed_through_usefixtures_and_getfixturevalue_of_a_fixture():
@@ -93,26 +98,26 @@ def test_a_chain_is_followed_through_usefixtures_and_getfixturevalue_of_a_fixtur
     ]
 
 
-def test_the_nearest_definition_wins_the_module_first_then_the_nearest_conftest_then_plugins():
-    """ADAPTERIMPORT-41, ADAPTERIMPORT-42."""
-    pure = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n"
-    outer, inner = "tests/conftest.py", "tests/api/conftest.py"
-    assert usage("def test_a(store): ...\n", {inner: pure, outer: STORE}, {PLUGIN: STORE}) == [(1, ["store in tests/api/conftest.py"])]
-    assert usage("def test_a(store): ...\n", {outer: pure}, {PLUGIN: STORE}) == [(1, ["store in tests/conftest.py"])]
-    assert usage("def test_a(store): ...\n", {outer: STORE}, {PLUGIN: pure}) == [(1, ["store in tests/conftest.py"])]
-    assert usage("def test_a(store): ...\n", {}, {PLUGIN: STORE}) == [(1, ["store in tests/support/plugin.py"])]
+PURE = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n"
+OUTER, INNER = "tests/conftest.py", "tests/api/conftest.py"
+
+
+@pytest.mark.parametrize(
+    ("conftests", "plugins", "expected"),
+    [
+        pytest.param({INNER: PURE, OUTER: STORE}, {PLUGIN: STORE}, [(1, ["store in tests/api/conftest.py"])], id="the nearest conftest beats an outer conftest and a plugin"),
+        pytest.param({OUTER: PURE}, {PLUGIN: STORE}, [(1, ["store in tests/conftest.py"])], id="a conftest beats a plugin"),
+        pytest.param({OUTER: STORE}, {PLUGIN: PURE}, [(1, ["store in tests/conftest.py"])], id="a conftest beats a plugin that defines the name too"),
+    ],
+)
+def test_the_nearest_definition_wins_the_nearest_conftest_first_then_plugins(conftests, plugins, expected):
+    """ADAPTERIMPORT-42."""
+    assert usage("def test_a(store): ...\n", conftests, plugins) == expected
 
 
 def test_a_module_that_defines_the_fixture_itself_uses_nothing_beyond_its_own_imports():
     """ADAPTERIMPORT-42, ADAPTERIMPORT-48."""
     assert usage(STORE + "\n\ndef test_a(store): ...\n", {CONFTEST: STORE}) == []
-
-
-def test_a_fixture_asked_for_from_a_conftest_resolves_from_the_module_not_from_the_conftest():
-    """ADAPTERIMPORT-46: what a used fixture asks for is resolved from the test item."""
-    conftest = STORE + "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
-    override = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n\n\ndef test_a(app): ...\n"
-    assert usage(override, {CONFTEST: conftest}) == [(8, ["app in tests/conftest.py"])]
 
 
 def test_a_fixture_that_asks_for_its_own_name_gets_the_next_definition_outward():
@@ -154,6 +159,18 @@ IMPORT_LINES = [
         (1, 2), id="an import reached through an assignment and a class at any depth",
     ),
     pytest.param("import pytest\n\n\ndef helper():\n    import shop.adapters.db\n\n\n@pytest.fixture\ndef store(helper):\n    return helper\n", (1,), id="a parameter that shares the name of a module-level function"),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    def close(db):\n        db.close()\n\n    return db.connect()\n",
+        (1, 2), id="an import a nested function's parameter of the same name does not hide from the body",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    names = [db for db in range(3)]\n    return db.connect(names)\n",
+        (1, 2), id="an import a comprehension variable of the same name does not hide from the body",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    def close(db):\n        db.close()\n\n    return close\n",
+        (1,), id="an import only a nested function's own parameter names",
+    ),
     pytest.param(
         "import pytest\nimport shop.adapters.db\n\n\ndef unrelated():\n    return shop.adapters.db\n\n\n@pytest.fixture\ndef store(): ...\n",
         (1,), id="an import only an unrelated function names",

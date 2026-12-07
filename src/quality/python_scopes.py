@@ -16,6 +16,20 @@ def bound_names(node: ast.AST) -> Iterator[str]:
         yield node.name
 
 
+def assignments(body: list[ast.stmt]) -> Iterator[tuple[str, ast.expr, int]]:
+    """The name, value and line of each plain or annotated assignment standing directly in a body, one per name target."""
+    for statement in body:
+        if isinstance(statement, ast.Assign):
+            targets = statement.targets
+        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+            targets = [statement.target]
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                yield target.id, statement.value, statement.lineno
+
+
 def dotted_name(node: ast.expr) -> str:
     """`a.b.c` for a chain of attributes on a name, else an empty string; walks the chain, so its depth costs no recursion."""
     names: list[str] = []

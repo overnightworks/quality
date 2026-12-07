@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 from pathlib import PurePosixPath
 
 from quality import clones, repository
-from quality.python_scopes import bound_names, dotted_name, scope_nodes
+from quality.python_scopes import assignments, bound_names, dotted_name, scope_nodes
 
 IMPORTS_ADAPTER = "imports_adapter"
 INTEGRATION = "integration"
@@ -33,16 +33,9 @@ def _single_assignments(body: list[ast.stmt]) -> dict[str, tuple[ast.expr, int]]
     """Each name the body binds exactly once, in a plain or annotated assignment standing directly in it: its value and line."""
     bound = Counter(name for node in scope_nodes(body) for name in bound_names(node))
     assigned: dict[str, tuple[ast.expr, int]] = {}
-    for statement in body:
-        if isinstance(statement, ast.Assign):
-            targets = statement.targets
-        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-            targets = [statement.target]
-        else:
-            continue
-        for target in targets:
-            if isinstance(target, ast.Name) and bound[target.id] == 1:
-                assigned[target.id] = (statement.value, statement.lineno)
+    for name, value, line in assignments(body):
+        if bound[name] == 1:
+            assigned[name] = (value, line)
     return assigned
 
 
