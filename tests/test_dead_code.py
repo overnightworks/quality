@@ -298,6 +298,12 @@ def test_an_allowance_naming_another_definition_covers_exactly_that_definition(n
     assert places(with_orders(), DeadTable((allowance(ORDERS, name),), ())) == remaining
 
 
+def test_an_allowance_naming_a_class_does_not_clear_the_class_itself_when_it_is_unused():
+    """DEAD-25: `Order` covers the variables and attributes of the class, so the unused class stays a finding."""
+    files = {**SHOP, ORDERS: "class Order:\n    size = 1\n    label = 2\n"}
+    assert places(files, DeadTable((allowance(ORDERS, "Order", count=2),), ())) == [(ORDERS, 1, "class Order")]
+
+
 def test_an_allowance_naming_a_top_level_function_covers_exactly_it():
     """DEAD-25: a top-level name is cleared alone."""
     files = with_orders(**{ORDERS: ORDERS_SOURCE + "\n\ndef orphan():\n    return 1\n"})
@@ -395,15 +401,9 @@ date = 2026-12-07
 @pytest.mark.integration
 def test_the_door_prints_what_the_dead_table_clears_as_allowed_rows_and_exits_zero(build_repo, capsys):
     """DEAD-26, DEAD-29: through `quality check`, a declared library and an allowance with as many findings as its count clear
-    the run and stand as `allowed` rows, and the rest of the file is still judged."""
+    the run and stand as `allowed` rows."""
     files = {**SHOP, CONTRACT: "def build():\n    return 1\n", ORDERS: ORDERS_SOURCE.replace("    def render(self):\n        return 1\n", ""), "quality/config.toml": TABLE_CONFIG}
     code, out, err = check_streams(capsys, build_repo(files))
     assert [(location, row.event, row.fact) for location, row in area_finding_rows(out, Area.CODE)] == []
     assert (code, err) == (0, "")
     assert area_fact(out, Area.CODE).endswith("5 allowed")
-def test_an_allowance_naming_a_class_does_not_clear_the_class_itself_when_it_is_unused():
-    """DEAD-25: `Order` covers the variables and attributes of the class, so the unused class stays a finding."""
-    files = {**SHOP, ORDERS: "class Order:\n    size = 1\n    label = 2\n"}
-    assert places(files, DeadTable((allowance(ORDERS, "Order", count=2),), ())) == [(ORDERS, 1, "class Order")]
-
-
