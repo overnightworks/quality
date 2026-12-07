@@ -567,16 +567,15 @@ MEMBER_TEST = "tool/tests/test_db.py"
 
 
 @pytest.mark.parametrize(
-    ("member_config", "expected"),
+    ("member_config", "held", "expected"),
     [
-        pytest.param({}, [], id="a member without a table uses the root's registration"),
-        pytest.param({"tool/pyproject.toml": pytest_markers("unit")}, [f"{MEMBER_TEST}:4"], id="the nearest table decides, not the root's"),
-        pytest.param({"tool/pytest.ini": "[pytest]\nmarkers = unit\n"}, [f"{MEMBER_TEST}:4"], id="a pytest.ini beside the member decides"),
+        pytest.param({}, {BASELINE_PATH: adapter_table({"tool/tests": 1})}, [], id="a member without a table uses the root's registration"),
+        pytest.param({"tool/pyproject.toml": pytest_markers("unit")}, {}, [f"{MEMBER_TEST}:4"], id="the nearest table decides, not the root's"),
+        pytest.param({"tool/pytest.ini": "[pytest]\nmarkers = unit\n"}, {}, [f"{MEMBER_TEST}:4"], id="a pytest.ini beside the member decides"),
     ],
 )
-def test_a_mark_is_registered_by_the_pytest_config_pytest_uses_for_the_module(red, member_config, expected):
+def test_a_mark_is_registered_by_the_pytest_config_pytest_uses_for_the_module(red, member_config, held, expected):
     """ADAPTERIMPORT-23: the registration is the nearest pytest config above the test module."""
-    held = {BASELINE_PATH: adapter_table({"tool/tests": 1})} if not expected else {}
     member = {MEMBER_TEST: MARKED, "tool/pyproject.toml": "", **held, **member_config}
     assert red({}, adapter_contract(source=("shop",)), extra=member, markers=REGISTERED) == expected
 
