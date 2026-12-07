@@ -1310,7 +1310,7 @@ It applies these rules:
     (TIMEOUT-18);
   - a directory count the base's `[adapter_imports]` table holds lower, or lacks, when the base has the table:
     `adapter import baseline raises tests/api 2 -> 3`, `adapter import baseline adds tests/app 1`; the base's table gone
-    from a head that still has the file: `adapter import baseline removed`;
+    from a head that still has the file is no loosening, since a missing table holds 0 (ADAPTERIMPORT-26);
   - a count the base's `[test_twins]` table holds lower, or lacks, when the base has the table: `test twin baseline raises
     tests/test_a.py twins 1 -> 2`, `test twin baseline adds tests/test_b.py helpers 1`; the base's table gone from a head that
     still has the file: `test twin baseline removed` (TWIN-22);
