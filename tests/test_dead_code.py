@@ -305,7 +305,7 @@ def test_an_allowance_naming_a_class_does_not_clear_the_class_itself_when_it_is_
 
 
 def test_an_allowance_naming_a_member_of_a_nested_class_covers_nothing():
-    """DEAD-25: only a top-level class and its members are named, so an entry for a nested class's member matches no finding."""
+    """DEAD-24, DEAD-28: only a top-level class and its members are named, so an entry for a nested class's member matches no finding."""
     files = {**SHOP, ORDERS: "class Order:\n    class Meta:\n        ordering = 1\n\n\nuse(Order)\n"}
     assert places(files, DeadTable((allowance(ORDERS, "Meta.ordering"),), ())) == [
         ("quality/config.toml", None, f"Meta.ordering in {ORDERS} matches no finding"), (ORDERS, 2, "class Meta"), (ORDERS, 3, "variable ordering"),
