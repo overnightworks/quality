@@ -50,7 +50,7 @@ runs:
       env:
         UV: ${{ steps.uv.outputs.uv-path }}
         UV_CACHE_DIR: ${{ runner.temp }}/quality-install/uv-cache
-        QUALITY_RELEASE: v0.35.0
+        QUALITY_RELEASE: v0.36.0
         PYTHON: '3.14'
       run: |
         curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output requirements.txt \
