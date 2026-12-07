@@ -1,5 +1,5 @@
 claim_id = "f4dad0ee6641410c9d9e9026a5d014cb"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
 role = "builder"
 base = "b2234872f02b79cb36b2de25952fd070c0e1e1ec"
 branch = "claude/issue-1376-marks-pytest-config"
