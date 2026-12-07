@@ -222,6 +222,15 @@ def module_names(paths: Iterable[str]) -> dict[str, str]:
     return names
 
 
+def package_of(path: str, own: str | None) -> list[str] | None:
+    """The package the relative imports of the file at `path`, whose module is named `own`, resolve against; None for a file
+    outside every package."""
+    if own is None:
+        return None
+    parts = own.split(".")
+    return parts if PurePosixPath(path).name == INIT_FILE else parts[:-1]
+
+
 def frontend_projects(paths: Iterable[str]) -> list[str]:
     """The directory of each tracked `package.json` that lies in no project's `tests/`, of either kind. The file's
     content is never read. Sorted."""

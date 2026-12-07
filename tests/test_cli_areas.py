@@ -24,7 +24,7 @@ def rows_of(out: str) -> list[str]:
 
 
 def scanned_repo(build_repo):
-    return build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "x = 1\n"})
+    return build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "use(1)\n"})
 
 
 def recording_scanners(served_scanners, elsewhere):

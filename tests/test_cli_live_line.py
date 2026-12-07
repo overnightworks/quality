@@ -38,7 +38,7 @@ def staged_door_on(repo: Path, stdout: TextIO, stderr: TextIO, environment: dict
 def test_each_scanner_runs_under_its_own_live_line(build_repo, served_scanners, window, tmp_path, monkeypatch, xterm):
     """COLOUR-8, COLOUR-10: each scanner runs under a line of its own, the area and the scanner, erased before the next
     one is drawn."""
-    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "x = 1\n"})
+    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "use(1)\n"})
     terminal = window(80)
     terminal.stream.reconfigure(line_buffering=False)
     monkeypatch.setenv("LIVE_TERMINAL", os.ttyname(terminal.stream.fileno()))

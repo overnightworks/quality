@@ -24,7 +24,7 @@ DEAD = {**FORBIDDEN, "source_modules": ["shop.db", "shop.dead"]}
 STRUCK = {**FORBIDDEN, "source_modules": ["shop.db"]}
 STRUCK_WITH_NEW = {**FORBIDDEN, "source_modules": ["shop.db", "shop.new"]}
 SHOP_BASE = {
-    "src/shop/__init__.py": "", "src/shop/web.py": "", "src/shop/db.py": "x = 1\n", "src/shop/dead.py": MOVABLE_FILE,
+    "src/shop/__init__.py": "", "src/shop/web.py": "", "src/shop/db.py": "use(1)\n", "src/shop/dead.py": MOVABLE_FILE,
 }
 CHANGES = f"    ! {GUARDED_CHANGES}{STRUCK_FIELD}"
 GREEN = ["✓ green"]

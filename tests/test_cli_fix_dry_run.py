@@ -92,14 +92,14 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
             id="below the threshold",
         ),
         pytest.param(
-            holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones('[function_lines."src/legacy.py"]\nlong_one = 80\n')}),
+            holding({"src/a.py": "use(1)\n", BASELINE_PATH: rendered_with_clones('[function_lines."src/legacy.py"]\nlong_one = 80\n')}),
             "  ~ debt          1 to lower     quality/baseline.toml\n"
             "    ~ src/legacy.py  drop  function long_one is gone · was 80 lines\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
             id="a gone function",
         ),
         pytest.param(
-            holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones('[ccn."src/legacy.py"]\nbranchy = 19\n')}),
+            holding({"src/a.py": "use(1)\n", BASELINE_PATH: rendered_with_clones('[ccn."src/legacy.py"]\nbranchy = 19\n')}),
             "  ~ debt          1 to lower     quality/baseline.toml\n"
             "    ~ src/legacy.py  drop  function branchy is gone · was CCN 19\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
@@ -116,7 +116,7 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
             id="a generated file's function",
         ),
         pytest.param(
-            holding({"src/a.py": "x = 1\n", BASELINE_PATH: '[clones."src/a.py"]\nrun = [["src/legacy.py", "run"]]\n'}),
+            holding({"src/a.py": "use(1)\n", BASELINE_PATH: '[clones."src/a.py"]\nrun = [["src/legacy.py", "run"]]\n'}),
             "  ~ debt          1 to lower     quality/baseline.toml\n"
             "    ~ src/a.py  drop  pair src/a.py run <-> src/legacy.py run is gone\n"
             "~ dry run · 1 ceiling entry would fall · nothing written · <1s\n",
@@ -167,7 +167,7 @@ def a_move_beside_a_grown_entry(build_repo) -> Path:
         ),
         pytest.param(
             holding({
-                "src/a.py": "x = 1\n", BASELINE_PATH: "",
+                "src/a.py": "use(1)\n", BASELINE_PATH: "",
                 "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d"),
             }),
             "  ~ debt          to record      1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
@@ -264,19 +264,19 @@ def a_file_that_does_not_parse(build_repo, elsewhere) -> Path:
 
 
 def a_clones_table_git_holds(build_repo, elsewhere) -> Path:
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("")})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: rendered_with_clones("")})
     put(repo / BASELINE_PATH, "")
     return repo
 
 
 def a_path_no_ceiling_can_hold(build_repo, elsewhere) -> Path:
-    return build_repo({"src/a.py": "x = 1\n", os.fsdecode(b"src/\xff.py"): long_function(70)})
+    return build_repo({"src/a.py": "use(1)\n", os.fsdecode(b"src/\xff.py"): long_function(70)})
 
 
 def a_path_no_ceiling_can_hold_beside_a_held_ceiling(build_repo, elsewhere) -> Path:
     return build_repo(
         {
-            "src/a.py": "x = 1\n",
+            "src/a.py": "use(1)\n",
             "tests/test_a.py": clone_function("run", "a", "b"),
             os.fsdecode(b"tests/test_b\xff.py"): clone_function("check", "c", "d"),
             BASELINE_PATH: "",
@@ -332,9 +332,9 @@ def shallow_new_row() -> str:
             a_clones_table_git_holds,
             "  ✗ debt          not fixed      quality/baseline.toml lost its [clones] table, which git holds\n", restore_error(), id="a clones table git holds",
         ),
-        pytest.param(shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: ""}), shallow_new_row(), unshallow_error(), id="shallow, a ceiling without a table"),
+        pytest.param(shallow_clone_holding({"src/a.py": "use(1)\n", BASELINE_PATH: ""}), shallow_new_row(), unshallow_error(), id="shallow, a ceiling without a table"),
         pytest.param(
-            shallow_clone_holding({"src/a.py": "x = 1\n", BASELINE_PATH: rendered_with_clones("")}),
+            shallow_clone_holding({"src/a.py": "use(1)\n", BASELINE_PATH: rendered_with_clones("")}),
             "  ✗ debt          not fixed      this clone is shallow, so git cannot show where quality/baseline.toml last changed\n",
             unshallow_error(),
             id="shallow, the lineage",

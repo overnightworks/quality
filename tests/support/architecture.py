@@ -6,10 +6,10 @@ from quality.report import CannotJudge, Finding, RuleResult
 from quality.rules import Area, Rule
 from tests.support.check import rule_verdict
 
-SHOP = {"src/shop/__init__.py": "", "src/shop/web.py": "", "src/shop/api.py": "", "src/shop/db.py": "x = 1\n"}
+SHOP = {"src/shop/__init__.py": "", "src/shop/web.py": "", "src/shop/api.py": "", "src/shop/db.py": "use(1)\n"}
 
 
-SHOP_DB_IMPORTS_WEB = {**SHOP, "src/shop/db.py": "import shop.web\n"}
+SHOP_DB_IMPORTS_WEB = {**SHOP, "src/shop/db.py": "import shop.web\n\nuse(shop.web)\n"}
 
 
 FORBIDDEN = {"type": "forbidden", "source_modules": ["shop.db"], "forbidden_modules": ["shop.web"]}
@@ -128,7 +128,7 @@ def shop_with_adapters(
     return {
         "src/shop/__init__.py": "", "src/shop/core/__init__.py": "", "src/shop/core/config.py": "",
         "src/shop/core/config_stores.py": "", "src/shop/adapters/__init__.py": "", "src/shop/adapters/db.py": "",
-        "src/shop/main.py": ADAPTER_IMPORT,
+        "src/shop/main.py": f"{ADAPTER_IMPORT}\nuse(shop.adapters.db)\n",
         "pyproject.toml": contracts_toml({"guard": contract or adapter_contract()}, **session) + (pytest_markers(*markers) if markers else ""),
         **tests,
     }

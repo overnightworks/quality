@@ -212,11 +212,11 @@ def script_findings(repo) -> dict[Rule, list[str]]:
     [
         ({"tools/a": "#!/bin/sh\n"}, [], ["tools/a"]),
         ({"tools/a": "echo\n"}, ["tools/a"], ["tools/a"]),
-        ({"frontend/scripts/a.sh": "echo\n", "scripts/deep/b.py": "x = 1\n", "scripts/c.mjs": "x\n"}, [],
+        ({"frontend/scripts/a.sh": "echo\n", "scripts/deep/b.py": "use(1)\n", "scripts/c.mjs": "x\n"}, [],
          ["frontend/scripts/a.sh", "scripts/c.mjs", "scripts/deep/b.py"]),
         ({"scripts/BACKUP.md": "x\n", "scripts/x.json": "{}\n", "scripts/x.txt": "x\n"}, [], []),
         ({"tests/scripts/a.py": "#!/bin/sh\n", "tests/b.sh": "echo\n", "scripts/tests/c.sh": "echo\n"}, ["tests/b.sh"], []),
-        ({"docs/a.md": "# #!/bin/sh\n", "src/a.py": "x = 1\n"}, [], []),
+        ({"docs/a.md": "# #!/bin/sh\n", "src/a.py": "use(1)\n"}, [], []),
     ],
     ids=["shebang", "executable", "scripts folder at any depth", "data beside a script", "tests folder", "no script"],
 )

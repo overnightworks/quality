@@ -19,7 +19,6 @@ from pathlib import PurePosixPath
 from quality import clones, layout, ratchet, ratchet_scripts
 
 EXTRACTOR_SPEC = "twins-index-v2:py-ast-lex+body-hash+lizard-script:min-loc=12:min-tok=20"
-EXTRACTOR_FINGERPRINT = hashlib.sha256(EXTRACTOR_SPEC.encode("utf-8")).hexdigest()
 
 MIN_BODY_LINES = 12
 MIN_TOKENS = 20

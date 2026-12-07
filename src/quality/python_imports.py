@@ -1,6 +1,7 @@
 """The one reader of the import statements of a Python module, as Python's own parser reads them."""
 
 import ast
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from quality import ratchet
@@ -29,6 +30,7 @@ class FromImport:
 
 
 Statement = Import | FromImport
+STAR = "*"
 
 
 def import_statements(path: str, content: bytes) -> list[Statement]:
@@ -54,3 +56,36 @@ def _statement(node: ast.Import | ast.ImportFrom) -> Statement:
     if isinstance(node, ast.Import):
         return Import(node.lineno, names, aliases)
     return FromImport(node.lineno, node.level, node.module or "", names, aliases, tuple(alias.lineno for alias in node.names))
+
+
+def from_module(statement: FromImport, package: list[str] | None) -> str | None:
+    """The dotted module a from-import names, None for a relative one that leaves its package or lies outside one."""
+    if not statement.level:
+        return statement.module
+    if package is None or statement.level - 1 > len(package):
+        return None
+    kept = package[: len(package) - (statement.level - 1)]
+    return ".".join([*kept, *([statement.module] if statement.module else [])])
+
+
+def from_targets(statement: FromImport, package: list[str] | None) -> Iterable[tuple[str, str | None, str, int]]:
+    """Each imported name of a from-import with its alias, the dotted name it stands for and its line."""
+    module = from_module(statement, package)
+    if module is None:
+        return
+    for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
+        if name != STAR:
+            yield name, alias, f"{module}.{name}" if module else name, line
+
+
+def bindings(statements: Sequence[Statement], package: list[str] | None) -> dict[str, str]:
+    """The dotted name each local name an import binds stands for; one table for the whole file."""
+    bound = {}
+    for statement in statements:
+        if isinstance(statement, Import):
+            for name, alias in zip(statement.names, statement.aliases, strict=True):
+                top = name.partition(".")[0]
+                bound[alias or top] = name if alias else top
+        else:
+            bound.update({alias or name: target for name, alias, target, _ in from_targets(statement, package)})
+    return bound

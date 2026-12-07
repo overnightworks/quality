@@ -226,6 +226,6 @@ def test_a_repository_with_a_malformed_configuration_still_gets_the_rule_judged(
 @pytest.mark.integration
 def test_the_code_row_stands_with_a_private_name_row_and_exits_one(build_repo, capsys):
     """PRIVATE-13: a reach stands as a `private name` row at its line under the `code` row."""
-    code, out, err = check_streams(capsys, build_repo({**SHOP, APP: "from shop.clients import _send\n"}))
+    code, out, err = check_streams(capsys, build_repo({**SHOP, APP: "from shop.clients import _send\n\nuse(_send)\n"}))
     assert [(location, row.event) for location, row in area_finding_rows(out, Area.CODE)] == [(f"{APP}:1", FindingEvent.PRIVATE_NAME)]
     assert (code, err) == (1, "")

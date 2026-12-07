@@ -125,12 +125,12 @@ def test_without_a_baseline_the_size_rule_notes_a_file_python_cannot_read_and_py
 ):
     """SIZE-9, SECURITY-20, SECURITY-28: with no baseline the size rule notes a file Python cannot read and refuses
     nothing; the code area's rules turn the run to exit 2."""
-    repo = build_repo_with_source(build_repo, {"src/ok.py": "x = 1\n"}, SOURCE_NAME, source)
+    repo = build_repo_with_source(build_repo, {"src/ok.py": "use(1)\n"}, SOURCE_NAME, source)
     code, output = run(capsys, repo)
     assert code == 2, output
     reasons = refusals(repo)
-    assert list(reasons) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME]
-    assert all(re.search(refusal_reason, reason) for rule, reason in reasons.items() if rule is not Rule.PRIVATE_NAME)
+    assert list(reasons) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
+    assert all(re.search(refusal_reason, reason) for rule, reason in reasons.items() if rule not in {Rule.PRIVATE_NAME, Rule.DEAD_CODE})
     (note,) = rule_notes(repo, Rule.SIZE)
     assert (note.path, note.event) == (SOURCE_NAME, NoteEvent.NOT_MEASURED)
     assert [(row.event, row.fact) for row in note_rows(output, SOURCE_NAME)] == [(note.event, note.fact)], output
@@ -257,7 +257,7 @@ def test_a_tracked_file_missing_from_disk_is_unmeasured_for_the_size_rule_and_on
     """CEILING-1, SECURITY-19, SECURITY-28: the size rule judges the tree on disk; a tracked file absent from it is
     unmeasured and its entry stands, wherever a dangling link points. python-security and python-print must read every
     tracked `.py` file, so they alone refuse the run."""
-    files = {"src/a.py": "x = 1\n", "src/b.py": long_function(62)}
+    files = {"src/a.py": "use(1)\n", "src/b.py": long_function(62)}
     repo = build_repo(files if baseline is None else {**files, BASELINE_PATH: baseline})
     remove(repo / "src/b.py")
     code, output = run(capsys, repo)
@@ -285,7 +285,7 @@ def test_a_tracked_file_missing_from_disk_is_unmeasured_for_the_size_rule_and_on
 def test_a_tracked_file_the_filesystem_refuses_to_reach_cannot_be_judged(build_repo, capsys, command, file, locked, reason):
     """SIZE-1, SIZE-12, SIZE-13: a tracked file of any measured language that the filesystem refuses to reach or read
     is exit 2 with its reason, never gone, never a traceback, and the reason names no checkout path."""
-    repo = build_repo({"src/a.py": "x = 1\n", file: long_function(62)})
+    repo = build_repo({"src/a.py": "use(1)\n", file: long_function(62)})
     locked, reason = locked.format(file=file), reason.format(file=file)
     (repo / locked).chmod(0)
     try:
@@ -307,7 +307,7 @@ def test_a_tracked_file_the_filesystem_refuses_to_reach_cannot_be_judged(build_r
 def test_a_size_baseline_the_toml_reader_gives_up_on_cannot_be_judged(build_repo, capsys, content):
     """CEILING-9: an integer or a nesting the TOML reader refuses is exit 2 naming the baseline as not valid TOML, not a
     traceback."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: content})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: content})
     assert check_door(repo) == 2
     assert f"{BASELINE_PATH} is not valid TOML" in capsys.readouterr().out
 
@@ -351,7 +351,7 @@ def test_a_first_recording_writes_the_measured_debt_sorted_and_check_then_holds_
         {
             "src/b.py": method(61),
             "src/a.py": branchy_function(17) + long_function(62),
-            "src/small.py": "x = 1\n",
+            "src/small.py": "use(1)\n",
         }
     )
     assert door_in(repo, *FIX_WORDS) == 0
@@ -413,7 +413,7 @@ def test_fixing_twice_yields_the_same_file(build_repo):
 def test_an_unreadable_baseline_cannot_be_judged(build_repo, capsys, baseline):
     """CEILING-9, TIMEOUT-15: a baseline the rule cannot read is exit 2 for the size, clone and job-timeout rules, never
     clean, and the run names the restore step once."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: baseline})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: baseline})
     code, output = run(capsys, repo)
     assert code == 2
     assert list(refusals(repo)) == [Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT]
@@ -424,7 +424,7 @@ def test_an_unreadable_baseline_cannot_be_judged(build_repo, capsys, baseline):
 def test_an_unknown_baseline_table_states_the_fact_and_sends_the_head_to_its_pinned_release(build_repo, capsys):
     """CEILING-3, TIMEOUT-15: an unknown table is refused with the fact and the tables this quality knows, and the head
     is sent to the release its gate pins."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "[future]\n"})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: "[future]\n"})
     code, output = run(capsys, repo)
     assert (code, list(refusals(repo))) == (2, [Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT])
     assert f"{BASELINE_PATH} has an unknown table [future]; quality {__version__} knows ccn, function_lines, clones" in output
@@ -564,7 +564,7 @@ NOT_UTF8 = b"\xff"
 
 
 def not_utf8_baseline_repo(build_repo) -> Path:
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: ""})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: ""})
     (repo / BASELINE_PATH).write_bytes(NOT_UTF8)
     return repo
 
@@ -583,7 +583,7 @@ def test_a_baseline_that_is_not_utf8_is_malformed_and_names_the_restore_step_onc
 def test_a_file_of_any_length_is_no_finding_against_a_baseline(build_repo, capsys, suffix):
     """SIZE-1, SIZE-3: a file of any measured language or suffix is no finding by its length, however long."""
     content = long_file(2000) if suffix == "py" else typescript_file(2000)
-    repo = build_repo({"src/a.py": "x = 1\n", f"src/long.{suffix}": content, BASELINE_PATH: EMPTY_BASELINE})
+    repo = build_repo({"src/a.py": "use(1)\n", f"src/long.{suffix}": content, BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
     assert (code, rule_findings(repo, Rule.SIZE)) == (0, []), output
 
@@ -602,8 +602,10 @@ CHAIN_FILES = ["X = {chain}\n\n\ndef short():\n    return 1\n", "def short():\n 
 
 @pytest.mark.parametrize("template", CHAIN_FILES, ids=["at module level", "inside a function"])
 def test_a_file_holding_a_very_long_operator_chain_is_measured_without_a_traceback(build_repo, capsys, template):
-    """SIZE-9: a valid file whose tree is deeper than the interpreter recurses is measured like any other."""
+    """SIZE-9, DEAD-20: a valid file whose tree is deeper than the interpreter recurses is measured like any other, and
+    only the dead-code rule, whose walk recurses, cannot judge it."""
     chain = template.format(chain=" + ".join(['"a"'] * 4000))
     repo = build_repo({"src/chain.py": chain, BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
-    assert (code, "Traceback" in output, "RecursionError" in output) == (0, False, False), output
+    assert (code, "Traceback" in output, "RecursionError" in output) == (2, False, False), output
+    assert list(refusals(repo)) == [Rule.DEAD_CODE]
