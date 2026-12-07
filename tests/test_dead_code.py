@@ -128,9 +128,9 @@ def test_a_prose_type_comment_neither_hides_nor_breaks_the_file():
 
 def test_findings_print_sorted_by_path_line_and_name():
     """DEAD-19: findings come sorted by path, line and name, whatever order the files were read in."""
-    files = {**SHOP, "src/shop/z.py": "def b(): return 1\ndef a(): return 1\n", "src/shop/b.py": "def z(): return 1\n", APP: "x = 1; y = 2\n"}
+    files = {**SHOP, "src/shop/z.py": "def b(): return 1\ndef a(): return 1\n", "src/shop/b.py": "def z(): return 1\n", APP: "import zlib; a = 1\n"}
     assert places(files) == [
-        (APP, 1, "variable x"), (APP, 1, "variable y"), ("src/shop/b.py", 1, "function z"),
+        (APP, 1, "variable a"), (APP, 1, "import zlib"), ("src/shop/b.py", 1, "function z"),
         ("src/shop/z.py", 1, "function b"), ("src/shop/z.py", 2, "function a"),
     ]
 
