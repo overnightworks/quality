@@ -447,7 +447,7 @@ def cached_archive(cache: Path, ecosystem: str) -> Path:
 def md5_digest(data: bytes) -> str:
     """The hex md5 of `data`, the only hash the advisory server states for an archive (its ETag and `x-goog-hash` carry
     md5 and crc32c), so no other hash can be compared with the server's."""
-    return hashlib.md5(data).hexdigest()  # noqa: S324 - the server states only md5 in its ETag and x-goog-hash so no other hash can be compared  # NOSONAR(S4790) - the same reason; an integrity check against the server's own statement, never a signature
+    return hashlib.md5(data).hexdigest()  # NOSONAR(S4790) - the server states only md5 in its ETag and x-goog-hash so no other hash can be compared; an integrity check against the server's own statement, never a signature
 
 
 def _deadline_exceeded(ecosystem: str) -> ScannerError:
