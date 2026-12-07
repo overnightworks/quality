@@ -1,8 +1,0 @@
-claim_id = "d874a18d42ab4b82a61ab08466068f02"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "6b2f5fa00c9c7cf89cfb04c04604d43a4bf6ac83"
-branch = "claude/issue-1369-adapter-table-removal-falls"
-scope = ["docs/gate.md", "docs/rules.md", "src/quality/baseline_file.py", "src/quality/loosenings.py", "tests/test_verdict_loosenings.py"]
-opened_commit = "5db446795af73495ca33b5bb2d56c4b58841b336"
-whole_reason = "One contradiction: the removal line goes from code, both docs and its verdict test together."
