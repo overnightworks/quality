@@ -1,7 +1,0 @@
-claim_id = "2fe642748aec40bf9461a4eedd15f5c3"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "31626677597fb21d03cb4bdeaa9cbedd2b2da022"
-branch = "docs/pytest-split-shards"
-scope = ["docs/proof.md"]
-opened_commit = "d2852f05e50e089a9989b71343ad5a4b49caf3f6"
