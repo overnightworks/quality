@@ -678,7 +678,7 @@ It applies these rules:
     row sits at the first such line, without a line where only autouse fixtures are red.
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime
-  with no string constant in the module, fixtures a hook adds, a conftest's or plugin's hooks and load-time code, string imports,
+  with no string constant in the module, fixtures a base class imported from another file defines, fixtures a hook adds, a conftest's or plugin's hooks and load-time code, string imports,
   `allow_indirect_imports` (each red or outside what a static read sees); a `conftest.py` hook or plugin that adds or removes marks or builds
   items of its own; tests in a file pytest collects only through a project's `python_files`; an adapter that only the
   script under test reaches, which is no module of the import graph, or that a process the test starts reaches; and a
