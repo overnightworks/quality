@@ -257,10 +257,16 @@ CLASSES = {
         ("from shop.base import Base\n\n\nclass Item(Base):\n    name: str\n", [(5, "variable name")]),
         ("from .base import Base\n\n\nclass Item(Base):\n    name: str\n", [(5, "variable name")]),
         ("import shop.server\n\n\nclass Item(shop.server.Server):\n    name: str\n", [(5, "variable name")]),
+        ("from shop.base import Base\n\n\nclass Item(Base[int]):\n    name: str\n", [(5, "variable name")]),
+        ("from shop.base import Base\n\n\nclass Item(Base(1)):\n    name: str\n", [(5, "variable name")]),
+        ("from uvicorn import Server\n\n\nclass Custom(Server.make().Base):\n    flag = 1\n", []),
+        ("class Custom(Item):\n    flag = 1\n\n\nclass Item(Custom):\n    name: str\n", [(2, "variable flag"), (6, "variable name")]),
     ],
     ids=[
         "an alias of an enum class is read as the enum class", "a base imported from outside is outside beside a repository class of its name",
         "a base only the repository defines clears nothing", "a relative import is the repository's own", "a dotted base is read through its import",
+        "a subscripted base is read as its name", "a called base is read as its name", "a base that is no chain of names is outside",
+        "classes that name each other as bases are each read once",
     ],
 )
 def test_a_base_is_read_through_its_modules_imports(text, expected):
@@ -268,6 +274,17 @@ def test_a_base_is_read_through_its_modules_imports(text, expected):
     reads as its imported name, a local name as the repository's own."""
     files = {**SHOP, **CLASSES, APP: text + "\n\nuse(Color, Custom, Item)\n"}
     assert [(line, fact) for path, line, fact in places(files) if path == APP] == expected
+
+
+def test_a_base_a_module_re_exports_is_read_to_the_class_it_comes_from():
+    """DEAD-9: a base imported from a module that imports it from another is the repository's class there, so its
+    reflecting method reaches the fields of the subclass."""
+    files = {
+        **SHOP, "src/shop/rows.py": "from dataclasses import asdict\n\n\nclass Row:\n    def as_record(self):\n        return asdict(self)\n",
+        "src/shop/relay.py": "from shop.rows import Row\n",
+        APP: "from shop.relay import Row\n\n\nclass Child(Row):\n    extra: int\n\n\nuse(Row.as_record, Child)\n",
+    }
+    assert places(files) == []
 
 
 ROW = dedent("""
@@ -296,13 +313,16 @@ USED = ("Row.as_record", "Item")
             ROW.replace("size: int", "item: Item") + "\n\n" + ITEM.replace("sku: str", "inner: Inner") + "\n\n" + ITEM.replace("Item", "Inner"),
             (*USED, "Inner"), [],
         ),
+        (ROW.replace("size: int", "item: Item") + "\n\n" + ITEM.replace("sku: str", "back: Row"), USED, []),
+        (ROW.replace("    def as_record", "    def build():\n        return 1\n\n    def as_record"), ("Row.as_record", "Row.build"), []),
         (ROW.replace("asdict(self)", "asdict(other)").replace("as_record(self)", "as_record(self, other)"), ("Row.as_record",), [(5, "variable name"), (6, "variable size")]),
         (ROW.replace("asdict, ", "").replace("return asdict(self)", "return 1"), ("Row.as_record",), [(5, "variable name"), (6, "variable size")]),
     ],
     ids=[
         "a dataclass whose own method passes self to asdict", "its subclass through the inherited method",
         "a class a field annotation names inside a list", "a class a field annotation names in a union",
-        "a class nested one level further", "a method that passes another object stays red", "a class with no such method stays red",
+        "a class nested one level further",
+        "classes whose annotations name each other", "a method with no parameter beside the reflecting one", "a method that passes another object stays red", "a class with no such method stays red",
     ],
 )
 def test_the_fields_of_a_class_that_reflects_itself_are_reached(text, used, expected):

@@ -304,6 +304,14 @@ def test_an_allowance_naming_a_class_does_not_clear_the_class_itself_when_it_is_
     assert places(files, DeadTable((allowance(ORDERS, "Order", count=2),), ())) == [(ORDERS, 1, "class Order")]
 
 
+def test_an_allowance_naming_a_member_of_a_nested_class_covers_nothing():
+    """DEAD-25: only a top-level class and its members are named, so an entry for a nested class's member matches no finding."""
+    files = {**SHOP, ORDERS: "class Order:\n    class Meta:\n        ordering = 1\n\n\nuse(Order)\n"}
+    assert places(files, DeadTable((allowance(ORDERS, "Meta.ordering"),), ())) == [
+        ("quality/config.toml", None, f"Meta.ordering in {ORDERS} matches no finding"), (ORDERS, 2, "class Meta"), (ORDERS, 3, "variable ordering"),
+    ]
+
+
 def test_an_allowance_naming_a_top_level_function_covers_exactly_it():
     """DEAD-25: a top-level name is cleared alone."""
     files = with_orders(**{ORDERS: ORDERS_SOURCE + "\n\ndef orphan():\n    return 1\n"})
