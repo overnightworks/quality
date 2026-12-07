@@ -537,8 +537,8 @@ It applies these rules:
   - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
   - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter, neither positional-only nor with a default, of a
     collected test function or of a fixture; a parameter of any other function is no use.
-  - ADAPTERIMPORT-54: A test function is collected when it is at the top level of the module (under a module-level `if` or `try` too), or in a class named `Test…` with no constructor,
-    its own or a base class's the module defines, that no class pytest skips encloses.
+  - ADAPTERIMPORT-54: A test function is collected at module top level (under a module-level `if` or `try` too) or in a `Test…` class
+    at that level or in such a class, with no constructor, its own or a module-defined base class's.
   - ADAPTERIMPORT-55: A module uses each fixture it names in `usefixtures`, in the argnames of a `parametrize` call, or as a
     `request.getfixturevalue` string literal.
   - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
