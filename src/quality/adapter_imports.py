@@ -160,8 +160,6 @@ class _Judgement:
         adapter = self.split.adapter_of(name)
         if adapter is not None:
             return _Red(adapter, through)
-        if any(module.startswith(f"{name}.") for module in self.split.adapters):
-            return None  # an ancestor of an adapter is a namespace, and its own __init__ is not judged
         reached = self.reach.get(name)
         return None if reached is None else _Red(reached, through)
 
