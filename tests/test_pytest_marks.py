@@ -128,6 +128,7 @@ REGISTRATIONS = [
     pytest.param({"pyproject.toml": _table(f'["{IMPORTS_ADAPTER}_more: other"]')}, False, id="a longer name"),
     pytest.param({"pyproject.toml": _table(f'"{IMPORTS_ADAPTER}: one string"')}, False, id="a string where a list is the form"),
     pytest.param({"pyproject.toml": f'[tool.pytest]\nmarkers = ["{IMPORTS_ADAPTER}"]\n'}, False, id="pytest's native table is not read"),
+    pytest.param({"conftest.py": f'def pytest_configure(config):\n    config.addinivalue_line("markers", "{IMPORTS_ADAPTER}: a hook")\n'}, False, id="a conftest.py hook registers nothing"),
     pytest.param({"pyproject.toml": "[tool.pytest.ini_options\n"}, False, id="a file that is no TOML"),
     pytest.param({"packages/client/pyproject.toml": "[project]\nname = 'client'\n"}, False, id="no config at all"),
 ]
@@ -135,6 +136,7 @@ REGISTRATIONS = [
 
 @pytest.mark.parametrize(("files", "expected"), REGISTRATIONS)
 def test_a_mark_is_registered_where_the_pytest_config_of_the_test_module_registers_it(files, expected):
+    """ADAPTERIMPORT-38, ADAPTERIMPORT-39: the nearest pytest config registers it, in its order inside a directory; a hook or the native table does not."""
     assert registers(TEST, IMPORTS_ADAPTER, files.get) is expected
 
 
