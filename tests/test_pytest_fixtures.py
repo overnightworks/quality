@@ -103,6 +103,12 @@ HIERARCHIES = [
         [(36, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (9, ["store in tests/conftest.py"]), (9, ["cache in tests/conftest.py"])],
         id="a class resolves its base classes by C3 linearisation, not by the last place of each",
     ),
+    pytest.param(
+        "import pytest\n\n\nclass C0:\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass C1(C0): ...\n\n\n"
+        "class C2:\n    @pytest.fixture\n    def thing(self, cache): ...\n\n\nclass TestC(C1, C2, C0):\n    def test_c(self, thing): ...\n",
+        [(14, ["cache in tests/conftest.py"]), (6, ["store in tests/conftest.py"])],
+        id="a base class listed again after a class that inherits it keeps its place in the order of its own listing",
+    ),
 ]
 
 
