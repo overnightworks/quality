@@ -106,7 +106,7 @@ rows, by area:
   the ceiling has no `[job_minutes]` table), of `grew` `bring it back to <entry> or below` and
   of `can fall` `quality check --fix` ([rules](rules.md)).
 - `imports`: a core test that imports an adapter is an `adapter import` finding at `path:line` that names each
-  forbidden module once, as in `imports shop.adapters (through tests/support/stores.py)`, a marked module that imports
+  forbidden module once, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`, a marked module that imports
   none is `unused` at its `pytestmark` line, and the held counts of marked modules are `grew`, `new debt` or `can
   fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-26); a non-core test module that reaches an adapter without the `integration`
   mark is an `unmarked` finding at its first red statement, as in `imports shop.adapters · module not marked
