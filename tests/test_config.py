@@ -24,7 +24,7 @@ from quality.config import (
     read_document,
     read_gate_settings,
 )
-from quality.config_allowances import ConfigSide, LayoutAllowance
+from quality.config_allowances import ConfigSide, DeadTable, LayoutAllowance
 from quality.config_entries import CONFIG_PATH, ConfigError
 from quality.report import printable
 from quality.rules import Rule
@@ -50,7 +50,7 @@ load_head_settings = functools.partial(load_gate_settings, side=ConfigSide.HEAD)
 TABLE_READERS = {
     "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
     "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
-    "marker": ConfigDocument.marker, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
+    "marker": ConfigDocument.marker, "dead": ConfigDocument.dead, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
 }
 
 
@@ -649,7 +649,7 @@ REFUSALS = all_refusals()
     ids=[f"{refusal.id} ({loader})" for refusal in REFUSALS for loader in refusal.loaders],
 )
 def test_a_config_refusal_carries_its_whole_fact_and_its_example_apart(refusal, loader, tmp_path):
-    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
+    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5, DEAD-22, DEAD-24, DEAD-30, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
     unmet need as the fact, without a Python repr, and carries the example the table owns as TOML lines, or none."""
     error = refused_by(refusal, loader, tmp_path)
     assert (error.fact, error.example) == (refusal.fact, refusal.example)
@@ -662,7 +662,8 @@ def test_the_refusals_use_every_example_and_every_refusal_without_one():
         config.LOOSENED_EXAMPLE, config_allowances.PROGRAM_OWNER_EXAMPLE,
         config.ADVISORY_ALLOWANCE_EXAMPLE, config_allowances.ROOT_ALLOWANCE_EXAMPLE, config_allowances.LAYOUT_ALLOWANCE_EXAMPLE,
         config_allowances.PYTHON_ALLOWANCE_EXAMPLE, config_allowances.COMPOSE_ALLOWANCE_EXAMPLE, config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE,
-        config_allowances.MARKER_ALLOWANCE_EXAMPLE, config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE,
+        config_allowances.MARKER_ALLOWANCE_EXAMPLE, config_allowances.DEAD_ALLOWANCE_EXAMPLE, config_allowances.DEAD_LIBRARY_EXAMPLE,
+        config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE,
     }
 
 
@@ -696,7 +697,7 @@ def test_an_example_entry_is_accepted_beside_a_gate_that_lists_its_job(table):
     assert load_head_settings(text).mandatory_jobs == (job,)
     entries_read = len(load_head_settings(text).loosened) + sum(
         len(part) for read in read_tables(text).values() if read is not None
-        for part in (read if isinstance(read, SpecCitationDeclarations) else (read,))
+        for part in (read if isinstance(read, SpecCitationDeclarations | DeadTable) else (read,))
     )
     assert entries_read == 1
 

@@ -9,6 +9,7 @@ from quality.ratchet import NO_RENAMES, Renames
 from quality.sides import UnusableConfig, read_base, side_of
 from quality.verdict import judge, loosening_lines
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Table
+from tests.support.dead_allowances import ALLOWANCE, LATER_RULING, allowance_config, library_config
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
 from tests.support.marker_allowances import marker_config
@@ -154,6 +155,69 @@ def test_a_file_git_renamed_does_not_move_a_marker_entry():
     renames = Renames({"src/p/a.py": "src/p/b.py"}, frozenset({"src/p/b.py"}))
     printed, _stale, blocked, _green = judged(CHECKS + marker_config(), CHECKS + marker_config(path="src/p/b.py"), renames)
     assert [line.startswith("marker allowance adds ") for line, _below in printed] == [True]
+    assert blocked is False
+
+
+ADDED = "dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07"
+RAISED = "dead allowance raises Order in src/p/orders.py to 3"
+LIBRARY_ADDED = "dead library adds p.contract · #1356 of 2026-12-07"
+LATER_DATE_FIX = "fix: write the operator's ruling for the higher count on the entry in quality/config.toml, its item and a date after 2026-12-07"
+LOOSENS_NOTHING = {
+    "a lower count": (allowance_config(), allowance_config(count=1)),
+    "a changed reached_by": (allowance_config(), allowance_config(reached_by="the nightly job")),
+    "a changed item and date": (allowance_config(), allowance_config(item="#9", date=LATER_RULING)),
+    "a deleted allowance": (allowance_config(), ""),
+    "a changed library reason": (library_config(), library_config(reason="reworded")),
+    "a changed library item and date": (library_config(), library_config(item="#9", date=LATER_RULING)),
+    "a deleted library": (library_config(), ""),
+}
+
+
+def test_an_added_dead_allowance_and_library_are_declared_by_their_own_ruling():
+    """VERDICT-100, VERDICT-102: an entry the base lacks prints its line with its own item and date, its reason beneath."""
+    assert judged(CHECKS, CHECKS + allowance_config() + library_config()) == (
+        ((f"{ADDED}", ("reason: the export job",)), (LIBRARY_ADDED, ("reason: the storefront imports it",))), (), False, False,
+    )
+
+
+def test_a_higher_dead_count_is_declared_only_by_a_later_date():
+    """VERDICT-101: a raise with a later date is declared by it; one with the base's date is undeclared and asks for a later one."""
+    base = CHECKS + allowance_config()
+    assert judged(base, base.replace("count = 2", "count = 3").replace("2026-12-07", "2026-12-08")) == (
+        ((f"{RAISED} · #1356 of 2026-12-08", ("reason: the export job",)),), (), False, False,
+    )
+    assert judged(base, CHECKS + allowance_config(count=3)) == (((RAISED, (LATER_DATE_FIX,)),), (), True, False)
+
+
+@pytest.mark.parametrize("change", LOOSENS_NOTHING.values(), ids=LOOSENS_NOTHING.keys())
+def test_a_lower_count_a_changed_text_and_a_deletion_loosen_nothing_in_the_dead_tables(change):
+    """VERDICT-103: only a higher count and an entry the base lacks loosen."""
+    base, head = change
+    assert judged(CHECKS + base, CHECKS + head) == green()
+
+
+@pytest.mark.parametrize(
+    ("changes", "line"),
+    [({"path": "src/p/other.py"}, "dead allowance adds Order in src/p/other.py"), ({"name": "Order.size"}, "dead allowance adds Order.size in src/p/orders.py")],
+    ids=["a changed path", "a changed name"],
+)
+def test_a_changed_path_or_name_of_a_dead_allowance_is_a_new_entry(changes, line):
+    """VERDICT-103: the entry's identity is its path and name."""
+    (text, _below), = judged(CHECKS + allowance_config(), CHECKS + allowance_config(**changes))[0]
+    assert text.startswith(line)
+
+
+def test_a_changed_module_of_a_dead_library_is_a_new_entry():
+    """VERDICT-103: the library's identity is its module."""
+    (text, _below), = judged(CHECKS + library_config(), CHECKS + library_config(module="p.other"))[0]
+    assert text.startswith("dead library adds p.other")
+
+
+def test_a_file_git_renamed_does_not_move_a_dead_allowance():
+    """VERDICT-103: the entry at the new path is added and needs a new ruling."""
+    renames = Renames({ALLOWANCE["path"]: "src/p/sales.py"}, frozenset({"src/p/sales.py"}))
+    printed, _stale, blocked, _green = judged(CHECKS + allowance_config(), CHECKS + allowance_config(path="src/p/sales.py"), renames)
+    assert [line.startswith("dead allowance adds Order in src/p/sales.py") for line, _below in printed] == [True]
     assert blocked is False
 
 

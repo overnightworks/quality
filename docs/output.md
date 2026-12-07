@@ -191,7 +191,9 @@ rows, by area:
 - `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, a private name of another module is a
   `private name` (`_send from shop.clients`), a production name no production line uses is `dead` (`function call_offer_of`),
   and an owner that names no code found in its file is `unused`
-  ([rules](rules.md)). A `[[marker.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
+  ([rules](rules.md)). A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml` in the same two forms
+  (`Order in src/shop/orders.py allows 3 and has 2`, `Order in src/shop/orders.py matches no finding`), and a name it or a
+  `[[dead.library]]` entry clears stands as an `allowed` note (DEAD-26 to DEAD-29). A `[[marker.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
   clears fewer findings than its `count` (`S324 in src/shop/hash.py allows 3 and has 2`), `unused` where it clears none
   (`S324 in src/shop/hash.py matches no finding`); a finding after its `until` ends in `exception ran out on <until> (<item>)`
   (MARKERALLOW-8 to MARKERALLOW-13). A `logging` finding is no finding row but an `open` note at the
@@ -255,7 +257,7 @@ The extent of a clean row is:
   where the repository declares logline (LOGGING-1).
 
 With ` · K allowed` appended where files were allowed, leaks were allowed (secrets), advisories were allowed
-(dependencies), output owners were honoured or a `[[marker.allow]]` entry cleared findings (code).
+(dependencies), output owners were honoured, a `[[marker.allow]]` entry cleared findings or a `[[dead.allow]]` or `[[dead.library]]` entry stood (code).
 
 - ROW-40: Without a ceiling file the debt row is `· debt  not recorded  N
   entries over the thresholds · measured only` (`M clone pairs · partly measured only` when the ceiling file has no
@@ -282,7 +284,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (file rules, dependencies, secrets, python-security and python-print), `open` (logging, test-twin),
+- ROW-41: Its events are `allowed` (file rules, dependencies, secrets, python-security, python-print and dead-code), `open` (logging, test-twin),
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.

@@ -18,7 +18,7 @@ DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies", "code
 # The areas whose rules read each table the check reads; `[gate]` is the verdict's alone.
 TABLE_AREAS = {
     "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
-    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "marker": ("code",),
+    "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "marker": ("code",), "dead": ("code",),
     "program": ("code",),
 }
 
@@ -38,6 +38,13 @@ MARKER_KEYS_NEED = "exactly a path, a tool, a rule, a count, an upstream, an unt
 MARKER_TOOL_NEED = "tool as python-security or sonar"
 MARKER_CODE_NEED = "rule as an S code, like S324, other than S603 and S606"
 MARKER_KEY_NEED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
+DEAD_ALLOWANCE_KEYS_NEED = "exactly a path, a name, a count, a reached_by, an item and a date"
+DEAD_PATH_NEED = "path as the exact tracked path of one .py file: no folder, pattern, .. or absolute path"
+DEAD_NAME_NEED = "name as a top-level name of that file or Class.member"
+DEAD_COUNT_NEED = "count as a whole number of at least 1"
+DEAD_REACHED_BY_NEED = "reached_by as a non-empty one-line text naming what reads the names"
+DEAD_LIBRARY_KEYS_NEED = "exactly a module, a reason, an item and a date"
+DEAD_MODULE_NEED = "module as the dotted name of a module of the repository"
 PROGRAM_KEYS_NEED = "exactly a program, a reason and an output or a process, or both"
 PROGRAM_NAME_NEED = "program as a command of a [project.scripts], like quality"
 PROGRAM_PATH_NEED = "{key} as the exact tracked path of one file: no folder, pattern, .. or absolute path"
@@ -181,6 +188,27 @@ ARRAY_TABLES = (
         'allows python-security S324 in path = "src/a.py" twice; one entry per file, tool and rule',
     ),
     ArrayTable(
+        "dead.allow", config_allowances.DEAD_ALLOWANCE_EXAMPLE,
+        {"path": "src/shop/orders.py", "name": "Order", "count": 3, "reached_by": "the export job", "item": "#1", "date": DATE},
+        DEAD_ALLOWANCE_KEYS_NEED,
+        (({"path": "dir/"}, DEAD_PATH_NEED), ({"path": "src/shop/orders.txt"}, DEAD_PATH_NEED), ({"path": "../orders.py"}, DEAD_PATH_NEED),
+         ({"name": "Order.size.x"}, DEAD_NAME_NEED), ({"name": "1Order"}, DEAD_NAME_NEED), ({"name": ""}, DEAD_NAME_NEED),
+         ({"name": 3}, DEAD_NAME_NEED), ({"count": 0}, DEAD_COUNT_NEED), ({"count": "1"}, DEAD_COUNT_NEED),
+         ({"count": True}, DEAD_COUNT_NEED), ({"reached_by": ""}, DEAD_REACHED_BY_NEED),
+         ({"reached_by": "two\nlines"}, DEAD_REACHED_BY_NEED), ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED),
+         ({"count": None}, DEAD_ALLOWANCE_KEYS_NEED)),
+        'entry 2 declares name = "Order" of path = "src/shop/orders.py" twice; one entry per path and name',
+    ),
+    ArrayTable(
+        "dead.library", config_allowances.DEAD_LIBRARY_EXAMPLE,
+        {"module": "shop.contract", "reason": "ruled", "item": "#1", "date": DATE},
+        DEAD_LIBRARY_KEYS_NEED,
+        (({"module": ""}, DEAD_MODULE_NEED), ({"module": "shop..contract"}, DEAD_MODULE_NEED), ({"module": "src/shop"}, DEAD_MODULE_NEED),
+         ({"module": 3}, DEAD_MODULE_NEED), ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED),
+         ({"reason": "two\nlines"}, ONE_LINE_NEED), ({"reason": None}, DEAD_LIBRARY_KEYS_NEED)),
+        'entry 2 declares module = "shop.contract" twice; one entry per module',
+    ),
+    ArrayTable(
         "program.owner", config_allowances.PROGRAM_OWNER_EXAMPLE,
         {"program": "quality", "process": "src/quality/process.py", "reason": "ruled"},
         PROGRAM_KEYS_NEED,
@@ -222,6 +250,7 @@ NOT_A_LIST_TEXT = {
     "root.allow": '[root]\nallow = "x"\n', "layout.allow": '[layout]\nallow = "x"\n',
     "python.allow": '[python]\nallow = "x"\n', "compose.allow": '[compose]\nallow = "x"\n',
     "workflow.allow": '[workflow]\nallow = "x"\n', "marker.allow": '[marker]\nallow = "x"\n',
+    "dead.allow": '[dead]\nallow = "x"\n', "dead.library": '[dead]\nlibrary = "x"\n',
     "program.owner": '[program]\nowner = "x"\n',
     "size.generated": '[size]\ngenerated = "x"\n', "spec_citations.foreign": '[spec_citations]\nforeign = "x"\n',
     "spec_citations.implemented": '[spec_citations]\nimplemented = "x"\n',
@@ -248,7 +277,7 @@ TABLE_VALUES = (("gate", config.EXAMPLE), ("secrets", config.ALLOWANCE_EXAMPLE),
                        ("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                        ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                        ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
-                       ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
+                       ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                        ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE))
 
 
@@ -316,7 +345,7 @@ def _unknown_key_refusals() -> list[Refusal]:
     for table, example in (("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                            ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                            ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
-                           ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
+                           ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                            ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
         refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, table=table))
     return refusals

@@ -310,11 +310,15 @@ entries, which are read by identity only.
 - VERDICT-97: A higher `count` prints `marker allowance raises <tool> <rule> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
 - VERDICT-98: A lower `count`, an earlier `until`, a changed `upstream`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `tool` or `rule`, or a git rename of the file, makes a new entry.
 - VERDICT-99: A later `until` prints `marker allowance extends <tool> <rule> in <path> to <until>`, declared as VERDICT-97 holds.
+- VERDICT-100: A `[[dead.allow]]` entry whose `path` and `name` the base lacks prints `dead allowance adds <name> in <path> · <count> · <item> of <date>`, declared by its own `item` and `date`.
+- VERDICT-101: A higher `count` prints `dead allowance raises <name> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
+- VERDICT-102: A `[[dead.library]]` entry whose `module` the base lacks prints `dead library adds <module> · <item> of <date>`, declared by its own `item` and `date`.
+- VERDICT-103: A lower `count`, a changed `reached_by`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
   The verdict and the door read the whole config, so
-  [a malformed `[secrets]`, `[advisories]` or `[marker]` entry](rules.md) is exit `2` there too.
+  [a malformed `[secrets]`, `[advisories]`, `[marker]` or `[dead]` entry](rules.md) is exit `2` there too.
 - VERDICT-71: A secret allowance (`[[secrets.allow]]` or an inline `allow = [...]` list, see the `secret` rule under `quality check`)
   is a loosening with no `item` and `date` of its own, since its entry carries none and no `until` brings it back to red.
   A head `(rule, file, secret_sha256)` the base lacks prints

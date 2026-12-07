@@ -737,7 +737,8 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         ),
         Rule.DEAD_CODE: _attempt(
             lambda: dead_code.check_dead_code(
-                _required(inputs.modes), _required(inputs.python_sources), _pyproject_contents(inputs.root, _required(inputs.modes))
+                _required(inputs.modes), _required(inputs.python_sources), _pyproject_contents(inputs.root, _required(inputs.modes)),
+                _from_config(inputs.document, ConfigDocument.dead),
             )
         ),
     }

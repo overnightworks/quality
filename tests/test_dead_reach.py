@@ -151,6 +151,13 @@ def reach(spec: str, behaviour: str, text: str, used: tuple[str, ...], expected:
                 def call(self, request):
                     return 1
         """, ("Gate",), [(2, "method call"), (2, "variable request")]),
+        reach("DEAD-16", "a single or a leading double underscore alone is no dunder", """
+            def _helper():
+                return 1
+
+            def __mangled():
+                return 1
+        """, (), [(1, "function _helper"), (4, "function __mangled")]),
         reach("DEAD-16", "a dunder function is reached", """
             def __getattr__(name):
                 return name
@@ -329,5 +336,5 @@ def test_a_member_of_a_protocol_is_reached_when_its_class_is(used, expected):
 def test_an_item_whose_definition_the_table_cannot_find_is_not_reached():
     """DEAD-5: an item vulture reports at a line no definition of its name stands on stays a finding."""
     tree = ast.parse("def orphan():\n    return 1\n")
-    table = Reach({APP: tree}, {APP: "shop.app"}, (), frozenset())
+    table = Reach({APP: tree}, {APP: "shop.app"}, (), (), frozenset())
     assert (table.reached(APP, DeadKind.FUNCTION, "orphan", 1), table.reached(APP, DeadKind.FUNCTION, "orphan", 9)) == (False, False)

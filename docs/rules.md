@@ -1311,11 +1311,41 @@ It applies these rules:
   - DEAD-15: An attribute assigned on an object other than `self` or `cls` is reached, in a tuple target too.
   - DEAD-16: A dunder name is reached, and so is every parameter of a dunder method.
   - DEAD-17: A parameter of a function whose body holds only a docstring, `...` or `pass` is reached: such a stub's signature names what its implementations take.
-  - DEAD-18: A finding stands at `path:line` as `dead`, its fact the kind and the name (`function call_offer_of`); its fix: delete it or use it from production code.
+  - DEAD-18: A finding stands at `path:line` as `dead`, its fact the kind and the name (`function call_offer_of`); its fix: delete it or use it from production code, or for a name an allowance can name, declare its reach in `quality/config.toml`.
   - DEAD-19: Findings print sorted by path, line and name, and a clean `code` row counts the rule.
   - DEAD-20: A production file Python cannot decode or parse, or one nested too deeply for the walk, makes the `code` row `not checked` with its reason (exit `2`).
   - DEAD-21: No switch, baseline, marker or setting of the repository turns the rule off or holds a count.
+  - DEAD-22: A `[[dead.library]]` entry has exactly `module`, `reason`, `item` and `date`; `module` is a dotted module of the repository (PRIVATE-3) and covers its submodules.
+  - DEAD-23: In a declared library every module-level name and class member whose own name is public is reached, and so is an import its module's `__all__` lists; parameters, locals, other imports and unreachable lines stay judged.
+  - DEAD-24: A `[[dead.allow]]` entry has exactly `path`, `name`, `count`, `reached_by`, `item` and `date`; `path` is a tracked production `.py` file, and `name` a name it defines at top level or `Class.member`.
+  - DEAD-25: An allowance naming a class covers the variables and attributes of that class and its subclasses in the repository; one naming another definition covers exactly that definition, and its `count` is `1`.
+  - DEAD-26: When the findings an allowance covers number `count`, each is cleared and stands as an `allowed` note, `<name> · <reached_by>`, on its line; when they number more, none is cleared, and each fix names `count`.
+  - DEAD-27: Fewer but at least one: they are cleared, and the entry is a `can fall` finding at `quality/config.toml`, with the fix to lower `count` to the number found.
+  - DEAD-28: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it, so an allowance ends only when its names are deleted or production code uses them.
+  - DEAD-29: A declared library stands as one `allowed` note, `library · <reason>`, at its module's path, whether or not it clears a finding.
+  - DEAD-30: A malformed entry, an unknown or missing key, a `count` below `1`, a `module` the repository lacks, and a second entry for one `path` and `name` or one `module` are exit `2`, naming the entry by position.
+  - DEAD-31: `quality check` reads the `[dead]` table as its own, so a refused table refuses only `dead-code`; the verdict and the door read it with the whole config.
   - DEAD-32: A member of a class that names `Protocol` among its bases, and every parameter of its methods, is reached when that class is reached.
+
+  A declared library and an allowance, as `quality/config.toml` holds them; the `path` of an allowance is a full tracked path:
+
+  ```toml
+  [[dead.library]]
+  module = "shop.contract"
+  reason = "the storefront imports its public names"
+  item = "overnightworks/shop#43"
+  date = 2026-12-07
+
+  [[dead.allow]]
+  path = "src/shop/orders.py"
+  name = "Order"
+  count = 3
+  reached_by = "asdict(order) in the export job"
+  item = "overnightworks/shop#42"
+  date = 2026-12-07
+  ```
+
+  A new entry and a higher `count` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-100 to VERDICT-103).
 
   Ruled by the operator: code reached only by tests is dead; reachability counts from real entry points.
 

@@ -12,6 +12,7 @@ from functools import cached_property
 from quality import layout, naming, python_imports, python_scopes
 
 SELF_NAMES = ("self", "cls")
+ALL_NAME = "__all__"
 TYPING_MODULES = ("typing", "typing_extensions")
 # The bases a class may name without a framework reading its members: `object`, the abstract and structural bases and
 # the `enum` module's classes (a prefix, below); built-in exceptions are read from `builtins`.
@@ -117,6 +118,7 @@ class _Module:
     bindings: Mapping[str, str]
     classes: Mapping[str, ast.ClassDef]
     top_level_names: frozenset[str]
+    exports: frozenset[str]
 
     def qualified(self, dotted: str) -> str:
         """`dotted` with its first component replaced by what an import binds it to."""
@@ -144,7 +146,24 @@ def _module_of(path: str, name: str | None, tree: ast.Module) -> _Module:
     bindings = python_imports.bindings(python_imports.tree_statements(tree), layout.package_of(path, name))
     classes = {node.name: node for node in python_scopes.scope_nodes(tree.body) if isinstance(node, ast.ClassDef)}
     assigned = {target.id for node in tree.body for target in _targets(node)}
-    return _Module(path, name, tree, bindings, classes, frozenset(assigned))
+    return _Module(path, name, tree, bindings, classes, frozenset(assigned), frozenset(_exports(tree)))
+
+
+def _exports(tree: ast.Module) -> Iterator[str]:
+    """The names the module lists in `__all__`, whether it assigns, annotates or extends the list."""
+    for statement in tree.body:
+        listed = _listed_in_all(statement)
+        if isinstance(listed, ast.List | ast.Tuple):
+            yield from (element.value for element in listed.elts if isinstance(element, ast.Constant) and isinstance(element.value, str))
+
+
+def _listed_in_all(statement: ast.stmt) -> ast.expr | None:
+    """The value a top-level statement gives `__all__`, None for any other statement."""
+    if isinstance(statement, ast.Assign) and any(isinstance(target, ast.Name) and target.id == ALL_NAME for target in statement.targets):
+        return statement.value
+    if isinstance(statement, ast.AnnAssign | ast.AugAssign) and isinstance(statement.target, ast.Name) and statement.target.id == ALL_NAME:
+        return statement.value
+    return None
 
 
 def _targets(statement: ast.stmt) -> Iterator[ast.Name]:
@@ -219,30 +238,63 @@ def _is_stub(function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | Non
     )
 
 
+@dataclass(frozen=True)
+class Allowable:
+    """What an allowance can name a definition by: `name`, its top-level name or `Class.member`, and `classes`, the
+    `(path, name)` of each top-level class an entry may name to cover it as a variable or attribute of that class or of a
+    base the repository defines."""
+
+    name: str
+    classes: frozenset[tuple[str, str]]
+
+
 class Reach:
     """The reaches over the production trees of one repository: `trees` by path, `names` the dotted module of each tracked
-    file, `scripts` the targets of its `[project.scripts]` and `unused_classes` the `(path, line)` of each class vulture
-    reports."""
+    file, `scripts` the targets of its `[project.scripts]`, `libraries` the dotted modules declared as libraries and
+    `unused_classes` the `(path, line)` of each class vulture reports."""
 
     def __init__(
         self,
         trees: Mapping[str, ast.Module],
         names: Mapping[str, str],
         scripts: Collection[naming.Target],
+        libraries: Collection[str],
         unused_classes: Collection[tuple[str, int]],
     ) -> None:
         self._modules = {path: _module_of(path, names.get(path), tree) for path, tree in trees.items()}
         self._named = {module.name: module for module in self._modules.values() if module.name is not None}
         self._roots = frozenset(name.partition(".")[0] for name in names.values())
         self._scripts = frozenset(scripts)
+        self._libraries = frozenset(libraries)
         self._unused_classes = frozenset(unused_classes)
         self._sites = {(site.module.path, site.group, site.name, site.line): site for module in self._modules.values() for site in _sites(module)}
 
     def reached(self, path: str, kind: DeadKind, name: str, line: int) -> bool:
         """Whether a reach clears the definition vulture reports; one the table cannot find is not."""
-        group = GROUP_OF_KIND.get(kind)
-        site = self._sites.get((path, group, name, line))
+        site = self._site(path, kind, name, line)
         return site is not None and any(reaches(site, self) for reaches in CASES.values())
+
+    def allowable(self, path: str, kind: DeadKind, name: str, line: int) -> Allowable | None:
+        """How an allowance names the definition vulture reports, None for a parameter, a local and a line the table cannot find."""
+        site = self._site(path, kind, name, line)
+        if site is None or site.function is not None:
+            return None
+        if site.owner is None:
+            return Allowable(site.name, frozenset()) if site.scope.level is _Level.MODULE else None
+        if not self._is_top_level(site.owner):
+            return None
+        fields = site.group in (_Group.VARIABLE, _Group.ATTRIBUTE)
+        classes = frozenset((self._holders[member].path, member.name) for member in self._lineage(site.owner) if self._is_top_level(member))
+        return Allowable(f"{site.owner.name}.{site.name}", classes if fields else frozenset())
+
+    def in_library(self, module: _Module) -> bool:
+        return module.name is not None and any(module.name == library or module.name.startswith(f"{library}.") for library in self._libraries)
+
+    def _site(self, path: str, kind: DeadKind, name: str, line: int) -> Site | None:
+        return self._sites.get((path, GROUP_OF_KIND.get(kind), name, line))
+
+    def _is_top_level(self, owner: ast.ClassDef) -> bool:
+        return self._holders[owner].classes.get(owner.name) is owner
 
     def names_protocol(self, owner: ast.ClassDef) -> bool:
         return any(base.qualified in PROTOCOLS for base in self._direct_bases(owner))
@@ -405,6 +457,15 @@ def _protocol_member(site: Site, reach: Reach) -> bool:
     return site.owner is not None and reach.names_protocol(site.owner) and not reach.reported(site.owner)
 
 
+def _library_name(site: Site, reach: Reach) -> bool:
+    """A public module-level name or class member of a declared library, and an import its module lists in `__all__`."""
+    if not reach.in_library(site.module) or site.name.startswith("_"):
+        return False
+    if site.group is _Group.IMPORT:
+        return site.scope.level is _Level.MODULE and site.name in site.module.exports
+    return site.function is None and (site.scope.level is _Level.MODULE or site.owner is not None)
+
+
 def _registering_decorator(site: Site, _reach: Reach) -> bool:
     node = site.node
     if site.group is not _Group.FUNCTION or not isinstance(node, FUNCTIONS):
@@ -448,5 +509,6 @@ CASES: Mapping[str, Callable[[Site, Reach], bool]] = {
     "DEAD-15": _other_object_attribute,
     "DEAD-16": _dunder,
     "DEAD-17": _stub_parameter,
+    "DEAD-23": _library_name,
     "DEAD-32": _protocol_member,
 }

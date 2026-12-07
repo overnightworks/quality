@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from pathlib import PurePosixPath
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from quality import config_entries
@@ -27,6 +28,11 @@ PYTHON_ALLOWANCE_HEADING = "[[python.allow]]"
 COMPOSE_ALLOWANCE_HEADING = "[[compose.allow]]"
 WORKFLOW_ALLOWANCE_HEADING = "[[workflow.allow]]"
 MARKER_ALLOWANCE_HEADING = "[[marker.allow]]"
+DEAD_ALLOWANCE_HEADING = "[[dead.allow]]"
+DEAD_LIBRARY_HEADING = "[[dead.library]]"
+DEAD_ALLOWANCE_KEYS = {"path", "name", "count", "reached_by", "item", "date"}
+DEAD_LIBRARY_KEYS = {"module", "reason", "item", "date"}
+DOTTED_NAME = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)*")
 PROGRAM_OWNER_HEADING = "[[program.owner]]"
 PROGRAM_OWNER_KEYS = {"program", "reason"}
 PROGRAM_OWNER_PATH_KEYS = ("output", "process")
@@ -79,6 +85,22 @@ MARKER_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     'item = "overnightworks/quality#768"',
     "date = 2026-11-11",
     'reason = "the advisory server states only md5"',
+)
+DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
+    DEAD_ALLOWANCE_HEADING,
+    'path = "src/shop/orders.py"',
+    'name = "Order"',
+    "count = 3",
+    'reached_by = "asdict(order) in the export job"',
+    'item = "overnightworks/shop#42"',
+    "date = 2026-12-07",
+)
+DEAD_LIBRARY_EXAMPLE: config_entries.ExampleLines = (
+    DEAD_LIBRARY_HEADING,
+    'module = "shop.contract"',
+    'reason = "the storefront imports its public names"',
+    'item = "overnightworks/shop#43"',
+    "date = 2026-12-07",
 )
 PROGRAM_OWNER_EXAMPLE: config_entries.ExampleLines = (
     PROGRAM_OWNER_HEADING,
@@ -186,6 +208,52 @@ class MarkerAllowance:
 
     def ran_out(self, today: datetime.date) -> bool:
         return config_entries.ran_out(self.until, today)
+
+
+@dataclass(frozen=True)
+class DeadAllowance:
+    """`count` findings of the dead-code rule that the definition `name` of the file `path` covers, cleared by the ruling of
+    `item` on `date` because `reached_by` reads them; `position` is the entry's place in the config.
+
+    `name` is a top-level name of the file or `Class.member`; a top-level class covers the variables and attributes of that
+    class and of its subclasses in the repository."""
+
+    position: int
+    path: str
+    name: str
+    count: int
+    reached_by: str
+    item: str
+    date: datetime.date
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """One allowance per file and name."""
+        return self.path, self.name
+
+    @property
+    def reason(self) -> str:
+        """Why the entry is let in: what reads the names."""
+        return self.reached_by
+
+
+@dataclass(frozen=True)
+class DeadLibrary:
+    """A module of the repository, with its submodules, that other repositories import: its public names stand reached, by
+    the ruling of `item` on `date`; `position` is the entry's place in the config."""
+
+    position: int
+    module: str
+    reason: str
+    item: str
+    date: datetime.date
+
+
+class DeadTable(NamedTuple):
+    """What `[dead]` declares: the allowances and the libraries."""
+
+    allowances: tuple[DeadAllowance, ...]
+    libraries: tuple[DeadLibrary, ...]
 
 
 @dataclass(frozen=True)
@@ -411,6 +479,46 @@ def marker_allowances(marker: dict) -> tuple[MarkerAllowance, ...]:
         lambda allowance: f"allows {allowance.tool} {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; "
         "one entry per file, tool and rule",
     )
+
+
+def _read_dead_allowance(entry: object, position: int) -> DeadAllowance:
+    refuse = config_entries.entry_refusal(DEAD_ALLOWANCE_HEADING, position, DEAD_ALLOWANCE_EXAMPLE)
+    if not isinstance(entry, dict) or set(entry) != DEAD_ALLOWANCE_KEYS:
+        raise refuse("exactly a path, a name, a count, a reached_by, an item and a date")
+    path, name, count = entry["path"], entry["name"], entry["count"]
+    if not (is_exact_file_path(path) and path.endswith(".py")):
+        raise refuse("path as the exact tracked path of one .py file: no folder, pattern, .. or absolute path")
+    if not (isinstance(name, str) and DOTTED_NAME.fullmatch(name) and name.count(".") <= 1):
+        raise refuse("name as a top-level name of that file or Class.member")
+    if not (isinstance(count, int) and not isinstance(count, bool) and count >= 1):
+        raise refuse("count as a whole number of at least 1")
+    if not config_entries.is_one_line_text(entry["reached_by"]):
+        raise refuse("reached_by as a non-empty one-line text naming what reads the names")
+    config_entries.refuse_unless_ruling(refuse, entry["item"], entry["date"])
+    return DeadAllowance(position, path, name, count, entry["reached_by"], entry["item"], entry["date"])
+
+
+def _read_dead_library(entry: object, position: int) -> DeadLibrary:
+    refuse = config_entries.entry_refusal(DEAD_LIBRARY_HEADING, position, DEAD_LIBRARY_EXAMPLE)
+    if not isinstance(entry, dict) or set(entry) != DEAD_LIBRARY_KEYS:
+        raise refuse("exactly a module, a reason, an item and a date")
+    if not (isinstance(entry["module"], str) and DOTTED_NAME.fullmatch(entry["module"])):
+        raise refuse("module as the dotted name of a module of the repository")
+    config_entries.refuse_unless_ruled(refuse, entry["item"], entry["date"], entry["reason"])
+    return DeadLibrary(position, entry["module"], entry["reason"], entry["item"], entry["date"])
+
+
+def dead_table(dead: dict) -> DeadTable:
+    allowances = config_entries.unique_entries(
+        dead, "allow", DEAD_ALLOWANCE_HEADING, DEAD_ALLOWANCE_EXAMPLE, _read_dead_allowance, lambda allowance: allowance.key,
+        lambda allowance: f"entry {allowance.position} declares name = {config_entries.toml_string(allowance.name)} of "
+        f"path = {config_entries.toml_string(allowance.path)} twice; one entry per path and name",
+    )
+    libraries = config_entries.unique_entries(
+        dead, "library", DEAD_LIBRARY_HEADING, DEAD_LIBRARY_EXAMPLE, _read_dead_library, lambda library: library.module,
+        lambda library: f"entry {library.position} declares module = {config_entries.toml_string(library.module)} twice; one entry per module",
+    )
+    return DeadTable(allowances, libraries)
 
 
 def _read_program_owner(entry: object, position: int) -> ProgramOwner:
