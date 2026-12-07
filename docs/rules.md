@@ -528,6 +528,32 @@ It applies these rules:
   - ADAPTERIMPORT-37: The fact says `directly` beside the modules that carried the red only where a name of the statement is or lies inside the forbidden module.
   - ADAPTERIMPORT-18: A core test, or a support module one imports, that does not parse makes the `imports` row
     `✗ not checked` with the reason (exit `2`).
+  - ADAPTERIMPORT-40: A test module's fixture scope is the fixtures its own file defines and those of every tracked `conftest.py`
+    in its directory and each ancestor up to the repository root.
+  - ADAPTERIMPORT-41: A `pytest_plugins` of the module or of such a conftest adds the modules it names, resolved as support
+    modules resolve, to that scope.
+  - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item: the nearest definition wins, the fixtures of
+    the test's class and of the base classes the module defines first, then those of its enclosing classes, then the module's
+    own, then the nearest conftest, then plugins.
+  - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
+  - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter of any function, in `usefixtures`, in the argnames of a
+    `parametrize` call, or as a `request.getfixturevalue` string literal.
+  - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
+    and every autouse fixture in scope is used, each resolved for the test item as ADAPTERIMPORT-42 says.
+  - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
+    test item.
+  - ADAPTERIMPORT-47: A fixture's reach is the import statements of its defining file that its body, its decorators and the
+    module-level functions, classes and assignments they name depend on, at any depth.
+  - ADAPTERIMPORT-48: Each is judged as ADAPTERIMPORT-9 to 15 judge a statement, through the support follow and the one reach; a
+    fixture the module defines itself adds nothing beyond the module's own imports.
+  - ADAPTERIMPORT-49: Not counted, by design: a conftest's or plugin's module-level imports that no used fixture depends on, its
+    hooks, and its load-time code; ADAPTERIMPORT-8 stays, so a `conftest.py` is no test module.
+  - ADAPTERIMPORT-50: A core test that uses a fixture whose reach is red is an `adapter import` finding at the line where the
+    module names the fixture, or without a line for an autouse fixture.
+  - ADAPTERIMPORT-51: Its fact names each forbidden module as ADAPTERIMPORT-16 does, with `through fixture <name> in <defining
+    file>`.
+  - ADAPTERIMPORT-52: An `imports_adapter` mark on such a module exempts it and counts toward its directory, and is not `unused`.
+  - ADAPTERIMPORT-53: A conftest or plugin module Python cannot parse refuses the rules that judge the test modules it applies to.
   - ADAPTERIMPORT-19: A `[[layout.allow]]` entry naming the rule is refused
     like any rule outside the layout rules.
 
@@ -601,34 +627,8 @@ It applies these rules:
   - ADAPTERIMPORT-30: The verdict and the door hold the head's table against the base's as "The baseline only falls" says, and a quality older
     than the release that knows the table is exit `2` on it, as for every unknown table.
 
-  - ADAPTERIMPORT-40: A test module's fixture scope is the fixtures its own file defines and those of every tracked `conftest.py`
-    in its directory and each ancestor up to the repository root.
-  - ADAPTERIMPORT-41: A `pytest_plugins` of the module or of such a conftest adds the modules it names, resolved as support
-    modules resolve, to that scope.
-  - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item: the nearest definition wins, the module's
-    own first, then the nearest conftest, then plugins.
-  - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
-  - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter of any function, in `usefixtures`, in the argnames of a
-    `parametrize` call, or as a `request.getfixturevalue` string literal.
-  - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
-    and every autouse fixture in scope is used.
-  - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
-    test item.
-  - ADAPTERIMPORT-47: A fixture's reach is the import statements of its defining file that its body, its decorators and the
-    module-level functions, classes and assignments they name depend on, at any depth.
-  - ADAPTERIMPORT-48: Each is judged as ADAPTERIMPORT-9 to 15 judge a statement, through the support follow and the one reach; a
-    fixture the module defines itself adds nothing beyond the module's own imports.
-  - ADAPTERIMPORT-49: Not counted, by design: a conftest's or plugin's module-level imports that no used fixture depends on, its
-    hooks, and its load-time code; ADAPTERIMPORT-8 stays, so a `conftest.py` is no test module.
-  - ADAPTERIMPORT-50: A core test that uses a fixture whose reach is red is an `adapter import` finding at the line where the
-    module names the fixture, or without a line for an autouse fixture.
-  - ADAPTERIMPORT-51: Its fact names each forbidden module as ADAPTERIMPORT-16 does, with `through fixture <name> in <defining
-    file>`.
-  - ADAPTERIMPORT-52: An `imports_adapter` mark on such a module exempts it and counts toward its directory, and is not `unused`.
-  - ADAPTERIMPORT-53: A conftest or plugin module Python cannot parse refuses the rules that judge the test modules it applies to.
-
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime with no
-  string constant in the module, fixtures a hook adds, a conftest's or plugin's hooks and load-time code,
+  string constant in the module, fixtures a base class imported from another file defines, fixtures a hook adds, a conftest's or plugin's hooks and load-time code,
   string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
   of a forbidden module, the `ignore_imports` of the contract (the raw graph is asked), `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
