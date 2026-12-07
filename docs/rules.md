@@ -1349,15 +1349,18 @@ It applies these rules:
 
   Ruled by the operator: code reached only by tests is dead; reachability counts from real entry points.
 
-  It first ships in the release that names it. Named gaps, waiting for usage evidence:
-  - a serialiser at the call site (`asdict(x)` outside the class, pydantic `from_attributes`) is not followed, as it would need type inference; such fields are read by name in production code, and a class that reflects itself is reached by DEAD-10;
+  Named gaps, waiting for usage evidence:
+  - a serialiser at the call site (`asdict(x)` outside the class, pydantic `from_attributes`) is not followed, as it would need type inference; such fields are read by name in production code or declared under `[[dead.allow]]`, and a class that reflects itself is reached by DEAD-10;
+  - `reached_by` is never re-checked: when a hidden reader goes, an entry keeps clearing the name that is now dead;
+  - a declared library's public name that no consumer uses passes the gate;
   - name matching is global: vulture matches names across the repository, so a dead name shared with another definition's use stays hidden;
   - enum members are reached (DEAD-7) even when only tests name them, and `obj.attr = ...` on the repository's own objects is reached (DEAD-15);
   - members under a framework base, fields and methods both, are reached (DEAD-8), a third-party enum-like base outside the `enum` module included, and a local decorator that wraps rather than registers hides its functions;
   - vulture's own conventions: imports in `__init__.py` and star imports are never reported, `_x` variables, `self`, `object` and dunders are never defined, and `getattr(x, "name")`, `"%(name)s" % locals()` and `MatchClass` keyword attributes count as uses;
   - a production file that names a name keeps it alive, and a module nothing imports is not judged as a whole;
   - names reached only from outside Python (a Dockerfile's `"pkg.app:app"`, `importlib`) or by a computed `getattr` are not seen;
-  - `.pyi` files, notebooks and suffixless scripts are not read.
+  - `.pyi` files, notebooks and suffixless scripts are not read;
+  - a generated module's other members (`message`, `message_of`) in an app that sends no tokens stay judged.
 - The baseline only falls:
   - BASELINE-1: on a pull request `quality verdict` holds the head's `quality/baseline.toml` against the base commit's,
     so growing a function and rewriting the baseline stays red.
