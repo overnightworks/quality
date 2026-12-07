@@ -1,8 +1,0 @@
-claim_id = "8148d13524ed476bb6912191fc2078bb"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "93fa19c11f01d809a691d56d1cd0d2e508404da3"
-branch = "claude/issue-1372-directly-wording"
-scope = ["docs/output.md", "docs/rules.md", "src/quality/adapter_imports.py", "tests/test_adapter_imports.py"]
-opened_commit = "0a04d7e93abfde1a72bf6cb7e370f75584723af9"
-whole_reason = "One printed row form: its spec, sample, code and row test change together."
