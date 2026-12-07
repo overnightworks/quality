@@ -213,7 +213,7 @@ def test_the_extent_is_the_number_of_files_of_the_judged_halves():
     ("source", "reason"),
     [
         ("def (:\n", "src/shop/app.py is not valid Python"),
-        ("x = " + " + ".join(["1"] * 100000) + "\n", "src/shop/app.py is nested too deeply to read"),
+        ("x = " + " + ".join(["1"] * 200_000) + "\n", "src/shop/app.py is nested too deeply to read"),
     ],
     ids=["not Python", "nested too deeply to parse"],
 )
