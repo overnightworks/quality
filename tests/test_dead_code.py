@@ -395,3 +395,9 @@ def test_the_door_prints_what_the_dead_table_clears_as_allowed_rows_and_exits_ze
     assert [(location, row.event, row.fact) for location, row in area_finding_rows(out, Area.CODE)] == []
     assert (code, err) == (0, "")
     assert area_fact(out, Area.CODE).endswith("5 allowed")
+def test_an_allowance_naming_a_class_does_not_clear_the_class_itself_when_it_is_unused():
+    """DEAD-25: `Order` covers the variables and attributes of the class, so the unused class stays a finding."""
+    files = {**SHOP, ORDERS: "class Order:\n    size = 1\n    label = 2\n"}
+    assert places(files, DeadTable((allowance(ORDERS, "Order", count=2),), ())) == [(ORDERS, 1, "class Order")]
+
+

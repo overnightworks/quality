@@ -275,12 +275,13 @@ class Reach:
         return site is not None and any(reaches(site, self) for reaches in CASES.values())
 
     def allowable(self, path: str, kind: DeadKind, name: str, line: int) -> Allowable | None:
-        """How an allowance names the definition vulture reports, None for a parameter, a local and a line the table cannot find."""
+        """How an allowance names the definition vulture reports, None for a parameter, a local, a top-level class (an entry
+        naming it covers its fields, not the class) and a line the table cannot find."""
         site = self._site(path, kind, name, line)
         if site is None or site.function is not None:
             return None
         if site.owner is None:
-            return Allowable(site.name, frozenset()) if site.scope.level is _Level.MODULE else None
+            return Allowable(site.name, frozenset()) if site.scope.level is _Level.MODULE and site.group is not _Group.CLASS else None
         if not self._is_top_level(site.owner):
             return None
         fields = site.group in (_Group.VARIABLE, _Group.ATTRIBUTE)
