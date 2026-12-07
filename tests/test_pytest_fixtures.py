@@ -77,6 +77,11 @@ NAMED = [
         [], id="a class gets the fixtures of a base class through another",
     ),
     pytest.param(
+        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def store(self): ...\n\n\n"
+        "class TestB(Base):\n    @pytest.fixture\n    def store(self, store): ...\n\n    def test_b(self, store): ...\n",
+        [(11, ["store in tests/conftest.py"])], id="a class fixture that asks for its own name skips the base class fixture it overrides",
+    ),
+    pytest.param(
         "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def other(self, store): ...\n\n    def test_a(self, other): ...\n",
         [(6, ["store in tests/conftest.py"])], id="a fixture of the class asks for a conftest fixture",
     ),

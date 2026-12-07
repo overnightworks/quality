@@ -60,9 +60,9 @@ def plugin_names(tree: ast.Module) -> list[str]:
 
 def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[Source]) -> list[Usage]:
     """The fixtures `module` uses that another file defines, as pytest resolves each name for the module's tests: the
-    fixtures of the test's class and of the base classes the module defines first, then those of its enclosing classes, then
-    the module's own, then each of `outward` (the conftests, nearest first), then `plugins`. A fixture that asks for its own
-    name gets the next definition outward. A test uses the fixtures it names, every autouse fixture in scope, the fixtures
+    fixtures of the test's class, which holds those of the base classes the module defines in method resolution order, first,
+    then those of its enclosing classes, then the module's own, then each of `outward` (the conftests, nearest first), then
+    `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the fixtures it names, every autouse fixture in scope, the fixtures
     its module's `pytestmark` names, and each fixture those ask for. Autouse fixtures and `pytestmark` apply to the scopes
     that hold a test, the module's own where none does, each resolved against its own layers."""
     own = _defined(module, module.tree)
@@ -74,7 +74,7 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     testing = {id(scope) for scope in scopes if any(_is_test(node) for node in scope.nodes)} or {id(scopes[0])}
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
-        layers = [*(_defined(module, owner) for owner in scope.classes), own, *outer]
+        layers = [*(_inherited(module, resolution) for resolution in scope.classes), own, *outer]
         named = _local_requests(scope, everywhere)
         if id(scope) in testing:
             for name, line in _module_wide_requests(layers, marked).items():
@@ -87,37 +87,43 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
 
 
 class _Scope(NamedTuple):
-    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them:
-    each class with the base classes the module defines, nearest first."""
+    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them,
+    nearest first, each as its method resolution order over the classes the module defines."""
 
-    classes: tuple[ast.ClassDef, ...]
+    classes: tuple[tuple[ast.ClassDef, ...], ...]
     nodes: list[ast.AST]
 
 
 def _scopes(tree: ast.Module, skipped: Sequence[ast.stmt]) -> list[_Scope]:
     """The module's own nodes and, for each class that defines or inherits a fixture, the nodes inside it; `skipped`
     statements belong to none."""
-    lineages = _lineages(tree)
+    resolutions = _resolutions(tree)
     scopes = [_Scope((), [])]
     pending: list[tuple[ast.AST, _Scope]] = [(tree, scopes[0])]
     while pending:
         node, scope = pending.pop()
-        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for owner in lineages[node] for member in owner.body):
-            scope = _Scope((*lineages[node], *scope.classes), [])
+        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for owner in resolutions[node] for member in owner.body):
+            scope = _Scope((resolutions[node], *scope.classes), [])
             scopes.append(scope)
         scope.nodes.append(node)
         pending.extend((child, scope) for child in ast.iter_child_nodes(node) if not any(child is statement for statement in skipped))
     return scopes
 
 
-def _lineages(tree: ast.Module) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
-    """Each class of the module with the classes it inherits from that the module defines before it, nearest first, each once."""
+def _resolutions(tree: ast.Module) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
+    """Each class of the module with the classes it inherits from that the module defines, in method resolution order: each
+    class after every class that derives from it, which keeping the last of its places in the bases' orders gives."""
     named: dict[str, tuple[ast.ClassDef, ...]] = {}
-    lineages = {}
+    resolutions = {}
     for node in sorted((node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)), key=lambda node: node.lineno):
-        inherited = (named[base.id] for base in node.bases if isinstance(base, ast.Name) and base.id in named)
-        lineages[node] = named[node.name] = (node, *dict.fromkeys(owner for lineage in inherited for owner in lineage))
-    return lineages
+        inherited = [owner for base in node.bases if isinstance(base, ast.Name) and base.id in named for owner in named[base.id]]
+        resolutions[node] = named[node.name] = (node, *reversed(dict.fromkeys(reversed(inherited))))
+    return resolutions
+
+
+def _inherited(source: Source, resolution: Sequence[ast.ClassDef]) -> dict[str, Fixture]:
+    """The fixtures a class gets: those of its bases in reverse resolution order, each overridden by the nearer, its own last."""
+    return {name: fixture for owner in reversed(resolution) for name, fixture in _defined(source, owner).items()}
 
 
 def _module_marks(tree: ast.Module) -> list[ast.stmt]:
