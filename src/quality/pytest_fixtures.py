@@ -71,15 +71,14 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     marks = _module_marks(module.tree)
     marked = _requested(_walked(marks), [], everywhere)
     scopes = _scopes(module.tree, marks)
-    testing = [scope for scope in scopes if any(_is_test(node) for node in scope.nodes)] or scopes[:1]
+    testing = {id(scope) for scope in scopes if any(_is_test(node) for node in scope.nodes)} or {id(scopes[0])}
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
         layers = [*(_defined(module, owner) for owner in scope.classes), own, *outer]
-        functions = [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
-        named: dict[str, int | None] = {**_requested(scope.nodes, functions, everywhere)}
-        if any(scope is held for held in testing):
-            named.update((name, min(filter(None, (named.get(name), line)))) for name, line in marked.items())
-            named.update((name, named.get(name)) for layer in layers for name, fixture in layer.items() if fixture.autouse)
+        named = _local_requests(scope, everywhere)
+        if id(scope) in testing:
+            for name, line in _module_wide_requests(layers, marked).items():
+                named[name] = min(filter(None, (named.get(name), line)), default=None)
         for name in sorted(named):
             found = _resolve(layers, name, 0)
             if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found)):
@@ -128,6 +127,17 @@ def _module_marks(tree: ast.Module) -> list[ast.stmt]:
 
 def _is_test(node: ast.AST) -> bool:
     return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(TEST_PREFIX)
+
+
+def _local_requests(scope: _Scope, everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
+    """The fixture names the parameters and calls of a scope's nodes ask for, each with its first line."""
+    functions = [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    return {**_requested(scope.nodes, functions, everywhere)}
+
+
+def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
+    """The names every test of a scope uses: the autouse fixtures of its layers, with no line, and those the module's `pytestmark` names."""
+    return {**{name: None for layer in layers for name, fixture in layer.items() if fixture.autouse}, **marked}
 
 
 def _resolve(layers: Sequence[dict[str, Fixture]], name: str, start: int) -> tuple[int, Fixture] | None:

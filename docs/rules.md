@@ -532,9 +532,8 @@ It applies these rules:
     in its directory and each ancestor up to the repository root.
   - ADAPTERIMPORT-41: A `pytest_plugins` of the module or of such a conftest adds the modules it names, resolved as support
     modules resolve, to that scope.
-  - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item: the nearest definition wins, the fixtures of
-    the test's class and of the base classes the module defines first, then those of its enclosing classes, then the module's
-    own, then the nearest conftest, then plugins.
+  - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item, the nearest definition winning: the test's
+    class and the base classes the module defines, its enclosing classes, the module, the nearest conftest, then plugins.
   - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
   - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter of any function, in `usefixtures`, in the argnames of a
     `parametrize` call, or as a `request.getfixturevalue` string literal.
