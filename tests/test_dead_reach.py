@@ -162,7 +162,7 @@ def reach(spec: str, behaviour: str, text: str, used: tuple[str, ...], expected:
             def __getattr__(name):
                 return name
         """, (), []),
-        reach("DEAD-16", "a name of two double underscores is a dunder, as PRIVATE-2 reads it", """
+        reach("DEAD-16", "a name of only a double underscore is a dunder, as PRIVATE-2 reads it", """
             def __():
                 return 1
         """, (), []),
