@@ -1,8 +1,0 @@
-claim_id = "8d2133688cfa4d5f8dcffb655d4890c2"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "6b2f5fa00c9c7cf89cfb04c04604d43a4bf6ac83"
-branch = "claude/issue-1364-reach-refined-graph"
-scope = ["docs/rules.md", "src/quality/adapter_imports.py", "src/quality/architecture.py", "tests/test_adapter_imports.py"]
-opened_commit = "486f89485e6c313252670b8d4e93799d9c5d8e7d"
-whole_reason = "One defect: the reach and the contract check must share one refined graph; spec, two modules and their test move together."
