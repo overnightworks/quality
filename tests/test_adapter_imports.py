@@ -787,7 +787,7 @@ def both_rules(build_repo, conftests, core, other, held=None):
 
 @pytest.mark.parametrize(("conftests", "core", "other", "adapter", "unmarked"), FIXTURE_ROWS)
 def test_a_used_fixture_carries_its_reach_into_both_rules(build_repo, conftests, core, other, adapter, unmarked):
-    """ADAPTERIMPORT-41, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
+    """ADAPTERIMPORT-41, ADAPTERIMPORT-42, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
     assert both_rules(build_repo, conftests, core, other) == (adapter, unmarked)
 
 

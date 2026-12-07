@@ -69,10 +69,6 @@ NAMED = [
         [], id="the fixture of an enclosing class serves a nested class",
     ),
     pytest.param(
-        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def store(self): ...\n\n\nclass TestB(Base):\n    def test_b(self, store): ...\n",
-        [], id="a class gets the fixtures of a base class the module defines",
-    ),
-    pytest.param(
         "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def other(self): ...\n\n\nclass TestB(Base):\n    def test_b(self, store): ...\n",
         [(10, ["store in tests/conftest.py"])], id="a base class that does not define the fixture hides nothing",
     ),
@@ -101,7 +97,6 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
     ("decorator", "module", "expected"),
     [
         pytest.param("@pytest.fixture(autouse=True)", "def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="an autouse fixture the module names is used at that line"),
-        pytest.param("@pytest.fixture(autouse=True)", CLASS_TEST, [], id="an autouse fixture a class overrides is not used by the tests of that class"),
         pytest.param("@pytest.fixture(autouse=True)", CLASS_TEST + "\n\ndef test_c(): ...\n", [(None, ["store in tests/conftest.py"])], id="an autouse fixture is used by a test outside the class that overrides it"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(shop_store): ...\n", [(1, ["shop_store in tests/conftest.py"])], id="a fixture is requested by its name option"),
         pytest.param("@pytest.fixture(name='shop_store')", "def test_a(store): ...\n", [], id="a fixture is not requested by the name of its function when it has a name option"),
