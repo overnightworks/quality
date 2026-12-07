@@ -368,7 +368,7 @@ entries, which are read by identity only.
   is added. The listing is read only when the head holds an entry whose identity the base lacks, so a run with no added
   entry reads and fetches nothing more than before.
 - A baseline loosening (`size baseline raises …`, `clone baseline adds …`, `job limit baseline raises …`, and `adapter import baseline raises <directory> <from> -> <to>`, `adapter import baseline adds
-  <directory> <count>` or `adapter import baseline removed`, and `test twin baseline raises <file> <twins or helpers> <from> -> <to>`,
+  <directory> <count>`, and `test twin baseline raises <file> <twins or helpers> <from> -> <to>`,
   `test twin baseline adds <file> <twins or helpers> <count>` or `test twin baseline removed`, see "The baseline only falls" in [rules](rules.md)) is declared
   by a `[[gate.loosened]]` entry with the printed text as `what`, like a removed mandatory job.
 - Ruled by the operator: removing, softening or bypassing an import-linter contract declares the same way, with one of these texts as `what`

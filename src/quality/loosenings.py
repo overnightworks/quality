@@ -226,9 +226,9 @@ def _baseline_loosenings(base: Baseline | None, head: Baseline | None, renames: 
     A head entry in a file git renamed is held against the base entry under the old path; it is still named, and
     declared, under its head path.
 
-    A base `[clones]`, `[job_minutes]`, `[adapter_imports]` or `[test_twins]` table is held the same way: the head keeps
-    it, and a base without one lets the head introduce it. The tables are judged apart, so a base without one never skips
-    another. A renamed test module that carries the registered mark at the head moves one adapter import count with it.
+    A base `[clones]`, `[job_minutes]` or `[test_twins]` table is held the same way: the head keeps it, and a base
+    without one lets the head introduce it. A base `[adapter_imports]` table the head drops holds 0 there, which is a fall. The tables are judged
+    apart, so a base without one never skips another. A renamed test module that carries the registered mark at the head moves one adapter import count with it.
     """
     if base is None:
         return []
@@ -245,13 +245,20 @@ def _table_loosenings[Table](
     loosened: Callable[[Table, Table], list[str]],
     base: Baseline,
     head: Baseline,
+    *,
+    when_missing: Table | None = None,
 ) -> list[str]:
-    """One held table: nothing where the base has none, the removal where the head drops it, else what the head loosens."""
+    """One held table: nothing where the base has none, the removal where the head drops it, else what the head loosens.
+
+    A table that holds `when_missing` where it is absent has no removal: the head without it is judged as holding that.
+    """
     base_table, head_table = table(base), table(head)
     if base_table is None:
         return []
     if head_table is None:
-        return [f"{noun} removed"]
+        if when_missing is None:
+            return [f"{noun} removed"]
+        head_table = when_missing
     return [f"{noun} {change}" for change in loosened(base_table, head_table)]
 
 
@@ -273,6 +280,7 @@ _HELD_TABLES: tuple[Callable[[Baseline, Baseline], list[str]], ...] = (
         "adapter import baseline",
         lambda baseline: baseline.adapter_imports,
         lambda base, head: [entry.describe() for entry in raised_adapter_counts(base, head)],
+        when_missing={},
     ),
     partial(
         _table_loosenings,
