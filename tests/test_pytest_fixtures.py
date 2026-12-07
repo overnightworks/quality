@@ -42,7 +42,13 @@ MARKED = CLASS_TEST.replace("\n\n\nclass", "\n\npytestmark = pytest.mark.usefixt
 
 NAMED = [
     pytest.param("class TestA:\n    def test_a(self, store): ...\n", [(2, ["store in tests/conftest.py"])], id="a method parameter"),
-    pytest.param("def helper(store): ...\n", [(1, ["store in tests/conftest.py"])], id="the parameter of any function"),
+    pytest.param("def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="a test function parameter"),
+    pytest.param("def helper(store): ...\n\n\ndef test_a(): ...\n", [], id="a helper function parameter is no request"),
+    pytest.param("class Helper:\n    def build(self, store): ...\n", [], id="a method of a class that is no test class is no request"),
+    pytest.param("def test_a(store=None): ...\n", [], id="a parameter with a default is no request"),
+    pytest.param("def test_a(*, store=None): ...\n", [], id="a keyword-only parameter with a default is no request"),
+    pytest.param("def test_a(*, store): ...\n", [(1, ["store in tests/conftest.py"])], id="a keyword-only parameter without a default is a request"),
+    pytest.param("def test_a(store, /, other=1): ...\n", [(1, ["store in tests/conftest.py"])], id="a positional-only parameter before a default is a request"),
     pytest.param("import pytest\n\n\n@pytest.mark.usefixtures('store')\ndef test_a(): ...\n", [(4, ["store in tests/conftest.py"])], id="usefixtures"),
     pytest.param("import pytest\n\npytestmark = pytest.mark.usefixtures('store')\n", [(3, ["store in tests/conftest.py"])], id="usefixtures on the module"),
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(store): ...\n", [(4, ["store in tests/conftest.py"])], id="the argnames of parametrize"),

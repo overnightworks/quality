@@ -707,6 +707,7 @@ THROUGH_STORE = "imports shop.adapters (through fixture store in tests/conftest.
 UNMARKED_FACT = f"{THROUGH_STORE} \u00b7 module not marked integration"
 MARKED_CORE = FIXTURE_IMPORT + "pytestmark = pytest.mark.imports_adapter\n\n\n" + STORE_TEST
 MARKED_OTHER = FIXTURE_IMPORT + "pytestmark = pytest.mark.integration\n\n\n" + STORE_TEST
+HELPER_STORE = "def describe(store: str) -> str:\n    return store\n\n\ndef test_a():\n    assert describe('x')\n"
 DYNAMIC_TEST = 'def test_a(request, flag):\n    name = "store" if flag else "plain"\n    request.getfixturevalue(name)\n'
 ADAPTER_ROW = FindingEvent.ADAPTER_IMPORT
 
@@ -770,6 +771,10 @@ FIXTURE_ROWS = [
     pytest.param(
         {CONFTEST: ADAPTER_STORE}, CLEAN_TEST, STORE_TEST, [], [(f"{OTHER_TEST}:1", UNMARKED_FACT)],
         id="a non-core module using an adapter fixture without the integration mark is unmarked at its naming line",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, HELPER_STORE, HELPER_STORE, [], [],
+        id="a helper function parameter named like an adapter fixture is no use of it in either kind of module",
     ),
 ]
 

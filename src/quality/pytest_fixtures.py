@@ -149,8 +149,8 @@ def _is_test(node: ast.AST) -> bool:
 
 
 def _local_requests(scope: _Scope, everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
-    """The fixture names the parameters and calls of a scope's nodes ask for, each with its first line."""
-    functions = [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    """The fixture names the parameters of a scope's test functions and fixtures and the calls of its nodes ask for, each with its first line."""
+    functions = [node for node in scope.nodes if _is_test(node) or _is_fixture(node)]
     return _requested(scope.nodes, functions, everywhere)
 
 
@@ -251,11 +251,14 @@ def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function], searched
 
 
 def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` and the calls among `nodes` ask for; where a `getfixturevalue` among
-    `nodes` gets no string constant, every string constant among `searched`."""
+    """The fixture names the parameters of `functions` that have no default and the calls among `nodes` ask for; where a
+    `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
     for function in functions:
         arguments = function.args
-        for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
+        positional = [*arguments.posonlyargs, *arguments.args]
+        required = positional[: len(positional) - len(arguments.defaults)]
+        keyword_only = [argument for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True) if default is None]
+        for argument in (*required, *keyword_only):
             yield argument.arg, argument.lineno
     calls = [node for node in nodes if isinstance(node, ast.Call)]
     for call in calls:

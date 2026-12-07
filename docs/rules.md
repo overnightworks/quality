@@ -535,8 +535,9 @@ It applies these rules:
   - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item, the nearest definition winning: the test's
     class and the base classes the module defines, its enclosing classes, the module, the nearest conftest, then plugins.
   - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
-  - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter of any function, in `usefixtures`, in the argnames of a
-    `parametrize` call, or as a `request.getfixturevalue` string literal.
+  - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter without a default of a test function or a fixture, in
+    `usefixtures`, in the argnames of a `parametrize` call, or as a `request.getfixturevalue` string literal; a parameter of
+    any other function is no use, since pytest injects into tests and fixtures only.
   - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
     and every autouse fixture in scope is used, each resolved for the test item as ADAPTERIMPORT-42 says.
   - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
