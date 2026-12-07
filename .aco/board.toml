@@ -1,4 +1,4 @@
-dependency_paths = ["uv.lock", "pyproject.toml", ".github/workflows/"]
+dependency_paths = ["uv.lock", "pyproject.toml", ".github/workflows/", ".github/actions/"]
 
 [[audit]]
 name = "tests-and-ownership"
