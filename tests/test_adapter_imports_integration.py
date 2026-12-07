@@ -259,6 +259,9 @@ def test_a_module_that_reaches_no_adapter_is_no_finding_marked_or_not(unmarked, 
             {Rule.ADAPTER_IMPORT, Rule.INTEGRATION_MARKER}, id="a support module both rules reach",
         ),
         pytest.param({SUPPORT: BROKEN}, set(), id="a support module nothing imports"),
+        pytest.param({CORE_TEST: TEST_A, NON_CORE: TEST_A, "tests/conftest.py": BROKEN}, {Rule.ADAPTER_IMPORT, Rule.INTEGRATION_MARKER}, id="a conftest above both"),
+        pytest.param({CORE_TEST: TEST_A, NON_CORE: TEST_A, "tests/core/conftest.py": BROKEN}, {Rule.ADAPTER_IMPORT}, id="a conftest above a core test only"),
+        pytest.param({NON_CORE: TEST_A, "tests/core/conftest.py": BROKEN}, set(), id="a conftest above no test"),
     ],
 )
 def test_a_module_that_does_not_parse_refuses_the_rules_it_is_or_is_carried_by_and_only_those(build_repo, tests, refused):

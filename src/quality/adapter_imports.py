@@ -10,12 +10,13 @@ import ast
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import NamedTuple
 
 import grimp
 from importlinter.domain.contract import Contract
 
-from quality import architecture, layout, pytest_marks
+from quality import architecture, layout, pytest_fixtures, pytest_marks, python_imports
 from quality.baseline_file import BASELINE_PATH, FIX_COMMAND, adapter_directory
 from quality.config_allowances import LayoutAllowance
 from quality.output import SEPARATOR, counted
@@ -31,6 +32,7 @@ UNMARKED_FACT = f"module not marked {pytest_marks.INTEGRATION}"
 UNREGISTERED_FACT = f"{pytest_marks.INTEGRATION} is not registered"
 UNUSED_FACT = f"the {pytest_marks.IMPORTS_ADAPTER} mark exempts no adapter import"
 UNUSED_FIX = f"remove the {pytest_marks.IMPORTS_ADAPTER} mark"
+FIXTURE_CARRIER = "fixture"
 UNLISTED_FACT = "{module} reaches no adapter and is neither core nor an adapter"
 UNLISTED_FIX = 'list {module} in source_modules of "{contract}" in {config}, or in forbidden_modules where the core must not import it'
 OVERLAP_FACT = "{adapter} overlaps the core module {core}"
@@ -94,6 +96,9 @@ class _Red(NamedTuple):
 
     adapter: str
     through: tuple[str, ...]
+
+
+type _RedAt = tuple[int | None, set[_Red]]
 
 
 def _reach(split: Split, graph: grimp.ImportGraph) -> dict[str, str]:
@@ -172,6 +177,16 @@ class _Judgement:
             reds |= {red for inner in imports_of(module) for name in inner.names if (red := self.red(name, module))}
         return reds
 
+    def fixture_reds(self, usage: pytest_fixtures.Usage, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
+        """What the import statements each fixture of a usage depends on reach, carried by that fixture."""
+        reds: set[_Red] = set()
+        for fixture in usage.fixtures:
+            carrier = f"{FIXTURE_CARRIER} {fixture.name} in {fixture.path}"
+            for statement in imports_of(fixture.path):
+                if statement.line in fixture.imports:
+                    reds |= {_Red(red.adapter, (*red.through, carrier)) for red in self.reds(statement, imports_of)}
+        return reds
+
 
 @dataclass(frozen=True)
 class Measure:
@@ -192,9 +207,17 @@ class Measure:
 
 
 def candidates(modes: Mapping[str, str]) -> list[str]:
-    """The files the rule reads: the imports of each test and the pytest config files above it."""
+    """The files the rule reads: the imports of each test, the pytest config files above it and the `conftest.py` files above
+    it that git tracks, wherever they lie."""
     tests = layout.test_import_candidates(modes)
-    return [*tests, *sorted({config for test in tests for config in pytest_marks.config_files(test) if config in modes})]
+    configs = {config for test in tests for config in pytest_marks.config_files(test) if config in modes}
+    conftests = {conftest for test in tests for conftest in _conftests_above(test) if conftest in modes and modes[conftest] not in layout.LINK_MODES}
+    return [*tests, *sorted(configs | (conftests - set(tests)))]
+
+
+def _conftests_above(test: str) -> list[str]:
+    """The paths of the `conftest.py` files that apply to a test module, nearest first."""
+    return [str(directory / layout.CONFTEST_FILE) for directory in PurePosixPath(test).parents]
 
 
 def with_marks(renames: Renames, read: Callable[[str], str | None], modules: Collection[str]) -> Renames:
@@ -215,15 +238,15 @@ def with_marks(renames: Renames, read: Callable[[str], str | None], modules: Col
     return Renames(renames.moves, renames.targets, frozenset(marked))
 
 
-def _module_findings(path: str, mark_line: int | None, reds: list[tuple[layout.ModuleImport, set[_Red]]]) -> list[Finding]:
-    """The findings of one module that no registered mark exempts: each red statement, or the unused mark where none is red."""
+def _module_findings(path: str, mark_line: int | None, reds: list[_RedAt]) -> list[Finding]:
+    """The findings of one module that no registered mark exempts: each red statement or fixture, or the unused mark where none is red."""
     if not reds:
         unused = Finding(Rule.ADAPTER_IMPORT, path, mark_line, UNUSED_FACT, UNUSED_FIX, event=FindingEvent.UNUSED)
         return [] if mark_line is None else [unused]
     fix = FIX if mark_line is None else REGISTRATION_FIX
     return [
-        Finding(Rule.ADAPTER_IMPORT, path, statement.line, f"imports {_words(found)}", fix, event=FindingEvent.ADAPTER_IMPORT)
-        for statement, found in reds
+        Finding(Rule.ADAPTER_IMPORT, path, line, f"imports {_words(found)}", fix, event=FindingEvent.ADAPTER_IMPORT)
+        for line, found in reds
     ]
 
 
@@ -246,30 +269,47 @@ def _carried(adapter: str, through: list[tuple[str, ...]]) -> str:
 
 @dataclass
 class _Imports:
-    """The import statements of the test and support modules, each parsed once."""
+    """The import statements of the test, support and conftest modules, each parsed once."""
 
     support: layout.ImportTargets
     contents: Mapping[str, bytes]
     parsed: dict[str, list[layout.ModuleImport]] = field(default_factory=dict)
+    trees: dict[str, pytest_fixtures.Source] = field(default_factory=dict)
 
     def of(self, path: str) -> list[layout.ModuleImport]:
         if path not in self.parsed:
             self.parsed[path] = layout.module_imports(path, self.contents[path], self.support) if path in self.contents else []
         return self.parsed[path]
 
+    def source(self, path: str) -> pytest_fixtures.Source:
+        """The syntax tree of a file the rule holds; `of` refuses a file Python cannot parse, so the parse after it holds."""
+        if path not in self.trees:
+            self.of(path)
+            self.trees[path] = pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
+        return self.trees[path]
+
+    def fixtures(self, path: str) -> list[pytest_fixtures.Usage]:
+        """The fixtures a test module uses that its conftests and plugins define."""
+        module = self.source(path)
+        conftests = [self.source(conftest) for conftest in _conftests_above(path) if conftest in self.contents]
+        names = dict.fromkeys(name for source in (module, *conftests) for name in pytest_fixtures.plugin_names(source.tree))
+        plugins = [self.source(plugin) for name in names for plugin in sorted(self.support.absolute(name)) if plugin in self.contents]
+        return pytest_fixtures.used_fixtures(module, conftests, plugins)
+
 
 def _registers(contents: Mapping[str, bytes], path: str, mark: str) -> bool:
     return pytest_marks.registers(path, mark, lambda name: contents[name].decode("utf-8", "replace") if name in contents else None)
 
 
-def _unmarked_findings(path: str, content: bytes, reds: list[tuple[layout.ModuleImport, set[_Red]]], registered: bool) -> list[Finding]:
+def _unmarked_findings(path: str, content: bytes, reds: list[_RedAt], registered: bool) -> list[Finding]:
     """The finding of an adapter-bound test module whose one direct module-level `pytestmark` binding does not carry the
-    registered `integration` mark, at its first red statement. A module with no red statement is not adapter-bound."""
+    registered `integration` mark, at its first red statement or used fixture, with no line where only autouse fixtures are
+    red. A module with none is not adapter-bound."""
     if not reds or (registered and pytest_marks.INTEGRATION in pytest_marks.module_marks(ast.parse(python_text(content)))):
         return []
     tail, fix = (UNMARKED_FACT, INTEGRATION_FIX) if registered else (UNREGISTERED_FACT, INTEGRATION_REGISTRATION_FIX)
     fact = SEPARATOR.join((f"imports {_words(set().union(*(found for _, found in reds)))}", tail))
-    line = min(statement.line for statement, _ in reds)
+    line = min((line for line, _ in reds if line is not None), default=None)
     return [Finding(Rule.INTEGRATION_MARKER, path, line, fact, fix, event=FindingEvent.UNMARKED)]
 
 
@@ -299,7 +339,7 @@ def measure_adapter_imports(
         rule = Rule.ADAPTER_IMPORT if path in core else Rule.INTEGRATION_MARKER
         line = pytest_marks.imports_adapter_line(contents[path])
         try:
-            reds = [(statement, found) for statement in imports.of(path) if (found := judgement.reds(statement, imports.of))]
+            reds = _reds_of(path, imports, judgement)
         except layout.UnparsableTestModule as error:
             refusals.setdefault(rule, Unparsable(str(error)))
             continue
@@ -311,6 +351,13 @@ def measure_adapter_imports(
             findings.extend(_module_findings(path, line, reds))
     integration = RuleResult(_sorted(unmarked), len(present) - len(core) + len(outside_source), False)
     return Measure(_sorted(findings), counts, len(core), integration, refusals)
+
+
+def _reds_of(path: str, imports: _Imports, judgement: _Judgement) -> list[_RedAt]:
+    """The red import statements of a test module and the red fixtures it uses, each at the line where the module has it."""
+    reds: list[_RedAt] = [(statement.line, found) for statement in imports.of(path) if (found := judgement.reds(statement, imports.of))]
+    reds += [(usage.line, found) for usage in imports.fixtures(path) if (found := judgement.fixture_reds(usage, imports.of))]
+    return reds
 
 
 def _unused_mark_findings(paths: Iterable[str], contents: Mapping[str, bytes]) -> list[Finding]:

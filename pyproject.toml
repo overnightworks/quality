@@ -114,7 +114,7 @@ layers = [
     "twins",
     "naming",
     "adapter_imports",
-    "pytest_marks",
+    "pytest_marks | pytest_fixtures",
     "root_layout",
     "fleet_twins_index",
     "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency",
