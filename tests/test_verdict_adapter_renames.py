@@ -58,6 +58,26 @@ def test_the_verdict_carries_a_count_with_a_renamed_module_that_holds_the_regist
     assert (line is None) == ("adapter import baseline" not in output)
 
 
+MEMBER_OLD, MEMBER_NEW = "packages/client/tests/core/test_config.py", "packages/client/tests/test_config.py"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("member_config", "code", "line"), [
+    pytest.param({}, 0, None, id="a member without a table uses the root's registration"),
+    pytest.param({"packages/client/pyproject.toml": UNREGISTERED}, 1, "adapter import baseline adds packages/client/tests 1",
+                 id="a member table that does not register the mark decides, not the root's"),
+])
+def test_the_verdict_reads_the_registration_from_the_pytest_config_of_a_moved_member_module(capsys, pull_request, member_config, code, line):
+    """ADAPTERIMPORT-38, ADAPTERIMPORT-29: the registration is the nearest pytest config above the moved module."""
+    moved_in_head(
+        pull_request, adapter_table({"packages/client/tests/core": 1}), adapter_table({"packages/client/tests": 1}), MODULE + MARK,
+        old=MEMBER_OLD, new=MEMBER_NEW, base_files={MEMBER_OLD: MODULE},
+        head_files={"pyproject.toml": REGISTERED, "packages/client/pyproject.toml": "", **member_config},
+    )
+    actual, output = verdict_of(pull_request[0], capsys)
+    assert (actual, line is None or line in output) == (code, True)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(("counts", "pyproject", "code", "line"), [
     pytest.param({"tests": 1}, REGISTERED, 0, None, id="the count moves with the module"),

@@ -112,7 +112,7 @@ def _marked_moves(root: Path, tracked: list[str], sources: dict[str, bytes], ren
     def read(path: str) -> str | None:
         return sources[path].decode("utf-8", "replace") if path in sources else checkout.judged(repository.read_text, root, path)
 
-    return adapter_imports.with_marks(renames, read, layout.test_project_files(tracked)).marked_moves()
+    return adapter_imports.with_marks(renames, read, layout.judged_test_modules(tracked)).marked_moves()
 
 
 def _recording(

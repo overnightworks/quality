@@ -107,22 +107,38 @@ def test_a_class_reads_its_pytestmark_only_when_one_direct_binding_holds_it(body
     assert list(marks_by_test(tree)) == [expected]
 
 
+def _table(markers: str) -> str:
+    return f"[tool.pytest.ini_options]\nmarkers = {markers}\n"
+
+
+ADAPTER_MARKER = f'["{IMPORTS_ADAPTER}: reads a service"]'
+ADAPTER_INI = f"[pytest]\nmarkers =\n    unit: fast\n    {IMPORTS_ADAPTER}: reads a service\n"
+TEST = "packages/client/tests/test_db.py"
 REGISTRATIONS = [
-    pytest.param(f'[tool.pytest.ini_options]\nmarkers = ["{IMPORTS_ADAPTER}"]\n', True, id="the name alone"),
-    pytest.param(f'[tool.pytest.ini_options]\nmarkers = ["unit: fast", "{IMPORTS_ADAPTER}: reads a service"]\n', True, id="the name with a description"),
-    pytest.param('[tool.pytest.ini_options]\nmarkers = ["unit: fast"]\n', False, id="another mark"),
-    pytest.param(f'[tool.pytest.ini_options]\nmarkers = ["{IMPORTS_ADAPTER}_more: other"]\n', False, id="a longer name"),
-    pytest.param(f'[tool.pytest.ini_options]\nmarkers = "{IMPORTS_ADAPTER}: one string"\n', False, id="a string where a list is the form"),
-    pytest.param("[tool.pytest.ini_options]\n", False, id="no markers"),
-    pytest.param("[project]\nname = 'shop'\n", False, id="no pytest table"),
-    pytest.param(f'[tool.pytest]\nmarkers = ["{IMPORTS_ADAPTER}"]\n', False, id="pytest's native table is not read"),
-    pytest.param("[tool.pytest.ini_options\n", False, id="a file that is no TOML"),
+    pytest.param({"pyproject.toml": _table(ADAPTER_MARKER)}, True, id="a root table above a member without one"),
+    pytest.param({"pyproject.toml": _table(ADAPTER_MARKER), "packages/client/pyproject.toml": "[project]\nname = 'client'\n"}, True, id="a member file with no pytest table is passed over"),
+    pytest.param({"pyproject.toml": _table(ADAPTER_MARKER), "packages/client/pyproject.toml": _table('["unit"]')}, False, id="the nearest table wins over a root that registers"),
+    pytest.param({"pytest.ini": "[pytest]\nmarkers = unit\n", "pyproject.toml": _table(ADAPTER_MARKER)}, False, id="pytest.ini wins over a pyproject.toml beside it"),
+    pytest.param({"pytest.ini": ADAPTER_INI, "pyproject.toml": _table('["unit"]')}, True, id="pytest.ini registers in its lines"),
+    pytest.param({"pytest.ini": "", "pyproject.toml": _table(ADAPTER_MARKER)}, False, id="an empty pytest.ini is still the config"),
+    pytest.param({"packages/client/tox.ini": ADAPTER_INI, "pyproject.toml": _table('["unit"]')}, True, id="a tox.ini with [pytest]"),
+    pytest.param({"packages/client/tox.ini": "[tox]\nenvlist = py\n", "pyproject.toml": _table(ADAPTER_MARKER)}, True, id="a tox.ini without [pytest] is passed over"),
+    pytest.param({"packages/client/setup.cfg": ADAPTER_INI.replace("[pytest]", "[tool:pytest]")}, True, id="a setup.cfg with [tool:pytest]"),
+    pytest.param({"packages/client/setup.cfg": ADAPTER_INI}, False, id="a setup.cfg with [pytest] is no pytest config"),
+    pytest.param({"pyproject.toml": _table(f'["{IMPORTS_ADAPTER}_more: other"]')}, False, id="a longer name"),
+    pytest.param({"pyproject.toml": _table(f'"{IMPORTS_ADAPTER}: one string"')}, False, id="a string where a list is the form"),
+    pytest.param({"pyproject.toml": f'[tool.pytest]\nmarkers = ["{IMPORTS_ADAPTER}"]\n'}, False, id="pytest's native table is not read"),
+    pytest.param({"conftest.py": f'def pytest_configure(config):\n    config.addinivalue_line("markers", "{IMPORTS_ADAPTER}: a hook")\n'}, False, id="a conftest.py hook registers nothing"),
+    pytest.param({"pyproject.toml": "[tool.pytest.ini_options\n"}, False, id="a file that is no TOML"),
+    pytest.param({"pytest.ini": "markers = unit\n", "pyproject.toml": _table(ADAPTER_MARKER)}, False, id="a pytest.ini that is no ini file registers nothing"),
+    pytest.param({"packages/client/pyproject.toml": "[project]\nname = 'client'\n"}, False, id="no config at all"),
 ]
 
 
-@pytest.mark.parametrize(("pyproject", "expected"), REGISTRATIONS)
-def test_a_project_registers_a_mark_in_the_markers_of_its_pytest_ini_options(pyproject, expected):
-    assert registers(pyproject, IMPORTS_ADAPTER) is expected
+@pytest.mark.parametrize(("files", "expected"), REGISTRATIONS)
+def test_a_mark_is_registered_where_the_pytest_config_of_the_test_module_registers_it(files, expected):
+    """ADAPTERIMPORT-38, ADAPTERIMPORT-39: the nearest pytest config registers it, in its order inside a directory; a hook or the native table does not."""
+    assert registers(TEST, IMPORTS_ADAPTER, files.get) is expected
 
 
 @pytest.mark.parametrize(

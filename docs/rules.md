@@ -566,11 +566,12 @@ It applies these rules:
     suite columns read it (`docs/commands.md`, FLEET-122); a mark on a class or a
     test exempts nothing.
 
-  - ADAPTERIMPORT-23: It exempts only where the project's `pyproject.toml` registers it, as
-    `imports_adapter` or `imports_adapter: <text>` in `[tool.pytest.ini_options] markers`; otherwise the finding stands and
-    its fix is `register imports_adapter in [tool.pytest.ini_options] markers`.
-    A registration only a `conftest.py` hook,
-    pytest's native `[tool.pytest]` table, `pytest.ini`, `tox.ini` or `setup.cfg` makes is not read, so the test stays red.
+  - ADAPTERIMPORT-23: It exempts only where the pytest config pytest uses for the test module registers it, as `imports_adapter` or
+    `imports_adapter: <text>` in `markers`; otherwise the finding stands and its fix is `register imports_adapter in
+    [tool.pytest.ini_options] markers`.
+  - ADAPTERIMPORT-38: That config is, in the nearest ancestor directory holding one, the first of `pytest.ini`, `pyproject.toml` with
+    `[tool.pytest.ini_options]`, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`; with none up to the repository root, nothing registers.
+  - ADAPTERIMPORT-39: A `conftest.py` hook registers nothing, and neither does pytest's native `[tool.pytest]` table.
   - ADAPTERIMPORT-24: Each exempted module counts once toward its direct parent directory, and parents are never summed.
   - ADAPTERIMPORT-25: A marked test module the rule would not report, a clean core test or a test that is no core test,
     registered or not, is `unused` at its `pytestmark` line with the fix `remove the imports_adapter mark`, so a stale mark
@@ -625,9 +626,9 @@ It applies these rules:
     inherited and `unittest` suites under any name, and tests it imports, star-imports or binds count with no reading of
     their own. A mark on a test, on a class or in a class `pytestmark`, and a mark that only a `conftest.py` hook,
     `pytest.param(marks=…)` or `-m` sets, does not clean the module; a module with no test is judged the same way.
-  - INTEGRATION-5: The mark counts only where the project's `pyproject.toml` registers it, as ADAPTERIMPORT-23 reads
-    `imports_adapter`; without the registration every adapter-bound module is unclean, marked or not, its fact ends
-    `integration is not registered` and its fix is `register integration in [tool.pytest.ini_options] markers`.
+  - INTEGRATION-5: The mark counts only where the pytest config of the test module registers it, as ADAPTERIMPORT-23 reads
+    `imports_adapter`; otherwise every adapter-bound module is unclean, its fact ends `integration is not registered` and its fix
+    is `register integration in [tool.pytest.ini_options] markers`.
 
   - INTEGRATION-6: One finding per unclean module, at the line of its first red statement, is an `unmarked` row whose
     fact names each forbidden module the module's red statements are or reach as ADAPTERIMPORT-16 words them, then
