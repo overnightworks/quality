@@ -1,0 +1,8 @@
+claim_id = "30a29c1c6fba4343b1f0a91c59f92b11"
+agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
+role = "builder"
+base = "1bec25798a7c3f73a9fc7f50babff4feee6f1643"
+branch = "claude/issue-1356-dead-code-rule"
+scope = ["docs/ARCHITECTURE.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/dead_code.py", "src/quality/dead_reach.py", "src/quality/loosenings.py", "src/quality/report.py", "src/quality/rules.py", "tests/test_cli_help.py", "tests/test_config.py", "tests/test_dead_code.py", "tests/test_dead_reach.py", "tests/test_merge_allowances.py", "tests/test_verdict_allowances.py", "uv.lock"]
+opened_commit = "7d0f23e749ecfdc9d655cf6fb8663feda9cab6a5"
+whole_reason = "The rule and its table land together: the rule alone turns every declared library and record class red with no exit, the table alone judges nothing, and a second lane would be built inside the release freeze the first opens."
