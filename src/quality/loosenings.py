@@ -227,8 +227,9 @@ def _baseline_loosenings(base: Baseline | None, head: Baseline | None, renames: 
     declared, under its head path.
 
     A base `[clones]`, `[job_minutes]` or `[test_twins]` table is held the same way: the head keeps it, and a base
-    without one lets the head introduce it. A base `[adapter_imports]` table the head drops holds 0 there, which is a fall. The tables are judged
-    apart, so a base without one never skips another. A renamed test module that carries the registered mark at the head moves one adapter import count with it.
+    without one lets the head introduce it. A base `[adapter_imports]` table the head drops holds 0 there, which is a
+    fall. The tables are judged apart, so a base without one never skips another. A renamed test module that carries
+    the registered mark at the head moves one adapter import count with it.
     """
     if base is None:
         return []
