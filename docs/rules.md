@@ -521,10 +521,11 @@ It applies these rules:
   - ADAPTERIMPORT-15: A name neither forbidden nor in the graph is clean.
 
   - ADAPTERIMPORT-16: One finding per statement, at the core test's `path:line`, is an `adapter import` row whose fact names each
-    forbidden module the statement's names are or reach once, with the support modules that carried it (and `directly`
-    where the statement is the module too), as in `imports shop.adapters (through tests/support/stores.py)`,
+    forbidden module the statement's names are or reach once, with the modules they reach it through and the support
+    modules that carried it, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`,
   - ADAPTERIMPORT-17: its fix to name the test after an adapter or composition module or to import no adapter; all
     findings print sorted by path and line.
+  - ADAPTERIMPORT-37: The fact also says `directly` where a name of the statement is or lies inside the forbidden module.
   - ADAPTERIMPORT-18: A core test, or a support module one imports, that does not parse makes the `imports` row
     `✗ not checked` with the reason (exit `2`).
   - ADAPTERIMPORT-19: A `[[layout.allow]]` entry naming the rule is refused

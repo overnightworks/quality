@@ -89,10 +89,11 @@ def split_of(read: architecture.ContractsRead | None) -> Split | None:
 
 
 class _Red(NamedTuple):
-    """The forbidden module an imported name is or reaches, and the support module that carried the import."""
+    """The forbidden module an imported name is or reaches, and what it came through: the module a name reaches it by and
+    the support module that carried the import; none where the statement is the module itself."""
 
     adapter: str
-    through: str | None
+    through: tuple[str, ...]
 
 
 def _reach(split: Split, graph: grimp.ImportGraph) -> dict[str, str]:
@@ -157,11 +158,12 @@ class _Judgement:
     reach: Mapping[str, str]
 
     def red(self, name: str, through: str | None) -> _Red | None:
+        carried = () if through is None else (through,)
         adapter = self.split.adapter_of(name)
         if adapter is not None:
-            return _Red(adapter, through)
+            return _Red(adapter, carried)
         reached = self.reach.get(name)
-        return None if reached is None else _Red(reached, through)
+        return None if reached is None else _Red(reached, (name, *carried))
 
     def reds(self, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
         """What a statement imports that is red, and what the support modules it imports do."""
@@ -227,18 +229,19 @@ def _module_findings(path: str, mark_line: int | None, reds: list[tuple[layout.M
 
 
 def _words(reds: set[_Red]) -> str:
-    """Each forbidden module once; with support carriers it also says `directly` where the statement is the module."""
-    carriers: dict[str, set[str | None]] = {}
+    """Each forbidden module once, with the modules it was reached through and the support modules that carried it; it says
+    `directly` where the statement is the module and something else carried it too."""
+    carriers: dict[str, list[tuple[str, ...]]] = {}
     for red in reds:
-        carriers.setdefault(red.adapter, set()).add(red.through)
+        carriers.setdefault(red.adapter, []).append(red.through)
     return ", ".join(_carried(adapter, through) for adapter, through in sorted(carriers.items()))
 
 
-def _carried(adapter: str, through: set[str | None]) -> str:
-    support = sorted(path for path in through if path is not None)
-    if not support:
+def _carried(adapter: str, through: list[tuple[str, ...]]) -> str:
+    carriers = sorted({carrier for way in through for carrier in way})
+    if not carriers:
         return adapter
-    ways = (["directly"] if None in through else []) + [f"through {', '.join(support)}"]
+    ways = (["directly"] if () in through else []) + [f"through {', '.join(carriers)}"]
     return f"{adapter} ({', '.join(ways)})"
 
 
