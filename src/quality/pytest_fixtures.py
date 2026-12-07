@@ -172,29 +172,33 @@ def _requested(statements: Sequence[ast.AST], functions: Iterable[Function]) -> 
 
 
 def _asks(statements: Sequence[ast.AST], functions: Iterable[Function]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` and the calls inside `statements` ask for: `usefixtures`, the argnames
-    of `parametrize` and `getfixturevalue`, where a `getfixturevalue` gets no string constant every string constant of the
-    statements."""
+    """The fixture names the parameters of `functions` and the calls inside `statements` ask for; where a `getfixturevalue`
+    gets no string constant, every string constant of the statements."""
     for function in functions:
         arguments = function.args
         for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
             yield argument.arg, argument.lineno
     nodes = [node for statement in statements for node in ast.walk(statement)]
-    dynamic = False
-    for call in (node for node in nodes if isinstance(node, ast.Call)):
-        callee = call.func.attr if isinstance(call.func, ast.Attribute) else call.func.id if isinstance(call.func, ast.Name) else ""
-        if callee == USEFIXTURES:
-            yield from filter(None, map(_constant, call.args))
-        elif callee == PARAMETRIZE and call.args:
-            yield from _argnames(call.args[0])
-        elif callee == GETFIXTUREVALUE:
-            literal = _constant(call.args[0]) if call.args else None
-            if literal is None:
-                dynamic = True
-            else:
-                yield literal
-    if dynamic:
+    calls = [node for node in nodes if isinstance(node, ast.Call)]
+    for call in calls:
+        yield from _call_asks(call)
+    if any(_callee(call) == GETFIXTUREVALUE and not (call.args and _constant(call.args[0])) for call in calls):
         yield from filter(None, map(_constant, nodes))
+
+
+def _callee(call: ast.Call) -> str:
+    return call.func.attr if isinstance(call.func, ast.Attribute) else call.func.id if isinstance(call.func, ast.Name) else ""
+
+
+def _call_asks(call: ast.Call) -> Iterator[tuple[str, int]]:
+    """The fixture names a `usefixtures`, `parametrize` or `getfixturevalue` call names by a string constant."""
+    callee = _callee(call)
+    if callee == USEFIXTURES:
+        yield from filter(None, map(_constant, call.args))
+    elif callee == PARAMETRIZE and call.args:
+        yield from _argnames(call.args[0])
+    elif callee == GETFIXTUREVALUE and call.args:
+        yield from filter(None, [_constant(call.args[0])])
 
 
 def _argnames(node: ast.expr) -> Iterator[tuple[str, int]]:

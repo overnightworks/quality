@@ -108,7 +108,7 @@ rows, by area:
 - `imports`: a core test that imports an adapter is an `adapter import` finding at `path:line` that names each
   forbidden module once, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`, at the line where the
   module names a fixture whose reach is red as in `imports shop.adapters (through fixture scene_stores in
-  tests/api/conftest.py)`, without a line for an autouse fixture (ADAPTERIMPORT-44), a marked module that imports
+  tests/api/conftest.py)`, without a line for an autouse fixture (ADAPTERIMPORT-50), a marked module that imports
   none is `unused` at its `pytestmark` line, and the held counts of marked modules are `grew`, `new debt` or `can
   fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-26); a non-core test module that reaches an adapter without the `integration`
   mark is an `unmarked` finding at its first red statement or used fixture, as in `imports shop.adapters · module not marked

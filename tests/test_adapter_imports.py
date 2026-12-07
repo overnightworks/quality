@@ -756,11 +756,29 @@ def both_rules(build_repo, conftests, core, other, held=None):
 
 @pytest.mark.parametrize(("conftests", "core", "other", "adapter", "unmarked"), FIXTURE_ROWS)
 def test_a_used_fixture_carries_its_reach_into_both_rules(build_repo, conftests, core, other, adapter, unmarked):
-    """ADAPTERIMPORT-40 to 44, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
+    """ADAPTERIMPORT-41, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
     assert both_rules(build_repo, conftests, core, other) == (adapter, unmarked)
 
 
 def test_a_marked_module_reaching_an_adapter_only_through_a_used_fixture_is_clean_and_counted_not_unused(build_repo):
-    """ADAPTERIMPORT-44: the mark exempts the module and counts toward its directory, which the held count proves."""
+    """ADAPTERIMPORT-52: the mark exempts the module and counts toward its directory, which the held count proves."""
     held = {BASELINE_PATH: adapter_table({"tests/core": 1})}
     assert both_rules(build_repo, {CONFTEST: ADAPTER_STORE}, MARKED_CORE, MARKED_OTHER, held) == ([], [])
+
+
+ROOT_CONFTEST = "conftest.py"
+
+
+@pytest.mark.parametrize(
+    ("conftest", "expected"),
+    [
+        pytest.param(CONFTEST, [f"{CORE_TEST}:1"], id="a conftest in the tests folder"),
+        pytest.param("tests/core/conftest.py", [f"{CORE_TEST}:1"], id="a conftest in the module's own directory"),
+        pytest.param(ROOT_CONFTEST, [f"{CORE_TEST}:1"], id="a conftest at the repository root"),
+        pytest.param("tests/other/conftest.py", [], id="a conftest in another directory"),
+        pytest.param("tests/core/deep/conftest.py", [], id="a conftest in a directory beneath the module's"),
+    ],
+)
+def test_a_module_is_in_the_scope_of_the_conftests_in_its_directory_and_each_ancestor_up_to_the_root(red, conftest, expected):
+    """ADAPTERIMPORT-40: the conftests that apply to a test module are those above it, wherever they lie."""
+    assert red({CORE_TEST: STORE_TEST, conftest: ADAPTER_STORE}) == expected

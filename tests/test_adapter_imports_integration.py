@@ -265,7 +265,7 @@ def test_a_module_that_reaches_no_adapter_is_no_finding_marked_or_not(unmarked, 
     ],
 )
 def test_a_module_that_does_not_parse_refuses_the_rules_it_is_or_is_carried_by_and_only_those(build_repo, tests, refused):
-    """INTEGRATION-8: one read serves both rules, and each rule refuses for the modules it judges."""
+    """INTEGRATION-8, ADAPTERIMPORT-53: one read serves both rules, and each rule refuses for the modules it judges."""
     verdicts = check_result(build_repo(shop_with_adapters(tests, markers=REGISTERED)), named=[Area.IMPORTS]).verdicts
     assert {verdict.rule for verdict in verdicts if verdict.refusal is not None} == refused
     assert all(isinstance(verdict.refusal, Unparsable) for verdict in verdicts if verdict.refusal is not None)

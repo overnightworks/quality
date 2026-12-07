@@ -54,6 +54,7 @@ NAMED = [
 
 @pytest.mark.parametrize(("module", "expected"), NAMED)
 def test_a_module_uses_the_fixtures_it_names_the_ways_pytest_reads(module, expected):
+    """ADAPTERIMPORT-44, ADAPTERIMPORT-45: the parameters, `usefixtures`, `parametrize` argnames and `getfixturevalue` strings of a module."""
     assert usage(module, {CONFTEST: STORE}) == expected
 
 
@@ -61,27 +62,28 @@ def test_a_module_uses_each_fixture_once_at_its_first_line():
     assert usage("def test_a(store): ...\n\n\ndef test_b(store): ...\n", {CONFTEST: STORE}) == [(1, ["store in tests/conftest.py"])]
 
 
-def test_an_autouse_fixture_is_used_without_a_line():
-    conftest = STORE.replace("@pytest.fixture", "@pytest.fixture(autouse=True)")
-    assert usage("def test_a(): ...\n", {CONFTEST: conftest}) == [(None, ["store in tests/conftest.py"])]
-
-
-def test_an_autouse_fixture_the_module_names_is_used_at_that_line():
-    conftest = STORE.replace("@pytest.fixture", "@pytest.fixture(autouse=True)")
-    assert usage("def test_a(store): ...\n", {CONFTEST: conftest}) == [(1, ["store in tests/conftest.py"])]
-
-
-def test_a_fixture_is_requested_by_its_name_option():
-    conftest = STORE.replace("@pytest.fixture", "@pytest.fixture(name='shop_store')")
-    assert usage("def test_a(shop_store): ...\n", {CONFTEST: conftest}) == [(1, ["shop_store in tests/conftest.py"])]
+@pytest.mark.parametrize(
+    ("decorator", "module", "expected"),
+    [
+        pytest.param("@pytest.fixture(autouse=True)", "def test_a(): ...\n", [(None, ["store in tests/conftest.py"])], id="an autouse fixture is used without a line"),
+        pytest.param("@pytest.fixture(autouse=True)", "def test_a(store): ...\n", [(1, ["store in tests/conftest.py"])], id="an autouse fixture the module names is used at that line"),
+        pytest.param("@pytest.fixture(name='shop_store')", "def test_a(shop_store): ...\n", [(1, ["shop_store in tests/conftest.py"])], id="a fixture is requested by its name option"),
+        pytest.param("@pytest.fixture(name='shop_store')", "def test_a(store): ...\n", [], id="a fixture is not requested by the name of its function when it has a name option"),
+    ],
+)
+def test_a_fixture_declares_its_name_and_autouse_in_its_decorator(decorator, module, expected):
+    """ADAPTERIMPORT-45: an autouse fixture in scope is used; a fixture is requested by the name its decorator gives."""
+    assert usage(module, {CONFTEST: STORE.replace("@pytest.fixture", decorator)}) == expected
 
 
 def test_a_fixture_asked_for_by_a_fixture_is_used_transitively():
+    """ADAPTERIMPORT-46."""
     conftest = STORE + "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
     assert usage("def test_a(app): ...\n", {CONFTEST: conftest}) == [(1, ["app in tests/conftest.py", "store in tests/conftest.py"])]
 
 
 def test_a_chain_is_followed_through_usefixtures_and_getfixturevalue_of_a_fixture():
+    """ADAPTERIMPORT-46: a fixture asks for fixtures the ways a module does."""
     conftest = STORE + (
         "\n\n@pytest.fixture\n@pytest.mark.usefixtures('store')\ndef app(): ...\n"
         "\n\n@pytest.fixture\ndef page(request):\n    return request.getfixturevalue('app')\n"
@@ -92,6 +94,7 @@ def test_a_chain_is_followed_through_usefixtures_and_getfixturevalue_of_a_fixtur
 
 
 def test_the_nearest_definition_wins_the_module_first_then_the_nearest_conftest_then_plugins():
+    """ADAPTERIMPORT-41, ADAPTERIMPORT-42."""
     pure = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n"
     outer, inner = "tests/conftest.py", "tests/api/conftest.py"
     assert usage("def test_a(store): ...\n", {inner: pure, outer: STORE}, {PLUGIN: STORE}) == [(1, ["store in tests/api/conftest.py"])]
@@ -101,16 +104,19 @@ def test_the_nearest_definition_wins_the_module_first_then_the_nearest_conftest_
 
 
 def test_a_module_that_defines_the_fixture_itself_uses_nothing_beyond_its_own_imports():
+    """ADAPTERIMPORT-42, ADAPTERIMPORT-48."""
     assert usage(STORE + "\n\ndef test_a(store): ...\n", {CONFTEST: STORE}) == []
 
 
 def test_a_fixture_asked_for_from_a_conftest_resolves_from_the_module_not_from_the_conftest():
+    """ADAPTERIMPORT-46: what a used fixture asks for is resolved from the test item."""
     conftest = STORE + "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
     override = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n\n\ndef test_a(app): ...\n"
     assert usage(override, {CONFTEST: conftest}) == [(8, ["app in tests/conftest.py"])]
 
 
 def test_a_fixture_that_asks_for_its_own_name_gets_the_next_definition_outward():
+    """ADAPTERIMPORT-43."""
     inner = "import pytest\n\n\n@pytest.fixture\ndef store(store):\n    return store\n"
     assert usage("def test_a(store): ...\n", {"tests/api/conftest.py": inner, CONFTEST: STORE}) == [
         (1, ["store in tests/api/conftest.py", "store in tests/conftest.py"]),
@@ -157,6 +163,7 @@ IMPORT_LINES = [
 
 @pytest.mark.parametrize(("conftest", "expected"), IMPORT_LINES)
 def test_a_fixture_depends_on_the_import_statements_its_body_and_what_it_names_reach(conftest, expected):
+    """ADAPTERIMPORT-47: the import statements of the defining file that a fixture depends on, at any depth."""
     (entry,) = used_fixtures(source(MODULE, "def test_a(store): ...\n"), [source(CONFTEST, conftest)], [])
     assert [fixture.imports for fixture in entry.fixtures] == [expected]
 
@@ -173,4 +180,5 @@ def test_a_fixture_depends_on_the_import_statements_its_body_and_what_it_names_r
     ],
 )
 def test_the_plugins_a_module_names_are_the_string_constants_of_its_module_level_pytest_plugins(text, expected):
+    """ADAPTERIMPORT-41."""
     assert plugin_names(ast.parse(text)) == expected
