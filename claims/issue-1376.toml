@@ -1,0 +1,8 @@
+claim_id = "f4dad0ee6641410c9d9e9026a5d014cb"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "b2234872f02b79cb36b2de25952fd070c0e1e1ec"
+branch = "claude/issue-1376-marks-pytest-config"
+scope = ["docs/rules.md", "src/quality/adapter_imports.py", "src/quality/layout.py", "src/quality/pytest_marks.py", "tests/test_adapter_imports.py", "tests/test_pytest_marks.py"]
+opened_commit = "2ea645de2c5c99dbd5c57269dc5f4960c383c130"
+whole_reason = "One decision, the test module's pytest config, moves from the layout map into one owner that both mark rules and the baseline fix ask."
