@@ -130,6 +130,7 @@ REGISTRATIONS = [
     pytest.param({"pyproject.toml": f'[tool.pytest]\nmarkers = ["{IMPORTS_ADAPTER}"]\n'}, False, id="pytest's native table is not read"),
     pytest.param({"conftest.py": f'def pytest_configure(config):\n    config.addinivalue_line("markers", "{IMPORTS_ADAPTER}: a hook")\n'}, False, id="a conftest.py hook registers nothing"),
     pytest.param({"pyproject.toml": "[tool.pytest.ini_options\n"}, False, id="a file that is no TOML"),
+    pytest.param({"pytest.ini": "markers = unit\n", "pyproject.toml": _table(ADAPTER_MARKER)}, False, id="a pytest.ini that is no ini file registers nothing"),
     pytest.param({"packages/client/pyproject.toml": "[project]\nname = 'client'\n"}, False, id="no config at all"),
 ]
 
