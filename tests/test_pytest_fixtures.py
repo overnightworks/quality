@@ -54,6 +54,7 @@ NAMED = [
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(store): ...\n", [(4, ["store in tests/conftest.py"])], id="the argnames of parametrize"),
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize('a, store', [(1, 2)])\ndef test_a(a, store): ...\n", [(4, ["store in tests/conftest.py"])], id="a comma-separated argnames string"),
     pytest.param("import pytest\n\n\n@pytest.mark.parametrize(['a', 'store'], [(1, 2)])\ndef test_a(a): ...\n", [(4, ["store in tests/conftest.py"])], id="a list of argnames"),
+    pytest.param("import pytest\n\nNAMES = 'store'\n\n\n@pytest.mark.parametrize(NAMES, [1])\ndef test_a(): ...\n", [], id="argnames that are no string constant name nothing"),
     pytest.param("def test_a(request):\n    request.getfixturevalue('store')\n", [(2, ["store in tests/conftest.py"])], id="a getfixturevalue string"),
     pytest.param("def test_a(request, name):\n    request.getfixturevalue(name)\n", [], id="a non-literal getfixturevalue with no string constant names nothing"),
     pytest.param("def test_a():\n    store = 1\n    return store\n", [], id="a local name is no request"),
@@ -238,6 +239,14 @@ IMPORT_LINES = [
     pytest.param(
         "import pytest\nimport shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    def close(db):\n        db.close()\n\n    return close\n",
         (1,), id="an import only a nested function's own parameter names",
+    ),
+    pytest.param(
+        "import pytest\nfrom shop.adapters import cache, db\n\n\n@pytest.fixture\ndef store():\n    return db, cache\n",
+        (1, 2), id="an import statement that binds several names the body names",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db\n\n\n@pytest.fixture\ndef store():\n    return lambda: shop.adapters.db\n",
+        (1, 2), id="an import a lambda in the body names",
     ),
     pytest.param(
         "import pytest\nimport shop.adapters.db\n\n\ndef unrelated():\n    return shop.adapters.db\n\n\n@pytest.fixture\ndef store(): ...\n",
