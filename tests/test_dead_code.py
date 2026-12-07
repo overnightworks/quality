@@ -360,7 +360,38 @@ def test_an_entry_naming_what_the_repository_lacks_cannot_be_judged_and_names_it
 
 @pytest.mark.integration
 def test_a_refused_dead_table_refuses_only_dead_code(build_repo):
-    """DEAD-31: `quality check` reads `[dead]` as its own table, so a malformed entry refuses dead-code while private-name still judges."""
+    """DEAD-31: `quality check` reads `[dead]` as its own table, so a malformed entry refuses dead-code while python-security,
+    which reads the config's marker table, and private-name still judge."""
     repo = build_repo({**SHOP, APP: INCIDENT, "quality/config.toml": "[[dead.allow]]\npath = 'x'\n"})
     assert rule_verdict(repo, Rule.DEAD_CODE).refusal is not None
-    assert rule_verdict(repo, Rule.PRIVATE_NAME).refusal is None
+    assert [rule_verdict(repo, rule).refusal for rule in (Rule.PYTHON_SECURITY, Rule.PRIVATE_NAME)] == [None, None]
+
+
+TABLE_CONFIG = """[gate]
+mandatory_jobs = ["checks"]
+
+[[dead.library]]
+module = "shop.contract"
+reason = "the storefront imports it"
+item = "#1"
+date = 2026-12-07
+
+[[dead.allow]]
+path = "src/shop/orders.py"
+name = "Order"
+count = 4
+reached_by = "the export job"
+item = "#1"
+date = 2026-12-07
+"""
+
+
+@pytest.mark.integration
+def test_the_door_prints_what_the_dead_table_clears_as_allowed_rows_and_exits_zero(build_repo, capsys):
+    """DEAD-26, DEAD-29: through `quality check`, a declared library and an allowance with as many findings as its count clear
+    the run and stand as `allowed` rows, and the rest of the file is still judged."""
+    files = {**SHOP, CONTRACT: "def build():\n    return 1\n", ORDERS: ORDERS_SOURCE.replace("    def render(self):\n        return 1\n", ""), "quality/config.toml": TABLE_CONFIG}
+    code, out, err = check_streams(capsys, build_repo(files))
+    assert [(location, row.event, row.fact) for location, row in area_finding_rows(out, Area.CODE)] == []
+    assert (code, err) == (0, "")
+    assert area_fact(out, Area.CODE).endswith("5 allowed")
