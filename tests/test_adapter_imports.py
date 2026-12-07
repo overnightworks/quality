@@ -591,13 +591,13 @@ MEMBER_TEST = "tool/tests/test_db.py"
     ],
 )
 def test_a_mark_is_registered_by_the_pytest_config_pytest_uses_for_the_module(red, member_config, held, expected):
-    """ADAPTERIMPORT-37: the registration is the nearest pytest config above the test module."""
+    """ADAPTERIMPORT-38: the registration is the nearest pytest config above the test module."""
     member = {MEMBER_TEST: MARKED, "tool/pyproject.toml": "", **held, **member_config}
     assert red({}, adapter_contract(source=("shop",)), extra=member, markers=REGISTERED) == expected
 
 
 def test_a_project_inside_a_tests_folder_is_registered_by_its_own_pyproject(red):
-    """ADAPTERIMPORT-37, LAYOUT-1: the project of a test module is the one layout judges it under, also where its
+    """ADAPTERIMPORT-38, LAYOUT-1: the project of a test module is the one layout judges it under, also where its
     directory has a `tests` part of its own."""
     harness = "qa/tests/harness"
     member = {
