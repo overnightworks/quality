@@ -181,17 +181,27 @@ def _scopes_of_children(node: ast.AST, scope: _Scope) -> Iterator[tuple[ast.AST,
         inside = _Scope(_Level.CLASS, body_of=node)
         yield from ((child, inside if id(child) in body else scope) for child in ast.iter_child_nodes(node))
     elif isinstance(node, CALLABLES):
-        method_of = scope.body_of if scope.level is _Level.CLASS else scope.method_of
-        parameters = _Scope(_Level.FUNCTION, body_of=scope.body_of, method_of=method_of, function=node)
-        inside = _Scope(_Level.FUNCTION, method_of=method_of, function=node)
-        body = {id(statement) for statement in node.body} if isinstance(node, FUNCTIONS) else {id(node.body)}
-        for child in ast.iter_child_nodes(node):
-            yield child, parameters if child is node.args else inside if id(child) in body else scope
+        yield from _scopes_of_callable_children(node, scope)
     elif isinstance(node, COMPREHENSIONS):
         inside = _Scope(_Level.FUNCTION, method_of=scope.method_of, function=scope.function)
         yield from ((child, inside) for child in ast.iter_child_nodes(node))
     else:
         yield from ((child, scope) for child in ast.iter_child_nodes(node))
+
+
+def _scopes_of_callable_children(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda, scope: _Scope) -> Iterator[tuple[ast.AST, _Scope]]:
+    """Each child of a function or lambda: its parameters, its body and what stays outside (decorators, annotations)."""
+    method_of = scope.body_of if scope.level is _Level.CLASS else scope.method_of
+    parameters = _Scope(_Level.FUNCTION, body_of=scope.body_of, method_of=method_of, function=node)
+    inside = _Scope(_Level.FUNCTION, method_of=method_of, function=node)
+    body = {id(statement) for statement in node.body} if isinstance(node, FUNCTIONS) else {id(node.body)}
+    for child in ast.iter_child_nodes(node):
+        if child is node.args:
+            yield child, parameters
+        elif id(child) in body:
+            yield child, inside
+        else:
+            yield child, scope
 
 
 def _definitions(node: ast.AST, scope: _Scope, module: _Module) -> Iterator[Site]:
