@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from quality.python_scopes import assignments, bound_names, dotted_name, scope_nodes
+from quality.python_scopes import assignments, bound_names, dotted_name, free_names, scope_nodes
 
 PLUGINS = "pytest_plugins"
 FIXTURE = "fixture"
@@ -163,84 +163,12 @@ def _closure(bindings: dict[str, list[ast.stmt]], start: ast.stmt) -> list[ast.s
     closure = {id(start): start}
     pending = [start]
     while pending:
-        for name in _free_names(pending.pop()):
+        for name in free_names(pending.pop()):
             for statement in bindings.get(name, ()):
                 if id(statement) not in closure:
                     closure[id(statement)] = statement
                     pending.append(statement)
     return list(closure.values())
-
-
-type _Frame = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef | ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp
-
-_FRAMES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
-
-
-def _free_names(statement: ast.stmt) -> set[str]:
-    """The names the statement loads that no function, lambda, class or comprehension around the load binds; what a nested
-    scope binds hides only the loads inside it."""
-    own, frames = _own_nodes([statement])
-    free = _loads(own)
-    pending = [(frame, frozenset[str]()) for frame in frames]
-    while pending:
-        frame, shadowed = pending.pop()
-        own, frames = _own_nodes(_inner(frame))
-        bound = {name for node in own for name in bound_names(node)} | _parameters(frame)
-        free |= _loads(own) - shadowed - bound
-        pending.extend((nested, shadowed if isinstance(frame, ast.ClassDef) else shadowed | bound) for nested in frames)
-    return free
-
-
-def _own_nodes(parts: list[ast.AST]) -> tuple[list[ast.AST], list[_Frame]]:
-    """The nodes of the parts that belong to their own scope, the nested scopes' nodes that the enclosing scope evaluates
-    (decorators, defaults, annotations, bases, the first iterable) included, and the nested scopes."""
-    nodes: list[ast.AST] = []
-    frames: list[_Frame] = []
-    pending = list(parts)
-    while pending:
-        node = pending.pop()
-        nodes.append(node)
-        if isinstance(node, _FRAMES):
-            frames.append(node)
-            pending.extend(_outer(node))
-        else:
-            pending.extend(ast.iter_child_nodes(node))
-    return nodes, frames
-
-
-def _outer(frame: _Frame) -> list[ast.AST]:
-    """The parts of a scope that the enclosing scope evaluates."""
-    if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
-        arguments = frame.args
-        annotated = [] if isinstance(frame, ast.Lambda) else [frame.returns, *(argument.annotation for argument in _arguments(arguments))]
-        decorators = [] if isinstance(frame, ast.Lambda) else frame.decorator_list
-        return [part for part in (*decorators, *arguments.defaults, *arguments.kw_defaults, *annotated) if part is not None]
-    if isinstance(frame, ast.ClassDef):
-        return [*frame.decorator_list, *frame.bases, *frame.keywords]
-    return [frame.generators[0].iter]
-
-
-def _inner(frame: _Frame) -> list[ast.AST]:
-    """The parts of a scope that it evaluates itself."""
-    if isinstance(frame, ast.Lambda):
-        return [frame.body]
-    if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-        return list(frame.body)
-    first, *rest = frame.generators
-    elements = [frame.key, frame.value] if isinstance(frame, ast.DictComp) else [frame.elt]
-    return [*elements, first.target, *first.ifs, *rest]
-
-
-def _arguments(arguments: ast.arguments) -> list[ast.arg]:
-    return [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, *filter(None, (arguments.vararg, arguments.kwarg))]
-
-
-def _parameters(frame: _Frame) -> set[str]:
-    return {argument.arg for argument in _arguments(frame.args)} if isinstance(frame, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) else set()
-
-
-def _loads(nodes: Iterable[ast.AST]) -> set[str]:
-    return {node.id for node in nodes if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
 
 
 def _import_lines(statements: Iterable[ast.stmt]) -> tuple[int, ...]:
