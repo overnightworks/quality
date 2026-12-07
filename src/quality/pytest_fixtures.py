@@ -138,7 +138,7 @@ def _is_test(node: ast.AST) -> bool:
 def _local_requests(scope: _Scope, everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
     """The fixture names the parameters and calls of a scope's nodes ask for, each with its first line."""
     functions = [node for node in scope.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
-    return {**_requested(scope.nodes, functions, everywhere)}
+    return _requested(scope.nodes, functions, everywhere)
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
