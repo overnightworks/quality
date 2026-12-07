@@ -7,12 +7,6 @@ allow = [
   { rule = "aws-access-token", file = "tests/test_engines.py", secret_sha256 = "612440a4a059819028f05e7bec70787de73a7ae11d2b872cd9212d180ecfdccf", reason = "fake test key whose literal form stays in git history; the test assembles it at run time" },
 ]
 
-[[gate.loosened]]
-what = "import contract \"quality's layers, top to bottom\" changes layers"
-item = "overnightworks/quality#1079"
-date = 2026-11-26
-reason = "root_layout reuses layout's manifest names, so it moves one layer above its former siblings; a layers change is a loosening"
-
 [[program.owner]]
 program = "quality"
 process = "src/quality/process.py"

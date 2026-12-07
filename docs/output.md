@@ -169,7 +169,17 @@ rows, by area:
     `unused` finding there.
 
   A fleet package a `uv.lock` resolves from an index is a `from index` finding at the lock, its fact the package, its
-  version and the index ([rules](rules.md)).
+  version and the index, and one locked at a `git` ref that is neither a tag nor a 40-character commit is an `unpinned` finding
+  at the lock (`<package> <version> is locked at branch main, not at a tag or a commit`, with `revision <ref>` or `no ref`),
+  both with the host's `[tool.uv.sources]` lines as the fix. A lock that holds a fleet package from a tag and no Dependabot
+  `uv` entry that covers it is a `missing` finding at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`,
+  `no uv entry covers the uv.lock of <directory>`), its fix the entry or the file; a `uv` entry that falls short is `missing`
+  at its line (`the uv entry does not update every day of the week`, `the uv entry has no first group that takes every fleet
+  name of its locks, and only those, for every bump`, `the uv entry holds overnightworks-* in a cooldown`, `the uv entry sets
+  versioning-strategy lockfile-only`, `the uv entry sets open-pull-requests-limit 0`, `the uv entry has an allow list that
+  leaves a fleet name out`, `the uv entry ignores fleet names by a pattern (<names>)`, `the uv entry ignores fleet names by
+  name, though it is neither a package of its own workspace nor a client package (<names>)`, joined by ` · `)
+  ([rules](rules.md)).
   A `pytest-random` finding is `missing` at a `uv.lock` that locks pytest without pytest-randomly (`pytest <version> is
   locked without pytest-randomly`), `unshuffled` at the `addopts` of a `pyproject.toml`, a workflow pytest call or a
   `PYTEST_ADDOPTS` or `PYTEST_DISABLE_PLUGIN_AUTOLOAD` value that switches the plugin off or fixes its order, and `unseeded`

@@ -2,177 +2,66 @@
 pins. Its `github-actions` entry in `.github/dependabot.yml` updates every day of the week, holds every `overnightworks/quality*`
 dependency in one group, and keeps them out of any cooldown; the finding names what the entry lacks."""
 
-import re
-from collections.abc import Iterator
+from collections.abc import Sequence
 from pathlib import Path
-from typing import NamedTuple
 
-from yaml.nodes import Node, ScalarNode, SequenceNode
+from yaml.nodes import Node
 
-from quality import checkout, gate_calls, output, repository, workflow_document
+from quality import checkout, dependabot_entries, gate_calls, workflow_document
 from quality.checkout import DEPENDABOT_CONFIG
-from quality.report import Example, Finding, FindingEvent, RuleResult
+from quality.dependabot_entries import Gap
+from quality.report import Finding, RuleResult
 from quality.rules import Rule
 
+RULE = Rule.DEPENDABOT_UPDATES
 ECOSYSTEM = "github-actions"
 DEPENDENCIES = f"{checkout.GATE_REPOSITORY}*"
 DEPENDENCY_NAMES = tuple(
     f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH, gate_calls.CODEQL_PATH)
 )
-CRON_INTERVAL = "cron"
-EVERY_DAY_FIELDS = ("*", "*", "*")
-CRONJOB = " ".join(("0", "5", *EVERY_DAY_FIELDS))
-VERSION_UPDATES = "version-updates"
-INDENT = "  "
-
-
-class Gap(NamedTuple):
-    """What an entry lacks, in words, what to do with the lines that supply it, and the lines, as they stand in an entry."""
-
-    fact: str
-    action: str
-    lines: tuple[str, ...]
-
-
-NOT_EVERY_DAY = Gap(
-    "does not update every day of the week",
-    "replace its schedule, or add it where it has none",
-    ("schedule:", f"{INDENT}interval: {CRON_INTERVAL}", f'{INDENT}cronjob: "{CRONJOB}"'),
-)
-NOT_GROUPED = Gap(
-    f"has no one group of {DEPENDENCIES}",
-    "put the quality group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
-    ("groups:", f"{INDENT}quality:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{DEPENDENCIES}"'),
-)
-IN_COOLDOWN = Gap(
-    f"holds {DEPENDENCIES} in a cooldown",
-    f'add "{DEPENDENCIES}" to the exclude list of its cooldown, which keeps its other settings, or add the exclude list where it has none',
-    ("cooldown:", f"{INDENT}exclude:", f'{INDENT * 2}- "{DEPENDENCIES}"'),
-)
-ENTRY_HEAD = (f"- package-ecosystem: {ECOSYSTEM}", f"{INDENT}directory: /")
-ENTRY = (*ENTRY_HEAD, *(f"{INDENT}{line}" for gap in (NOT_EVERY_DAY, NOT_GROUPED) for line in gap.lines))
-FILE = ("version: 2", "updates:", *(f"{INDENT}{line}" for line in ENTRY))
-
-
-def _matches(pattern: str, name: str) -> bool:
-    """Dependabot's pattern, in which `*` stands for any characters, against a name."""
-    return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), name) is not None
-
-
-def _matches_any(patterns: tuple[str, ...], name: str) -> bool:
-    return any(_matches(pattern, name) for pattern in patterns)
-
-
-def _texts(document: workflow_document.Document, name: str, node: Node | None) -> tuple[str, ...]:
-    """The scalar items of a sequence; any other node has none."""
-    items = workflow_document.guarded(name, document, node)
-    if not isinstance(items, SequenceNode):
-        return ()
-    return tuple(item.value for item in items.value if isinstance(item, ScalarNode))
-
-
-class Group(NamedTuple):
-    """What a `groups` entry says of which dependencies and bumps it takes."""
-
-    applies_to: str | None
-    patterns: tuple[str, ...]
-    excluded: tuple[str, ...]
-    limits_bumps: bool
-
-
-def _group(document: workflow_document.Document, name: str, node: Node) -> Group:
-    values = workflow_document.mapping_values(workflow_document.guarded(name, document, node))
-    return Group(
-        workflow_document.scalar_or_none(values.get("applies-to")),
-        _texts(document, name, values.get("patterns")),
-        _texts(document, name, values.get("exclude-patterns")),
-        "update-types" in values,
-    )
-
-
-def _claims(group: Group, name: str) -> bool:
-    """Whether the group takes the dependency: Dependabot gives a dependency to the first group that does."""
-    return group.applies_to in (None, VERSION_UPDATES) and _matches_any(group.patterns, name) and not _matches_any(group.excluded, name)
+NOT_GROUPED = dependabot_entries.group_gap(f"has no one group of {DEPENDENCIES}", "quality", DEPENDENCIES)
+IN_COOLDOWN = dependabot_entries.cooldown_gap(DEPENDENCIES)
+ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, NOT_GROUPED))
 
 
 def _in_one_group(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
     """Whether one group, the first to claim each name of `DEPENDENCY_NAMES`, claims them all and takes every bump."""
-    groups = workflow_document.mapping_values(workflow_document.guarded(name, document, entry.get("groups")))
-    listed = [_group(document, name, node) for node in groups.values()]
-    first = {next((index for index, group in enumerate(listed) if _claims(group, dependency)), None) for dependency in DEPENDENCY_NAMES}
+    listed = dependabot_entries.groups(document, name, entry)
+    first = {
+        next((index for index, group in enumerate(listed) if dependabot_entries.claims(group, dependency)), None) for dependency in DEPENDENCY_NAMES
+    }
     (index,) = first if len(first) == 1 else (None,)
     return index is not None and not listed[index].limits_bumps
 
 
-def _in_cooldown(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
-    """Whether a cooldown holds a name of `DEPENDENCY_NAMES`: its `include` takes the name, or has none, and its `exclude` does not."""
-    cooldown = workflow_document.guarded(name, document, entry.get("cooldown"))
-    if cooldown is None:
-        return False
-    settings = workflow_document.mapping_values(cooldown)
-    included = settings.get("include")
-    included_patterns = None if included is None else _texts(document, name, included)
-    excluded = _texts(document, name, settings.get("exclude"))
-    return any(
-        (included_patterns is None or _matches_any(included_patterns, dependency)) and not _matches_any(excluded, dependency)
-        for dependency in DEPENDENCY_NAMES
-    )
-
-
-def _runs_every_day(schedule: dict[str, Node]) -> bool:
-    """Whether the schedule is a cron whose day-of-month, month and day-of-week fields each stand for any value."""
-    if workflow_document.scalar_or_none(schedule.get("interval")) != CRON_INTERVAL:
-        return False
-    fields = (workflow_document.scalar_or_none(schedule.get("cronjob")) or "").split()
-    return tuple(fields[2:]) == EVERY_DAY_FIELDS
-
-
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
-    schedule = workflow_document.mapping_values(workflow_document.guarded(name, document, entry.get("schedule")))
     return [
         gap
         for gap, lacking in (
-            (NOT_EVERY_DAY, not _runs_every_day(schedule)),
+            (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, name, entry)),
             (NOT_GROUPED, not _in_one_group(document, name, entry)),
-            (IN_COOLDOWN, _in_cooldown(document, name, entry)),
+            (IN_COOLDOWN, dependabot_entries.in_cooldown(document, name, entry, DEPENDENCY_NAMES)),
         )
         if lacking
     ]
 
 
-def _entries(document: workflow_document.Document, name: str) -> Iterator[tuple[int, dict[str, Node]]]:
-    """The line and the keys of each `github-actions` entry of `updates`."""
-    top = workflow_document.guarded(name, document, document.root)
-    updates = workflow_document.guarded(name, document, workflow_document.mapping_values(top).get("updates"))
-    for node in updates.value if isinstance(updates, SequenceNode) else ():
-        entry = workflow_document.mapping_values(workflow_document.guarded(name, document, node))
-        if workflow_document.scalar_or_none(entry.get("package-ecosystem")) == ECOSYSTEM:
-            yield workflow_document.line_of(node), entry
-
-
-def _finding(fact: str, line: int | None, label: str, lines: tuple[str, ...]) -> Finding:
-    return Finding(Rule.DEPENDABOT_UPDATES, DEPENDABOT_CONFIG, line, fact, Example(label, lines), event=FindingEvent.MISSING)
-
-
 def _judged(text: str | None) -> Finding | None:
     """The finding a repository's `.github/dependabot.yml` text earns, None when its `github-actions` entries are right."""
     if text is None:
-        return _finding(f"no tracked {DEPENDABOT_CONFIG}", None, f"create and commit {DEPENDABOT_CONFIG} like this", FILE)
+        return dependabot_entries.missing_file(RULE, ENTRY)
     document = workflow_document.composed(DEPENDABOT_CONFIG, text)
-    entries = list(_entries(document, DEPENDABOT_CONFIG))
-    if not entries:
-        return _finding(f"no {ECOSYSTEM} entry", None, f"add this entry under updates in {DEPENDABOT_CONFIG}", ENTRY)
-    for line, entry in entries:
+    found = list(dependabot_entries.entries(document, DEPENDABOT_CONFIG, ECOSYSTEM))
+    if not found:
+        return dependabot_entries.missing_entry(RULE, f"no {ECOSYSTEM} entry", ENTRY)
+    for line, entry in found:
         gaps = _gaps(document, DEPENDABOT_CONFIG, entry)
         if gaps:
-            fact = output.SEPARATOR.join(f"the {ECOSYSTEM} entry {gap.fact}" for gap in gaps)
-            actions = "; ".join(gap.action for gap in gaps)
-            label = f"in the {ECOSYSTEM} entry of {DEPENDABOT_CONFIG}, take these lines in order: {actions}"
-            return _finding(fact, line, label, tuple(copied for gap in gaps for copied in gap.lines))
+            return dependabot_entries.gaps_finding(RULE, ECOSYSTEM, line, gaps)
     return None
 
 
-def check_dependabot_updates(root: Path, tracked: list[str]) -> RuleResult:
+def check_dependabot_updates(root: Path, tracked: Sequence[str]) -> RuleResult:
     """The `.github/dependabot.yml` of a repository whose workflows call quality's gate or install action pinned, judged;
     the extent is 1 for such a repository, 0 for any other."""
     workflows = gate_calls.read_workflows(root, tracked)
@@ -180,6 +69,5 @@ def check_dependabot_updates(root: Path, tracked: list[str]) -> RuleResult:
         raise workflow_document.unreadable(name, "the workflow cannot be read, so its calls to quality are unknown")
     if not any(call.ref is not None for call in (*workflows.gate, *workflows.install)):
         return RuleResult([], 0, False)
-    text = checkout.judged(repository.read_text, root, DEPENDABOT_CONFIG) if DEPENDABOT_CONFIG in tracked else None
-    finding = _judged(text)
+    finding = _judged(dependabot_entries.tracked_text(root, tracked))
     return RuleResult([] if finding is None else [finding], 1, False)
