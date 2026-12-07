@@ -88,6 +88,32 @@ NAMED = [
 ]
 
 
+HIERARCHIES = [
+    pytest.param(
+        "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass A(Base):\n    pass\n\n\n"
+        "class B(Base):\n    @pytest.fixture\n    def thing(self, store, cache): ...\n\n\nclass TestC(A, B):\n    def test_c(self, thing): ...\n",
+        [(19, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (15, ["cache in tests/conftest.py"]), (6, ["store in tests/conftest.py"])],
+        id="a class resolves a diamond of base classes in method resolution order",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass O: ...\n\n\nclass A(O):\n    @pytest.fixture\n    def thing(self, store, cache): ...\n\n\nclass B(O): ...\n\n\n"
+        "class C(O):\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass D(O): ...\n\n\nclass E(O): ...\n\n\n"
+        "class K1(A, B, C): ...\n\n\nclass K2(D, B, E): ...\n\n\nclass K3(D, A): ...\n\n\n"
+        "class TestZ(K1, K2, K3):\n    def test_z(self, thing): ...\n",
+        [(36, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (9, ["store in tests/conftest.py"]), (9, ["cache in tests/conftest.py"])],
+        id="a class resolves its base classes by C3 linearisation, not by the last place of each",
+    ),
+]
+
+
+@pytest.mark.parametrize(("module", "expected"), HIERARCHIES)
+def test_a_class_gets_the_fixture_its_method_resolution_order_picks_among_its_bases(module, expected):
+    """ADAPTERIMPORT-42: of the base classes that define a fixture, the first in the test class's method resolution order
+    serves it; the fixtures it asks for together, listed as one entry, show which one it was."""
+    conftest = STORE + "\n\n@pytest.fixture\ndef cache(): ...\n"
+    assert usage(module, {CONFTEST: conftest}) == expected
+
+
 @pytest.mark.parametrize(("module", "expected"), NAMED)
 def test_a_module_uses_the_fixtures_it_names_the_ways_pytest_reads(module, expected):
     """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""

@@ -60,11 +60,12 @@ def plugin_names(tree: ast.Module) -> list[str]:
 
 def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[Source]) -> list[Usage]:
     """The fixtures `module` uses that another file defines, as pytest resolves each name for the module's tests: the
-    fixtures of the test's class, which holds those of the base classes the module defines in method resolution order, first,
-    then those of its enclosing classes, then the module's own, then each of `outward` (the conftests, nearest first), then
-    `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the fixtures it names, every autouse fixture in scope, the fixtures
-    its module's `pytestmark` names, and each fixture those ask for. Autouse fixtures and `pytestmark` apply to the scopes
-    that hold a test, the module's own where none does, each resolved against its own layers."""
+    fixtures of the test's class, which holds those of the base classes the module defines in method resolution order,
+    first, then those of its enclosing classes, then the module's own, then each of `outward` (the conftests, nearest
+    first), then `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the
+    fixtures it names, every autouse fixture in scope, the fixtures its module's `pytestmark` names, and each fixture
+    those ask for. Autouse fixtures and `pytestmark` apply to the scopes that hold a test, the module's own where none
+    does, each resolved against its own layers."""
     own = _defined(module, module.tree)
     outer = [_defined(source, source.tree) for source in (*outward, *plugins)]
     everywhere = list(ast.walk(module.tree))
@@ -111,14 +112,26 @@ def _scopes(tree: ast.Module, skipped: Sequence[ast.stmt]) -> list[_Scope]:
 
 
 def _resolutions(tree: ast.Module) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
-    """Each class of the module with the classes it inherits from that the module defines, in method resolution order: each
-    class after every class that derives from it, which keeping the last of its places in the bases' orders gives."""
+    """Each class of the module with the classes it inherits from that the module defines, in method resolution order
+    (C3 linearisation); a base the module does not define ends the walk."""
     named: dict[str, tuple[ast.ClassDef, ...]] = {}
     resolutions = {}
     for node in sorted((node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)), key=lambda node: node.lineno):
-        inherited = [owner for base in node.bases if isinstance(base, ast.Name) and base.id in named for owner in named[base.id]]
-        resolutions[node] = named[node.name] = (node, *reversed(dict.fromkeys(reversed(inherited))))
+        bases = [named[base.id] for base in node.bases if isinstance(base, ast.Name) and base.id in named]
+        resolutions[node] = named[node.name] = (node, *_merged([*bases, tuple(resolution[0] for resolution in bases)]))
     return resolutions
+
+
+def _merged(sequences: Sequence[tuple[ast.ClassDef, ...]]) -> list[ast.ClassDef]:
+    """The C3 merge of `sequences`: repeatedly the first class that is in no sequence's tail. A hierarchy Python rejects as
+    inconsistent takes the first class of the first sequence at a dead end."""
+    pending = [list(sequence) for sequence in sequences if sequence]
+    merged: list[ast.ClassDef] = []
+    while pending:
+        head = next((sequence[0] for sequence in pending if not any(sequence[0] in other[1:] for other in pending)), pending[0][0])
+        merged.append(head)
+        pending = [remaining for sequence in pending if (remaining := [owner for owner in sequence if owner is not head])]
+    return merged
 
 
 def _inherited(source: Source, resolution: Sequence[ast.ClassDef]) -> dict[str, Fixture]:
