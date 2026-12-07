@@ -283,7 +283,8 @@ def measure_adapter_imports(
     `pytestmark`, script and workflow tests among them, which `adapter-import` judges none of. Findings are sorted by path
     and line, the extents are the core tests and the other test modules judged. `contents` holds the bytes of
     `candidates`. The repository's own findings, its unlisted modules and overlapping adapters, stand beside them."""
-    reach = _reach(split, read.graph)
+    carrier = next(contract for contract in read.contracts if contract.name == split.contract)
+    reach = _reach(split, architecture.refined_graph(carrier, read))
     judgement = _Judgement(split, reach)
     imports = _Imports(layout.ImportTargets.support(modes), contents)
     projects = layout.test_project_files(modes)

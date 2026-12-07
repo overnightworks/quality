@@ -161,6 +161,37 @@ def test_a_forbidden_external_package_is_an_adapter_by_its_name_and_by_what_reac
     assert judged == expected[external]
 
 
+SUBMODULE_CONTRACT = adapter_contract(forbidden=("shop.adapters", "agents.mcp_server"))
+
+
+@pytest.mark.parametrize(
+    ("content", "support", "expected"),
+    [
+        pytest.param("import agents.mcp_server\n", "", FOUND, id="a core test importing the forbidden submodule"),
+        pytest.param("import shop.core.support\n", "import agents.mcp_server\n", FOUND, id="through a support module"),
+        pytest.param("import agents.client\n", "", [], id="a sibling submodule that is not forbidden"),
+    ],
+)
+def test_a_forbidden_external_submodule_is_an_adapter_the_core_test_is_judged_by(red, content, support, expected):
+    """ADAPTERIMPORT-13, ADAPTERIMPORT-14: the reach is computed on the graph the contract is judged on, which holds
+    the external submodules the contract names."""
+    importers = {"src/shop/main.py": "import agents.mcp_server\nimport agents.client\n", "src/shop/core/support.py": support}
+    assert red({CORE_TEST: content}, SUBMODULE_CONTRACT, importers, include_external_packages=True) == expected
+
+
+@pytest.mark.parametrize(
+    ("importer", "expected"),
+    [
+        pytest.param("import agents.mcp_server\n", [], id="a module importing the forbidden submodule"),
+        pytest.param("import agents.client\n", ["src/shop/pricing.py"], id="a module importing a sibling submodule"),
+    ],
+)
+def test_a_module_importing_a_forbidden_external_submodule_is_not_unlisted(build_repo, importer, expected):
+    """ADAPTERIMPORT-32: the module reaches the adapter by the reach of ADAPTERIMPORT-14."""
+    repo = build_repo(shop_plus({"src/shop/pricing.py": importer}, contract=SUBMODULE_CONTRACT, include_external_packages=True))
+    assert unlisted_files(repo) == expected
+
+
 @pytest.mark.parametrize(
     ("contract", "content", "expected"),
     [
