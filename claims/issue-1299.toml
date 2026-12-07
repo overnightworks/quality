@@ -1,0 +1,7 @@
+claim_id = "62bcd1477bdf454b8f31503b1963cdca"
+agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
+role = "builder"
+base = "19e100afa140da1af850e7e138e815eed4237439"
+branch = "claude/issue-1299-the-md5-line-s-s324-marker-goes-under-an"
+scope = ["quality/config.toml", "src/quality/advisories.py"]
+opened_commit = "5deb617d8f509ce014efd42c0d28fdc8ff67eef4"
