@@ -16,6 +16,8 @@ PARAMETRIZE = "parametrize"
 GETFIXTUREVALUE = "getfixturevalue"
 PYTESTMARK = "pytestmark"
 TEST_PREFIX = "test"
+TEST_CLASS_PREFIX = "Test"
+CONSTRUCTORS = frozenset({"__init__", "__new__"})
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -150,8 +152,15 @@ def _is_test(node: ast.AST) -> bool:
 
 def _local_requests(scope: _Scope, everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
     """The fixture names the parameters of a scope's test functions and fixtures and the calls of its nodes ask for, each with its first line."""
-    functions = [node for node in scope.nodes if _is_test(node) or _is_fixture(node)]
+    uncollected = {id(member) for node in scope.nodes if isinstance(node, ast.ClassDef) and not _is_test_class(node) for member in node.body}
+    functions = [node for node in scope.nodes if (_is_test(node) and id(node) not in uncollected) or _is_fixture(node)]
     return _requested(scope.nodes, functions, everywhere)
+
+
+def _is_test_class(node: ast.ClassDef) -> bool:
+    """Whether pytest collects the tests of a class: it is named `Test…` and has no constructor."""
+    constructors = (member for member in node.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS)
+    return node.name.startswith(TEST_CLASS_PREFIX) and next(constructors, None) is None
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
@@ -251,12 +260,12 @@ def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function], searched
 
 
 def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` that have no default and the calls among `nodes` ask for; where a
-    `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
+    """The fixture names the parameters of `functions` that are not positional-only and have no default and the calls among
+    `nodes` ask for; where a `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
     for function in functions:
         arguments = function.args
         positional = [*arguments.posonlyargs, *arguments.args]
-        required = positional[: len(positional) - len(arguments.defaults)]
+        required = [argument for argument in positional[: len(positional) - len(arguments.defaults)] if argument not in arguments.posonlyargs]
         keyword_only = [argument for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True) if default is None]
         for argument in (*required, *keyword_only):
             yield argument.arg, argument.lineno
