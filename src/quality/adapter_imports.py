@@ -8,7 +8,7 @@ test module that reaches an adapter carries the registered `integration` mark in
 
 import ast
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -195,13 +195,13 @@ def candidates(modes: Mapping[str, str]) -> list[str]:
     return [*tests, *sorted({config for test in tests for config in pytest_marks.config_files(test) if config in modes})]
 
 
-def with_marks(renames: Renames, read: Callable[[str], str | None], projects: Mapping[str, str]) -> Renames:
+def with_marks(renames: Renames, read: Callable[[str], str | None], modules: Collection[str]) -> Renames:
     """The renames with `marked`: the targets that moved to another directory and carry the registered mark. `read` gives
-    the text of a path at the side the marks are read from, None where it holds nothing; the keys of `projects`, the
-    head's `layout.test_project_files`, are the test modules judged."""
+    the text of a path at the side the marks are read from, None where it holds nothing; `modules`, the head's
+    `layout.judged_test_modules`, are the test modules judged."""
     marked = set()
     for old, new in renames.moves.items():
-        if new not in projects or adapter_directory(old) == adapter_directory(new):
+        if new not in modules or adapter_directory(old) == adapter_directory(new):
             continue
         module = read(new)
         if (
