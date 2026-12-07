@@ -698,6 +698,9 @@ ADAPTER_STORE = FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    import shop
 APP = "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
 PLAIN = "\n\n@pytest.fixture\ndef plain():\n    return None\n"
 OWN_STORE = FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    return None\n\n\n"
+CLASS_STORE = FIXTURE_IMPORT + "class TestA:\n    @pytest.fixture\n    def store(self):\n        return None\n\n    def test_a(self, store): ...\n"
+SCENE = "tests/support/scene.py"
+SUPPORTED_STORE = FIXTURE_IMPORT.replace("import pytest", "import pytest\nfrom tests.support import scene") + "@pytest.fixture\ndef store():\n    return scene\n"
 THROUGH_STORE = "imports shop.adapters (through fixture store in tests/conftest.py)"
 UNMARKED_FACT = f"{THROUGH_STORE} \u00b7 module not marked integration"
 MARKED_CORE = FIXTURE_IMPORT + "pytestmark = pytest.mark.imports_adapter\n\n\n" + STORE_TEST
@@ -731,6 +734,24 @@ FIXTURE_ROWS = [
         {CONFTEST: 'pytest_plugins = ["tests.support.plugin"]\n', PLUGIN: ADAPTER_STORE}, STORE_TEST, CLEAN_TEST,
         [(f"{CORE_TEST}:1", ADAPTER_ROW, "imports shop.adapters (through fixture store in tests/support/plugin.py)")], [],
         id="a fixture from a pytest_plugins module counts as a conftest fixture",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, CLASS_STORE, CLASS_STORE, [], [],
+        id="a class overriding the adapter fixture with a pure one is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE, "tests/core/conftest.py": OWN_STORE}, STORE_TEST, STORE_TEST, [], [(f"{OTHER_TEST}:1", UNMARKED_FACT)],
+        id="the nearest conftest overrides an outer one for the modules beneath it only",
+    ),
+    pytest.param(
+        {PLUGIN: ADAPTER_STORE}, 'pytest_plugins = ["tests.support.plugin"]\n\n\ndef test_a(store): ...\n', CLEAN_TEST,
+        [(f"{CORE_TEST}:4", ADAPTER_ROW, "imports shop.adapters (through fixture store in tests/support/plugin.py)")], [],
+        id="a pytest_plugins module the test module names itself counts as a conftest fixture",
+    ),
+    pytest.param(
+        {CONFTEST: SUPPORTED_STORE, SCENE: "import shop.adapters.db\n"}, STORE_TEST, CLEAN_TEST,
+        [(f"{CORE_TEST}:1", ADAPTER_ROW, f"imports shop.adapters (through fixture store in tests/conftest.py, {SCENE})")], [],
+        id="a fixture's import of a support module that reaches the adapter is followed through the support module",
     ),
     pytest.param(
         {CONFTEST: ADAPTER_STORE + PLAIN}, DYNAMIC_TEST, CLEAN_TEST, [(f"{CORE_TEST}:2", ADAPTER_ROW, THROUGH_STORE)], [],
