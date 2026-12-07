@@ -317,8 +317,9 @@ def measure_adapter_imports(
     split: Split, read: architecture.ContractsRead, modes: Mapping[str, str], contents: Mapping[str, bytes],
     allowances: Sequence[LayoutAllowance],
 ) -> Measure:
-    """One finding per import statement of a core test that is red, itself or through a support module it imports, unless
-    the module's `pytestmark` holds the `imports_adapter` mark its project registers; that exempts the module, which
+    """One finding per import statement of a core test that is red, itself or through a support module it imports, and per
+    fixture it uses whose reach is red, at the line where it names the fixture and with no line for an autouse fixture,
+    unless the module's `pytestmark` holds the `imports_adapter` mark its project registers; that exempts the module, which
     counts toward its directory. A mark on a module the rule would not report is an `unused` finding at its `pytestmark`
     line. One finding per other test module that reaches an adapter without the registered `integration` mark in its
     `pytestmark`, script and workflow tests among them, which `adapter-import` judges none of. Findings are sorted by path
