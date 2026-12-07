@@ -82,6 +82,20 @@ def test_a_core_test_is_red_for_an_import_that_is_or_reaches_an_adapter(red, con
     assert red({CORE_TEST: content}) == expected
 
 
+@pytest.mark.parametrize(
+    ("init", "expected"),
+    [
+        pytest.param("from shop import adapters\n", [f"{CORE_TEST}:1"], id="an ancestor whose init imports the forbidden child is red"),
+        pytest.param("from shop.main import compose\n", [f"{CORE_TEST}:1"], id="an ancestor whose init imports a module that reaches an adapter is red"),
+        pytest.param("", [], id="an ancestor whose init imports nothing is clean"),
+        pytest.param("from shop.core import config\n", [], id="an ancestor whose init imports a pure sibling is clean"),
+    ],
+)
+def test_an_ancestor_of_an_adapter_is_red_only_by_what_its_own_init_imports(red, init, expected):
+    """ADAPTERIMPORT-12: the ancestor stays a namespace below it; its `__init__` imports are judged."""
+    assert red({CORE_TEST: "import shop\n"}, extra={"src/shop/__init__.py": init}) == expected
+
+
 def test_a_finding_names_the_adapter_a_name_is_or_reaches_and_prints_as_its_kind(build_repo, capsys):
     """ADAPTERIMPORT-16: the fact names the forbidden module a name is or reaches."""
     repo = build_repo(shop_with_adapters({CORE_TEST: "import shop.main\nimport shop.adapters.db\n"}))

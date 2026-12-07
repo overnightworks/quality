@@ -513,8 +513,8 @@ It applies these rules:
   - ADAPTERIMPORT-11: An imported name is red when it is
     a forbidden module or lies inside one.
   - ADAPTERIMPORT-12: A name that is
-    an ancestor of a forbidden module (`shop` above `shop.adapters`) counts only as a namespace: its own `__init__` is not
-    judged, only `M.a`.
+    an ancestor of a forbidden module (`shop` above `shop.adapters`) is a namespace for what lies below it and red only
+    by what its own `__init__` imports, as ADAPTERIMPORT-13 judges any name.
   - ADAPTERIMPORT-13: Any other name the import graph holds is red when it reaches a forbidden module.
   - ADAPTERIMPORT-14: Reach is computed once per run on the contract's refined graph (IMPORT-30): the union of
     `find_downstream_modules(m, as_package=True)` over the forbidden modules `m` the graph holds; one nothing imports reaches nothing.
