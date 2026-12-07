@@ -25,6 +25,7 @@ pytestmark = pytest.mark.integration
 
 
 REPOSITORY_EVENTS = (FindingEvent.UNLISTED, FindingEvent.CONFLICT)
+SUPPORT = "tests/support/stores.py"
 
 
 @pytest.fixture
@@ -100,7 +101,7 @@ def test_a_finding_names_the_adapter_a_name_is_or_reaches_and_prints_as_its_kind
     """ADAPTERIMPORT-16: the fact names the forbidden module a name is or reaches."""
     repo = build_repo(shop_with_adapters({CORE_TEST: "import shop.main\nimport shop.adapters.db\n"}))
     assert [(finding.event, finding.fact) for finding in adapter_findings(repo)] == [
-        (FindingEvent.ADAPTER_IMPORT, "imports shop.adapters"), (FindingEvent.ADAPTER_IMPORT, "imports shop.adapters"),
+        (FindingEvent.ADAPTER_IMPORT, "imports shop.adapters (through shop.main)"), (FindingEvent.ADAPTER_IMPORT, "imports shop.adapters"),
     ]
     assert check_output(capsys, repo)[0] == 1
 
@@ -137,6 +138,24 @@ def test_a_finding_keeps_a_direct_import_visible_beside_the_support_module_that_
     files = {CORE_TEST: "import tests.support.stores, shop.adapters.db\n", SUPPORT: "import shop.adapters.db\n"}
     (finding,) = adapter_findings(build_repo(shop_with_adapters(files)))
     assert finding.fact == f"imports shop.adapters (directly, through {SUPPORT})"
+
+
+@pytest.mark.parametrize(
+    ("content", "init", "expected"),
+    [
+        pytest.param("import shop.adapters.db, tests.support.stores\n", "", f"imports shop.adapters (directly, through {SUPPORT})",
+                     id="a statement that is the adapter says directly"),
+        pytest.param("import shop.main, tests.support.stores\n", "", f"imports shop.adapters (through shop.main, {SUPPORT})",
+                     id="a statement that reaches the adapter names the module it reaches through"),
+        pytest.param("import shop, tests.support.stores\n", "from shop import adapters\n", f"imports shop.adapters (through shop, {SUPPORT})",
+                     id="an ancestor whose init reaches the adapter names the ancestor"),
+    ],
+)
+def test_a_row_says_directly_only_where_the_statement_is_or_lies_inside_the_forbidden_module(build_repo, content, init, expected):
+    """ADAPTERIMPORT-16, ADAPTERIMPORT-37: `directly` is the statement's own forbidden module; a reached one names what it came through."""
+    files = {CORE_TEST: content, SUPPORT: "import shop.adapters.db\n", "src/shop/__init__.py": init}
+    (finding,) = adapter_findings(build_repo(shop_with_adapters(files)))
+    assert finding.fact == expected
 
 
 def test_a_finding_prints_as_one_row_of_its_own_kind(build_repo, capsys):
@@ -279,9 +298,6 @@ def test_a_test_of_a_project_the_layout_rules_do_not_judge_is_judged(red):
     """ADAPTERIMPORT-6: a project without a package has no mirror, so its tests have no subject."""
     member = {"tool/pyproject.toml": "", "tool/tests/test_db.py": ADAPTER_IMPORT}
     assert red({}, adapter_contract(source=("shop",)), extra=member) == ["tool/tests/test_db.py:1"]
-
-
-SUPPORT = "tests/support/stores.py"
 
 
 @pytest.mark.parametrize(
