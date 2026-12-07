@@ -300,8 +300,6 @@ def test_a_test_of_a_project_the_layout_rules_do_not_judge_is_judged(red):
     assert red({}, adapter_contract(source=("shop",)), extra=member) == ["tool/tests/test_db.py:1"]
 
 
-
-
 @pytest.mark.parametrize(
     ("support", "test", "expected"),
     [

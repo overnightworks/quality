@@ -90,7 +90,7 @@ def split_of(read: architecture.ContractsRead | None) -> Split | None:
 
 class _Red(NamedTuple):
     """The forbidden module an imported name is or reaches, and what it came through: the module a name reaches it by and
-    the support module that carried the import; none where the statement is the module itself."""
+    the support module that carried the import; empty where the statement is the module itself."""
 
     adapter: str
     through: tuple[str, ...]
@@ -229,7 +229,7 @@ def _module_findings(path: str, mark_line: int | None, reds: list[tuple[layout.M
 
 
 def _words(reds: set[_Red]) -> str:
-    """Each forbidden module once, with the modules it was reached through and the support modules that carried it; it says
+    """Each forbidden module once, with the modules it was reached through and the support modules that carried it, all sorted by name; it says
     `directly` where the statement is the module and something else carried it too."""
     carriers: dict[str, list[tuple[str, ...]]] = {}
     for red in reds:

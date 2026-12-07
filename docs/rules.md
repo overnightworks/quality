@@ -525,7 +525,7 @@ It applies these rules:
     modules that carried it, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`,
   - ADAPTERIMPORT-17: its fix to name the test after an adapter or composition module or to import no adapter; all
     findings print sorted by path and line.
-  - ADAPTERIMPORT-37: The fact also says `directly` where a name of the statement is or lies inside the forbidden module.
+  - ADAPTERIMPORT-37: The fact says `directly` beside the modules that carried the red only where a name of the statement is or lies inside the forbidden module.
   - ADAPTERIMPORT-18: A core test, or a support module one imports, that does not parse makes the `imports` row
     `✗ not checked` with the reason (exit `2`).
   - ADAPTERIMPORT-19: A `[[layout.allow]]` entry naming the rule is refused
