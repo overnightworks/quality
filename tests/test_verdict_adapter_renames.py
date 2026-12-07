@@ -68,7 +68,7 @@ MEMBER_OLD, MEMBER_NEW = "packages/client/tests/core/test_config.py", "packages/
                  id="a member table that does not register the mark decides, not the root's"),
 ])
 def test_the_verdict_reads_the_registration_from_the_pytest_config_of_a_moved_member_module(capsys, pull_request, member_config, code, line):
-    """ADAPTERIMPORT-23, ADAPTERIMPORT-29: the registration is the nearest pytest config above the moved module."""
+    """ADAPTERIMPORT-37, ADAPTERIMPORT-29: the registration is the nearest pytest config above the moved module."""
     moved_in_head(
         pull_request, adapter_table({"packages/client/tests/core": 1}), adapter_table({"packages/client/tests": 1}), MODULE + MARK,
         old=MEMBER_OLD, new=MEMBER_NEW, base_files={MEMBER_OLD: MODULE},
