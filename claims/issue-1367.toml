@@ -1,0 +1,7 @@
+claim_id = "87988913637c41aca8f21ca0d49a2c12"
+agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
+role = "builder"
+base = "6f00b012a764d61f4a4149348ad73b25cf79634e"
+branch = "claude/issue-1367-ancestor-init-reach"
+scope = ["docs/rules.md", "src/quality/adapter_imports.py", "tests/test_adapter_imports.py"]
+opened_commit = "449151757caf05fc0ea01d59a11184728fa3a9f8"
