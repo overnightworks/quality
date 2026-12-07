@@ -1,7 +1,0 @@
-claim_id = "c8e8abf5f1584ea79fd2cdc90c4b81a5"
-agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
-role = "builder"
-base = "2198c5ecc862c24db05fe8d28ae0dc6a23efa61d"
-branch = "fix/deps-install-action"
-scope = [".aco/board.toml"]
-opened_commit = "0280961222d563322decefca22e062db733c0861"
