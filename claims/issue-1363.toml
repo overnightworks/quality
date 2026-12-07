@@ -1,7 +1,0 @@
-claim_id = "921bd3940009403c8fd43ce5ef3667c1"
-agent = "Claude dbaccd8f-ebb9-4469-b482-31200529ecda"
-role = "builder"
-base = "92b4b44d7a97ed5c0e52f95e096b660189392509"
-branch = "claude/issue-1363-dependencies-help-line"
-scope = ["docs/output.md", "src/quality/rules.py", "tests/test_cli_help.py"]
-opened_commit = "0c10249e6de93d1d21edba8ba960eee543eff79a"
