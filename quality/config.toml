@@ -11,3 +11,25 @@ allow = [
 program = "quality"
 process = "src/quality/process.py"
 reason = "every process of the quality command starts here, as an argv list and never a shell"
+
+[[marker.allow]]
+path = "src/quality/advisories.py"
+tool = "python-security"
+rule = "S324"
+count = 1
+upstream = "https://cloud.google.com/storage/docs/hashes-etags"
+until = 2027-11-11
+item = "#768"
+date = 2026-11-11
+reason = "the advisory server states only md5 in its ETag and x-goog-hash, so no other hash can be compared; an integrity check against the server's own statement, never a signature"
+
+[[marker.allow]]
+path = "src/quality/advisories.py"
+tool = "sonar"
+rule = "python:S4790"
+count = 1
+upstream = "https://cloud.google.com/storage/docs/hashes-etags"
+until = 2027-11-11
+item = "#768"
+date = 2026-11-11
+reason = "the advisory server states only md5 in its ETag and x-goog-hash, so no other hash can be compared; an integrity check against the server's own statement, never a signature"
