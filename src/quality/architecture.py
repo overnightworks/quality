@@ -720,15 +720,18 @@ def _library_warnings(repository: str) -> Iterator[list[str]]:
         logger.propagate = propagates
 
 
-def _refined(contract: Contract, graph: grimp.ImportGraph, read: ContractsRead) -> None:
-    """The contract's own copy keeps the submodules of an external package that it names, read from the tracked
-    statements of the modules importing it, and holds each as a node."""
+def refined_graph(contract: Contract, read: ContractsRead) -> grimp.ImportGraph:
+    """The contract's own copy of the graph, which keeps the submodules of an external package that it names, read from
+    the tracked statements of the modules importing it, and holds each as a node. The contract check and the
+    adapter-import reach both read this one copy."""
+    graph = copy.deepcopy(read.graph)
     for package, names in external_imports.named_submodules(contract, read.roots).items():
         if not contract.as_packages:
             raise ContractError(f"contract {contract.name} names {package} submodules and sets as_packages = false;"
                                 " an import of a submodule that no line covers cannot be judged")
         importers = sorted(graph.find_modules_that_directly_import(package)) if package in graph.modules else []
         external_imports.refine(graph, package, names, {importer: _statements_of(read, importer) for importer in importers})
+    return graph
 
 
 def tracked_file(read: ContractsRead, module: str) -> str | None:
@@ -755,10 +758,9 @@ def _check(contract: Contract, read: ContractsRead, repository: str) -> RuleResu
     """Checks one contract on its own copy of the graph, as import-linter does."""
     config_name = read.config.name
     with _judging(f"contract {contract.name} in {config_name}", repository):
-        own_graph = copy.deepcopy(read.graph)
-        _refined(contract, own_graph, read)
+        graph = refined_graph(contract, read)
         try:
-            check = contract.check(own_graph, verbose=False)
+            check = contract.check(graph, verbose=False)
         except MissingImport as stale:
             return contract_results.unmatched_ignores(contract.name, config_name, stale)
         return contract_results.judged(contract, config_name, check)

@@ -56,7 +56,7 @@ from quality import (
     vitest_random,
 )
 from quality.config import ConfigDocument, read_document
-from quality.config_allowances import ProgramOwner
+from quality.config_allowances import LayoutAllowance, ProgramOwner
 from quality.config_entries import ConfigError
 from quality.deadline import RunDeadline
 from quality.report import (
@@ -176,7 +176,11 @@ def _measure_adapter_imports(inputs: RunInputs) -> adapter_imports.Measure | Non
         split = adapter_imports.split_of(read)
     if read is None or split is None:
         return None
-    check = partial(adapter_imports.measure_adapter_imports, split, read)
+
+    def check(modes: Mapping[str, str], contents: Mapping[str, bytes], allowances: Sequence[LayoutAllowance]) -> adapter_imports.Measure:
+        with _refusing_contract_errors():
+            return adapter_imports.measure_adapter_imports(split, read, modes, contents, allowances)
+
     return _required(_content_findings(inputs.root, inputs.modes, inputs.document, adapter_imports.candidates, check))
 
 

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import grimp
+from importlinter.domain.contract import Contract
 
 from quality import architecture, layout, pytest_marks
 from quality.baseline_file import BASELINE_PATH, FIX_COMMAND, adapter_directory
@@ -46,6 +47,7 @@ class Split:
     as_packages: bool
     contract: str
     config: str
+    carrier: Contract
 
     def adapter_of(self, name: str) -> str | None:
         """The adapter `name` is or lies inside."""
@@ -83,7 +85,7 @@ def split_of(read: architecture.ContractsRead | None) -> Split | None:
             " the adapter-import rule judges plain module names only"
         )
     core, adapters = (tuple(sorted(expression.expression for expression in expressions)) for expressions in lists)
-    return Split(core, adapters, bool(contract.as_packages), contract.name, read.config.name)
+    return Split(core, adapters, bool(contract.as_packages), contract.name, read.config.name, contract)
 
 
 class _Red(NamedTuple):
@@ -283,7 +285,7 @@ def measure_adapter_imports(
     `pytestmark`, script and workflow tests among them, which `adapter-import` judges none of. Findings are sorted by path
     and line, the extents are the core tests and the other test modules judged. `contents` holds the bytes of
     `candidates`. The repository's own findings, its unlisted modules and overlapping adapters, stand beside them."""
-    reach = _reach(split, read.graph)
+    reach = _reach(split, architecture.refined_graph(split.carrier, read))
     judgement = _Judgement(split, reach)
     imports = _Imports(layout.ImportTargets.support(modes), contents)
     projects = layout.test_project_files(modes)
