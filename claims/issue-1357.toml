@@ -1,0 +1,8 @@
+claim_id = "e98830b2170b46c3992dabe743c6ad8c"
+agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
+role = "builder"
+base = "1bec25798a7c3f73a9fc7f50babff4feee6f1643"
+branch = "claude/issue-1357-fixture-reach"
+scope = ["docs/output.md", "docs/rules.md", "src/quality/adapter_imports.py", "src/quality/pytest_fixtures.py", "tests/test_adapter_imports.py", "tests/test_adapter_imports_integration.py", "tests/test_pytest_fixtures.py"]
+opened_commit = "b9ef7129c0fccdba90975562d4cc1e201d61f21f"
+whole_reason = "One read, the fixtures a test module uses, with its reader, the two rules it feeds, the named-gap sentences and their tests."
