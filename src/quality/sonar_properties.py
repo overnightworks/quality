@@ -266,9 +266,10 @@ def _judged_properties(environment: Mapping[str, str]) -> JudgedProperties:
 def _exclusion_rows(bot_config_exists: bool, allowances: tuple[SonarAllowance, ...]) -> list[output.Row]:
     """The Dependabot row, then one row per entry in the order of the criteria."""
     dropped = [f"{DEPENDABOT_EXCEPTION_RULE}{output.SEPARATOR}{DEPENDABOT_CONFIG} exists"] if bot_config_exists else []
+    by_criterion = {Criterion(allowance.rule, allowance.path): allowance for allowance in allowances}
     dropped += [
         f"{allowance.rule} in {allowance.path}{output.SEPARATOR}{allowance.item} of {allowance.date.isoformat()}"
-        for allowance in sorted(allowances, key=lambda entry: Criterion(entry.rule, entry.path))
+        for allowance in (by_criterion[criterion] for criterion in criteria(False, allowances))
     ]
     return [output.Row(output.Glyph.NOTE, "scan", SonarEvent.EXCLUDES, text) for text in dropped]
 
