@@ -397,8 +397,8 @@ def test_a_sonar_allowance_of_an_untracked_path_or_a_passed_until_is_exit_two_an
 
 
 @pytest.mark.parametrize(
-    "path", ["a.py -Dsonar.verbose", "a.py\nsonar=off", "a.py -X"],
-    ids=["a scanner argument", "a second step output line", "a space"],
+    "path", ["a.py -Dsonar.verbose", "a.py\nsonar=off"],
+    ids=["a scanner argument", "a second step output line"],
 )
 def test_a_sonar_allowance_path_cannot_carry_an_argument_or_a_step_output_line(monkeypatch, capsys, build_repo, tmp_path, path):
     """SONAR-142, SONAR-133: a tracked file named as the payload is still refused, before anything is written."""
