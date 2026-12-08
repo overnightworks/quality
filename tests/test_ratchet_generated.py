@@ -75,10 +75,10 @@ def test_the_not_recorded_count_leaves_a_declared_file_out(build_repo, capsys, d
 @pytest.mark.parametrize(
     ("files", "arrange"),
     [
-        ({"src/a.py": "x = 1\n"}, None),
-        ({"src/a.py": "x = 1\n", TYPES_FILE.replace(".ts", ".txt"): "text\n"}, "tracked, a text file"),
-        ({"src/a.py": "x = 1\n", TYPES_FILE.replace(".ts", ".tsx"): "export {};\n"}, "tracked, a tsx file"),
-        ({"src/a.py": "x = 1\n", TYPES_FILE: "export {};\n"}, "deleted from disk"),
+        ({"src/a.py": "use(1)\n"}, None),
+        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".txt"): "text\n"}, "tracked, a text file"),
+        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".tsx"): "export {};\n"}, "tracked, a tsx file"),
+        ({"src/a.py": "use(1)\n", TYPES_FILE: "export {};\n"}, "deleted from disk"),
     ],
     ids=["absent", "tracked in no measured language", "tracked tsx", "deleted from disk"],
 )

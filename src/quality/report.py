@@ -230,6 +230,7 @@ class FindingEvent(StrEnum):
     SECRET = "secret"
     PRINT_CALL = "print call"
     PRIVATE_NAME = "private name"
+    DEAD = "dead"
     OPEN = "open"
     BEHIND = "behind"
 

@@ -67,7 +67,7 @@ def installing(served_scanners: Path, elsewhere: Path, bodies: dict[str, str]) -
 
 
 def scanning_repository(build_repo) -> Path:
-    return build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "x = 1\n"})
+    return build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "use(1)\n"})
 
 
 def without_scanner_rows(printed: str) -> str:
@@ -124,7 +124,7 @@ def test_v_adds_only_its_lines_and_changes_no_exit(build_repo, served_scanners, 
 
 def test_a_report_never_stands_under_v(build_repo, served_scanners, elsewhere, edited_report, capsys):
     """VERBOSE-9, VERBOSE-14: a scanner's report never stands under -v, and a value planted in it never prints."""
-    repo = build_repo({".github/workflows/a.yml": "on: push\n", ".github/workflows/w.yml": "on: push\n", "src/a.py": "x = 1\n"})
+    repo = build_repo({".github/workflows/a.yml": "on: push\n", ".github/workflows/w.yml": "on: push\n", "src/a.py": "use(1)\n"})
 
     def planted_in_the_source(entries: list) -> None:
         for place in entries[0]["locations"]:

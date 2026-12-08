@@ -102,7 +102,7 @@ def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_in
     ("files", "held", "checking", "fixing"),
     [
         pytest.param(
-            {"src/a.py": "x = 1\n"},
+            {"src/a.py": "use(1)\n"},
             '[function_lines."src/a.py"]\nlong_one = 70\n',
             "  ! debt          1 finding\n"
             "    ! src/a.py  can fall  function long_one is gone · ceiling 70 lines\n"
@@ -114,7 +114,7 @@ def test_a_held_entry_without_a_measurement_is_gone_left_out_or_stands_by_the_in
             id="function",
         ),
         pytest.param(
-            {"src/a.py": "x = 1\n"},
+            {"src/a.py": "use(1)\n"},
             '[ccn."src/a.py"]\nbranchy = 19\n',
             "  ! debt          1 finding\n"
             "    ! src/a.py  can fall  function branchy is gone · ceiling CCN 19\n"
@@ -244,7 +244,7 @@ def test_a_staged_deletion_with_an_untracked_destination_drops_the_entry_until_t
 def test_a_sparse_checkout_keeps_the_entries_it_does_not_hold(build_repo, capsys):
     """CEILING-1: a sparse checkout leaves the entries of the files it does not hold standing, unchanged by the fix."""
     held = rendered_with_clones('[function_lines."src/out/b.py"]\nlong_one = 70\n')
-    repo = build_repo({"src/in/a.py": "x = 1\n", "src/out/b.py": long_function(70), BASELINE_PATH: held})
+    repo = build_repo({"src/in/a.py": "use(1)\n", "src/out/b.py": long_function(70), BASELINE_PATH: held})
     git(repo, "sparse-checkout", "set", "src/in", "quality")
     before = digest(repo)
     assert (repo / "src/out/b.py").exists() is False

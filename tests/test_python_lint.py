@@ -507,7 +507,7 @@ def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build
     assert code == 2
     assert f"{refusal_row('code')}2 reasons" in output
     assert "✗ ruff cannot parse src/p/bad.py" in output
-    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME]
+    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
     assert env_row_stands(output)
 
 
@@ -527,7 +527,7 @@ def test_a_ruff_run_quality_cannot_trust_cannot_be_judged(build_repo, capsys, mo
     """SECURITY-22, SECURITY-23, SECURITY-24, SECURITY-25, SECURITY-28, CHECK-4: a ruff exit other than 0 or 1,
     a `Failed to lint` warning, a report quality cannot read (JSON or text) and a time-out make both rules `cannot judge`, exit 2, and
     the other rules are still judged."""
-    repo = build_repo({".env": "A=1\n", "src/p/a.py": "x = 1\n"})
+    repo = build_repo({".env": "A=1\n", "src/p/a.py": "use(1)\n"})
     binary = fake_ruff(elsewhere, on_check)
     monkeypatch.setattr(deadline, "RUN_DEADLINE_SECONDS", 2)
     code, output = run(capsys, repo, lambda: str(binary))
@@ -542,7 +542,7 @@ def test_a_ruff_quality_cannot_find_or_trust_names_the_reinstall_command(build_r
     """SCANNER-16, SCANNER-17, SCANNER-18, SECURITY-28, CHECK-4: a ruff that is missing, at another version or unable
     to report one makes both python rules cannot judge and names the reinstall command; a pin quality's own metadata
     lacks names the defect and no command."""
-    repo = build_repo({".env": "A=1\n", "src/p/a.py": "x = 1\n"})
+    repo = build_repo({".env": "A=1\n", "src/p/a.py": "use(1)\n"})
     (elsewhere / "failing").mkdir()
     failing_version = elsewhere / "failing" / "ruff"
     failing_version.write_text("#!/bin/sh\nexit 1\n")
@@ -583,7 +583,7 @@ def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_
     binary = fake_ruff(elsewhere, f"cat {elsewhere / 'report.json'}")
     code, output = run(capsys, repo, lambda: str(binary))
     assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read the comments of src/p/a.py" in output) == (2, True, True), output
-    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME], output
+    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE], output
 
 
 @pytest.mark.integration
@@ -597,7 +597,7 @@ def test_a_finding_in_a_file_nested_past_the_tokenizers_limit_cannot_be_judged(b
 @pytest.mark.integration
 def test_a_python_file_that_is_not_utf8_cannot_be_judged(build_repo, capsys):
     """SECURITY-20: a file Python cannot decode is `cannot judge`, naming the file; quality reads it before ruff."""
-    repo = build_repo({"src/p/a.py": "x = 1\n"})
+    repo = build_repo({"src/p/a.py": "use(1)\n"})
     (repo / "src" / "p" / "a.py").write_bytes(b"x = '\xff'\n")
     code, output = run(capsys, repo)
     assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read src/p/a.py" in output) == (2, True, True), output
@@ -607,7 +607,7 @@ def test_a_python_file_that_is_not_utf8_cannot_be_judged(build_repo, capsys):
 def test_code_a_cookie_hides_from_ruff_cannot_be_judged(build_repo, capsys):
     """SECURITY-21: Python reads this UTF-8-valid file with its utf-7 cookie as a second line holding an `eval` where
     ruff reads a comment, so it is `cannot judge`; judging it clean would fail open."""
-    repo = build_repo({"src/p/a.py": "x = 1\n"})
+    repo = build_repo({"src/p/a.py": "use(1)\n"})
     (repo / "src" / "p" / "a.py").write_bytes(b'# coding: utf-7\nx = 1 # +AAo-y = eval("1")\n')
     code, output = run(capsys, repo)
     assert (code, f"{refusal_row('code')}cannot read src/p/a.py" in output) == (2, True), output

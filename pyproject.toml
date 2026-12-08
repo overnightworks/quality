@@ -16,6 +16,8 @@ dependencies = [
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@4121b57c138942ba02d1ea3959a4260ac428d777",
     "packaging>=24",
     "ruff==0.17.6",
+    # vulture 2.16: dead_code.py drives its visitor over trees quality parsed and reads `Vulture()`, `noqa_lines`, `filename`, `visit`, `visit_Assign`, `get_unused_code` and the fields of `Item`, so an upgrade is a reviewed bump
+    "vulture==2.16",
     "zizmor==1.33.1",
 ]
 
@@ -104,6 +106,8 @@ layers = [
     "python_lint",
     "program_owners",
     "private_names",
+    "dead_code",
+    "dead_reach",
     "literal_text | locator_text | logging_rule",
     "render_pass",
     "catalog_rules",
@@ -165,6 +169,15 @@ forbidden_modules = ["http.client", "socket"]
 ignore_imports = [
     "quality.web -> http.client",
     "quality.web -> socket",
+]
+
+[[tool.importlinter.contracts]]
+name = "only dead_code imports vulture"
+type = "forbidden"
+source_modules = ["quality"]
+forbidden_modules = ["vulture"]
+ignore_imports = [
+    "quality.dead_code -> vulture",
 ]
 
 [[tool.importlinter.contracts]]

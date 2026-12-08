@@ -21,6 +21,7 @@ from quality import (
     compose,
     coverage_floor,
     coverage_join,
+    dead_code,
     dependabot_updates,
     env_file,
     fleet_sources,
@@ -733,6 +734,12 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(
             lambda: private_names.check_private_names(_required(inputs.modes), _required(inputs.python_sources))
+        ),
+        Rule.DEAD_CODE: _attempt(
+            lambda: dead_code.check_dead_code(
+                _required(inputs.modes), _required(inputs.python_sources), _pyproject_contents(inputs.root, _required(inputs.modes)),
+                _from_config(inputs.document, ConfigDocument.dead),
+            )
         ),
     }
     return _area_verdict(Area.CODE, judged, runs)
