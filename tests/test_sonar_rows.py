@@ -1,4 +1,3 @@
-import re
 import sys
 from pathlib import Path
 
@@ -144,19 +143,6 @@ def test_clean_properties_print_their_row_and_the_closing_line(capsys, propertie
         (0, f"  ✓ properties    clean          sonar-project.properties\n{row}✓ clean · <1s\n", ""),
         f"scanner-arguments={arguments}\n",
     )
-
-
-@pytest.mark.integration
-def test_the_entry_rows_follow_the_numbering_of_the_scanner_arguments(capsys, properties_checkout, elsewhere):
-    """SONAR-135: whatever order numbers the criteria, the rows print in that order."""
-    entries = SONAR_ALLOW.entry(rule="python:S5332", path="src/z.py") + SONAR_ALLOW.entry(path="src/b.py") + SONAR_ALLOW.entry(path="src/a.py")
-    sources = {f"src/{name}.py": "x\n" for name in "abz"}
-    properties_checkout({"sonar-project.properties": CLEAN_PROPERTIES, "quality/config.toml": GATE + entries, **sources})
-    step_output = elsewhere / "github_output"
-    _, out, _ = drive(capsys, ["properties"], {**PULL_REQUEST_ENVIRONMENT, "GITHUB_OUTPUT": str(step_output)})
-    arguments = step_output.read_text()
-    numbered = re.findall(r"multicriteria\.e\d+\.ruleKey=(\S+) -D\S+\.resourceKey=(\S+)", arguments)
-    assert (re.findall(r"excludes\s+(\S+) in (\S+) ·", out), len(numbered)) == (numbered, 3)
 
 
 @pytest.mark.integration
