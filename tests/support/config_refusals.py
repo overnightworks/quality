@@ -122,7 +122,7 @@ SONAR_ALLOW = ArrayTable(
     (({"path": "dir/"}, SONAR_PATH_NEED), ({"path": "src/*.py"}, SONAR_PATH_NEED), ({"path": "../a.py"}, SONAR_PATH_NEED),
      ({"path": "/a.py"}, SONAR_PATH_NEED), ({"path": 3}, SONAR_PATH_NEED),
      ({"path": "a.py -Dsonar.host.url=https://example.invalid"}, SONAR_PATH_NEED), ({"path": "a.py\nsonar=off"}, SONAR_PATH_NEED),
-     ({"path": "a=b.py"}, SONAR_PATH_NEED), ({"rule": "S4790"}, MARKER_KEY_NEED), ({"rule": "python:S"}, MARKER_KEY_NEED),
+     ({"path": "a=b.py"}, SONAR_PATH_NEED), ({"path": "a.py -X"}, SONAR_PATH_NEED), ({"rule": "S4790"}, MARKER_KEY_NEED), ({"rule": "python:S"}, MARKER_KEY_NEED),
      ({"rule": "python:S47a"}, MARKER_KEY_NEED), ({"rule": "python:S\u0664"}, MARKER_KEY_NEED), ({"rule": 3}, MARKER_KEY_NEED),
      ({"until": "2999-12-31"}, "until as a TOML date without a time"),
      ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED), ({"reason": "two\nlines"}, ONE_LINE_NEED)),
