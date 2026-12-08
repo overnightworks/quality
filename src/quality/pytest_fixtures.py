@@ -199,17 +199,29 @@ def _constructors(resolution: Sequence[ast.ClassDef]) -> list[ast.stmt]:
 def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], everywhere: Sequence[ast.AST]) -> dict[frozenset[str], dict[str, int | None]]:
     """The fixture names the parameters of a scope's collected test functions and the calls of its nodes outside its fixtures ask for,
     each with its first line, by the fixture names the tests replace: a test's own nodes belong to the group of its replaced names,
-    the other nodes to every group; a fixture asks only when a used fixture reaches it."""
-    fixtures = {id(inner) for node in scope.nodes if _is_fixture(node) for inner in ast.walk(node)}
+    the nodes of a test class outside its tests to the groups of the tests the class holds, the other nodes to every group; a
+    fixture asks only when a used fixture reaches it."""
     tests = {node: collected[id(node)] for node in sorted((node for node in scope.nodes if id(node) in collected), key=lambda node: node.lineno)}
-    owners = {id(inner): replaced for test, replaced in tests.items() for inner in ast.walk(test)}
+    owners = _owners(scope, tests)
     return {
         replaced: dict(_requested(
-            [node for node in scope.nodes if id(node) not in fixtures and owners.get(id(node), replaced) == replaced],
+            [node for node in scope.nodes if replaced in owners.get(id(node), {replaced})],
             [test for test, owned in tests.items() if owned == replaced], everywhere,
         ))
         for replaced in dict.fromkeys(tests.values() or [frozenset()])
     }
+
+
+def _owners(scope: _Scope, tests: Mapping[ast.AST, frozenset[str]]) -> dict[int, frozenset[frozenset[str]]]:
+    """The groups of replaced names, by node id, that a node of a scope belongs to: those of the tests a test class holds for its
+    nodes outside its tests, the group of its test for a test's own nodes, none for a fixture's; a node of no entry belongs to every group."""
+    owners: dict[int, frozenset[frozenset[str]]] = {}
+    for holder in (node for node in scope.nodes if isinstance(node, ast.ClassDef)):
+        held = frozenset(tests[inner] for inner in ast.walk(holder) if inner in tests)
+        owners.update((id(inner), held) for inner in ast.walk(holder) if held)
+    owners.update((id(inner), frozenset({replaced})) for test, replaced in tests.items() for inner in ast.walk(test))
+    owners.update((id(inner), frozenset()) for node in scope.nodes if _is_fixture(node) for inner in ast.walk(node))
+    return owners
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:

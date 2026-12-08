@@ -270,6 +270,10 @@ CONSULTING = STORE + "\n\n@pytest.fixture\ndef chosen(request):\n    return requ
             [(5, ["client in tests/conftest.py"]), (8, ["client in tests/conftest.py", "store in tests/conftest.py"])],
             id="a test that does not replace the name uses the fixture beside one that does",
         ),
+        pytest.param(
+            "import pytest\n\n\n@pytest.mark.usefixtures('client')\n@pytest.mark.parametrize('store', [1])\nclass TestA:\n    def test_a(self): ...\n\n\ndef test_b(): ...\n",
+            ASKING, [(4, ["client in tests/conftest.py"])], id="a class usefixtures asks for the name its own class replaces beside a test outside the class",
+        ),
     ],
 )
 def test_a_direct_parametrize_argname_replaces_the_fixture_for_the_whole_closure_of_the_test(module, conftest, expected):
