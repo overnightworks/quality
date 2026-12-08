@@ -1,0 +1,8 @@
+claim_id = "ef36778bd90540498e1f1800e62f61f0"
+agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
+role = "builder"
+base = "30f7c9c0146db7abcf635e441f315fd831025b95"
+branch = "claude/issue-1385-sonar-allow"
+scope = ["docs/ARCHITECTURE.md", "docs/gate.md", "docs/rules.md", "docs/sonar.md", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/loosenings.py", "src/quality/sonar_properties.py", "tests/support/config_refusals.py", "tests/test_config.py", "tests/test_sonar_properties.py", "tests/test_sonar_rows.py", "tests/test_verdict_loosenings.py"]
+opened_commit = "beb570ab10a8a4eac6b9244dff7aea223d8d2141"
+whole_reason = "One table with its reader, its criteria in the scan argument, its verdict lines and its documents; none is usable alone."
