@@ -43,7 +43,8 @@ SONAR_ALLOWANCE_KEYS = {"path", "rule", "until", "item", "date", "reason"}
 # A [[program.owner]] process owner decides these codes, so no exception ends one.
 PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
 PYTHON_SECURITY_CODE = re.compile(r"S\d+")
-SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S[0-9]+")
+SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+", re.ASCII)
+EXAMPLE_DATE_LINE = "date = 2026-12-07"
 SONAR_RULE_EXPECTED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
 # The path reaches the scan's argument line and the step output, so no space, `=` or line break may stand in it.
 SONAR_PATH_CHARACTERS = re.compile(r"[A-Za-z0-9._/@+-]+")
@@ -97,7 +98,7 @@ SONAR_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     'rule = "python:S5332"',
     "until = 2027-06-30",
     'item = "overnightworks/songmaker#3740"',
-    "date = 2026-12-07",
+    EXAMPLE_DATE_LINE,
     'reason = "every in-pod base URL is built here, and the pod network carries plain http"',
 )
 DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
@@ -107,14 +108,14 @@ DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     "count = 3",
     'reached_by = "asdict(order) in the export job"',
     'item = "overnightworks/shop#42"',
-    "date = 2026-12-07",
+    EXAMPLE_DATE_LINE,
 )
 DEAD_LIBRARY_EXAMPLE: config_entries.ExampleLines = (
     DEAD_LIBRARY_HEADING,
     'module = "shop.contract"',
     'reason = "the storefront imports its public names"',
     'item = "overnightworks/shop#43"',
-    "date = 2026-12-07",
+    EXAMPLE_DATE_LINE,
 )
 PROGRAM_OWNER_EXAMPLE: config_entries.ExampleLines = (
     PROGRAM_OWNER_HEADING,
