@@ -370,6 +370,7 @@ def test_properties_refuses_a_malformed_sonar_key(monkeypatch, capsys, build_rep
 SONAR_ENTRY_FIX = "delete its [[sonar.allow]] entry from quality/config.toml"
 
 
+@pytest.mark.parametrize("environment", [PULL_REQUEST_ENVIRONMENT, PUSH_ENVIRONMENT], ids=["a pull request", "the default branch's push"])
 @pytest.mark.parametrize(
     ("entry", "fact", "fix"),
     [
@@ -386,12 +387,12 @@ SONAR_ENTRY_FIX = "delete its [[sonar.allow]] entry from quality/config.toml"
     ],
 )
 def test_a_sonar_allowance_of_an_untracked_path_or_a_passed_until_is_exit_two_and_writes_nothing(
-    monkeypatch, capsys, build_repo, tmp_path, entry, fact, fix
+    monkeypatch, capsys, build_repo, tmp_path, environment, entry, fact, fix
 ):
     """SONAR-136, SONAR-144, SONAR-145: the entry is named with its fix, and the step output stays unwritten."""
     step_output = tmp_path / "github_output"
     files = {"quality/config.toml": GATE + entry, "src/a.py": "x\n"}
-    result = run_properties(monkeypatch, capsys, build_repo, extra_files=files, step_output=step_output)
+    result = run_properties(monkeypatch, capsys, build_repo, environment=environment, extra_files=files, step_output=step_output)
     assert (result, step_output.exists()) == ((2, "", f"error: {fact}\nnext: {fix}\n"), False)
 
 
