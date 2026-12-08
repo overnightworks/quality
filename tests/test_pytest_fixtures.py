@@ -71,9 +71,51 @@ NAMED = [
     pytest.param("def test_a(store, /, other=1): ...\n", [], id="a positional-only parameter is no request"),
     pytest.param("import pytest\n\n\n@pytest.mark.usefixtures('store')\ndef test_a(): ...\n", [(4, ["store in tests/conftest.py"])], id="usefixtures"),
     pytest.param("import pytest\n\npytestmark = pytest.mark.usefixtures('store')\n", [(3, ["store in tests/conftest.py"])], id="usefixtures on the module"),
-    pytest.param("import pytest\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(store): ...\n", [(4, ["store in tests/conftest.py"])], id="the argnames of parametrize"),
-    pytest.param("import pytest\n\n\n@pytest.mark.parametrize('a, store', [(1, 2)])\ndef test_a(a, store): ...\n", [(4, ["store in tests/conftest.py"])], id="a comma-separated argnames string"),
-    pytest.param("import pytest\n\n\n@pytest.mark.parametrize(['a', 'store'], [(1, 2)])\ndef test_a(a): ...\n", [(4, ["store in tests/conftest.py"])], id="a list of argnames"),
+    pytest.param("import pytest\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(store): ...\n", [], id="a direct parametrize argname replaces the fixture and uses none"),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize('store', [1])\nclass TestA:\n    def test_a(self, store): ...\n", [],
+        id="a direct parametrize argname on a class uses none for its tests",
+    ),
+    pytest.param(
+        "import pytest\n\npytestmark = pytest.mark.parametrize('store', [1])\n\n\ndef test_a(store): ...\n", [],
+        id="a direct parametrize argname on the module uses none for its tests",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(store): ...\n\n\ndef test_b(store): ...\n", [(8, ["store in tests/conftest.py"])],
+        id="a direct parametrize argname replaces the fixture for its test only",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize('store', [1], indirect=True)\ndef test_a(store): ...\n", [(4, ["store in tests/conftest.py"])],
+        id="an indirect parametrize argname uses the fixture",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize('a, store', [(1, 2)], indirect=['store'])\ndef test_a(a, store): ...\n", [(4, ["store in tests/conftest.py"])],
+        id="a parametrize argname in the indirect list uses the fixture of a comma-separated string",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize(['a', 'store'], [(1, 2)], indirect=('a',))\ndef test_a(a, store): ...\n", [],
+        id="a parametrize argname outside the indirect list is direct",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.mark.parametrize(['a', 'store'], [(1, 2)], indirect=True)\ndef test_a(a): ...\n", [(4, ["store in tests/conftest.py"])],
+        id="indirect parametrize argnames of a list use the fixtures",
+    ),
+    pytest.param(
+        "import pytest\n\n@pytest.fixture\ndef unused(store): ...\n\n\ndef test_a(): ...\n", [],
+        id="a fixture of the module that no test uses adds none of its parameters",
+    ),
+    pytest.param(
+        "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def unused(self, store): ...\n\n    def test_a(self): ...\n", [],
+        id="a fixture of a class that no test uses adds none of its parameters",
+    ),
+    pytest.param(
+        "import pytest\n\n@pytest.fixture\ndef used(store): ...\n\n\ndef test_a(used): ...\n", [(7, ["store in tests/conftest.py"])],
+        id="a fixture of the module that a test uses adds its parameters",
+    ),
+    pytest.param(
+        "import pytest\n\n@pytest.fixture\ndef unused(request):\n    request.getfixturevalue('store')\n\n\ndef test_a(): ...\n", [],
+        id="a getfixturevalue inside a fixture that no test uses names nothing",
+    ),
     pytest.param("import pytest\n\nNAMES = 'store'\n\n\n@pytest.mark.parametrize(NAMES, [1])\ndef test_a(): ...\n", [], id="argnames that are no string constant name nothing"),
     pytest.param("def test_a(request):\n    request.getfixturevalue('store')\n", [(2, ["store in tests/conftest.py"])], id="a getfixturevalue string"),
     pytest.param("def test_a(request, name):\n    request.getfixturevalue(name)\n", [], id="a non-literal getfixturevalue with no string constant names nothing"),
@@ -106,11 +148,11 @@ NAMED = [
     pytest.param(
         "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def store(self): ...\n\n\n"
         "class TestB(Base):\n    @pytest.fixture\n    def store(self, store): ...\n\n    def test_b(self, store): ...\n",
-        [(11, ["store in tests/conftest.py"])], id="a class fixture that asks for its own name skips the base class fixture it overrides",
+        [(13, ["store in tests/conftest.py"])], id="a class fixture that asks for its own name skips the base class fixture it overrides",
     ),
     pytest.param(
         "import pytest\n\n\nclass TestA:\n    @pytest.fixture\n    def other(self, store): ...\n\n    def test_a(self, other): ...\n",
-        [(6, ["store in tests/conftest.py"])], id="a fixture of the class asks for a conftest fixture",
+        [(8, ["store in tests/conftest.py"])], id="a fixture of the class asks for a conftest fixture",
     ),
 ]
 
@@ -119,7 +161,7 @@ HIERARCHIES = [
     pytest.param(
         "import pytest\n\n\nclass Base:\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass A(Base):\n    pass\n\n\n"
         "class B(Base):\n    @pytest.fixture\n    def thing(self, store, cache): ...\n\n\nclass TestC(A, B):\n    def test_c(self, thing): ...\n",
-        [(19, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (15, ["cache in tests/conftest.py"]), (6, ["store in tests/conftest.py"])],
+        [(19, ["store in tests/conftest.py", "cache in tests/conftest.py"])],
         id="a class resolves a diamond of base classes in method resolution order",
     ),
     pytest.param(
@@ -127,13 +169,13 @@ HIERARCHIES = [
         "class C(O):\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass D(O): ...\n\n\nclass E(O): ...\n\n\n"
         "class K1(A, B, C): ...\n\n\nclass K2(D, B, E): ...\n\n\nclass K3(D, A): ...\n\n\n"
         "class TestZ(K1, K2, K3):\n    def test_z(self, thing): ...\n",
-        [(36, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (9, ["store in tests/conftest.py"]), (9, ["cache in tests/conftest.py"])],
+        [(36, ["store in tests/conftest.py", "cache in tests/conftest.py"])],
         id="a class resolves its base classes by C3 linearisation, not by the last place of each",
     ),
     pytest.param(
         "import pytest\n\n\nclass C0:\n    @pytest.fixture\n    def thing(self, store): ...\n\n\nclass C1(C0): ...\n\n\n"
         "class C2:\n    @pytest.fixture\n    def thing(self, store, cache): ...\n\n\nclass TestC(C1, C2, C0):\n    def test_c(self, thing): ...\n",
-        [(18, ["store in tests/conftest.py", "cache in tests/conftest.py"]), (14, ["cache in tests/conftest.py"]), (6, ["store in tests/conftest.py"])],
+        [(18, ["store in tests/conftest.py", "cache in tests/conftest.py"])],
         id="a base class listed again after a class that inherits it keeps its place in the order of its own listing",
     ),
 ]
@@ -149,7 +191,7 @@ def test_a_class_gets_the_fixture_its_method_resolution_order_picks_among_its_ba
 
 @pytest.mark.parametrize(("module", "expected"), NAMED)
 def test_a_module_uses_the_fixtures_it_names_the_ways_pytest_reads(module, expected):
-    """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45, ADAPTERIMPORT-54, ADAPTERIMPORT-55: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""
+    """ADAPTERIMPORT-42, ADAPTERIMPORT-44, ADAPTERIMPORT-45, ADAPTERIMPORT-54, ADAPTERIMPORT-55, ADAPTERIMPORT-56, ADAPTERIMPORT-57: the fixtures a module names the ways pytest reads, and the class definitions that win for their own tests."""
     assert usage(module, {CONFTEST: STORE}) == expected
 
 

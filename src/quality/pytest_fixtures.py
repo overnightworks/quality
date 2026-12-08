@@ -3,7 +3,7 @@ which import statements of its defining file each definition depends on. No repo
 imported, so a fixture only a run adds is not seen."""
 
 import ast
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import NamedTuple
@@ -79,9 +79,9 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     outer = [source.fixtures for source in (*outward, *plugins)]
     everywhere = list(ast.walk(module.tree))
     marks = _module_marks(module.tree)
-    marked = _requested(_walked(marks), [], everywhere)
+    marked = _requested(_walked(marks), {}, everywhere)
     resolutions = _resolutions(module.tree)
-    collected = _collected_tests(module.tree, resolutions)
+    collected = _collected_tests(module.tree, resolutions, marks)
     scopes = _scopes(module.tree, resolutions, marks)
     testing = {id(scope) for scope in scopes if any(id(node) in collected for node in scope.nodes)} or {id(scopes[0])}
     usages: dict[tuple[Fixture, ...], int | None] = {}
@@ -154,31 +154,50 @@ def _module_marks(tree: ast.Module) -> list[ast.stmt]:
     return [statement for statement in tree.body if any(name == PYTESTMARK for name, _, _ in assignments([statement]))]
 
 
-def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]]) -> frozenset[int]:
-    """The ids of the functions named `test…` that pytest collects: those at the top level of the module and of a class named `Test…` that has
-    no constructor, its own or one a base class the module defines has, and that no class pytest skips encloses."""
-    collected: set[int] = set()
-    pending: list[ast.AST] = [tree]
+def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], marks: Sequence[ast.stmt]) -> dict[int, frozenset[str]]:
+    """The functions named `test…` that pytest collects, by id: those at the top level of the module and of a class named `Test…` that has
+    no constructor, its own or one a base class the module defines has, and that no class pytest skips encloses. Each carries the
+    fixture names a direct `parametrize` on it, on a class around it or in the module's `pytestmark` replaces."""
+    collected: dict[int, frozenset[str]] = {}
+    pending: list[tuple[ast.AST, frozenset[str]]] = [(tree, _replaced(marks))]
     while pending:
-        node = pending.pop()
-        if isinstance(node, ast.ClassDef) and not (node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node])):
-            continue
+        node, replaced = pending.pop()
+        if isinstance(node, ast.ClassDef):
+            if not (node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node])):
+                continue
+            replaced |= _replaced(node.decorator_list)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             if node.name.startswith(TEST_PREFIX):
-                collected.add(id(node))
+                collected[id(node)] = replaced | _replaced(node.decorator_list)
             continue
-        pending.extend(ast.iter_child_nodes(node))
-    return frozenset(collected)
+        pending.extend((child, replaced) for child in ast.iter_child_nodes(node))
+    return collected
+
+
+def _replaced(nodes: Iterable[ast.AST]) -> frozenset[str]:
+    """The argnames of the direct `parametrize` calls among `nodes`, which replace the fixtures of those names."""
+    calls = (node for root in nodes for node in ast.walk(root) if isinstance(node, ast.Call) and _callee(node) == PARAMETRIZE and node.args)
+    return frozenset(name for call in calls for name, _ in _argnames(call.args[0]) if not _is_indirect(call, name))
+
+
+def _is_indirect(call: ast.Call, name: str) -> bool:
+    """Whether `call`, a `parametrize`, takes the argname `name` from a fixture: `indirect=True`, or the name in its `indirect` list."""
+    indirect = next((keyword.value for keyword in call.keywords if keyword.arg == "indirect"), None)
+    if isinstance(indirect, ast.List | ast.Tuple):
+        return any(constant is not None and constant[0] == name for constant in map(_constant, indirect.elts))
+    return isinstance(indirect, ast.Constant) and indirect.value is True
 
 
 def _constructors(resolution: Sequence[ast.ClassDef]) -> list[ast.stmt]:
     return [member for owner in resolution for member in owner.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS]
 
 
-def _local_requests(scope: _Scope, collected: frozenset[int], everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
-    """The fixture names the parameters of a scope's collected test functions and fixtures and the calls of its nodes ask for, each with its first line."""
-    functions = [node for node in scope.nodes if id(node) in collected or _is_fixture(node)]
-    return _requested(scope.nodes, functions, everywhere)
+def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
+    """The fixture names the parameters of a scope's collected test functions and the calls of its nodes outside its fixtures ask for,
+    each with its first line; a fixture asks only when a used fixture reaches it."""
+    functions = {node: collected[id(node)] for node in scope.nodes if id(node) in collected}
+    fixtures = {id(inner) for node in scope.nodes if _is_fixture(node) for inner in ast.walk(node)}
+    return _requested([node for node in scope.nodes if id(node) not in fixtures], functions, everywhere)
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
@@ -218,7 +237,7 @@ def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixt
             name, autouse = options
             closure = _closure(bindings, statement)
             walked = _walked(closure)
-            requests = _requested(walked, [statement], walked)
+            requests = _requested(walked, {statement: frozenset()}, walked)
             fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _import_lines(closure))
     return fixtures
 
@@ -269,7 +288,7 @@ def _walked(statements: Iterable[ast.AST]) -> list[ast.AST]:
     return [node for statement in statements for node in ast.walk(statement)]
 
 
-def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> dict[str, int]:
+def _requested(nodes: Sequence[ast.AST], functions: Mapping[Function, frozenset[str]], searched: Sequence[ast.AST]) -> dict[str, int]:
     """The fixture names `_asks` finds, each with its first line."""
     names: dict[str, int] = {}
     for name, line in _asks(nodes, functions, searched):
@@ -277,16 +296,17 @@ def _requested(nodes: Sequence[ast.AST], functions: Iterable[Function], searched
     return names
 
 
-def _asks(nodes: Sequence[ast.AST], functions: Iterable[Function], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` that are not positional-only and have no default and the calls among
-    `nodes` ask for; where a `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
-    for function in functions:
+def _asks(nodes: Sequence[ast.AST], functions: Mapping[Function, frozenset[str]], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
+    """The fixture names the parameters of `functions` that are not positional-only, have no default and are not among the
+    names mapped to the function as replaced, and the calls among `nodes` ask for; where a `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
+    for function, replaced in functions.items():
         arguments = function.args
         positional = [*arguments.posonlyargs, *arguments.args]
         required = [argument for argument in positional[: len(positional) - len(arguments.defaults)] if argument not in arguments.posonlyargs]
         keyword_only = [argument for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True) if default is None]
         for argument in (*required, *keyword_only):
-            yield argument.arg, argument.lineno
+            if argument.arg not in replaced:
+                yield argument.arg, argument.lineno
     calls = [node for node in nodes if isinstance(node, ast.Call)]
     for call in calls:
         yield from _call_asks(call)
@@ -301,12 +321,12 @@ def _callee(call: ast.Call) -> str:
 
 
 def _call_asks(call: ast.Call) -> Iterator[tuple[str, int]]:
-    """The fixture names a `usefixtures`, `parametrize` or `getfixturevalue` call names by a string constant."""
+    """The fixture names a `usefixtures`, indirect `parametrize` or `getfixturevalue` call names by a string constant."""
     callee = _callee(call)
     if callee == USEFIXTURES:
         yield from filter(None, map(_constant, call.args))
     elif callee == PARAMETRIZE and call.args:
-        yield from _argnames(call.args[0])
+        yield from (argname for argname in _argnames(call.args[0]) if _is_indirect(call, argname[0]))
     elif callee == GETFIXTUREVALUE and call.args:
         yield from filter(None, [_constant(call.args[0])])
 

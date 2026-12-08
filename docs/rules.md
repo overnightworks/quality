@@ -536,11 +536,14 @@ It applies these rules:
     class and the base classes the module defines, its enclosing classes, the module, the nearest conftest, then plugins.
   - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
   - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter, neither positional-only nor with a default, of a
-    collected test function or of a fixture; a parameter of any other function is no use.
+    collected test function; a parameter of any other function is no use.
   - ADAPTERIMPORT-54: A test function is collected at module top level (under a module-level `if` or `try` too) or in a `Test…` class
     at that level or in such a class, with no constructor, its own or a module-defined base class's.
-  - ADAPTERIMPORT-55: A module uses each fixture it names in `usefixtures`, in the argnames of a `parametrize` call, or as a
-    `request.getfixturevalue` string literal.
+  - ADAPTERIMPORT-55: A module uses each fixture it names in `usefixtures`, in the argnames of an indirect `parametrize`
+    (`indirect=True`, or the name in its `indirect` list), or as a `request.getfixturevalue` string literal.
+  - ADAPTERIMPORT-56: A parameter of a fixture counts only through ADAPTERIMPORT-46, when a used fixture reaches it, so a
+    fixture of the module that no test uses adds nothing.
+  - ADAPTERIMPORT-57: A direct `parametrize` argname replaces the fixture of that name for the test, so it uses none.
   - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
     and every autouse fixture in scope is used, each resolved for the test item as ADAPTERIMPORT-42 says.
   - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
@@ -678,7 +681,7 @@ It applies these rules:
     holds the contract with the id, `no adapter contract` otherwise, and `not in <tag>` under a pin below v0.28.0.
     It first ships in v0.28.0.
 
-  - INTEGRATION-12: A module that uses a fixture whose reach is red (ADAPTERIMPORT-40 to 52, 54, 55) is adapter-bound, and its `unmarked`
+  - INTEGRATION-12: A module that uses a fixture whose reach is red (ADAPTERIMPORT-40 to 52, 54 to 57) is adapter-bound, and its `unmarked`
     row sits at the first such line, without a line where only autouse fixtures are red.
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime
