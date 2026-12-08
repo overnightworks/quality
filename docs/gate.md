@@ -314,7 +314,8 @@ entries, which are read by identity only.
 - VERDICT-101: A higher `count` prints `dead allowance raises <name> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
 - VERDICT-102: A `[[dead.library]]` entry whose `module` the base lacks prints `dead library adds <module> · <item> of <date>`, declared by its own `item` and `date`.
 - VERDICT-103: A lower `count`, a changed `reached_by`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
-- VERDICT-104: A sonar allowance (`[[sonar.allow]]`, see [sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)) declares its own loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An entry whose `path` and `rule` the base lacks prints `sonar allowance adds <rule> in <path> until <until> · <item> of <date>`.
+- VERDICT-104: A sonar allowance (`[[sonar.allow]]`, see [sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)) declares its own loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry.
+- VERDICT-107: An entry whose `path` and `rule` the base lacks prints `sonar allowance adds <rule> in <path> until <until> · <item> of <date>`.
 - VERDICT-105: A later `until` prints `sonar allowance extends <rule> in <path> to <until>`, declared only by a `date` later than the base entry's (VERDICT-84), else undeclared with the later-date fix.
 - VERDICT-106: An earlier `until`, a changed `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the

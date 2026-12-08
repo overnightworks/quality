@@ -212,7 +212,7 @@ PRINTED = {
 
 @pytest.mark.parametrize(("base_config", "head_config", "baselines", "imports"), UNDECLARED_KINDS + SELF_DECLARED_KINDS)
 def test_each_loosening_stands_under_its_row_as_its_what(request, base_config, head_config, baselines, imports):
-    """VERDICT-53, VERDICT-96, VERDICT-97, VERDICT-99, VERDICT-104, VERDICT-105."""
+    """VERDICT-53, VERDICT-96, VERDICT-97, VERDICT-99, VERDICT-104, VERDICT-105, VERDICT-107."""
     lines = printed(judged(base_config, head_config, baselines, imports))
     assert lines == PRINTED[request.node.callspec.id]
 
@@ -329,11 +329,13 @@ def test_a_sonar_allowance_loosens_nothing_by_an_earlier_until_a_changed_text_or
     assert printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + head_text, ("", ""), (None, None))) == []
 
 
-@pytest.mark.parametrize("changes", [{"path": "src/b.py"}, {"rule": "python:S5332"}], ids=["path", "rule"])
-def test_a_changed_path_or_rule_is_a_new_sonar_allowance(changes):
+@pytest.mark.parametrize(
+    ("changes", "added"), [({"path": "src/b.py"}, "python:S4790 in src/b.py"), ({"rule": "python:S5332"}, "python:S5332 in src/a.py")], ids=["path", "rule"]
+)
+def test_a_changed_path_or_rule_is_a_new_sonar_allowance(changes, added):
     """VERDICT-106: a changed path or rule is a new entry, so it needs its own ruling."""
     (line, _reason) = printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + SONAR_ALLOW.entry(**changes), ("", ""), (None, None)))
-    assert line.startswith("    ! sonar allowance adds ")
+    assert line == f"    ! sonar allowance adds {added} until 2999-12-31 · #1 of 2026-11-11"
 
 
 def test_an_added_program_owner_entry_loosens_nothing():
