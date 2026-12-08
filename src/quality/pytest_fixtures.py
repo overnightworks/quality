@@ -25,13 +25,14 @@ type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 @dataclass(frozen=True)
 class Fixture:
-    """A fixture one file defines: its name, the fixture names its parameters, `usefixtures` and `getfixturevalue` ask for,
-    and the lines of the import statements of that file the fixture depends on."""
+    """A fixture one file defines: its name, the fixture names its parameters, `usefixtures` and `getfixturevalue` ask for, whether
+    it calls `getfixturevalue` with no string constant (`dynamic`), and the lines of the import statements of that file it depends on."""
 
     name: str
     path: str
     autouse: bool
     requests: frozenset[str]
+    dynamic: bool
     imports: tuple[int, ...]
 
 
@@ -74,12 +75,15 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     first), then `plugins`. A fixture that asks for its own name gets the next definition outward. A test uses the
     fixtures it names, every autouse fixture in scope, the fixtures its module's `pytestmark` names, and each fixture
     those ask for. Autouse fixtures and `pytestmark` apply to the scopes that hold a test, the module's own where none
-    does, each resolved against its own layers."""
+    does, each resolved against its own layers. A direct `parametrize` argname replaces the fixture of that name in the whole
+    closure of the test it marks. A used fixture that calls `getfixturevalue` with no string constant uses every string constant
+    of the module that names a fixture."""
     own = module.fixtures
     outer = [source.fixtures for source in (*outward, *plugins)]
     everywhere = list(ast.walk(module.tree))
     marks = _module_marks(module.tree)
-    marked = _requested(_walked(marks), {}, everywhere)
+    marked = _requested(_walked(marks), [], everywhere)
+    chosen = frozenset(constant[0] for constant in map(_constant, everywhere) if constant is not None)
     resolutions = _resolutions(module.tree)
     collected = _collected_tests(module.tree, resolutions, marks)
     scopes = _scopes(module.tree, resolutions, marks)
@@ -87,14 +91,14 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
         layers = [*(_inherited(module, resolution) for resolution in scope.classes), own, *outer]
-        named = _local_requests(scope, collected, everywhere)
-        if id(scope) in testing:
-            for name, line in _module_wide_requests(layers, marked).items():
-                named[name] = min(filter(None, (named.get(name), line)), default=None)
-        for name in sorted(named):
-            found = _resolve(layers, name, 0)
-            if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found)):
-                usages[fixtures] = min(filter(None, (usages.get(fixtures), named[name])), default=None)
+        for replaced, named in _local_requests(scope, collected, everywhere).items():
+            if id(scope) in testing:
+                for name, line in _module_wide_requests(layers, marked).items():
+                    named[name] = min(filter(None, (named.get(name), line)), default=None)
+            for name in sorted(named.keys() - replaced):
+                found = _resolve(layers, name, 0)
+                if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found, replaced, chosen)):
+                    usages[fixtures] = min(filter(None, (usages.get(fixtures), named[name])), default=None)
     return [Usage(line, fixtures) for fixtures, line in usages.items()]
 
 
@@ -192,12 +196,20 @@ def _constructors(resolution: Sequence[ast.ClassDef]) -> list[ast.stmt]:
     return [member for owner in resolution for member in owner.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS]
 
 
-def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], everywhere: Sequence[ast.AST]) -> dict[str, int | None]:
+def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], everywhere: Sequence[ast.AST]) -> dict[frozenset[str], dict[str, int | None]]:
     """The fixture names the parameters of a scope's collected test functions and the calls of its nodes outside its fixtures ask for,
-    each with its first line; a fixture asks only when a used fixture reaches it."""
-    functions = {node: collected[id(node)] for node in scope.nodes if id(node) in collected}
+    each with its first line, by the fixture names the tests replace: a test's own nodes belong to the group of its replaced names,
+    the other nodes to every group; a fixture asks only when a used fixture reaches it."""
     fixtures = {id(inner) for node in scope.nodes if _is_fixture(node) for inner in ast.walk(node)}
-    return _requested([node for node in scope.nodes if id(node) not in fixtures], functions, everywhere)
+    tests = {node: collected[id(node)] for node in sorted((node for node in scope.nodes if id(node) in collected), key=lambda node: node.lineno)}
+    owners = {id(inner): replaced for test, replaced in tests.items() for inner in ast.walk(test)}
+    return {
+        replaced: dict(_requested(
+            [node for node in scope.nodes if id(node) not in fixtures and owners.get(id(node), replaced) == replaced],
+            [test for test, owned in tests.items() if owned == replaced], everywhere,
+        ))
+        for replaced in dict.fromkeys(tests.values() or [frozenset()])
+    }
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
@@ -210,9 +222,10 @@ def _resolve(layers: Sequence[dict[str, Fixture]], name: str, start: int) -> tup
     return next(((index, layer[name]) for index, layer in enumerate(layers) if index >= start and name in layer), None)
 
 
-def _needed(layers: Sequence[dict[str, Fixture]], owned: int, first: tuple[int, Fixture]) -> tuple[Fixture, ...]:
-    """The fixtures other files define among `first` and what it asks for, transitively, each once; the first `owned` layers
-    are the module's own, whose definitions are walked and left out, since the module's own imports are judged anyway."""
+def _needed(layers: Sequence[dict[str, Fixture]], owned: int, first: tuple[int, Fixture], replaced: frozenset[str], chosen: frozenset[str]) -> tuple[Fixture, ...]:
+    """The fixtures other files define among `first` and what it asks for, transitively, each once, with a name in `replaced`
+    resolving to nothing and a dynamic fixture also asking for each name in `chosen`; the first `owned` layers are the module's
+    own, whose definitions are walked and left out, since the module's own imports are judged anyway."""
     seen: dict[tuple[int, str], Fixture] = {}
     pending = [first]
     while pending:
@@ -220,7 +233,7 @@ def _needed(layers: Sequence[dict[str, Fixture]], owned: int, first: tuple[int, 
         if (index, fixture.name) in seen:
             continue
         seen[(index, fixture.name)] = fixture
-        for name in sorted(fixture.requests):
+        for name in sorted((fixture.requests | chosen if fixture.dynamic else fixture.requests) - replaced):
             found = _resolve(layers, name, index + 1 if name == fixture.name else 0)
             if found is not None:
                 pending.append(found)
@@ -237,8 +250,8 @@ def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixt
             name, autouse = options
             closure = _closure(bindings, statement)
             walked = _walked(closure)
-            requests = _requested(walked, {statement: frozenset()}, walked)
-            fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _import_lines(closure))
+            requests = _requested(walked, [statement], walked)
+            fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _is_dynamic(walked), _import_lines(closure))
     return fixtures
 
 
@@ -288,7 +301,7 @@ def _walked(statements: Iterable[ast.AST]) -> list[ast.AST]:
     return [node for statement in statements for node in ast.walk(statement)]
 
 
-def _requested(nodes: Sequence[ast.AST], functions: Mapping[Function, frozenset[str]], searched: Sequence[ast.AST]) -> dict[str, int]:
+def _requested(nodes: Sequence[ast.AST], functions: Sequence[Function], searched: Sequence[ast.AST]) -> dict[str, int]:
     """The fixture names `_asks` finds, each with its first line."""
     names: dict[str, int] = {}
     for name, line in _asks(nodes, functions, searched):
@@ -296,22 +309,24 @@ def _requested(nodes: Sequence[ast.AST], functions: Mapping[Function, frozenset[
     return names
 
 
-def _asks(nodes: Sequence[ast.AST], functions: Mapping[Function, frozenset[str]], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
-    """The fixture names the parameters of `functions` that are not positional-only, have no default and are not among the
-    names mapped to the function as replaced, and the calls among `nodes` ask for; where a `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
-    for function, replaced in functions.items():
+def _asks(nodes: Sequence[ast.AST], functions: Sequence[Function], searched: Sequence[ast.AST]) -> Iterator[tuple[str, int]]:
+    """The fixture names the parameters of `functions` that are not positional-only and have no default, and the calls among `nodes`
+    ask for; where a `getfixturevalue` among `nodes` gets no string constant, every string constant among `searched`."""
+    for function in functions:
         arguments = function.args
         positional = [*arguments.posonlyargs, *arguments.args]
         required = [argument for argument in positional[: len(positional) - len(arguments.defaults)] if argument not in arguments.posonlyargs]
         keyword_only = [argument for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True) if default is None]
-        for argument in (*required, *keyword_only):
-            if argument.arg not in replaced:
-                yield argument.arg, argument.lineno
-    calls = [node for node in nodes if isinstance(node, ast.Call)]
-    for call in calls:
+        yield from ((argument.arg, argument.lineno) for argument in (*required, *keyword_only))
+    for call in (node for node in nodes if isinstance(node, ast.Call)):
         yield from _call_asks(call)
-    if any(_callee(call) == GETFIXTUREVALUE and not (call.args and _constant(call.args[0])) for call in calls):
+    if _is_dynamic(nodes):
         yield from filter(None, map(_constant, searched))
+
+
+def _is_dynamic(nodes: Sequence[ast.AST]) -> bool:
+    """Whether a `getfixturevalue` among `nodes` gets no string constant."""
+    return any(isinstance(node, ast.Call) and _callee(node) == GETFIXTUREVALUE and not (node.args and _constant(node.args[0])) for node in nodes)
 
 
 def _callee(call: ast.Call) -> str:

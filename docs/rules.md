@@ -543,8 +543,9 @@ It applies these rules:
     (`indirect=True`, or the name in its `indirect` list), or as a `request.getfixturevalue` string literal.
   - ADAPTERIMPORT-56: A parameter of a fixture counts only through ADAPTERIMPORT-46, when a used fixture reaches it, so a
     fixture of the module that no test uses adds nothing.
-  - ADAPTERIMPORT-57: A direct `parametrize` argname replaces the fixture of that name for the test, so it uses none.
-  - ADAPTERIMPORT-45: A non-literal `getfixturevalue` uses every string constant of the module that names a fixture in scope,
+  - ADAPTERIMPORT-57: A direct `parametrize` argname replaces the fixture of that name for the test, in its whole fixture closure, so
+    it uses none, whether the test, a fixture it uses, an autouse fixture or a `usefixtures` names it.
+  - ADAPTERIMPORT-45: A non-literal `getfixturevalue`, in the test or in a fixture it uses, uses every string constant of the module that names a fixture in scope,
     and every autouse fixture in scope is used, each resolved for the test item as ADAPTERIMPORT-42 says.
   - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
     test item.

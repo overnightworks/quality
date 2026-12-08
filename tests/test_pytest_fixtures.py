@@ -129,6 +129,21 @@ NAMED = [
         "import pytest\n\n\nclass TestA:\n    NAMES = ['store']\n\n    @pytest.fixture\n    def other(self): ...\n\n\ndef test_a(request, i):\n    request.getfixturevalue(i)\n",
         [(5, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue in the module counts the string constants inside a fixture-defining class",
     ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.fixture\ndef chooser(request):\n    return request.getfixturevalue(request.param)\n\n\n"
+        "@pytest.mark.parametrize('chooser', ['store'], indirect=True)\ndef test_a(chooser): ...\n",
+        [(9, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue in a used fixture of the module counts the string constants of the module",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.fixture\ndef chooser(request, name):\n    return request.getfixturevalue(name)\n\n\n"
+        "def test_a(chooser):\n    assert 'store'\n",
+        [(9, ["store in tests/conftest.py"])], id="a non-literal getfixturevalue in a used fixture of the module counts a string constant outside any fixture",
+    ),
+    pytest.param(
+        "import pytest\n\n\n@pytest.fixture\ndef chooser(request):\n    return request.getfixturevalue(request.param)\n\n\n"
+        "def test_a(): ...\n\n\nNAMES = ['store']\n",
+        [], id="a non-literal getfixturevalue in a fixture no test uses counts nothing",
+    ),
     pytest.param(MARKED, [], id="a module-level usefixtures resolves for the tests of a class that overrides the fixture"),
     pytest.param(MARKED + "\n\ndef test_c(): ...\n", [(3, ["store in tests/conftest.py"])], id="a module-level usefixtures resolves for a test outside the class"),
     pytest.param(CLASS_OVERRIDE + "\n\nclass TestB:\n    def test_b(self, store): ...\n", [(13, ["store in tests/conftest.py"])], id="the override holds for its class only"),
@@ -224,6 +239,58 @@ def test_a_chain_is_followed_through_usefixtures_and_getfixturevalue_of_a_fixtur
     assert usage("def test_a(page): ...\n", {CONFTEST: conftest}) == [
         (1, ["page in tests/conftest.py", "app in tests/conftest.py", "store in tests/conftest.py"]),
     ]
+
+
+DIRECT = "import pytest\n\n\n@pytest.mark.parametrize('store', [1])\n"
+ASKING = STORE + "\n\n@pytest.fixture\ndef client(store): ...\n"
+ASKING_AUTOUSE = ASKING + "\n\n@pytest.fixture(autouse=True)\ndef auto(store): ...\n"
+CONSULTING = STORE + "\n\n@pytest.fixture\ndef chosen(request):\n    return request.getfixturevalue(request.param)\n"
+
+
+@pytest.mark.parametrize(
+    ("module", "conftest", "expected"),
+    [
+        pytest.param(DIRECT + "def test_a(client): ...\n", ASKING, [(5, ["client in tests/conftest.py"])], id="a fixture of a conftest asks for the replaced name"),
+        pytest.param(
+            DIRECT + "def test_a(client, store): ...\n", ASKING, [(5, ["client in tests/conftest.py"])],
+            id="a fixture of a conftest asks for the replaced name that the test names too",
+        ),
+        pytest.param(
+            "import pytest\n\n\n@pytest.fixture\ndef other(store): ...\n\n\n@pytest.mark.parametrize('store', [1])\ndef test_a(other): ...\n", STORE,
+            [], id="a fixture of the module asks for the replaced name",
+        ),
+        pytest.param(DIRECT + "def test_a(): ...\n", ASKING_AUTOUSE, [(None, ["auto in tests/conftest.py"])], id="an autouse fixture asks for the replaced name"),
+        pytest.param(DIRECT + "@pytest.mark.usefixtures('store')\ndef test_a(): ...\n", STORE, [], id="a usefixtures names the replaced name"),
+        pytest.param(
+            "import pytest\n\npytestmark = pytest.mark.usefixtures('store')\n\n\n" + DIRECT.split("\n\n\n", 1)[1] + "def test_a(): ...\n", STORE,
+            [], id="a module-level usefixtures names the replaced name",
+        ),
+        pytest.param(
+            DIRECT + "def test_a(client): ...\n\n\ndef test_b(client): ...\n", ASKING,
+            [(5, ["client in tests/conftest.py"]), (8, ["client in tests/conftest.py", "store in tests/conftest.py"])],
+            id="a test that does not replace the name uses the fixture beside one that does",
+        ),
+    ],
+)
+def test_a_direct_parametrize_argname_replaces_the_fixture_for_the_whole_closure_of_the_test(module, conftest, expected):
+    """ADAPTERIMPORT-57: a fixture the test uses that asks for the replaced name gets the argument, not the fixture."""
+    assert usage(module, {CONFTEST: conftest}) == expected
+
+
+@pytest.mark.parametrize(
+    ("module", "expected"),
+    [
+        pytest.param(
+            "import pytest\n\n\n@pytest.mark.parametrize('chosen', ['store'], indirect=True)\ndef test_a(chosen): ...\n",
+            [(4, ["chosen in tests/conftest.py", "store in tests/conftest.py"])], id="a string constant of the module the indirect parametrize lists",
+        ),
+        pytest.param("def test_a(chosen):\n    return 'store'\n", [(1, ["chosen in tests/conftest.py", "store in tests/conftest.py"])], id="a string constant of the module in a test body"),
+        pytest.param("def test_a(chosen): ...\n\n\nNAMES = ['unknown']\n", [(1, ["chosen in tests/conftest.py"])], id="a string constant that names no fixture"),
+    ],
+)
+def test_a_non_literal_getfixturevalue_of_a_conftest_fixture_uses_the_string_constants_of_the_module(module, expected):
+    """ADAPTERIMPORT-45, ADAPTERIMPORT-46: the constants of the test module, resolved for the item, as for a fixture of the module."""
+    assert usage(module, {CONFTEST: CONSULTING}) == expected
 
 
 PURE = "import pytest\n\n\n@pytest.fixture\ndef store(): ...\n"
