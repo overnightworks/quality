@@ -472,8 +472,8 @@ the code. The scan drops the rule in that file, so no analysis raises the findin
   `(rule, path)`.
 - SONAR-135: Each entry prints `· scan  excludes  <rule> in <path> · <item> of <date>` after the Dependabot row, in the
   criteria's order.
-- SONAR-136: An entry whose `path` is no tracked file is exit `2` naming the entry and the fix (delete the entry, or correct its
-  `path`), and nothing is written to the step output.
+- SONAR-136: An entry whose `path` is no tracked file is exit `2` naming the entry and the fix (delete the entry), and nothing is
+  written to the step output.
 - SONAR-144: An entry whose `until` has passed (today read once, in UTC) is exit `2` naming the entry and the fix (a later
   `until` with the operator's ruling, or delete the entry), and nothing is written to the step output.
 - SONAR-145: From the day after `until`, every run scans nothing, the default branch's push included, and every pull request
