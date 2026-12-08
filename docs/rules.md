@@ -631,7 +631,7 @@ It applies these rules:
     than the release that knows the table is exit `2` on it, as for every unknown table.
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime with no
-  string constant in the module, fixtures a base class imported from another file defines, fixtures a hook adds, a conftest's or plugin's hooks and load-time code,
+  string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, a conftest's or plugin's hooks and load-time code,
   string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
   of a forbidden module, the `ignore_imports` of the contract (the raw graph is asked), `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
@@ -682,7 +682,7 @@ It applies these rules:
     row sits at the first such line, without a line where only autouse fixtures are red.
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime
-  with no string constant in the module, fixtures a base class imported from another file defines, fixtures a hook adds, a conftest's or plugin's hooks and load-time code, string imports,
+  with no string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, a conftest's or plugin's hooks and load-time code, string imports,
   `allow_indirect_imports` (each red or outside what a static read sees); a `conftest.py` hook or plugin that adds or removes marks or builds
   items of its own; tests in a file pytest collects only through a project's `python_files`; an adapter that only the
   script under test reaches, which is no module of the import graph, or that a process the test starts reaches; and a
