@@ -57,7 +57,7 @@ def test_a_working_directory_that_was_removed_is_cannot_judge_not_a_traceback(tm
 def test_a_machine_without_git_is_cannot_judge_not_a_traceback(tmp_path, monkeypatch, capsys):
     """CLOSING-22, CLOSING-26: git missing from the PATH ends in exit 2 that names that git did not run, never a
     traceback."""
-    repo = make_repo(tmp_path, {"src/a.py": "x = 1\n"})
+    repo = make_repo(tmp_path, {"src/a.py": "use(1)\n"})
     nowhere = tmp_path / "empty-bin"
     nowhere.mkdir()
     monkeypatch.setenv("PATH", str(nowhere))
@@ -69,7 +69,7 @@ def test_a_machine_without_git_is_cannot_judge_not_a_traceback(tmp_path, monkeyp
 @pytest.mark.integration
 def test_a_git_that_refuses_the_index_listing_after_the_run_started_names_one_step_on_next(build_repo, tmp_path, monkeypatch, capsys):
     """The files and code rows carry the fact; the `git -C` command stands once, on `next:`."""
-    repo = build_repo({"src/a.py": "x = 1\n"})
+    repo = build_repo({"src/a.py": "use(1)\n"})
     real_git = shutil.which("git")
     wrapper = tmp_path / "bin" / "git"
     wrapper.parent.mkdir()
@@ -87,7 +87,7 @@ def test_a_git_that_refuses_the_index_listing_after_the_run_started_names_one_st
 def make_submodule_path(tmp_path: Path) -> tuple[Path, Path]:
     (tmp_path / "inner").mkdir()
     (tmp_path / "outer").mkdir()
-    inner = make_repo(tmp_path / "inner", {"src/a.py": "x = 1\n"})
+    inner = make_repo(tmp_path / "inner", {"src/a.py": "use(1)\n"})
     outer = make_repo(tmp_path / "outer", {})
     subprocess.run(["git", "-C", str(outer), "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub"], check=True)
     return outer, outer / "sub"
@@ -95,7 +95,7 @@ def make_submodule_path(tmp_path: Path) -> tuple[Path, Path]:
 
 def make_linked_worktree_path(tmp_path: Path) -> tuple[Path, Path]:
     (tmp_path / "main").mkdir()
-    main = make_repo(tmp_path / "main", {"src/a.py": "x = 1\n"})
+    main = make_repo(tmp_path / "main", {"src/a.py": "use(1)\n"})
     linked = tmp_path / "linked"
     subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(linked)], check=True)
     return main, linked

@@ -151,7 +151,7 @@ def test_a_tracked_workflow_missing_from_disk_is_never_handed_to_a_scanner(build
 
 
 BASELINE = {"quality/baseline.toml": ""}
-NEW_DEBT = "def long_one():\n" + "    x = 1\n" * 61
+NEW_DEBT = "def long_one():\n" + "    use(1)\n" * 60 + "    long_one\n"
 
 
 def config_linked_out_of_the_repository(build_repo, elsewhere):
@@ -352,7 +352,7 @@ def test_an_index_record_quality_cannot_read_refuses_exactly_the_rules_that_read
     verdicts = check_result(repo, installed_ruff, never_located).verdicts
     refused = [(verdict.rule, str(verdict.refusal)) for verdict in verdicts if verdict.refusal is not None]
     assert [rule for rule, _ in refused] == [
-        "file-suffix", "script-name", "script-header", "test-layout", "test-import", "python-floor", "naming", "pytest-random", "vitest-random", "pytest-durations", "coverage-floor", "python-security", "python-print", "private-name",
+        "file-suffix", "script-name", "script-header", "test-layout", "test-import", "python-floor", "naming", "pytest-random", "vitest-random", "pytest-durations", "coverage-floor", "python-security", "python-print", "private-name", "dead-code",
     ]
     assert all("git ls-files -s printed an index record quality cannot read" in reason for _, reason in refused)
 
@@ -461,7 +461,7 @@ def test_the_run_hands_each_area_to_its_reporter_once_in_row_order(build_repo):
 
 def events_of_run(build_repo, tmp_path, **keywords) -> list[tuple]:
     """Every live line raised and lowered and every row reported by one run over a repository holding all five scanned kinds."""
-    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "x = 1\n"})
+    repo = build_repo({".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/a.py": "use(1)\n"})
     locate_zizmor = fake_zizmor(tmp_path / "zizmor", "echo '[]'")
     events = []
 
@@ -604,7 +604,7 @@ SCANNER_OF_RULE = {
 }
 SCANNER_NAMES = tuple(dict.fromkeys(SCANNER_OF_RULE.values()))
 DEADLINE_RULES = tuple(SCANNER_OF_RULE)
-DEADLINE_FILES = {".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/p/a.py": "x = 1\n"}
+DEADLINE_FILES = {".github/workflows/w.yml": "on: push\n", "uv.lock": uv_lock(), "src/p/a.py": "use(1)\n"}
 
 
 class Locators(NamedTuple):

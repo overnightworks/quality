@@ -8,18 +8,14 @@ call that names an imported module and a private name beside it.
 import ast
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 
 from quality import layout, python_imports, python_scopes, ratchet
-from quality.report import Finding, FindingEvent, RuleResult, Unparsable
+from quality.report import Finding, FindingEvent, RuleResult
 from quality.rules import Rule
 
 # The halves the rule judges, read when it runs.
 JUDGED_HALVES = frozenset({ratchet.Area.PRODUCTION, ratchet.Area.TESTS})
 FIX = "make it public at its owner, move the code that needs it into its owner, or test through the owner's public names"
-DUNDER_EDGE = "__"
-PRIVATE_EDGE = "_"
-STAR = "*"
 
 
 @dataclass(frozen=True, order=True)
@@ -53,12 +49,6 @@ def _finding(path: str, reach: _Reach) -> Finding:
     return Finding(Rule.PRIVATE_NAME, path, reach.line, f"{reach.name} from {reach.module}", FIX, event=FindingEvent.PRIVATE_NAME)
 
 
-def _is_private(name: str) -> bool:
-    """A name that begins with an underscore, is longer than one character and is no dunder."""
-    dunder = name.startswith(DUNDER_EDGE) and name.endswith(DUNDER_EDGE)
-    return name.startswith(PRIVATE_EDGE) and len(name) > len(PRIVATE_EDGE) and not dunder
-
-
 def _reach_of(modules: frozenset[str], dotted: str) -> tuple[str, str] | None:
     """The module and the private name of a dotted name: the component after its longest prefix that is a module of the
     repository, when that component is private."""
@@ -66,61 +56,17 @@ def _reach_of(modules: frozenset[str], dotted: str) -> tuple[str, str] | None:
     for end in range(len(parts) - 1, 0, -1):
         module = ".".join(parts[:end])
         if module in modules:
-            return (module, parts[end]) if _is_private(parts[end]) and f"{module}.{parts[end]}" not in modules else None
+            return (module, parts[end]) if python_scopes.is_private(parts[end]) and f"{module}.{parts[end]}" not in modules else None
     return None
 
 
 def _file_reaches(path: str, content: bytes, modules: frozenset[str], own: str | None) -> list[_Reach]:
-    try:
-        tree = python_imports.parsed(path, content)
-    except ratchet.PARSE_ERRORS as error:
-        raise Unparsable(f"{path} is not valid Python ({error})") from error
+    tree = python_imports.readable(path, content)
     statements = python_imports.tree_statements(tree)
-    package = _package(path, own)
-    bindings = _bindings(statements, package)
+    package = layout.package_of(path, own)
+    bindings = python_imports.bindings(statements, package)
     reaches = {*_import_reaches(statements, package, modules), *_node_reaches(tree, modules, bindings)}
     return sorted(reach for reach in reaches if reach.module != own)
-
-
-def _package(path: str, own: str | None) -> list[str] | None:
-    """The package the relative imports of a file resolve against, None for a file outside every package."""
-    if own is None:
-        return None
-    parts = own.split(".")
-    return parts if PurePosixPath(path).name == layout.INIT_FILE else parts[:-1]
-
-
-def _from_module(statement: python_imports.FromImport, package: list[str] | None) -> str | None:
-    """The dotted module a from-import names, None for a relative one that leaves its package or lies outside one."""
-    if not statement.level:
-        return statement.module
-    if package is None or statement.level - 1 > len(package):
-        return None
-    kept = package[: len(package) - (statement.level - 1)]
-    return ".".join([*kept, *([statement.module] if statement.module else [])])
-
-
-def _from_targets(statement: python_imports.FromImport, package: list[str] | None) -> Iterable[tuple[str, str | None, str, int]]:
-    """Each imported name of a from-import with its alias, the dotted name it stands for and its line."""
-    module = _from_module(statement, package)
-    if module is None:
-        return
-    for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
-        if name != STAR:
-            yield name, alias, f"{module}.{name}" if module else name, line
-
-
-def _bindings(statements: Sequence[python_imports.Statement], package: list[str] | None) -> dict[str, str]:
-    """The dotted name each local name an import binds stands for; one table for the whole file."""
-    bound = {}
-    for statement in statements:
-        if isinstance(statement, python_imports.Import):
-            for name, alias in zip(statement.names, statement.aliases, strict=True):
-                top = name.partition(".")[0]
-                bound[alias or top] = name if alias else top
-        else:
-            bound.update({alias or name: target for name, alias, target, _ in _from_targets(statement, package)})
-    return bound
 
 
 def _import_reaches(
@@ -128,7 +74,7 @@ def _import_reaches(
 ) -> Iterable[_Reach]:
     for statement in statements:
         if isinstance(statement, python_imports.FromImport):
-            for _, _, target, line in _from_targets(statement, package):
+            for _, _, target, line in python_imports.from_targets(statement, package):
                 if reach := _reach_of(modules, target):
                     yield _Reach(line, reach[1], reach[0])
 

@@ -12,7 +12,7 @@ from tests.support.merge import ONE_JOB
 pytestmark = pytest.mark.integration
 
 RULE = Rule.TEST_LAYOUT
-ROOT_PROJECT = {**GUIDANCE, "pyproject.toml": "", "src/p/cli.py": "x = 1\n"}
+ROOT_PROJECT = {**GUIDANCE, "pyproject.toml": "", "src/p/cli.py": "use(1)\n"}
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,19 @@
 import ast
 from collections.abc import Iterator
 
+DUNDER_EDGE = "__"
+PRIVATE_EDGE = "_"
+
+
+def is_dunder(name: str) -> bool:
+    """A name that begins and ends with two underscores."""
+    return name.startswith(DUNDER_EDGE) and name.endswith(DUNDER_EDGE)
+
+
+def is_private(name: str) -> bool:
+    """A name that begins with an underscore, is longer than one character and is no dunder; every other name is public."""
+    return name.startswith(PRIVATE_EDGE) and len(name) > len(PRIVATE_EDGE) and not is_dunder(name)
+
 
 def bound_names(node: ast.AST) -> Iterator[str]:
     """The names a node binds, in any form: a target, walrus, `del`, import alias, `except` name, definition or match capture."""

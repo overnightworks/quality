@@ -37,7 +37,7 @@ def refused(repo: Path, capsys, **keywords) -> tuple[int, str, str]:
 
 
 def judged_repository(build_repo) -> Path:
-    return build_repo({".github/workflows/w.yml": "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - run: echo hi\n", "uv.lock": uv_lock(), "src/a.py": "x = 1\n"})
+    return build_repo({".github/workflows/w.yml": "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - run: echo hi\n", "uv.lock": uv_lock(), "src/a.py": "use(1)\n"})
 
 
 @pytest.mark.integration
@@ -105,7 +105,7 @@ def test_the_whole_stderr_is_vetted_before_anything_is_cut(build_repo, served_sc
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY)))
     lines = [f"aws_access_key_id = {FAKE_KEY}", *(f"line {number}" for number in range(2, 9))]
     ruff = fake_ruff(elsewhere, f"{shouting(lines)}; exit 2")
-    code, out, err = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, err = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == "ruff exited 2 · 8 stderr lines withheld · not cleared by gitleaks"
     assert [line for line in lines if line in out + err] == []
@@ -117,7 +117,7 @@ def test_a_cleared_stderr_stands_as_a_tail(build_repo, served_scanners, elsewher
     """VERBOSE-16, VERBOSE-21, MASK-10: a stderr cleared by exit 0 and an empty report stands as one fact line."""
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY)))
     ruff = fake_ruff(elsewhere, f"{shouting(['first', 'second'])}; exit 2")
-    code, out, _ = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, _ = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == r"ruff exited 2: first\x0asecond"
     assert (served_scanners / "gitleaks.vetted").exists()
@@ -147,7 +147,7 @@ def test_anything_but_a_clean_answer_withholds_the_text(build_repo, served_scann
     if on_vet is None:
         use_mise(lacking(served_scanners, scanners.GITLEAKS))
     ruff = fake_ruff(elsewhere, f"{shouting(['boom'])}; exit 2")
-    code, out, err = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, err = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == "ruff exited 2 · 1 stderr line withheld · not cleared by gitleaks"
     assert "boom" not in out + err
@@ -159,7 +159,7 @@ def test_a_stalled_vet_withholds_the_text(build_repo, served_scanners, elsewhere
     fake_gitleaks(served_scanners, on_scan=vetting('echo "[]" > "$report"; exec sleep 30'))
     monkeypatch.setattr(scanners, "VET_TIMEOUT_SECONDS", 0.2)
     ruff = fake_ruff(elsewhere, f"{shouting(['boom'])}; exit 2")
-    code, out, err = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, err = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == "ruff exited 2 · 1 stderr line withheld · not cleared by gitleaks"
     assert "boom" not in out + err
@@ -186,7 +186,7 @@ def test_a_text_holding_a_terminal_code_is_withheld_without_a_vet(build_repo, se
     """VERBOSE-14, VERBOSE-24: a text holding ESC or a C1 control is withheld whole and starts no vet."""
     fake_gitleaks(served_scanners, on_scan=vetting('echo "[]" > "$report"; exit 0'))
     ruff = fake_ruff(elsewhere, f"printf '%s' {shlex.quote(stderr)} >&2; exit 2")
-    code, out, err = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, err = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == "ruff exited 2 · 1 stderr line withheld · not cleared by gitleaks"
     assert not (served_scanners / "gitleaks.vetted").exists()
@@ -220,7 +220,7 @@ def test_a_refusal_without_stderr_starts_no_vet(build_repo, served_scanners, els
     """VERBOSE-22: a refusal that wrote no stderr starts no vet."""
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY)))
     ruff = fake_ruff(elsewhere, "exit 2")
-    code, out, _ = refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    code, out, _ = refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     assert code == 2
     assert area_fact(out, "code") == "ruff exited 2"
     assert not (served_scanners / "gitleaks.vetted").exists()
@@ -235,7 +235,7 @@ def test_the_vet_judges_as_the_secret_scan_judges(build_repo, served_scanners, e
     scratch_root.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(scratch_root))
     ruff = fake_ruff(elsewhere, f"{shouting(['boom'])}; exit 2")
-    refused(build_repo({"src/a.py": "x = 1\n"}), capsys, locate_ruff=lambda: str(ruff))
+    refused(build_repo({"src/a.py": "use(1)\n"}), capsys, locate_ruff=lambda: str(ruff))
     given = (served_scanners / "gitleaks.arguments").read_text().splitlines()
 
     def after(flag: str) -> str:
@@ -271,7 +271,7 @@ def test_the_vet_judges_as_the_secret_scan_judges(build_repo, served_scanners, e
 def test_the_real_gitleaks_vets_a_refused_scanners_stderr(build_repo, installed_scanners, elsewhere, capsys, text, withheld, ignored):
     """VERBOSE-14, VERBOSE-15, VERBOSE-16, VERBOSE-17, VERBOSE-18, VERBOSE-25, VERBOSE-26, VERBOSE-27: real gitleaks
     clears a clean text and withholds a key, whole and counted, whatever the text holds around it."""
-    repo = build_repo({"src/a.py": "x = 1\n"})
+    repo = build_repo({"src/a.py": "use(1)\n"})
     if ignored:
         (repo / ".gitleaksignore").write_text("".join(f":aws-access-token:{number}\n" for number in (1, 2, 3)))
     scenario = elsewhere / "stderr.txt"

@@ -6,7 +6,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from quality import layout, naming, python_imports, ratchet
+from quality import layout, naming, python_imports
 from quality.config_allowances import PROCESS_OWNER_CODES, PROGRAM_OWNER_HEADING, ProgramOwner
 from quality.config_entries import CONFIG_PATH, entry_name, toml_string
 from quality.output import SEPARATOR
@@ -60,10 +60,7 @@ def _folder_init(path: str) -> str:
 
 
 def _has_main_guard(path: str, text: str) -> bool:
-    try:
-        tree = python_imports.parsed(path, text.encode())
-    except ratchet.PARSE_ERRORS as error:
-        raise Unparsable(f"{path} is not valid Python ({error})") from error
+    tree = python_imports.readable(path, text.encode())
     return any(isinstance(node, ast.If) and ast.unparse(node.test) == MAIN_GUARD for node in tree.body)
 
 

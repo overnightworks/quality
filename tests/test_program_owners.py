@@ -18,11 +18,11 @@ def one_file_programs(files: dict[str, str]) -> set[str]:
     ("files", "programs"),
     [
         ({"scripts/x.py": GUARDED}, {"scripts/x.py"}),
-        ({"scripts/x.py": GUARDED, "scripts/y.py": "x = 1\n"}, {"scripts/x.py"}),
+        ({"scripts/x.py": GUARDED, "scripts/y.py": "use(1)\n"}, {"scripts/x.py"}),
         ({"scripts/x.py": GUARDED, "tests/scripts/test_x.py": "import x\n", **PROJECT}, {"scripts/x.py"}),
         ({"scripts/x.py": GUARDED, "tests/scripts/test_x.py": "from scripts import x\n", **PROJECT}, {"scripts/x.py"}),
         ({"scripts/x.py": GUARDED, "scripts/y.py": "def main():\n    import z\n"}, {"scripts/x.py"}),
-        ({"scripts/x.py": "x = 1\n"}, set()),
+        ({"scripts/x.py": "use(1)\n"}, set()),
         ({"tests/support/child.py": GUARDED, "tests/test_child.py": "import child\n", **PROJECT}, set()),
         ({"tests/test_a.py": GUARDED, **PROJECT}, set()),
         ({"scripts/x.py": 'def main():\n    if __name__ == "__main__":\n        pass\n'}, set()),

@@ -112,7 +112,7 @@ def test_the_debt_row_counts_the_held_twins_and_helpers_and_leaves_a_part_at_zer
 
 def test_an_empty_table_adds_nothing_to_the_debt_row(build_repo, capsys):
     """TWIN-16."""
-    code, out, _ = fixed(capsys, build_repo({"src/a.py": "x = 1\n", **held({})}), "check", "debt")
+    code, out, _ = fixed(capsys, build_repo({"src/a.py": "use(1)\n", **held({})}), "check", "debt")
     assert (code, "test" in area_fact(out, "debt")) == (0, False), out
 
 

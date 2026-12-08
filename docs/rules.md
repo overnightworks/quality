@@ -1293,6 +1293,74 @@ It applies these rules:
   `importlib` and `__import__`; a star import of a name listed in `__all__`; bindings are file-wide, not per scope, so a
   module name rebound locally can give a false alarm; a single module directly under `src/` is no package; owners outside
   packages (`tests/support/`, `scripts/`) are judged as importers, never as owners.
+- `dead-code` judges:
+  - DEAD-1: `dead-code`, in the `code` area, reads every tracked regular `.py` file of the production half, a file's half being SIZE-3's; only a use in such a file counts, so a name only tests use is dead.
+  - DEAD-2: quality runs the vulture its `pyproject.toml` pins in its own process, over the trees quality parsed; the repository's `[tool.vulture]` table, vulture's command line and vulture's packaged whitelists take no part.
+  - DEAD-3: A name that a module lists in `__all__` is not used by that listing, whatever form the assignment takes.
+  - DEAD-4: A `# noqa` comment changes nothing, bare or with a code such as `F401`.
+  - DEAD-5: Every unused import, variable, attribute, function, method, property and class, and every unreachable line, that vulture reports is a finding unless a reach or an allowance clears it; one whose definition the reach table cannot find stays a finding.
+  - DEAD-6: A class's members are the names its body defines and the attributes its methods assign on `self` or `cls`; a method's other locals are no members.
+  - DEAD-7: A member that an `Enum` subclass's body assigns is reached: members are built from values and by iteration.
+  - DEAD-8: A member of a class, and every parameter of its methods, is reached when a base, followed through the repository's own classes, is defined outside it, except `object`, `ABC`, `Protocol`, `Generic`, `NamedTuple`, `TypedDict`, built-in exceptions and the `enum` module's classes.
+  - DEAD-9: A base is read through its module's imports: a name imported from outside the repository is outside, even if the repository defines that name; an alias reads as its imported name, a local name as the repository's own.
+  - DEAD-10: A variable or attribute of a class is reached when the class or a repository base has a method passing `self` to `dataclasses.fields`, `asdict` or `astuple`; so are those of each repository class its field annotations name, transitively.
+  - DEAD-11: A key of a `TypedDict` is reached.
+  - DEAD-12: A function under a decorator that is a call or an attribute is reached, unless the decorator is a standard library wrapper `dead_reach.WRAPPERS` lists, such as `contextlib.contextmanager` or `functools.cache`.
+  - DEAD-13: In a module that assigns `revision` and `down_revision` at its top level, the six names alembic reads are reached: `revision`, `down_revision`, `branch_labels`, `depends_on`, `upgrade` and `downgrade`.
+  - DEAD-14: A top-level function that a `[project.scripts]` target of a tracked `pyproject.toml` names by module and attribute is reached.
+  - DEAD-15: An attribute assigned on an object other than `self` or `cls` is reached, in a tuple target too.
+  - DEAD-16: A dunder name is reached, and so is every parameter of a dunder method.
+  - DEAD-17: A parameter of a function whose body holds only a docstring, `...` or `pass` is reached: such a stub's signature names what its implementations take.
+  - DEAD-18: A finding stands at `path:line` as `dead`, its fact the kind and the name (`function call_offer_of`); its fix: delete it or use it from production code, or for a name an allowance can name, declare its reach in `quality/config.toml`.
+  - DEAD-19: Findings print sorted by path, line and name, and a clean `code` row counts the rule.
+  - DEAD-20: A production file Python cannot decode or parse, or one nested too deeply for the walk, makes the `code` row `not checked` with its reason (exit `2`).
+  - DEAD-21: No switch, baseline, marker or setting of the repository turns the rule off or holds a count.
+  - DEAD-22: A `[[dead.library]]` entry has exactly `module`, `reason`, `item` and `date`; `module` is a dotted module of the repository (PRIVATE-3) and covers its submodules.
+  - DEAD-23: In a declared library every module-level name and class member whose own name is public is reached, and so is an import its module's `__all__` lists; parameters, locals, other imports and unreachable lines stay judged.
+  - DEAD-24: A `[[dead.allow]]` entry has exactly `path`, `name`, `count`, `reached_by`, `item` and `date`; `path` is a tracked production `.py` file, and `name` a name it defines at top level or `Class.member`.
+  - DEAD-25: An allowance naming a class covers the variables and attributes of that class and its subclasses in the repository; one naming another definition covers exactly that definition, and its `count` is `1`.
+  - DEAD-26: When the findings an allowance covers number `count`, each is cleared and stands as an `allowed` note, `<name> · <reached_by>`, on its line; when they number more, none is cleared, and each fix names `count`.
+  - DEAD-27: Fewer but at least one: they are cleared, and the entry is a `can fall` finding at `quality/config.toml`, with the fix to lower `count` to the number found.
+  - DEAD-28: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it, so an allowance ends only when its names are deleted or production code uses them.
+  - DEAD-29: A declared library stands as one `allowed` note, `library · <reason>`, at its module's path, whether or not it clears a finding.
+  - DEAD-30: A malformed entry, an unknown or missing key, a `count` below `1`, a `module` the repository lacks, and a second entry for one `path` and `name` or one `module` are exit `2`, naming the entry by position.
+  - DEAD-31: `quality check` reads the `[dead]` table as its own, so a refused table refuses only `dead-code`; the verdict and the door read it with the whole config.
+  - DEAD-32: A member of a class that names `Protocol` among its bases, and every parameter of its methods, is reached when that class is reached.
+
+  A declared library and an allowance, as `quality/config.toml` holds them; the `path` of an allowance is a full tracked path:
+
+  ```toml
+  [[dead.library]]
+  module = "shop.contract"
+  reason = "the storefront imports its public names"
+  item = "overnightworks/shop#43"
+  date = 2026-12-07
+
+  [[dead.allow]]
+  path = "src/shop/orders.py"
+  name = "Order"
+  count = 3
+  reached_by = "asdict(order) in the export job"
+  item = "overnightworks/shop#42"
+  date = 2026-12-07
+  ```
+
+  A new entry and a higher `count` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-100 to VERDICT-103).
+
+  Ruled by the operator: code reached only by tests is dead; reachability counts from real entry points.
+
+  Named gaps, waiting for usage evidence:
+  - a serialiser at the call site (`asdict(x)` outside the class, pydantic `from_attributes`) is not followed, as it would need type inference; such fields are read by name in production code or declared under `[[dead.allow]]`, and a class that reflects itself is reached by DEAD-10;
+  - `reached_by` is never re-checked: when a hidden reader goes, an entry keeps clearing the name that is now dead;
+  - a declared library's public name that no consumer uses passes the gate;
+  - name matching is global: vulture matches names across the repository, so a dead name shared with another definition's use stays hidden;
+  - enum members are reached (DEAD-7) even when only tests name them, and `obj.attr = ...` on the repository's own objects is reached (DEAD-15);
+  - members under a framework base, fields and methods both, are reached (DEAD-8), a third-party enum-like base outside the `enum` module included, and a local decorator that wraps rather than registers hides its functions;
+  - vulture's own conventions: imports in `__init__.py` and star imports are never reported, `_x` variables, `self`, `object` and dunders are never defined, and `getattr(x, "name")`, `"%(name)s" % locals()` and `MatchClass` keyword attributes count as uses;
+  - a production file that names a name keeps it alive, and a module nothing imports is not judged as a whole;
+  - names reached only from outside Python (a Dockerfile's `"pkg.app:app"`, `importlib`) or by a computed `getattr` are not seen;
+  - `.pyi` files, notebooks and suffixless scripts are not read;
+  - a generated module's other members (`message`, `message_of`) in an app that sends no tokens stay judged.
 - The baseline only falls:
   - BASELINE-1: on a pull request `quality verdict` holds the head's `quality/baseline.toml` against the base commit's,
     so growing a function and rewriting the baseline stays red.

@@ -272,7 +272,7 @@ MALFORMED_IDS = ["not a table", "a path that is not a table", "a symbol that is 
 @pytest.mark.parametrize("text", MALFORMED, ids=MALFORMED_IDS)
 def test_a_malformed_clone_table_cannot_be_judged_by_check(build_repo, capsys, text):
     """CEILING-9: a baseline with a malformed `[clones]` table is exit 2 naming the file, not a traceback."""
-    code, output = check_output(capsys, build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: text}))
+    code, output = check_output(capsys, build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: text}))
     assert (code, BASELINE_PATH in output, "Traceback" in output) == (2, True, False), output
 
 
@@ -394,7 +394,7 @@ def test_an_empty_clone_table_is_the_empty_set_and_renders_back_as_the_table(bui
     assert load_baseline(EMPTY_CLONES) == ceiling({}, frozenset())
     assert load_baseline("") == ceiling({}, None)
     assert render_baseline(ceiling({}, frozenset())).endswith("\n" + EMPTY_CLONES)
-    repo = build_repo({"src/a.py": "x = 1\n"})
+    repo = build_repo({"src/a.py": "use(1)\n"})
     assert written(capsys, repo)[0] == 0
     assert baseline_text(repo).endswith("\n" + EMPTY_CLONES)
 
@@ -579,12 +579,12 @@ def test_no_line_before_the_first_area_row_opens_with_a_rule_of_the_debt_area(bu
 def test_a_file_python_cannot_parse_leaves_the_enforced_clone_rule_unable_to_judge(build_repo, capsys):
     """CLONE-8, SIZE-10, SECURITY-18, SECURITY-28: with a `[clones]` table a file Python cannot parse refuses the size
     and clone rules for one reason in the `debt` row, and python-security and python-print with `ruff cannot parse` in
-    the `code` row, where private-name adds its own reason."""
+    the `code` row, where private-name and dead-code add theirs."""
     repo = build_repo({**TWO_FILES, "src/broken.py": "def broken(:\n", BASELINE_PATH: EMPTY_CLONES})
     code, output = check_output(capsys, repo)
     refusing = refusals(repo)
     assert code == 2, output
-    assert set(refusing) == {Rule.SIZE, Rule.CLONE, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME}
+    assert set(refusing) == {Rule.SIZE, Rule.CLONE, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE}
     assert refusing[Rule.SIZE] == refusing[Rule.CLONE]
     assert f"{refusal_row('debt')}src/broken.py is not valid Python" in output
     assert f"{refusal_row('code')}2 reasons" in output
@@ -596,7 +596,7 @@ def test_a_file_python_cannot_parse_leaves_the_enforced_clone_rule_unable_to_jud
 def test_a_malformed_baseline_leaves_the_debt_rules_unable_to_judge_and_names_one_restore_step(build_repo, capsys, text):
     """CLONE-9, CEILING-9: a baseline that cannot be read, with a `[clones]` table or without one, leaves the size, clone
     and job-timeout rules all unable to judge, and the restore step stands once on `next:`."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: text})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: text})
     code, output = check_output(capsys, repo)
     assert code == 2, output
     assert set(refusals(repo)) == {Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT}
@@ -634,7 +634,7 @@ def test_a_control_character_in_a_held_pair_prints_escaped(build_repo, capsys):
     print escaped."""
     pair = ClonePair.of(Place("src/a\x01.py", "run"), Place("src/b.py", "check"))
     stale = render_baseline(ceiling({}, frozenset({pair})))
-    repo, code, output = enforced(capsys, build_repo, {"src/c.py": "x = 1\n"}, stale)
+    repo, code, output = enforced(capsys, build_repo, {"src/c.py": "use(1)\n"}, stale)
     (finding,) = clone_findings(repo)
     assert code == 1, output
     assert_gone_pair(finding, pair)

@@ -8,6 +8,7 @@ from typing import Literal, NamedTuple, overload
 from quality import config_entries, repository
 from quality.config_allowances import (
     COMPOSE_ALLOWANCE_EXAMPLE,
+    DEAD_ALLOWANCE_EXAMPLE,
     LAYOUT_ALLOWANCE_EXAMPLE,
     LAYOUT_ENTRY_EXAMPLE,
     MARKER_ALLOWANCE_EXAMPLE,
@@ -18,6 +19,9 @@ from quality.config_allowances import (
     WORKFLOW_ALLOWANCE_EXAMPLE,
     ComposeAllowance,
     ConfigSide,
+    DeadAllowance,
+    DeadLibrary,
+    DeadTable,
     LayoutAllowance,
     LayoutEntry,
     MarkerAllowance,
@@ -29,6 +33,7 @@ from quality.config_allowances import (
     base_layout_entries,
     base_root_entries,
     compose_allowances,
+    dead_table,
     layout_allowances,
     marker_allowances,
     program_owners,
@@ -141,6 +146,7 @@ TABLE_SHAPES: dict[str, TableShape] = {
     "compose": TableShape((), ("allow",), COMPOSE_ALLOWANCE_EXAMPLE),
     "workflow": TableShape((), ("allow",), WORKFLOW_ALLOWANCE_EXAMPLE),
     "marker": TableShape((), ("allow",), MARKER_ALLOWANCE_EXAMPLE),
+    "dead": TableShape((), ("allow", "library"), DEAD_ALLOWANCE_EXAMPLE),
     "program": TableShape((), ("owner",), PROGRAM_OWNER_EXAMPLE),
     "size": TableShape((), ("generated",), GENERATED_FILE_EXAMPLE),
     "spec_citations": TableShape((), ("foreign", "implemented"), FOREIGN_PREFIX_EXAMPLE),
@@ -244,6 +250,8 @@ class GateSettings[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEn
     root_allowances: tuple[RootRecord, ...] = ()
     layout_allowances: tuple[LayoutRecord, ...] = ()
     marker_allowances: tuple[MarkerAllowance, ...] = ()
+    dead_allowances: tuple[DeadAllowance, ...] = ()
+    dead_libraries: tuple[DeadLibrary, ...] = ()
 
 
 type BaseSettings = GateSettings[RootEntry, LayoutEntry]
@@ -277,6 +285,7 @@ class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry
     root: tuple[RootRecord, ...]
     layout: tuple[LayoutRecord, ...]
     marker: tuple[MarkerAllowance, ...]
+    dead: DeadTable
 
 
 @dataclass(frozen=True)
@@ -330,6 +339,9 @@ class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: Layout
 
     def marker(self) -> tuple[MarkerAllowance, ...]:
         return marker_allowances(self._table("marker"))
+
+    def dead(self) -> DeadTable:
+        return dead_table(self._table("dead"))
 
     def program(self) -> tuple[ProgramOwner, ...]:
         return program_owners(self._table("program"))
@@ -389,12 +401,13 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     root = document.root()
     layout = document.layout()
     marker = document.marker()
+    dead = document.dead()
     for unread in (document.python, document.compose, document.workflow, document.program):
         unread()
     generated = document.generated()
     implemented = document.spec_citations().implemented_documents
     document.render_pass_job()
-    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout, marker)
+    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout, marker, dead)
 
 
 @overload
@@ -577,7 +590,7 @@ def _gate_settings[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: _
     return GateSettings(
         jobs, legacy, document.declarations, document.advisories, document.generated, document.implemented_documents,
         _sonar(document.gate, legacy), tuple(document.secrets), document.root, document.layout,
-        document.marker,
+        document.marker, document.dead.allowances, document.dead.libraries,
     )
 
 

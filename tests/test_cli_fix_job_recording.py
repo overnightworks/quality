@@ -174,7 +174,7 @@ def test_a_first_fix_with_no_ceiling_file_records_the_job_table_beside_the_size_
 
 
 CLONE_FILES = {
-    "src/a.py": "x = 1\n",
+    "src/a.py": "use(1)\n",
     "tests/test_a.py": clone_function("run", "a", "b"),
     "tests/test_b.py": clone_function("check", "c", "d"),
 }

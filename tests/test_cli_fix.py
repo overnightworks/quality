@@ -69,7 +69,7 @@ def test_a_first_recording_counts_the_clone_pairs_it_records(build_repo, capsys)
 def test_adopting_the_clones_table_says_the_ceiling_was_recorded(build_repo, capsys):
     """FIX-15, FIX-18: a ceiling without a `[clones]` table takes the pairs, and the row says `recorded` with the pairs
     counted."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: "", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: "", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")})
     printed = (
         "  ✓ debt          recorded       1 clone pair, 0 test twins, 0 copied test helpers · quality/baseline.toml\n"
         "    ✓ quality/baseline.toml  recorded  1 clone pair\n"
@@ -146,7 +146,7 @@ def test_the_fixed_ceiling_is_what_the_check_then_holds(build_repo, capsys):
 def test_a_held_pair_the_tree_lost_is_dropped(build_repo, capsys):
     """FIX-9: a held pair the tree lost is dropped and the ceiling holds no pair."""
     held = '[clones."src/a.py"]\nrun = [["src/gone.py", "run"]]\n'
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: held})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: held})
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, "dropped" in out) == (0, True)
     assert load_baseline((repo / BASELINE_PATH).read_text()).clones == frozenset()
@@ -514,7 +514,7 @@ def quality_is_a_file(build_repo, elsewhere) -> Path:
 
 
 def a_path_that_is_no_utf8(build_repo, elsewhere) -> Path:
-    repo = build_repo({"src/a.py": "x = 1\n"})
+    repo = build_repo({"src/a.py": "use(1)\n"})
     put(repo / os.fsdecode(b"src/\xff.py"), long_function(70))
     git(repo, "add", "-A", "-f")
     return repo
@@ -705,14 +705,14 @@ def test_under_v_a_fix_keeps_its_write_and_exit(build_repo, capsys, verbosity):
         ),
         pytest.param({"src/a.py": long_function(62)}, None, '[function_lines."src/a.py"]\n"long_one" = 62\n\n[clones]\n', 0, id="first recording"),
         pytest.param(
-            {"src/a.py": "x = 1\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")},
+            {"src/a.py": "use(1)\n", "tests/test_a.py": clone_function("run", "a", "b"), "tests/test_b.py": clone_function("check", "c", "d")},
             "",
             '[clones."tests/test_a.py"]\nrun = [["tests/test_b.py", "check"]]\n\n[test_twins]\n',
             0,
             id="clones recorded",
         ),
         pytest.param(
-            {"src/a.py": "x = 1\n"},
+            {"src/a.py": "use(1)\n"},
             '[clones."tests/test_a.py"]\nrun = [["tests/test_b.py", "check"]]\n',
             "[clones]\n",
             0,

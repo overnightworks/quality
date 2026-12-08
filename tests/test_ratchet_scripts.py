@@ -177,7 +177,7 @@ def test_every_script_block_of_a_component_is_read_at_the_lines_of_the_file_and_
 def test_a_file_of_a_suffix_whose_functions_are_not_read_is_not_measured(build_repo, capsys, path):
     """SIZE-1, SIZE-4: a 120-line function in a file of a suffix whose functions are not read is no finding and no note,
     and so is a stylesheet: the size rule does not measure such a file."""
-    repo = build_repo({"src/a.py": "x = 1\n", path: typescript_function(120), BASELINE_PATH: EMPTY_BASELINE})
+    repo = build_repo({"src/a.py": "use(1)\n", path: typescript_function(120), BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
     assert (code, rule_notes(repo, Rule.SIZE), rule_findings(repo, Rule.SIZE)) == (0, [], []), output
 
@@ -188,7 +188,7 @@ def test_a_function_of_120_lines_in_a_measured_script_suffix_is_new_debt_at_its_
     """SIZE-4: against a baseline the 120-line function of a script file is new debt at the line the file has it."""
     path = f"src/api.{suffix}"
     source = typescript_function(120)
-    repo = build_repo({"src/a.py": "x = 1\n", path: f"<script lang=\"ts\">\n{source}</script>\n" if suffix in {"svelte", "vue"} else source, BASELINE_PATH: EMPTY_BASELINE})
+    repo = build_repo({"src/a.py": "use(1)\n", path: f"<script lang=\"ts\">\n{source}</script>\n" if suffix in {"svelte", "vue"} else source, BASELINE_PATH: EMPTY_BASELINE})
     code, output = run(capsys, repo)
     (finding,) = rule_findings(repo, Rule.SIZE)
     assert (code, finding.path, finding.event, finding.line, "function big has 120 lines" in finding.fact) == (
@@ -219,7 +219,7 @@ UNREADABLE_SCRIPTS = pytest.mark.parametrize(
 def test_without_a_baseline_the_size_rule_notes_an_unreadable_script_file(build_repo, capsys, name, source, reason):
     """SIZE-9: with no baseline a script file that is not UTF-8 or nested too deeply to read is a note naming the
     reason; the verdict is unchanged."""
-    repo = build_repo_with_source(build_repo, {"src/ok.py": "x = 1\n"}, name, source)
+    repo = build_repo_with_source(build_repo, {"src/ok.py": "use(1)\n"}, name, source)
     code, output = run(capsys, repo)
     (note,) = rule_notes(repo, Rule.SIZE)
     assert (code, note.path, note.event, note.fact) == (0, name, NoteEvent.NOT_MEASURED, reason), output

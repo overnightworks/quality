@@ -68,7 +68,7 @@ def drive_code(build_repo, capsys):
 @pytest.mark.integration
 def test_a_security_finding_stands_as_a_row_with_its_fix_under_the_code_row(drive_code):
     """SECURITY-8: a security finding stands as an `insecure` row at its line, ruff's code and message its fact."""
-    run = drive_code({"src/p/a.py": f"x = 1\n{EVAL}"})
+    run = drive_code({"src/p/a.py": f"use(1)\n{EVAL}"})
     (finding,) = run.area.findings
     assert (run.code, run.err) == (1, "")
     assert (finding.location, finding.event, finding.fact) == ("src/p/a.py:2", FindingEvent.INSECURE, EVAL_REASON)
@@ -79,7 +79,7 @@ def test_a_security_finding_stands_as_a_row_with_its_fix_under_the_code_row(driv
 @pytest.mark.parametrize(
     ("path", "source", "location", "reason"),
     [
-        ("src/p/a.py", f"x = 1\n{PRINT}\n", "src/p/a.py:2", PRINT_REASON),
+        ("src/p/a.py", f"use(1)\n{PRINT}\n", "src/p/a.py:2", PRINT_REASON),
         ("scripts/run_it.py", '"""Runs it."""\nfrom pprint import pprint\npprint(1)\n', "scripts/run_it.py:3", "T203 `pprint` found"),
         ("src/p/a.py", f"import sys\n{PRINT[:-1]}, file=sys.stderr)\n", "src/p/a.py:2", PRINT_REASON),
         ("tests/test_a.py", f"{PRINT}\n", "tests/test_a.py:1", PRINT_REASON),
@@ -105,7 +105,7 @@ def test_a_print_stands_as_a_row_with_its_fix_under_the_code_row(drive_code, pat
 def test_an_owner_that_clears_no_finding_stands_as_an_unused_row_on_its_line(drive_code, directive, codes):
     """PRINT-15, PRINT-16: an owner that names no code found stands as an `unused` row on its line naming its codes,
     in a file with no print."""
-    run = drive_code({"src/p/a.py": f"x = 1\n{directive}\n"})
+    run = drive_code({"src/p/a.py": f"use(1)\n{directive}\n"})
     (finding,) = run.area.findings
     assert (run.code, run.err) == (1, "")
     assert (finding.location, finding.event) == ("src/p/a.py:2", FindingEvent.UNUSED)
@@ -116,7 +116,7 @@ def test_an_owner_that_clears_no_finding_stands_as_an_unused_row_on_its_line(dri
 @pytest.mark.integration
 def test_a_code_finding_ends_in_no_full_stop_and_names_no_rule_id(drive_code):
     """ROW-7, ROW-14: no code finding ends in a full stop or names a rule id."""
-    run = drive_code({"src/p/a.py": f"{PRINT}\n{EVAL}", "src/p/b.py": f"x = 1\n{OWNER}\n", "src/p/c.py": f"{OWNER}\n{PRINT}\n"})
+    run = drive_code({"src/p/a.py": f"{PRINT}\n{EVAL}", "src/p/b.py": f"use(1)\n{OWNER}\n", "src/p/c.py": f"{OWNER}\n{PRINT}\n"})
     findings = run.area.findings
     assert {finding.event for finding in findings} == {FindingEvent.INSECURE, FindingEvent.PRINT_CALL, FindingEvent.UNUSED}
     for finding in findings:
@@ -191,7 +191,7 @@ MARKED = {
     "fewer than count": (
         EVAL * 2, {"count": 3}, 1, [("quality/config.toml", FindingEvent.CAN_FALL)], ["src/p/a.py:1", "src/p/a.py:2"]
     ),
-    "no finding": ("x = 1\n", {"count": 1}, 1, [("quality/config.toml", FindingEvent.UNUSED)], []),
+    "no finding": ("use(1)\n", {"count": 1}, 1, [("quality/config.toml", FindingEvent.UNUSED)], []),
 }
 
 
@@ -227,8 +227,8 @@ def test_a_refused_marker_table_refuses_only_python_security(drive_code):
     ("files", "python_files"),
     [
         ({"README.md": "x\n"}, 0),
-        ({"src/p/a.py": "x = 1\n", "src/p/b.py": "y = 2\n"}, 2),
-        ({"pyproject.toml": "[project]\nname = 'x'\n", "src/p/a.py": "x = 1\n", "tests/test_a.py": "x = 1\n"}, 2),
+        ({"src/p/a.py": "use(1)\n", "src/p/b.py": "use(2)\n"}, 2),
+        ({"pyproject.toml": "[project]\nname = 'x'\n", "src/p/a.py": "use(1)\n", "tests/test_a.py": "x = 1\n"}, 2),
     ],
     ids=["no python file", "two python files", "a test file counts"],
 )
@@ -238,7 +238,7 @@ def test_a_clean_code_row_counts_its_rules_and_every_python_file_ruff_judged(dri
     run = drive_code(files)
     row = area_row(run.out, Area.CODE)
     assert (row.glyph, row.event, extent_counts(row.fact), run.err) == (Glyph.CLEAN, cli.AreaEvent.CLEAN, [UNCOVERED_CODE_RULE_COUNT, python_files], "")
-    assert [verdict.extent for verdict in run.area.verdicts] == [python_files] * 3
+    assert [verdict.extent for verdict in run.area.verdicts if verdict.rule is not Rule.DEAD_CODE] == [python_files] * 3
 
 
 @pytest.mark.integration
@@ -344,7 +344,7 @@ def test_a_row_prints_a_path_and_a_ruff_message_escaped(drive_code, build_repo, 
 def test_a_finding_beside_a_rule_that_refused_stands_under_the_refused_row_with_the_exact_pair(drive_code, build_repo, elsewhere):
     """REFUSAL-7, SECURITY-26, SECURITY-28: a python-security finding beside a python-print that cannot read a file's
     comments stands under the `✗` row, and the run exits 2."""
-    repo = build_repo({"src/p/a.py": "print(argv)\nx = '''open\n", "src/p/b.py": "x = 1\n"})
+    repo = build_repo({"src/p/a.py": "print(argv)\nx = '''open\n", "src/p/b.py": "use(1)\n"})
     entries = [
         {**ruff_entry(code="T201", filename=os.path.realpath(repo / "src" / "p" / "a.py")), "message": "`print` found"},
         ruff_entry(code="S307", filename=os.path.realpath(repo / "src" / "p" / "b.py")),
@@ -386,7 +386,7 @@ OWNED = {
         [("src/p/cli.py", f"output owner of tool{SEPARATOR}{ENTRY_REASON}")],
     ),
     "an entry that clears nothing": (
-        {**COMMANDS, "src/p/process.py": "x = 1\n", "quality/config.toml": program_config()},
+        {**COMMANDS, "src/p/process.py": "use(1)\n", "quality/config.toml": program_config()},
         [("quality/config.toml", FindingEvent.UNUSED)], [],
     ),
     "an entry for a one-file program": (
@@ -415,7 +415,7 @@ def test_an_owner_stands_as_an_allowed_row_and_an_entry_that_clears_nothing_as_a
     ("files", "rows"),
     [
         (
-            {"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "scripts/other.py": '"""Uses it."""\n\nimport run_it\n'},
+            {"scripts/run_it.py": SCRIPT_BODY + SCRIPT_GUARD, "scripts/other.py": '"""Uses it."""\n\nimport run_it\n\nuse(run_it)\n'},
             [("scripts/run_it.py:7", FindingEvent.INSECURE), ("scripts/run_it.py:8", FindingEvent.PRINT_CALL)],
         ),
         (

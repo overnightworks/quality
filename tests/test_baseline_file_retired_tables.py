@@ -67,7 +67,7 @@ def test_the_fix_rewrites_the_ceiling_file_without_the_table_and_a_second_fix_ch
 def test_a_stored_file_entry_for_a_file_of_any_length_is_dropped_by_the_fix_and_no_finding(build_repo, capsys):
     """SIZE-14, SIZE-15, FIX-16: a caller's `[file_lines]` entry, over its file's length or under it, is no refusal and no finding;
     the dry run says `to rewrite` and the fix drops it."""
-    repo = build_repo({"src/a.py": "x = 1\n" * 900, BASELINE_PATH: '[file_lines]\n"src/a.py" = 850\n\n' + CLONES})
+    repo = build_repo({"src/a.py": "use(1)\n" * 900, BASELINE_PATH: '[file_lines]\n"src/a.py" = 850\n\n' + CLONES})
     assert door_in(repo, CHECK_WORD, "debt") == 0
     capsys.readouterr()
     before = digest(repo)

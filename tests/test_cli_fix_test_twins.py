@@ -81,7 +81,7 @@ def test_the_fix_records_the_table_where_the_baseline_lacks_it_and_git_never_hel
 
 def test_a_tree_without_a_python_test_file_gets_no_table_and_git_is_not_asked(build_repo, capsys):
     """TWIN-18: with nothing to count nothing is recorded, so a table git held and the file lost does not refuse."""
-    repo = build_repo({"src/a.py": "x = 1\n", BASELINE_PATH: held_twin_baseline({})})
+    repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: held_twin_baseline({})})
     put(repo / BASELINE_PATH, rendered(EMPTY_CLONES_TABLE))
     code, out, _ = fixed(capsys, repo, *FIX_WORDS)
     assert (code, "test_twins" in (repo / BASELINE_PATH).read_text()) == (0, False), out
