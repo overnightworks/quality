@@ -5,6 +5,7 @@ imported, so a fixture only a run adds is not seen."""
 import ast
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import NamedTuple
 
 from quality.python_scopes import assignments, bound_names, dotted_name, free_names, scope_nodes
@@ -22,13 +23,6 @@ CONSTRUCTORS = frozenset({"__init__", "__new__"})
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-class Source(NamedTuple):
-    """A parsed Python file and the tracked path it was read from."""
-
-    path: str
-    tree: ast.Module
-
-
 @dataclass(frozen=True)
 class Fixture:
     """A fixture one file defines: its name, the fixture names its parameters, `usefixtures` and `getfixturevalue` ask for,
@@ -39,6 +33,19 @@ class Fixture:
     autouse: bool
     requests: frozenset[str]
     imports: tuple[int, ...]
+
+
+@dataclass(frozen=True, eq=False)
+class Source:
+    """A parsed Python file and the tracked path it was read from."""
+
+    path: str
+    tree: ast.Module
+
+    @cached_property
+    def fixtures(self) -> dict[str, Fixture]:
+        """The fixtures the module level of the file defines, read once for every test module that sees the file."""
+        return _defined(self, self.tree)
 
 
 @dataclass(frozen=True)
@@ -68,8 +75,8 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     fixtures it names, every autouse fixture in scope, the fixtures its module's `pytestmark` names, and each fixture
     those ask for. Autouse fixtures and `pytestmark` apply to the scopes that hold a test, the module's own where none
     does, each resolved against its own layers."""
-    own = _defined(module, module.tree)
-    outer = [_defined(source, source.tree) for source in (*outward, *plugins)]
+    own = module.fixtures
+    outer = [source.fixtures for source in (*outward, *plugins)]
     everywhere = list(ast.walk(module.tree))
     marks = _module_marks(module.tree)
     marked = _requested(_walked(marks), [], everywhere)
