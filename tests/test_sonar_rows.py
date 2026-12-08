@@ -5,7 +5,7 @@ import pytest
 
 from quality import cli, sonar
 from quality.report import printable
-from tests.support.config_refusals import all_refusals
+from tests.support.config_refusals import GATE, SONAR_ALLOW, all_refusals
 from tests.support.sonar import (
     CLEAN_PROPERTIES,
     FINISHED_FOR_MAIN,
@@ -100,10 +100,41 @@ def findings_checkout(monkeypatch, tmp_path):
             " -Dsonar.issue.ignore.multicriteria.e1.resourceKey=**/*",
             id="a bot config",
         ),
+        pytest.param(
+            {"quality/config.toml": GATE + SONAR_ALLOW.entry(), "src/a.py": "x\n"},
+            "  · scan          excludes       python:S4790 in src/a.py · #1 of 2026-11-11\n",
+            "-Dsonar.issue.ignore.multicriteria=e1 -Dsonar.issue.ignore.multicriteria.e1.ruleKey=python:S4790"
+            " -Dsonar.issue.ignore.multicriteria.e1.resourceKey=src/a.py",
+            id="an entry alone",
+        ),
+        pytest.param(
+            {".github/dependabot.yml": "version: 2\n", "quality/config.toml": GATE + SONAR_ALLOW.entry(), "src/a.py": "x\n"},
+            "  · scan          excludes       docker:S8431 · .github/dependabot.yml exists\n"
+            "  · scan          excludes       python:S4790 in src/a.py · #1 of 2026-11-11\n",
+            "-Dsonar.issue.ignore.multicriteria=e1,e2 -Dsonar.issue.ignore.multicriteria.e1.ruleKey=docker:S8431"
+            " -Dsonar.issue.ignore.multicriteria.e1.resourceKey=**/* -Dsonar.issue.ignore.multicriteria.e2.ruleKey=python:S4790"
+            " -Dsonar.issue.ignore.multicriteria.e2.resourceKey=src/a.py",
+            id="a bot config and an entry",
+        ),
+        pytest.param(
+            {
+                "quality/config.toml": GATE + SONAR_ALLOW.entry(rule="python:S5332", path="src/z.py")
+                + SONAR_ALLOW.entry(path="src/b.py") + SONAR_ALLOW.entry(path="src/a.py"),
+                "src/a.py": "x\n", "src/b.py": "x\n", "src/z.py": "x\n",
+            },
+            "  · scan          excludes       python:S4790 in src/a.py · #1 of 2026-11-11\n"
+            "  · scan          excludes       python:S4790 in src/b.py · #1 of 2026-11-11\n"
+            "  · scan          excludes       python:S5332 in src/z.py · #1 of 2026-11-11\n",
+            "-Dsonar.issue.ignore.multicriteria=e1,e2,e3 -Dsonar.issue.ignore.multicriteria.e1.ruleKey=python:S4790"
+            " -Dsonar.issue.ignore.multicriteria.e1.resourceKey=src/a.py -Dsonar.issue.ignore.multicriteria.e2.ruleKey=python:S4790"
+            " -Dsonar.issue.ignore.multicriteria.e2.resourceKey=src/b.py -Dsonar.issue.ignore.multicriteria.e3.ruleKey=python:S5332"
+            " -Dsonar.issue.ignore.multicriteria.e3.resourceKey=src/z.py",
+            id="one rule in two paths and another rule, declared out of order",
+        ),
     ],
 )
 def test_clean_properties_print_their_row_and_the_closing_line(capsys, properties_checkout, elsewhere, files, row, arguments):
-    """SONAR-14, SONAR-16, SONAR-100."""
+    """SONAR-14, SONAR-16, SONAR-100, SONAR-131, SONAR-133, SONAR-134."""
     properties_checkout({"sonar-project.properties": CLEAN_PROPERTIES, **files})
     step_output = elsewhere / "github_output"
     result = drive(capsys, ["properties"], {**PULL_REQUEST_ENVIRONMENT, "GITHUB_OUTPUT": str(step_output)})

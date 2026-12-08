@@ -56,6 +56,7 @@ Ruled by the operator:
 $ quality sonar properties
   ✓ properties    clean          sonar-project.properties
   · scan          excludes       docker:S8431 · .github/dependabot.yml exists
+  · scan          excludes       python:S5332 in src/http_transport.py · overnightworks/songmaker#3740 of 2026-12-07
 ✓ clean · <1s
 ```
 
@@ -132,12 +133,12 @@ A planted `.git/` still reaches git; upload-artifact leaves hidden paths out unl
 - SONAR-14: the properties check also hands the scan its issue exclusion: it appends
   `scanner-arguments=<value>` to the file named by `$GITHUB_OUTPUT`, keeping the lines the file holds;
 - SONAR-15: outside
-  a workflow step it appends nothing, prints the `· scan  excludes  docker:S8431 · .github/dependabot.yml exists` row and
-  exits `0`.
+  a workflow step it appends nothing, prints its `· scan  excludes` rows (the Dependabot one reads
+  `docker:S8431 · .github/dependabot.yml exists`) and exits `0`.
 - SONAR-96: `gate.yml` appends that step output to the scan's `args`.
 - SONAR-16: The value is empty unless
-  `.github/dependabot.yml` exists, and the keys it sets are all `sonar.issue.ignore.multicriteria` keys (see the
-  Dependabot exception below).
+  `.github/dependabot.yml` exists or `quality/config.toml` holds a `[[sonar.allow]]` entry, and the keys it sets are all
+  `sonar.issue.ignore.multicriteria` keys (see the Dependabot exception and the Sonar allowance below).
 - SONAR-65: With `[gate] sonar = false` the properties check refuses a properties file and a passed
   token,
 - SONAR-66: prints `· sonar  off  quality/config.toml sets [gate] sonar = false` instead and appends `sonar=off`,
@@ -421,8 +422,9 @@ of the analysis:
 - SONAR-17: **In the analysis:** where `.github/dependabot.yml` exists, the properties check hands the scan a multi-criteria
   issue exclusion for `docker:S8431` over every file, so no analysis, pull request or branch, raises the finding; where
   it does not exist it hands nothing. A finding an earlier analysis raised is closed by the next analysis of
-  its branch. The exclusion replaces a multi-criteria exclusion set in SonarCloud's interface on such a repository,
-  because a value given to the scanner takes precedence over the interface's.
+  its branch. The exclusion replaces a multi-criteria exclusion set in SonarCloud's interface on such a repository and
+  on every repository with a `[[sonar.allow]]` entry, because a value given to the scanner takes precedence over the
+  interface's.
 - SONAR-18: **The rule:** `quality sonar properties` tests whether `.github/dependabot.yml` exists. Its content is never read, so
   an empty or broken file counts as existing;
 - SONAR-19: a link to a file counts and a link to nowhere does not;
@@ -439,8 +441,9 @@ of the analysis:
   default branch it is as ordinary as on a pull request: listed, counted, and judged by the branch's own rule.
 - SONAR-22: **An unreachable file:** a `.github` the filesystem refuses access to is exit `2` from `quality sonar properties`
   with a line naming the file, before it writes the step output.
-- SONAR-28: **Only this rule** has the exception, because only it has the premise (Sonar's own exception that its
-  pull-request analysis misses); every other finding and rule counts as before. There is no per-image entry in
+- SONAR-28: **Only this rule** has the exception in every file, because only it has the premise (Sonar's own exception that its
+  pull-request analysis misses); every other finding and rule counts as before, and an exception of another rule in one
+  file is a `[[sonar.allow]]` entry ([below](#a-sonar-exception-for-one-rule-in-one-file)). There is no per-image entry in
   `quality/config.toml` and no reading of `dependabot.yml`: Sonar itself checks existence only, and a pull request is
   judged the way the default branch is. The Docker rule is no reason to move the zero rule to the hosted gate, because
   the scan's own exclusion keeps `docker:S8431` out where `dependabot.yml` exists.
@@ -448,3 +451,42 @@ of the analysis:
   that has only `.github/dependabot.yaml` stays red on pull requests; Renovate is not judged.
 
 Ruled by the operator: Sonar's exception applies on pull requests too, and it holds when `.github/dependabot.yml` exists.
+
+### A Sonar exception for one rule in one file
+
+A Sonar finding with no code route is excluded in `quality/config.toml`, with its reason, instead of a `NOSONAR` comment in
+the code. The scan drops the rule in that file, so no analysis raises the finding.
+
+- SONAR-131: `[[sonar.allow]]` is a table of `quality/config.toml` with exactly `path`, `rule`, `until`, `item`, `date` and
+  `reason`; one entry stands per `path` and `rule`.
+- SONAR-132: `rule` is a Sonar key `<repository>:S<digits>` (digits `0` to `9`), like `python:S5332`; `path` is the exact
+  tracked path of one file, of the characters `A-Za-z0-9._/@+-` only, so no space, `=`, newline or pattern reaches the scan's
+  argument line or the step output; `until` is a TOML date; `item`, `date` and `reason` are the operator's ruling and one
+  line, as for the other tables.
+- SONAR-133: A malformed entry is exit `2`, naming it by its position (`[[sonar.allow]] entry 2`) with an example; the
+  verdict and the door refuse it too, since they read the whole config.
+- SONAR-134: The properties check turns each entry into one multi-criteria criterion over its `rule` and `path` and merges
+  them with the Dependabot criterion in the one `scanner-arguments` value, numbered `e1`, `e2`, ... in the sorted order of
+  `(rule, path)`. `sonar-project.properties` stays refused for every multi-criteria key (SONAR-57), so no other source of
+  one exists.
+- SONAR-135: Each entry prints `· scan  excludes  <rule> in <path> · <item> of <date>` after the Dependabot row, in the
+  criteria's order.
+- SONAR-136: An entry whose `path` is no tracked file, or whose `until` has passed (today read once, in UTC), is exit `2`
+  naming the entry and the fix (a later `until` with the operator's ruling, or delete the entry), and nothing is written to
+  the step output. From the day after `until`, every run scans nothing, the default branch's push included, and every pull
+  request is red until a pull request moves `until` or deletes the entry. This fails loud on purpose: a criterion dropped
+  silently would surface only as a legacy count on the default branch.
+- SONAR-137: With `[gate] sonar = false`, or on a run SonarCloud serves nothing of, entries are validated but neither checked
+  against the tracked files nor against `until`.
+- SONAR-138: `quality sonar findings` is unchanged: it counts every open finding, and an excluded one is never raised.
+
+Ruled by the operator: „kein noqa und kein nosonar“.
+
+A new entry, and a later `until`, are loosenings the entry declares itself ([gate](gate.md#declared-loosenings), VERDICT-104
+to VERDICT-106). `[[marker.allow]]` still reads a `sonar` entry and clears nothing (MARKERALLOW-14).
+
+- **Gaps:** whether the rule would still fire in the file without the exclusion needs an analysis with the entry lifted;
+  `until` bounds it. An entry also hides, in its file, a later second finding of its rule and every finding of a rule whose
+  key contains its key (`python:S112` also hides `python:S1128`): the row and the verdict line name only the entry's rule, and
+  the exact path, one rule and the ruling are the guard. For a rule still of type `SECURITY_HOTSPOT`, `quality sonar findings`
+  reads no hotspot, and whether a criterion drops one is unverified.
