@@ -197,7 +197,13 @@ cannot judge.
   SonarCloud backdates an issue raised on an unchanged line, so it cannot fail on one, and at the pinned scanner a
   properties file can still reach the token. Reopens when the hosted gate fails on such a finding and the pinned scanner
   no longer lets a properties file reach the token.
-- Where a Sonar exception for one rule in one file lives, other than `[[sonar.allow]]`: `sonar-project.properties` (carries no ruling, and the verdict does not hold it against the base; its multi-criteria keys stay refused), SonarCloud's interface (unreviewed, and the scanner's value takes precedence) and a `NOSONAR` comment (the operator's „kein nosonar“). Reopens when a pull request can review a setting of SonarCloud's interface.
+- A Sonar exception for one rule in one file in `sonar-project.properties` instead of `[[sonar.allow]]`: the file carries
+  no ruling, and the verdict does not hold it against the base; its multi-criteria keys stay refused. Reopens when the
+  verdict holds the file against the base with the operator's ruling.
+- A Sonar exception for one rule in one file in SonarCloud's interface: no pull request reviews it, and the scanner's value
+  takes precedence over it. Reopens when a pull request can review a setting of SonarCloud's interface.
+- A `NOSONAR` comment for a Sonar exception: the operator's „kein nosonar“ rules it out. Reopens when the operator lifts
+  that ruling.
 - Skipping the `sonar` job, by a job `if:` or by repository visibility: a job `if:` cannot read the config, so every scan would wait for its check and the verdict and the door would need a second meaning of `skipped`; visibility is no scanning intent and bypasses the config comparison. Reopens when a job `if:` can read the caller's files. A run SonarCloud serves nothing of (neither a pull request nor on the default branch) is no reason to skip the job either: the verdict reads a skipped job as red, and the properties step, which already judges the token and the properties, decides the run's kind and hands the job `sonar=off`.
 - Downloading the coverage artifact outside the checkout, or reading the config from git in the `sonar` job: the scanner
   reads each report at the checkout-relative path the properties file names, so quality would have to copy reports in, and
