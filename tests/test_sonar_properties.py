@@ -397,7 +397,7 @@ def test_a_sonar_allowance_of_an_untracked_path_or_a_passed_until_is_exit_two_an
 
 
 @pytest.mark.parametrize(
-    "path", ["a.py -Dsonar.host.url=https://example.invalid", "a.py\nsonar=off", "a.py -X"],
+    "path", ["a.py -Dsonar.verbose", "a.py\nsonar=off", "a.py -X"],
     ids=["a scanner argument", "a second step output line", "a space"],
 )
 def test_a_sonar_allowance_path_cannot_carry_an_argument_or_a_step_output_line(monkeypatch, capsys, build_repo, tmp_path, path):
@@ -427,4 +427,4 @@ def test_a_run_that_scans_nothing_validates_a_sonar_allowance_but_judges_neither
     result, _, err = run_properties(
         monkeypatch, capsys, build_repo, properties, environment=environment, extra_files={"quality/config.toml": gate + entry}, step_output=step_output
     )
-    assert (result, step_output.read_text() if step_output.exists() else None, fact in err) == (code, written, True)
+    assert (result, step_output.read_text() if step_output.exists() else None, fact in err if fact else err == "") == (code, written, True)
