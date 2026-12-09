@@ -33,7 +33,7 @@ runs:
 
     - name: Set up uv outside the workspace
       id: uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       env:
         UV_NO_MODIFY_PATH: '1'
       with:
@@ -88,7 +88,7 @@ runs:
         ' >> "$GITHUB_OUTPUT"
 
     - name: Install the pinned scanners
-      uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       env:
         MISE_HTTP_RETRIES: 4
         MISE_CEILING_PATHS: ${{ steps.installed.outputs.ceiling }}
