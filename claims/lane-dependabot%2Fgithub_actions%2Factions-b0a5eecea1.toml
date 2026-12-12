@@ -1,8 +1,0 @@
-claim_id = "721a872d8c4c4196a3f34c921b8112e8"
-agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
-role = "builder"
-base = "a45910965083b7a741b93f11bf4b1494d0102933"
-branch = "dependabot/github_actions/actions-b0a5eecea1"
-scope = [".github/actions/install/action.yml", ".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/report.yml"]
-opened_commit = "588e8962d4ffc5a0748ab0b0aaad3f5e0e582803"
-whole_reason = "One Dependabot group bump of two pinned actions across the install action and three workflows; the pins move together."
