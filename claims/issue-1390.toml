@@ -1,0 +1,7 @@
+claim_id = "a2c0401832a54b1ab5d952ab596c50a4"
+agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
+role = "builder"
+base = "f26cf4f5fcbf2544f0aba62a7c8beb49a4a2a778"
+branch = "claude/issue-1390-design-0-49-pin"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "8e4b073a686c0c8ff2dd1e7d003bc416603778b6"
