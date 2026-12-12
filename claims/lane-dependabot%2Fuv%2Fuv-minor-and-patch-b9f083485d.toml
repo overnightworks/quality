@@ -1,0 +1,7 @@
+claim_id = "c32411b5703f4d40af05a8ce31f0b5ce"
+agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
+role = "builder"
+base = "d956a6da256d23bc82771b1dd1cc6106f9ae8088"
+branch = "dependabot/uv/uv-minor-and-patch-b9f083485d"
+scope = ["uv.lock"]
+opened_commit = "537faac19862f256fb3c3df32d19ccfed4d2da5c"
