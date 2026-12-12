@@ -4,12 +4,10 @@ import json
 import os
 import re
 import stat
-import tempfile
 import time
 import urllib.error
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -28,7 +26,6 @@ PYTHON_ECOSYSTEM = "PyPI"
 DATABASE_ROOT = "https://osv-vulnerabilities.storage.googleapis.com"  # read at call time; tests point it at a file:// root
 DATABASE_ARCHIVE = "all.zip"
 CACHE_DIRECTORY = "advisories"
-CACHE_TEMPORARY_PREFIX = f"{DATABASE_ARCHIVE}.tmp-"
 DOWNLOAD_TIMEOUT_SECONDS = 30
 # connect, headers and body of all downloads together, enforced from outside the HTTP machinery;
 # DOWNLOAD_TIMEOUT_SECONDS bounds each socket wait and the run's end caps the deadline
@@ -281,7 +278,7 @@ def _place_database(
     if not entries:
         raise ScannerError(f"the {ecosystem} advisory database holds no advisory")
     if copy_path is not None and fetched.downloaded:
-        _keep_copy(copy_path, archive)
+        process.keep_cache_file(copy_path, archive)
     destination = scratch / "osv-scalibr" / ecosystem
     try:
         destination.mkdir(parents=True)
@@ -328,26 +325,6 @@ def _read_copy(path: Path) -> _Copy | None:
     finally:
         os.close(descriptor)
     return _Copy(archive, md5_digest(archive))
-
-
-def _keep_copy(path: Path, archive: bytes) -> None:
-    """Replaces the copy at `path` by `archive` whole, through a temporary file beside it; a directory that refuses it
-    keeps none, because the copy is a speed-up and the verdict comes from the verified bytes."""
-    temporary = None
-    try:
-        for level in reversed([directory for directory in (path.parent, *path.parent.parents) if not directory.exists()]):
-            level.mkdir(mode=0o700)
-        descriptor, temporary = tempfile.mkstemp(prefix=CACHE_TEMPORARY_PREFIX, dir=path.parent)
-        with os.fdopen(descriptor, "wb") as file:
-            file.write(archive)
-        os.replace(temporary, path)
-        temporary = None
-    except OSError:
-        pass
-    finally:
-        if temporary is not None:
-            with suppress(OSError):
-                os.unlink(temporary)
 
 
 def _fetch_database(

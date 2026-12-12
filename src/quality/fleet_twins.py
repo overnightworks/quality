@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import os
-import secrets
 import tarfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -385,18 +384,11 @@ def read_repo_cache(path: Path | None) -> dict[str, CachedBlob]:
 
 
 def write_repo_cache(path: Path | None, entries: Mapping[str, CachedBlob]) -> None:
-    """Atomically write a per-repo blob-SHA JSON cache via temp file + `os.replace`; no-op when `path` is `None`."""
+    """Keep a per-repo blob-SHA JSON cache; no-op when `path` is `None`, and none is kept where the filesystem refuses."""
     if path is None:
         return
     serialized = {"fingerprint": CACHE_FINGERPRINT, "blobs": {key: _encode_cached_blob(entry) for key, entry in sorted(entries.items())}}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    scratch = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
-    try:
-        scratch.write_text(json.dumps(serialized, ensure_ascii=True), encoding="utf-8")
-        os.replace(scratch, path)
-    except BaseException:
-        scratch.unlink(missing_ok=True)
-        raise
+    process.keep_cache_file(path, json.dumps(serialized, ensure_ascii=True).encode("ascii"))
 
 
 def _manifest_paths(tracked: Sequence[str]) -> list[str]:
