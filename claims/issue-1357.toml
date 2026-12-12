@@ -1,5 +1,5 @@
 claim_id = "e98830b2170b46c3992dabe743c6ad8c"
-agent = "Claude 2351c20e-c6c5-4fef-83d7-ecfc9bb19835"
+agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
 role = "builder"
 base = "1bec25798a7c3f73a9fc7f50babff4feee6f1643"
 branch = "claude/issue-1357-fixture-reach"
