@@ -326,10 +326,8 @@ def test_a_cache_file_replaces_the_old_one_whole_in_new_0700_directories(tmp_pat
     assert (path.read_bytes(), list(path.parent.iterdir()), path.parent.stat().st_mode & 0o777) == (b"second", [path], 0o700)
 
 
-def test_a_cache_file_that_the_filesystem_refuses_leaves_nothing_and_raises_nothing(tmp_path, monkeypatch):
-    def refused(source, destination):
-        raise OSError("refused")
-
-    monkeypatch.setattr(os, "replace", refused)
-    process.keep_cache_file(tmp_path / "entry.json", b"content")
-    assert list(tmp_path.iterdir()) == []
+def test_a_cache_file_that_the_filesystem_refuses_leaves_nothing_and_raises_nothing(tmp_path):
+    path = tmp_path / "entry.json"
+    path.mkdir()
+    process.keep_cache_file(path, b"content")
+    assert list(tmp_path.iterdir()) == [path]
