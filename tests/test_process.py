@@ -317,3 +317,17 @@ def test_a_signal_to_the_door_is_held_while_a_bounded_command_runs_and_its_outpu
         capture_output=True, text=True, check=False, start_new_session=True,
     )
     assert (ended.returncode, ended.stdout) == (0, f"finished {held}\n")
+
+
+def test_a_cache_file_replaces_the_old_one_whole_in_new_0700_directories(tmp_path):
+    path = tmp_path / "below" / "deeper" / "entry.json"
+    process.keep_cache_file(path, b"first")
+    process.keep_cache_file(path, b"second")
+    assert (path.read_bytes(), list(path.parent.iterdir()), path.parent.stat().st_mode & 0o777) == (b"second", [path], 0o700)
+
+
+def test_a_cache_file_that_the_filesystem_refuses_leaves_nothing_and_raises_nothing(tmp_path):
+    path = tmp_path / "entry.json"
+    path.mkdir()
+    process.keep_cache_file(path, b"content")
+    assert list(tmp_path.iterdir()) == [path]

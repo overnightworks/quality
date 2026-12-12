@@ -16,6 +16,7 @@ from quality import DISTRIBUTION
 VERSION_TIMEOUT_SECONDS = 30
 STDERR_TAIL_LINES = 5
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+CACHE_TEMPORARY_INFIX = ".tmp-"
 EXIT_INTERRUPTED = 128 + signal.SIGINT
 # A hook runner or `timeout` sends SIGTERM; a closed terminal or a dropped SSH connection sends SIGHUP; SIGQUIT is Ctrl-backslash.
 UNWOUND_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
@@ -132,6 +133,27 @@ def user_cache_directory(environment: Mapping[str, str]) -> Path | None:
         if base.is_absolute():
             return base.joinpath(*below, DISTRIBUTION)
     return None
+
+
+def keep_cache_file(path: Path, content: bytes) -> None:
+    """Replaces the cache file at `path` by `content` whole, through a temporary file beside it (named by `path` and
+    `CACHE_TEMPORARY_INFIX`), creating missing directories with mode 0700; a filesystem that refuses keeps no file,
+    because a cache is a speed-up and no answer depends on it."""
+    temporary = None
+    try:
+        for level in reversed([directory for directory in (path.parent, *path.parent.parents) if not directory.exists()]):
+            level.mkdir(mode=0o700)
+        descriptor, temporary = tempfile.mkstemp(prefix=f"{path.name}{CACHE_TEMPORARY_INFIX}", dir=path.parent)
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(content)
+        os.replace(temporary, path)
+        temporary = None
+    except OSError:
+        pass
+    finally:
+        if temporary is not None:
+            with suppress(OSError):
+                os.unlink(temporary)
 
 
 def attribute_free_git_environment(empty_home: Path) -> dict[str, str]:

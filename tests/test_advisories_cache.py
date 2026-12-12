@@ -259,7 +259,7 @@ def test_no_run_leaves_a_temporary_file_and_a_failed_replacement_keeps_no_copy(r
     monkeypatch.setattr(os, "replace", refused)
     code, _ = run()
     assert code == 0
-    assert (len(names) == 1 and names[0].startswith(advisories.CACHE_TEMPORARY_PREFIX), list(copy_of().parent.iterdir())) == (True, [])
+    assert (len(names) == 1 and names[0].startswith(copy_of().name + process.CACHE_TEMPORARY_INFIX), list(copy_of().parent.iterdir())) == (True, [])
 
 
 def test_the_hash_of_an_archive_is_its_md5():

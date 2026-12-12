@@ -201,7 +201,7 @@ def test_parse_generated_paths_is_lenient_and_counts_unread(content, expected_pa
     assert fleet_twins.parse_generated_paths(content) == (expected_paths, expected_unread)
 
 
-def test_repo_cache_roundtrip_corruption_fingerprint_mismatch_noop_and_write_cleanup(tmp_path, monkeypatch):
+def test_repo_cache_roundtrip_corruption_fingerprint_mismatch_and_noop(tmp_path):
     assert fleet_twins.read_repo_cache(None) == {}
     fleet_twins.write_repo_cache(None, {})
 
@@ -224,10 +224,34 @@ def test_repo_cache_roundtrip_corruption_fingerprint_mismatch_noop_and_write_cle
     cache_file.write_text(json.dumps({"fingerprint": fleet_twins.CACHE_FINGERPRINT, "blobs": {".py:bad": "x"}}), encoding="utf-8")
     assert fleet_twins.read_repo_cache(cache_file) == {}
 
-    monkeypatch.setattr("quality.fleet_twins.os.replace", lambda _a, _b: (_ for _ in ()).throw(OSError("disk full")))
-    with pytest.raises(OSError, match="disk full"):
-        fleet_twins.write_repo_cache(cache_file, {".py:abc": extracted})
-    assert not list(cache_file.parent.glob("*.tmp"))
+
+
+def test_a_cache_directory_that_refuses_a_write_changes_no_answer(tmp_path, monkeypatch):
+    repo_a, _, clones, trees, commits = _offline_fixture(tmp_path)
+    ports = fake_ports(
+        repo_a,
+        clones,
+        trees,
+        commits=commits,
+        branches={repo_a: "trunk", tmp_path / "beta": "main"},
+        tracked=["pyproject.toml", "package.json", "src/tls.py"],
+    )
+    monkeypatch.chdir(repo_a)
+    refusing_home = tmp_path / "refusing"
+    refusing_home.write_text("a file, not a directory", encoding="utf-8")
+
+    def answer(cache_home):
+        channels, out, err = channels_pair()
+        code = fleet_twins.run_twins(
+            "find", like="src/tls.py:write_self_signed_certificate", as_json=True, offline=True,
+            environment={"XDG_CACHE_HOME": str(cache_home)}, channels=channels, ports=ports,
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    refused = answer(refusing_home)
+
+    assert refused == answer(tmp_path / "accepting")
+    assert refused[0] == 0
 
 
 def test_index_repository_caches_blobs_labels_packages_excludes_generated_and_counts_unread(tmp_path):
