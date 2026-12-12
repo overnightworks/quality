@@ -87,18 +87,18 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     resolutions = _resolutions(module.tree)
     collected = _collected_tests(module.tree, resolutions, marks)
     scopes = _scopes(module.tree, resolutions, marks)
-    testing = {id(scope) for scope in scopes if any(id(node) in collected for node in scope.nodes)} or {id(scopes[0])}
+    testing = _testing_scopes(scopes, collected)
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
         layers = [*(_inherited(module, resolution) for resolution in scope.classes), own, *outer]
         for replaced, named in _local_requests(scope, collected, everywhere).items():
             if id(scope) in testing:
                 for name, line in _module_wide_requests(layers, marked).items():
-                    named[name] = min(filter(None, (named.get(name), line)), default=None)
+                    named[name] = _earliest(named.get(name), line)
             for name in sorted(named.keys() - replaced):
                 found = _resolve(layers, name, 0)
                 if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found, replaced, chosen)):
-                    usages[fixtures] = min(filter(None, (usages.get(fixtures), named[name])), default=None)
+                    usages[fixtures] = _earliest(usages.get(fixtures), named[name])
     return [Usage(line, fixtures) for fixtures, line in usages.items()]
 
 
@@ -108,6 +108,17 @@ class _Scope(NamedTuple):
 
     classes: tuple[tuple[ast.ClassDef, ...], ...]
     nodes: list[ast.AST]
+
+
+def _earliest(first: int | None, second: int | None) -> int | None:
+    """The smaller of two lines, a missing line (`None`) never winning over a known one."""
+    return min(filter(None, (first, second)), default=None)
+
+
+def _testing_scopes(scopes: Sequence[_Scope], collected: Mapping[int, frozenset[str]]) -> set[int]:
+    """The ids of the scopes that hold a collected test, the module's own scope where none does."""
+    holding = {id(scope) for scope in scopes if any(id(node) in collected for node in scope.nodes)}
+    return holding or {id(scopes[0])}
 
 
 def _scopes(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], skipped: Sequence[ast.stmt]) -> list[_Scope]:

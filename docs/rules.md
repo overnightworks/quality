@@ -545,8 +545,8 @@ It applies these rules:
     fixture of the module that no test uses adds nothing.
   - ADAPTERIMPORT-57: A direct `parametrize` argname replaces the fixture of that name for the test, in its whole fixture closure, so
     it uses none, whether the test, a fixture it uses, an autouse fixture or a `usefixtures` names it.
-  - ADAPTERIMPORT-45: A non-literal `getfixturevalue`, in the test or in a fixture it uses, uses every string constant of the module that names a fixture in scope,
-    and every autouse fixture in scope is used, each resolved for the test item as ADAPTERIMPORT-42 says.
+  - ADAPTERIMPORT-45: A non-literal `getfixturevalue`, in the test or in a fixture it uses, uses every string constant of the module that names a fixture;
+    every autouse fixture is used; both resolve for the test item as ADAPTERIMPORT-42 says.
   - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
     test item.
   - ADAPTERIMPORT-47: A fixture's reach is the import statements of its defining file that its body, its decorators and the
