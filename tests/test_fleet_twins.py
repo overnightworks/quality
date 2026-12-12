@@ -248,7 +248,10 @@ def test_a_cache_directory_that_refuses_a_write_changes_no_answer(tmp_path, monk
         )
         return code, out.getvalue(), err.getvalue()
 
-    assert answer(refusing_home) == answer(tmp_path / "accepting") and answer(refusing_home)[0] == 0
+    refused = answer(refusing_home)
+
+    assert refused == answer(tmp_path / "accepting")
+    assert refused[0] == 0
 
 
 def test_index_repository_caches_blobs_labels_packages_excludes_generated_and_counts_unread(tmp_path):
