@@ -1,0 +1,8 @@
+claim_id = "6544909e25dc4038adac0373f47126bf"
+agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
+role = "builder"
+base = "0e1c599be9cecd2ae91986317ba4bea4bafa98aa"
+branch = "claude/issue-1392-s7503-fleet-exclusion"
+scope = ["docs/sonar.md", "src/quality/sonar_properties.py", "tests/test_sonar_exception.py", "tests/test_sonar_properties.py", "tests/test_sonar_rows.py"]
+opened_commit = "a651372173c4f1598b9d9b9003686d08be171f6c"
+whole_reason = "One table row with its criterion, its printed row, its tests and its two document sections; none is usable alone."
