@@ -13,6 +13,7 @@ from tests.support.architecture import (
     adapter_findings,
     adapter_refusal,
     adapter_split,
+    imports_findings,
     pytest_markers,
     shop_with_adapters,
 )
@@ -684,3 +685,136 @@ def test_a_baseline_that_cannot_be_read_refuses_the_rule_while_the_contract_carr
     """ADAPTERIMPORT-26: the rule judges the held count, so it cannot judge without it."""
     repo = build_repo({**shop_with_adapters({CORE_TEST: MARKED}, markers=REGISTERED), BASELINE_PATH: "[adapter_imports\n"})
     assert BASELINE_PATH in str(adapter_refusal(repo))
+
+
+CONFTEST = "tests/conftest.py"
+PLUGIN = "tests/support/plugin.py"
+OTHER_TEST = "tests/test_main.py"
+FIXTURE_MARKERS = ("imports_adapter: reads a real service", "integration: reaches a real adapter")
+FIXTURE_IMPORT = "import pytest\n\n\n"
+CLEAN_TEST = "def test_a(): ...\n"
+STORE_TEST = "def test_a(store): ...\n"
+ADAPTER_STORE = FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    import shop.adapters.db\n    return shop.adapters.db\n"
+APP = "\n\n@pytest.fixture\ndef app(store):\n    return store\n"
+PLAIN = "\n\n@pytest.fixture\ndef plain():\n    return None\n"
+OWN_STORE = FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    return None\n\n\n"
+CLASS_STORE = FIXTURE_IMPORT + "class TestA:\n    @pytest.fixture\n    def store(self):\n        return None\n\n    def test_a(self, store): ...\n"
+CLASS_TEST = CLASS_STORE.replace("def test_a(self, store)", "def test_a(self)")
+BASE_STORE = FIXTURE_IMPORT + "class Base:\n    @pytest.fixture\n    def store(self):\n        return None\n\n\nclass TestA(Base):\n    def test_a(self, store): ...\n"
+SCENE = "tests/support/scene.py"
+SUPPORTED_STORE = FIXTURE_IMPORT.replace("import pytest", "import pytest\nfrom tests.support import scene") + "@pytest.fixture\ndef store():\n    return scene\n"
+THROUGH_STORE = "imports shop.adapters (through fixture store in tests/conftest.py)"
+UNMARKED_FACT = f"{THROUGH_STORE} \u00b7 module not marked integration"
+MARKED_CORE = FIXTURE_IMPORT + "pytestmark = pytest.mark.imports_adapter\n\n\n" + STORE_TEST
+MARKED_OTHER = FIXTURE_IMPORT + "pytestmark = pytest.mark.integration\n\n\n" + STORE_TEST
+HELPER_STORE = "def describe(store: str) -> str:\n    return store\n\n\ndef test_a():\n    assert describe('x')\n"
+DYNAMIC_TEST = 'def test_a(request, flag):\n    name = "store" if flag else "plain"\n    request.getfixturevalue(name)\n'
+ADAPTER_ROW = FindingEvent.ADAPTER_IMPORT
+
+FIXTURE_ROWS = [
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a core module naming a fixture whose reach is red is a finding at the naming line",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE + APP}, "def test_a(app): ...\n", CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a core module reaching through a fixture chain is a finding",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE + PLAIN}, "def test_a(plain): ...\n", "def test_a(plain): ...\n", [], [],
+        id="a module beneath an adapter conftest that uses another fixture is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE + APP}, OWN_STORE + "def test_a(app): ...\n", OWN_STORE + "def test_a(app): ...\n", [], [],
+        id="a module overriding the adapter fixture by name with a pure one is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE.replace("@pytest.fixture", "@pytest.fixture(autouse=True)")}, CLEAN_TEST, CLEAN_TEST,
+        [(CORE_TEST, ADAPTER_ROW, THROUGH_STORE)], [(OTHER_TEST, UNMARKED_FACT)],
+        id="an autouse fixture whose reach is red is a finding without a line for every module beneath",
+    ),
+    pytest.param(
+        {CONFTEST: 'pytest_plugins = ["tests.support.plugin"]\n', PLUGIN: ADAPTER_STORE}, STORE_TEST, CLEAN_TEST,
+        [(f"{CORE_TEST}:1", ADAPTER_ROW, "imports shop.adapters (through fixture store in tests/support/plugin.py)")], [],
+        id="a fixture from a pytest_plugins module counts as a conftest fixture",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, CLASS_STORE, CLASS_STORE, [], [],
+        id="a class overriding the adapter fixture with a pure one is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, BASE_STORE, BASE_STORE, [], [],
+        id="a class inheriting a pure fixture of a base class the module defines is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE.replace("@pytest.fixture", "@pytest.fixture(autouse=True)")}, CLASS_TEST, CLASS_TEST, [], [],
+        id="an autouse adapter fixture overridden by a pure class fixture for every test is clean",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE, "tests/core/conftest.py": OWN_STORE}, STORE_TEST, STORE_TEST, [], [(f"{OTHER_TEST}:1", UNMARKED_FACT)],
+        id="the nearest conftest overrides an outer one for the modules beneath it only",
+    ),
+    pytest.param(
+        {PLUGIN: ADAPTER_STORE}, 'pytest_plugins = ["tests.support.plugin"]\n\n\ndef test_a(store): ...\n', CLEAN_TEST,
+        [(f"{CORE_TEST}:4", ADAPTER_ROW, "imports shop.adapters (through fixture store in tests/support/plugin.py)")], [],
+        id="a pytest_plugins module the test module names itself counts as a conftest fixture",
+    ),
+    pytest.param(
+        {CONFTEST: SUPPORTED_STORE, SCENE: "import shop.adapters.db\n"}, STORE_TEST, CLEAN_TEST,
+        [(f"{CORE_TEST}:1", ADAPTER_ROW, f"imports shop.adapters (through fixture store in tests/conftest.py, {SCENE})")], [],
+        id="a fixture's import of a support module that reaches the adapter is followed through the support module",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE + PLAIN}, DYNAMIC_TEST, CLEAN_TEST, [(f"{CORE_TEST}:2", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a non-literal getfixturevalue counts the string literals that name a fixture",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, CLEAN_TEST, STORE_TEST, [], [(f"{OTHER_TEST}:1", UNMARKED_FACT)],
+        id="a non-core module using an adapter fixture without the integration mark is unmarked at its naming line",
+    ),
+    pytest.param(
+        {CONFTEST: ADAPTER_STORE}, HELPER_STORE, HELPER_STORE, [], [],
+        id="a helper function parameter named like an adapter fixture is no use of it in either kind of module",
+    ),
+]
+
+
+def both_rules(build_repo, conftests, core, other, held=None):
+    """The `adapter-import` findings and the `integration-marker` findings of a core and a non-core test module beside `conftests`."""
+    files = shop_with_adapters({CORE_TEST: core, OTHER_TEST: other, **conftests}, markers=FIXTURE_MARKERS)
+    repo = build_repo({**files, **(held or {})})
+    adapter = [finding for finding in adapter_findings(repo) if finding.event not in REPOSITORY_EVENTS]
+    return (
+        [(finding.location, finding.event, finding.fact) for finding in adapter],
+        [(finding.location, finding.fact) for finding in imports_findings(repo, Rule.INTEGRATION_MARKER)],
+    )
+
+
+@pytest.mark.parametrize(("conftests", "core", "other", "adapter", "unmarked"), FIXTURE_ROWS)
+def test_a_used_fixture_carries_its_reach_into_both_rules(build_repo, conftests, core, other, adapter, unmarked):
+    """ADAPTERIMPORT-41, ADAPTERIMPORT-42, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
+    assert both_rules(build_repo, conftests, core, other) == (adapter, unmarked)
+
+
+def test_a_marked_module_reaching_an_adapter_only_through_a_used_fixture_is_clean_and_counted_not_unused(build_repo):
+    """ADAPTERIMPORT-52: the mark exempts the module and counts toward its directory, which the held count proves."""
+    held = {BASELINE_PATH: adapter_table({"tests/core": 1})}
+    assert both_rules(build_repo, {CONFTEST: ADAPTER_STORE}, MARKED_CORE, MARKED_OTHER, held) == ([], [])
+
+
+ROOT_CONFTEST = "conftest.py"
+
+
+@pytest.mark.parametrize(
+    ("conftest", "expected"),
+    [
+        pytest.param(CONFTEST, [f"{CORE_TEST}:1"], id="a conftest in the tests folder"),
+        pytest.param("tests/core/conftest.py", [f"{CORE_TEST}:1"], id="a conftest in the module's own directory"),
+        pytest.param(ROOT_CONFTEST, [f"{CORE_TEST}:1"], id="a conftest at the repository root"),
+        pytest.param("tests/other/conftest.py", [], id="a conftest in another directory"),
+        pytest.param("tests/core/deep/conftest.py", [], id="a conftest in a directory beneath the module's"),
+    ],
+)
+def test_a_module_is_in_the_scope_of_the_conftests_in_its_directory_and_each_ancestor_up_to_the_root(red, conftest, expected):
+    """ADAPTERIMPORT-40: the conftests that apply to a test module are those above it, wherever they lie."""
+    assert red({CORE_TEST: STORE_TEST, conftest: ADAPTER_STORE}) == expected

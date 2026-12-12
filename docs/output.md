@@ -106,10 +106,12 @@ rows, by area:
   the ceiling has no `[job_minutes]` table), of `grew` `bring it back to <entry> or below` and
   of `can fall` `quality check --fix` ([rules](rules.md)).
 - `imports`: a core test that imports an adapter is an `adapter import` finding at `path:line` that names each
-  forbidden module once, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`, a marked module that imports
+  forbidden module once, as in `imports shop.adapters (through shop.main, tests/support/stores.py)`, at the line where the
+  module names a fixture whose reach is red as in `imports shop.adapters (through fixture scene_stores in
+  tests/api/conftest.py)`, without a line for an autouse fixture (ADAPTERIMPORT-50), a marked module that imports
   none is `unused` at its `pytestmark` line, and the held counts of marked modules are `grew`, `new debt` or `can
   fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-26); a non-core test module that reaches an adapter without the `integration`
-  mark is an `unmarked` finding at its first red statement, as in `imports shop.adapters · module not marked
+  mark is an `unmarked` finding at its first red statement or used fixture, as in `imports shop.adapters · module not marked
   integration` (INTEGRATION-6); a module of the repository that reaches no adapter and is neither core nor an adapter is an
   `unlisted` finding at its file (ADAPTERIMPORT-32), and a forbidden module that overlaps the core a `conflict` finding at
   the config (ADAPTERIMPORT-36);

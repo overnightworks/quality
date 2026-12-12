@@ -528,6 +528,39 @@ It applies these rules:
   - ADAPTERIMPORT-37: The fact says `directly` beside the modules that carried the red only where a name of the statement is or lies inside the forbidden module.
   - ADAPTERIMPORT-18: A core test, or a support module one imports, that does not parse makes the `imports` row
     `✗ not checked` with the reason (exit `2`).
+  - ADAPTERIMPORT-40: A test module's fixture scope is the fixtures its own file defines and those of every tracked `conftest.py`
+    in its directory and each ancestor up to the repository root.
+  - ADAPTERIMPORT-41: A `pytest_plugins` of the module or of such a conftest adds the modules it names, resolved as support
+    modules resolve, to that scope.
+  - ADAPTERIMPORT-42: Each name resolves as pytest resolves it for the test item, the nearest definition winning: the test's
+    class and the base classes the module defines, its enclosing classes, the module, the nearest conftest, then plugins.
+  - ADAPTERIMPORT-43: A fixture that asks for its own name gets the next definition outward.
+  - ADAPTERIMPORT-44: A module uses each fixture it names as a parameter, neither positional-only nor with a default, of a
+    collected test function; a parameter of any other function is no use.
+  - ADAPTERIMPORT-54: A test function is collected at module top level (under a module-level `if` or `try` too) or in a `Test…` class
+    at that level or in such a class, with no constructor, its own or a module-defined base class's.
+  - ADAPTERIMPORT-55: A module uses each fixture it names in `usefixtures`, in the argnames of an indirect `parametrize`
+    (`indirect=True`, or the name in its `indirect` list), or as a `request.getfixturevalue` string literal.
+  - ADAPTERIMPORT-56: A parameter of a fixture counts only through ADAPTERIMPORT-46, when a used fixture reaches it, so a
+    fixture of the module that no test uses adds nothing.
+  - ADAPTERIMPORT-57: A direct `parametrize` argname replaces the fixture of that name for the test, in its whole fixture closure, so
+    it uses none, whether the test, a fixture it uses, an autouse fixture or a `usefixtures` names it.
+  - ADAPTERIMPORT-45: A non-literal `getfixturevalue`, in the test or in a fixture it uses, uses every string constant of the module that names a fixture;
+    every autouse fixture is used; both resolve for the test item as ADAPTERIMPORT-42 says.
+  - ADAPTERIMPORT-46: A module uses transitively the fixtures each used fixture names the same ways, still resolved from the
+    test item.
+  - ADAPTERIMPORT-47: A fixture's reach is the import statements of its defining file that its body, its decorators and the
+    module-level functions, classes and assignments they name depend on, at any depth.
+  - ADAPTERIMPORT-48: Each is judged as ADAPTERIMPORT-9 to 15 judge a statement, through the support follow and the one reach; a
+    fixture the module defines itself adds nothing beyond the module's own imports.
+  - ADAPTERIMPORT-49: Not counted, by design: a conftest's or plugin's module-level imports that no used fixture depends on, its
+    hooks, and its load-time code; ADAPTERIMPORT-8 stays, so a `conftest.py` is no test module.
+  - ADAPTERIMPORT-50: A core test that uses a fixture whose reach is red is an `adapter import` finding at the line where the
+    module names the fixture, or without a line for an autouse fixture.
+  - ADAPTERIMPORT-51: Its fact names each forbidden module as ADAPTERIMPORT-16 does, with `through fixture <name> in <defining
+    file>`.
+  - ADAPTERIMPORT-52: An `imports_adapter` mark on such a module exempts it and counts toward its directory, and is not `unused`.
+  - ADAPTERIMPORT-53: A conftest or plugin module Python cannot parse refuses the rules that judge the test modules it applies to.
   - ADAPTERIMPORT-19: A `[[layout.allow]]` entry naming the rule is refused
     like any rule outside the layout rules.
 
@@ -601,8 +634,9 @@ It applies these rules:
   - ADAPTERIMPORT-30: The verdict and the door hold the head's table against the base's as "The baseline only falls" says, and a quality older
     than the release that knows the table is exit `2` on it, as for every unknown table.
 
-  Named gaps, waiting for usage evidence: fixtures a
-  `conftest.py` injects, string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
+  Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime with no
+  string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, a conftest's or plugin's hooks and load-time code,
+  string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
   of a forbidden module, the `ignore_imports` of the contract (the raw graph is asked), `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
   test-side fake, which is caught only through a forbidden module it imports; for the unlisted modules: the own code of a
@@ -648,8 +682,12 @@ It applies these rules:
     holds the contract with the id, `no adapter contract` otherwise, and `not in <tag>` under a pin below v0.28.0.
     It first ships in v0.28.0.
 
-  Named gaps, waiting for usage evidence: fixtures a `conftest.py` injects, string imports, `allow_indirect_imports`
-  (each red or outside what a static read sees); a `conftest.py` hook or plugin that adds or removes marks or builds
+  - INTEGRATION-12: A module that uses a fixture whose reach is red (ADAPTERIMPORT-40 to 52, 54 to 57) is adapter-bound, and its `unmarked`
+    row sits at the first such line, without a line where only autouse fixtures are red.
+
+  Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime
+  with no string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, a conftest's or plugin's hooks and load-time code, string imports,
+  `allow_indirect_imports` (each red or outside what a static read sees); a `conftest.py` hook or plugin that adds or removes marks or builds
   items of its own; tests in a file pytest collects only through a project's `python_files`; an adapter that only the
   script under test reaches, which is no module of the import graph, or that a process the test starts reaches; and a
   write to the module's marks that no second binding shows (a star import after the binding that brings a `pytestmark`,
