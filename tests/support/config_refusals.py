@@ -38,6 +38,8 @@ MARKER_KEYS_NEED = "exactly a path, a tool, a rule, a count, an upstream, an unt
 MARKER_TOOL_NEED = "tool as python-security or sonar"
 MARKER_CODE_NEED = "rule as an S code, like S324, other than S603 and S606"
 MARKER_KEY_NEED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
+SONAR_KEYS_NEED = "exactly a path, a rule, an until, an item, a date and a reason"
+SONAR_PATH_NEED = "path as the exact tracked path of one file of the characters A-Za-z0-9._/@+- only: no folder, pattern, .. or absolute path"
 DEAD_ALLOWANCE_KEYS_NEED = "exactly a path, a name, a count, a reached_by, an item and a date"
 DEAD_PATH_NEED = "path as the exact tracked path of one .py file: no folder, pattern, .. or absolute path"
 DEAD_NAME_NEED = "name as a top-level name of that file or Class.member"
@@ -97,6 +99,7 @@ class ArrayTable:
     needs: tuple[tuple[dict[str, object], str], ...]
     duplicate: str
     duplicate_example: bool = True
+    loaders: tuple[Loader, ...] = WHOLE
 
     @property
     def header(self) -> str:
@@ -111,6 +114,21 @@ ENDS_AND_RULING_NEEDS = (
     ({"ends": None}, ENDS_NEED), ({"ends": "soon"}, ENDS_NEED), ({"ends": "#0"}, ENDS_NEED),
     ({"item": "#2"}, DATE_NEED), ({"date": DATE}, ITEM_NEED), ({"item": "siehe Chat", "date": DATE}, ITEM_NEED),
 )
+# The scan reads the table with the whole config, `check` reads none of it, so only the gate's loader refuses it.
+SONAR_ALLOW = ArrayTable(
+    "sonar.allow", config_allowances.SONAR_ALLOWANCE_EXAMPLE,
+    {"path": "src/a.py", "rule": "python:S4790", "until": datetime.date(2999, 12, 31), "item": "#1", "date": datetime.date(2026, 11, 11), "reason": "ruled"},
+    SONAR_KEYS_NEED,
+    (({"path": "dir/"}, SONAR_PATH_NEED), ({"path": "src/*.py"}, SONAR_PATH_NEED), ({"path": "../a.py"}, SONAR_PATH_NEED),
+     ({"path": "/a.py"}, SONAR_PATH_NEED), ({"path": 3}, SONAR_PATH_NEED),
+     ({"path": "a.py -Dsonar.host.url=https://example.invalid"}, SONAR_PATH_NEED), ({"path": "a.py\nsonar=off"}, SONAR_PATH_NEED),
+     ({"path": "a=b.py"}, SONAR_PATH_NEED), ({"path": "a.py -X"}, SONAR_PATH_NEED), ({"rule": "S4790"}, MARKER_KEY_NEED), ({"rule": "python:S"}, MARKER_KEY_NEED),
+     ({"rule": "python:S47a"}, MARKER_KEY_NEED), ({"rule": "python:S\u0664"}, MARKER_KEY_NEED), ({"rule": 3}, MARKER_KEY_NEED),
+     ({"until": "2999-12-31"}, "until as a TOML date without a time"),
+     ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED), ({"reason": "two\nlines"}, ONE_LINE_NEED)),
+    'allows python:S4790 in path = "src/a.py" twice; one entry per file and rule',
+    loaders=GATE_ONLY,
+)
 ARRAY_TABLES = (
     ArrayTable(
         "gate.loosened", config.LOOSENED_EXAMPLE,
@@ -119,6 +137,7 @@ ARRAY_TABLES = (
         (({"what": "  "}, "a non-empty what"), ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED),
          ({"reason": ""}, ONE_LINE_NEED)),
         'declares what = "mandatory job removed" twice; one entry per loosening',
+        loaders=GATE_ONLY,
     ),
     ArrayTable(
         "advisories.allow", config.ADVISORY_ALLOWANCE_EXAMPLE,
@@ -187,6 +206,7 @@ ARRAY_TABLES = (
          ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED), ({"reason": "two\nlines"}, ONE_LINE_NEED)),
         'allows python-security S324 in path = "src/a.py" twice; one entry per file, tool and rule',
     ),
+    SONAR_ALLOW,
     ArrayTable(
         "dead.allow", config_allowances.DEAD_ALLOWANCE_EXAMPLE,
         {"path": "src/shop/orders.py", "name": "Order", "count": 3, "reached_by": "the export job", "item": "#1", "date": DATE},
@@ -250,6 +270,7 @@ NOT_A_LIST_TEXT = {
     "root.allow": '[root]\nallow = "x"\n', "layout.allow": '[layout]\nallow = "x"\n',
     "python.allow": '[python]\nallow = "x"\n', "compose.allow": '[compose]\nallow = "x"\n',
     "workflow.allow": '[workflow]\nallow = "x"\n', "marker.allow": '[marker]\nallow = "x"\n',
+    "sonar.allow": '[sonar]\nallow = "x"\n',
     "dead.allow": '[dead]\nallow = "x"\n', "dead.library": '[dead]\nlibrary = "x"\n',
     "program.owner": '[program]\nowner = "x"\n',
     "size.generated": '[size]\ngenerated = "x"\n', "spec_citations.foreign": '[spec_citations]\nforeign = "x"\n',
@@ -277,6 +298,7 @@ TABLE_VALUES = (("gate", config.EXAMPLE), ("secrets", config.ALLOWANCE_EXAMPLE),
                        ("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                        ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                        ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
+                       ("sonar", config_allowances.SONAR_ALLOWANCE_EXAMPLE),
                        ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                        ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE))
 
@@ -292,7 +314,7 @@ def parser_message(text: str) -> str:
 def _array_table_refusals(table: ArrayTable) -> list[Refusal]:
     where = f"{CONFIG} {table.header}"
     owner = table.name.split(".")[0]
-    loaders = GATE_ONLY if owner == "gate" else WHOLE
+    loaders = table.loaders
     refusals = [
         Refusal(f"{table.name} not a list", NOT_A_LIST_TEXT[table.name], f"{CONFIG} needs {table.header} as an array of tables", table.example, loaders, table=owner),
         Refusal(f"{table.name} keys", GATE + table.entry(extra=1), f"{where} entry 1 needs {table.keys_need}", table.example, loaders, table=owner),
@@ -345,9 +367,12 @@ def _unknown_key_refusals() -> list[Refusal]:
     for table, example in (("root", config_allowances.ROOT_ALLOWANCE_EXAMPLE), ("layout", config_allowances.LAYOUT_ALLOWANCE_EXAMPLE),
                            ("python", config_allowances.PYTHON_ALLOWANCE_EXAMPLE), ("compose", config_allowances.COMPOSE_ALLOWANCE_EXAMPLE),
                            ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE), ("marker", config_allowances.MARKER_ALLOWANCE_EXAMPLE),
+                           ("sonar", config_allowances.SONAR_ALLOWANCE_EXAMPLE),
                            ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
                            ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
-        refusals.append(Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, table=table))
+        refusals.append(
+            Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, GATE_ONLY if table == "sonar" else WHOLE, table=table)
+        )
     return refusals
 
 
@@ -372,7 +397,7 @@ def _document_refusals() -> list[Refusal]:
         ),
         Refusal("config is a directory", None, f"{CONFIG} is not a file", None, directory=True),
         *(Refusal(f"{table} as a value", f"{table} = 1\n", f"{CONFIG} has [{table}] as a value, not a table", example,
-                  {"secrets": WHOLE_AND_STAGED, "gate": GATE_ONLY}.get(table, WHOLE), table=table) for table, example in TABLE_VALUES),
+                  {"secrets": WHOLE_AND_STAGED, "gate": GATE_ONLY, "sonar": GATE_ONLY}.get(table, WHOLE), table=table) for table, example in TABLE_VALUES),
     ]
 
 
@@ -381,7 +406,7 @@ def second_entry_refusal(table: ArrayTable) -> Refusal:
     owner = table.name.split(".")[0]
     return Refusal(
         f"{table.name} second entry", GATE + table.entry() + table.entry(**changes),
-        f"{CONFIG} {table.header} entry 2 needs {need}", table.example, GATE_ONLY if owner == "gate" else WHOLE, table=owner,
+        f"{CONFIG} {table.header} entry 2 needs {need}", table.example, table.loaders, table=owner,
     )
 
 

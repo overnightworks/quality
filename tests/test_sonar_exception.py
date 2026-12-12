@@ -201,7 +201,7 @@ def scanner_properties(value: str) -> dict[str, str]:
 @pytest.mark.integration
 @pytest.mark.parametrize(("arrange", "excluded"), ARRANGEMENTS)
 def test_properties_hands_the_scan_one_exclusion_exactly_when_the_bot_config_exists(monkeypatch, capsys, build_repo, elsewhere, arrange, excluded):
-    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-28."""
+    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-28, SONAR-140, SONAR-141."""
     step_output = elsewhere / "output"
     code, out, _ = run_properties(monkeypatch, capsys, build_repo, arrange=arrange, step_output=step_output)
     (value,) = written_arguments(step_output)

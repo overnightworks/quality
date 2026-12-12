@@ -28,6 +28,7 @@ PYTHON_ALLOWANCE_HEADING = "[[python.allow]]"
 COMPOSE_ALLOWANCE_HEADING = "[[compose.allow]]"
 WORKFLOW_ALLOWANCE_HEADING = "[[workflow.allow]]"
 MARKER_ALLOWANCE_HEADING = "[[marker.allow]]"
+SONAR_ALLOWANCE_HEADING = "[[sonar.allow]]"
 DEAD_ALLOWANCE_HEADING = "[[dead.allow]]"
 DEAD_LIBRARY_HEADING = "[[dead.library]]"
 DEAD_ALLOWANCE_KEYS = {"path", "name", "count", "reached_by", "item", "date"}
@@ -38,10 +39,15 @@ PROGRAM_OWNER_KEYS = {"program", "reason"}
 PROGRAM_OWNER_PATH_KEYS = ("output", "process")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]+")
 MARKER_ALLOWANCE_KEYS = {"path", "tool", "rule", "count", "upstream", "until", "item", "date", "reason"}
+SONAR_ALLOWANCE_KEYS = {"path", "rule", "until", "item", "date", "reason"}
 # A [[program.owner]] process owner decides these codes, so no exception ends one.
 PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
 PYTHON_SECURITY_CODE = re.compile(r"S\d+")
-SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+")
+SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+", re.ASCII)
+EXAMPLE_DATE_LINE = "date = 2026-12-07"
+SONAR_RULE_EXPECTED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
+# The path reaches the scan's argument line and the step output, so no space, `=` or line break may stand in it.
+SONAR_PATH_CHARACTERS = re.compile(r"[A-Za-z0-9._/@+-]+")
 ROOT_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     ROOT_ALLOWANCE_HEADING,
     'entry = "specs/"',
@@ -86,6 +92,15 @@ MARKER_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     "date = 2026-11-11",
     'reason = "the advisory server states only md5"',
 )
+SONAR_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
+    SONAR_ALLOWANCE_HEADING,
+    'path = "src/songmaker_acestep_engine/http_transport.py"',
+    'rule = "python:S5332"',
+    "until = 2027-06-30",
+    'item = "overnightworks/songmaker#3740"',
+    EXAMPLE_DATE_LINE,
+    'reason = "every in-pod base URL is built here, and the pod network carries plain http"',
+)
 DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     DEAD_ALLOWANCE_HEADING,
     'path = "src/shop/orders.py"',
@@ -93,14 +108,14 @@ DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     "count = 3",
     'reached_by = "asdict(order) in the export job"',
     'item = "overnightworks/shop#42"',
-    "date = 2026-12-07",
+    EXAMPLE_DATE_LINE,
 )
 DEAD_LIBRARY_EXAMPLE: config_entries.ExampleLines = (
     DEAD_LIBRARY_HEADING,
     'module = "shop.contract"',
     'reason = "the storefront imports its public names"',
     'item = "overnightworks/shop#43"',
-    "date = 2026-12-07",
+    EXAMPLE_DATE_LINE,
 )
 PROGRAM_OWNER_EXAMPLE: config_entries.ExampleLines = (
     PROGRAM_OWNER_HEADING,
@@ -205,6 +220,28 @@ class MarkerAllowance:
     def key(self) -> tuple[str, MarkerTool, str]:
         """One allowance per file, tool and rule."""
         return self.path, self.tool, self.rule
+
+    def ran_out(self, today: datetime.date) -> bool:
+        return config_entries.ran_out(self.until, today)
+
+
+@dataclass(frozen=True)
+class SonarAllowance:
+    """The scan's exclusion of Sonar's `rule` in the file `path`, allowed through `until` (inclusive, in UTC) by the ruling
+    of `item` on `date`; `position` is its place in the table."""
+
+    position: int
+    path: str
+    rule: str
+    until: datetime.date
+    item: str
+    date: datetime.date
+    reason: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """One allowance per file and rule."""
+        return self.path, self.rule
 
     def ran_out(self, today: datetime.date) -> bool:
         return config_entries.ran_out(self.until, today)
@@ -448,7 +485,7 @@ def _read_marker_tool(refuse: Callable[[str], config_entries.ConfigError], tool:
     known = MarkerTool(tool)
     if known is MarkerTool.SONAR:
         if not (isinstance(rule, str) and SONAR_RULE_KEY.fullmatch(rule)):
-            raise refuse("rule as a Sonar rule key, <repository>:S<digits>, like python:S4790")
+            raise refuse(SONAR_RULE_EXPECTED)
     elif not (isinstance(rule, str) and PYTHON_SECURITY_CODE.fullmatch(rule)) or rule in PROCESS_OWNER_CODES:
         raise refuse(f"rule as an S code, like S324, other than {' and '.join(sorted(PROCESS_OWNER_CODES))}")
     return known
@@ -478,6 +515,28 @@ def marker_allowances(marker: dict) -> tuple[MarkerAllowance, ...]:
         lambda allowance: allowance.key,
         lambda allowance: f"allows {allowance.tool} {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; "
         "one entry per file, tool and rule",
+    )
+
+
+def _read_sonar_allowance(entry: object, position: int) -> SonarAllowance:
+    refuse = config_entries.entry_refusal(SONAR_ALLOWANCE_HEADING, position, SONAR_ALLOWANCE_EXAMPLE)
+    if not isinstance(entry, dict) or set(entry) != SONAR_ALLOWANCE_KEYS:
+        raise refuse("exactly a path, a rule, an until, an item, a date and a reason")
+    path, rule, until = entry["path"], entry["rule"], entry["until"]
+    if not (is_exact_file_path(path) and SONAR_PATH_CHARACTERS.fullmatch(path)):
+        raise refuse("path as the exact tracked path of one file of the characters A-Za-z0-9._/@+- only: no folder, pattern, .. or absolute path")
+    if not (isinstance(rule, str) and SONAR_RULE_KEY.fullmatch(rule)):
+        raise refuse(SONAR_RULE_EXPECTED)
+    if not config_entries.is_date_without_time(until):
+        raise refuse("until as a TOML date without a time")
+    config_entries.refuse_unless_ruled(refuse, entry["item"], entry["date"], entry["reason"])
+    return SonarAllowance(position, path, rule, until, entry["item"], entry["date"], entry["reason"])
+
+
+def sonar_allowances(sonar: dict) -> tuple[SonarAllowance, ...]:
+    return config_entries.unique_entries(
+        sonar, "allow", SONAR_ALLOWANCE_HEADING, SONAR_ALLOWANCE_EXAMPLE, _read_sonar_allowance, lambda allowance: allowance.key,
+        lambda allowance: f"allows {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; one entry per file and rule",
     )
 
 

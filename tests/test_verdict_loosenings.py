@@ -23,6 +23,7 @@ from tests.support.architecture import (
     loosened,
 )
 from tests.support.baselines import adapter_table, spec_table, twin_table
+from tests.support.config_refusals import SONAR_ALLOW
 from tests.support.generated_files import generated_config
 from tests.support.marker_allowances import marker_config
 from tests.support.python_lint import program_config
@@ -39,6 +40,8 @@ GRADIO = "        reason: gradio caps pillow<13; no image input"
 MARKED = "python-security S307 in src/p/a.py"
 MARKER_REASON = "        reason: the advisory server states only md5"
 LATER_RULING, LATER_UNTIL = datetime.date(2026, 11, 12), datetime.date(2027, 12, 31)
+SONAR_ALLOWED = "python:S4790 in src/a.py"
+SONAR_LATER_UNTIL = datetime.date(3000, 12, 31)
 
 
 def kind(base_config, head_config, baselines=("", ""), imports=(None, None), *, id):
@@ -157,6 +160,8 @@ SELF_DECLARED_KINDS = [
     kind(CHECKS, CHECKS + marker_config(tool="sonar", rule="python:S4790"), id="a sonar entry added"),
     kind(CHECKS + marker_config(), CHECKS + marker_config(count=2, date=LATER_RULING), id="a marker allowance raised"),
     kind(CHECKS + marker_config(), CHECKS + marker_config(until=LATER_UNTIL, date=LATER_RULING), id="a marker allowance extended"),
+    kind(CHECKS, CHECKS + SONAR_ALLOW.entry(), id="a sonar allowance added"),
+    kind(CHECKS + SONAR_ALLOW.entry(), CHECKS + SONAR_ALLOW.entry(until=SONAR_LATER_UNTIL, date=LATER_RULING), id="a sonar allowance extended"),
 ]
 PRINTED = {
     "a mandatory job removed": ['    ! mandatory job "B" removed'],
@@ -196,6 +201,8 @@ PRINTED = {
     ],
     "a marker allowance raised": [f"    ! marker allowance raises {MARKED} to 2 · #768 of 2026-11-12", MARKER_REASON],
     "a marker allowance extended": [f"    ! marker allowance extends {MARKED} to 2027-12-31 · #768 of 2026-11-12", MARKER_REASON],
+    "a sonar allowance added": [f"    ! sonar allowance adds {SONAR_ALLOWED} until 2999-12-31 · #1 of 2026-11-11", "        reason: ruled"],
+    "a sonar allowance extended": [f"    ! sonar allowance extends {SONAR_ALLOWED} to 3000-12-31 · #1 of 2026-11-12", "        reason: ruled"],
     "a generated file": [
         "    ! size leaves out generated file frontend/src/lib/api/types.ts · #174 of 2026-10-30",
         "        reason: written by scripts/generate_types.py, proven by its --check",
@@ -205,7 +212,7 @@ PRINTED = {
 
 @pytest.mark.parametrize(("base_config", "head_config", "baselines", "imports"), UNDECLARED_KINDS + SELF_DECLARED_KINDS)
 def test_each_loosening_stands_under_its_row_as_its_what(request, base_config, head_config, baselines, imports):
-    """VERDICT-53, VERDICT-96, VERDICT-97, VERDICT-99."""
+    """VERDICT-53, VERDICT-96, VERDICT-97, VERDICT-99, VERDICT-104, VERDICT-105, VERDICT-107."""
     lines = printed(judged(base_config, head_config, baselines, imports))
     assert lines == PRINTED[request.node.callspec.id]
 
@@ -288,6 +295,47 @@ def test_a_marker_allowance_loosens_nothing_by_a_lower_count_an_earlier_until_a_
     """VERDICT-98: a lower count, an earlier until, a changed upstream, reason, item or date and a deleted entry loosen nothing."""
     head_text = "" if head is None else marker_config(**head)
     assert printed(judged(CHECKS + marker_config(**base), CHECKS + head_text, ("", ""), (None, None))) == []
+
+
+UNDECLARED_SONAR_EXTENSIONS = {
+    "the date of the base entry": {},
+    "an earlier date": {"date": datetime.date(2026, 11, 10)},
+}
+
+
+@pytest.mark.parametrize("changes", UNDECLARED_SONAR_EXTENSIONS.values(), ids=UNDECLARED_SONAR_EXTENSIONS.keys())
+def test_a_later_sonar_until_without_a_later_date_is_undeclared_with_its_fix(changes):
+    """VERDICT-84, VERDICT-105: a sonar allowance whose until the head moves later is declared only by a date later than
+    the base entry's; otherwise its line is undeclared, with the later-date fix beneath."""
+    head = CHECKS + SONAR_ALLOW.entry(until=SONAR_LATER_UNTIL, **changes)
+    assert printed(judged(CHECKS + SONAR_ALLOW.entry(), head, ("", ""), (None, None))) == [
+        f"    ! sonar allowance extends {SONAR_ALLOWED} to 3000-12-31", LATER_DATE_FIX_LINE.format(change="later until"),
+    ]
+
+
+SONAR_CHANGES_THAT_LOOSEN_NOTHING = {
+    "an earlier until": {"until": datetime.date(2999, 1, 31)},
+    "a changed reason": {"reason": "reworded"},
+    "a changed item": {"item": "#9"},
+    "a changed date": {"date": datetime.date(2026, 12, 1)},
+    "a deleted entry": None,
+}
+
+
+@pytest.mark.parametrize("head", SONAR_CHANGES_THAT_LOOSEN_NOTHING.values(), ids=SONAR_CHANGES_THAT_LOOSEN_NOTHING.keys())
+def test_a_sonar_allowance_loosens_nothing_by_an_earlier_until_a_changed_text_or_a_deletion(head):
+    """VERDICT-106: an earlier until, a changed reason, item or date and a deleted entry loosen nothing."""
+    head_text = "" if head is None else SONAR_ALLOW.entry(**head)
+    assert printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + head_text, ("", ""), (None, None))) == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "added"), [({"path": "src/b.py"}, "python:S4790 in src/b.py"), ({"rule": "python:S5332"}, "python:S5332 in src/a.py")], ids=["path", "rule"]
+)
+def test_a_changed_path_or_rule_is_a_new_sonar_allowance(changes, added):
+    """VERDICT-106: a changed path or rule is a new entry, so it needs its own ruling."""
+    (line, _reason) = printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + SONAR_ALLOW.entry(**changes), ("", ""), (None, None)))
+    assert line == f"    ! sonar allowance adds {added} until 2999-12-31 · #1 of 2026-11-11"
 
 
 def test_an_added_program_owner_entry_loosens_nothing():

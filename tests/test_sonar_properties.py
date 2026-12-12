@@ -1,9 +1,11 @@
+import datetime
 import os
 from pathlib import Path
 
 import pytest
 
 from quality import cli
+from tests.support.config_refusals import GATE, SONAR_ALLOW
 from tests.support.sonar import (
     CLEAN_PROPERTIES,
     PULL_REQUEST_ENVIRONMENT,
@@ -363,3 +365,66 @@ def test_properties_refuses_a_malformed_sonar_key(monkeypatch, capsys, build_rep
     assert (code, err) == (
         2, "error: quality/config.toml [gate] sonar must be true or false\nnext:\n    write it in quality/config.toml like this:\n        [gate]\n        sonar = false\n    push the fix; the gate judges the new commit\n",
     )
+
+
+SONAR_ENTRY_FIX = "delete its [[sonar.allow]] entry from quality/config.toml"
+
+
+@pytest.mark.parametrize("environment", [PULL_REQUEST_ENVIRONMENT, PUSH_ENVIRONMENT], ids=["a pull request", "the default branch's push"])
+@pytest.mark.parametrize(
+    ("entry", "fact", "fix"),
+    [
+        pytest.param(
+            SONAR_ALLOW.entry(path="src/missing.py"),
+            'quality/config.toml [[sonar.allow]] entry 1 names path = "src/missing.py", which is not a tracked file',
+            SONAR_ENTRY_FIX, id="an untracked path",
+        ),
+        pytest.param(
+            SONAR_ALLOW.entry(until=datetime.date(2020, 1, 1)),
+            "quality/config.toml [[sonar.allow]] entry 1 allows python:S4790 in src/a.py only until 2020-01-01",
+            f"move its until to a later date with the operator's ruling in its item and date, or {SONAR_ENTRY_FIX}", id="a passed until",
+        ),
+    ],
+)
+def test_a_sonar_allowance_of_an_untracked_path_or_a_passed_until_is_exit_two_and_writes_nothing(
+    monkeypatch, capsys, build_repo, tmp_path, environment, entry, fact, fix
+):
+    """SONAR-136, SONAR-144, SONAR-145: the entry is named with its fix, and the step output stays unwritten."""
+    step_output = tmp_path / "github_output"
+    files = {"quality/config.toml": GATE + entry, "src/a.py": "x\n"}
+    result = run_properties(monkeypatch, capsys, build_repo, environment=environment, extra_files=files, step_output=step_output)
+    assert (result, step_output.exists()) == ((2, "", f"error: {fact}\nnext: {fix}\n"), False)
+
+
+@pytest.mark.parametrize(
+    "path", ["a.py -Dsonar.verbose", "a.py\nsonar=off"],
+    ids=["a scanner argument", "a second step output line"],
+)
+def test_a_sonar_allowance_path_cannot_carry_an_argument_or_a_step_output_line(monkeypatch, capsys, build_repo, tmp_path, path):
+    """SONAR-142, SONAR-133: a tracked file named as the payload is still refused, before anything is written."""
+    step_output = tmp_path / "github_output"
+    files = {"quality/config.toml": GATE + SONAR_ALLOW.entry(path=path), path: "x\n"}
+    code, out, err = run_properties(monkeypatch, capsys, build_repo, extra_files=files, step_output=step_output)
+    assert (code, out, "[[sonar.allow]] entry 1 needs path as the exact tracked path" in err, step_output.exists()) == (2, "", True, False)
+
+
+@pytest.mark.parametrize("scan", ["sonar off", "an unserved run"])
+@pytest.mark.parametrize(
+    ("entry", "code", "written", "fact"),
+    [
+        pytest.param(SONAR_ALLOW.entry(path="src/missing.py", until=datetime.date(2020, 1, 1)), 0, "sonar=off\n", "", id="a well-formed entry judged by nothing"),
+        pytest.param(SONAR_ALLOW.entry(path="src/*.py"), 2, None, "[[sonar.allow]] entry 1 needs path", id="a malformed entry"),
+    ],
+)
+def test_a_run_that_scans_nothing_validates_a_sonar_allowance_but_judges_neither_its_path_nor_its_until(
+    monkeypatch, capsys, build_repo, tmp_path, scan, entry, code, written, fact
+):
+    """SONAR-137: an entry is refused when malformed, but where nothing is scanned its untracked path and passed until are not."""
+    step_output = tmp_path / "github_output"
+    gate = GATE + "sonar = false\n" if scan == "sonar off" else GATE
+    environment = {} if scan == "sonar off" else unserved_environment("workflow_dispatch", "lane")
+    properties = None if scan == "sonar off" else CLEAN_PROPERTIES
+    result, _, err = run_properties(
+        monkeypatch, capsys, build_repo, properties, environment=environment, extra_files={"quality/config.toml": gate + entry}, step_output=step_output
+    )
+    assert (result, step_output.read_text() if step_output.exists() else None, fact in err if fact else err == "") == (code, written, True)

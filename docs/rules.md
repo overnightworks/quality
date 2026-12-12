@@ -1203,7 +1203,7 @@ It applies these rules:
   - MARKERALLOW-11: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it.
   - MARKERALLOW-12: After `until` each finding is red again, its fact ending `exception ran out on <until> (<item>)`.
   - MARKERALLOW-13: `can fall` and `unused` are findings, so the run is red.
-  - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it.
+  - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it. A Sonar finding with no code route is excluded by a `[[sonar.allow]]` entry instead ([sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)).
 
   A new entry, a higher `count` and a later `until` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-96 to
   VERDICT-99). An entry clears quality's finding only, and a caller whose own ruff selects the code still sees it.
