@@ -31,7 +31,7 @@ from tests.support.sonar import (
 
 MESSAGE = "Use either the version tag or the digest for the image instead of both"
 FIX = "fix it in the code; an accepted or false-positive mark in SonarCloud still counts"
-COUNTED_LINE = f"  ! new           1 finding\n    ! Dockerfile:3  open  docker:S8431: {MESSAGE}\n      fix: {FIX}\n"
+COUNTED_LINE = f"  ! new           1 finding\n    ! Dockerfile:3  open  {sonar_properties.DEPENDABOT_EXCEPTION_RULE}: {MESSAGE}\n      fix: {FIX}\n"
 
 
 def bot_issue(rule: str = sonar_properties.DEPENDABOT_EXCEPTION_RULE) -> dict:
@@ -65,6 +65,16 @@ def test_a_dependabot_rule_finding_counts_like_any_other(monkeypatch, capsys, ar
     code, out, err, _ = run_cli(monkeypatch, capsys, findings_of(bot_issue()))
     analysis, legacy, gate = f"  · analysis      pull request   #7 · {KEY}\n", "  · legacy        0 open         on main\n", "  ✓ quality gate  passed\n"
     assert (code, out, err) == (1, f"{analysis}{COUNTED_LINE}{legacy}{gate}! red · new 1 · legacy 0 · <1s\n", "")
+
+
+@pytest.mark.parametrize("arrange", [write_bot_config, lambda: None], ids=["bot config", "no bot config"])
+def test_an_async_port_rule_finding_counts_like_any_other(monkeypatch, capsys, arrange):
+    """SONAR-25, SONAR-148: an analysis that raises the rule's finding anyway has it fail the run, whatever the checkout holds."""
+    arrange()
+    code, out, err, _ = run_cli(monkeypatch, capsys, findings_of(bot_issue(sonar_properties.ASYNC_PORT_EXCEPTION_RULE)))
+    analysis, legacy, gate = f"  · analysis      pull request   #7 · {KEY}\n", "  · legacy        0 open         on main\n", "  ✓ quality gate  passed\n"
+    counted = COUNTED_LINE.replace(sonar_properties.DEPENDABOT_EXCEPTION_RULE, sonar_properties.ASYNC_PORT_EXCEPTION_RULE)
+    assert (code, out, err) == (1, f"{analysis}{counted}{legacy}{gate}! red · new 1 · legacy 0 · <1s\n", "")
 
 
 def test_the_default_branch_counts_the_dependabot_rule_finding(monkeypatch, capsys):
@@ -186,6 +196,9 @@ ARRANGEMENTS = [
 ]
 
 
+ALL_FILES_PROBES = ("Dockerfile", "src/probe/Dockerfile", "a/b/c/Dockerfile.dev", "src/pkg/a.py", "tests/support/fake.py", "scripts/x.py")
+
+
 def written_arguments(step_output: Path) -> list[str]:
     """The values of every `scanner-arguments=` line the door appended."""
     prefix = f"{output.SCANNER_ARGUMENTS_OUTPUT}="
@@ -198,24 +211,28 @@ def scanner_properties(value: str) -> dict[str, str]:
     return {key: setting for key, _, setting in pairs}
 
 
+def declared_criteria(declared: dict[str, str]) -> dict[str, str]:
+    """Each criterion's rule with its path pattern, from the scan's `-D` properties."""
+    names = declared[sonar_properties.IGNORE_CRITERIA_KEY].split(",")
+    prefix = sonar_properties.IGNORE_CRITERIA_KEY
+    return {declared[f"{prefix}.{name}.ruleKey"]: declared[f"{prefix}.{name}.resourceKey"] for name in names}
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(("arrange", "excluded"), ARRANGEMENTS)
-def test_properties_hands_the_scan_one_exclusion_exactly_when_the_bot_config_exists(monkeypatch, capsys, build_repo, elsewhere, arrange, excluded):
-    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-28, SONAR-140, SONAR-141."""
+def test_properties_hands_the_scan_the_all_files_criteria_the_checkout_calls_for(monkeypatch, capsys, build_repo, elsewhere, arrange, excluded):
+    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-28, SONAR-140, SONAR-141, SONAR-146, SONAR-147."""
     step_output = elsewhere / "output"
     code, out, _ = run_properties(monkeypatch, capsys, build_repo, arrange=arrange, step_output=step_output)
     (value,) = written_arguments(step_output)
     declared = scanner_properties(value)
+    criteria = declared_criteria(declared)
+    expected = {sonar_properties.ASYNC_PORT_EXCEPTION_RULE, *([sonar_properties.DEPENDABOT_EXCEPTION_RULE] if excluded else [])}
     assert code == 0
     assert (sonar_properties.DEPENDABOT_EXCEPTION_RULE in out) == excluded
-    if not excluded:
-        assert declared == {}
-        return
-    (criterion,) = declared[sonar_properties.IGNORE_CRITERIA_KEY].split(",")
-    pattern = declared[f"{sonar_properties.IGNORE_CRITERIA_KEY}.{criterion}.resourceKey"]
-    assert declared[f"{sonar_properties.IGNORE_CRITERIA_KEY}.{criterion}.ruleKey"] == sonar_properties.DEPENDABOT_EXCEPTION_RULE
-    assert all(PurePath(path).full_match(pattern) for path in ("Dockerfile", "src/probe/Dockerfile", "a/b/c/Dockerfile.dev"))
-    assert len(declared) == 3
+    assert set(criteria) == expected
+    assert all(PurePath(path).full_match(pattern) for pattern in criteria.values() for path in ALL_FILES_PROBES)
+    assert len(declared) == 1 + 2 * len(expected)
 
 
 @pytest.mark.integration

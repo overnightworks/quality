@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import cli
+from quality import cli, sonar_properties
 from tests.support.config_refusals import GATE, SONAR_ALLOW
 from tests.support.sonar import (
     CLEAN_PROPERTIES,
@@ -202,8 +202,12 @@ def test_a_properties_file_quality_cannot_use_is_exit_2_naming_it_repository_rel
     assert (result, said in output, str(repo) in output, TOKEN in output) == (code, True, False, False)
 
 
+def hands_the_async_port_criterion(step_output) -> bool:
+    return f".ruleKey={sonar_properties.ASYNC_PORT_EXCEPTION_RULE} " in step_output.read_text()
+
+
 def test_properties_with_sonar_off_reads_no_token_and_writes_off(monkeypatch, capsys, build_repo, tmp_path):
-    """SONAR-66: With [gate] sonar = false the door needs no properties file and no token, hands the job sonar=off and exits 0."""
+    """SONAR-66, SONAR-147: With [gate] sonar = false the door needs no properties file and no token, hands the job sonar=off and exits 0."""
     step_output = tmp_path / "github_output"
     code, out, err = run_properties(
         monkeypatch, capsys, build_repo, properties=None, environment=environment_without_token(), extra_files=sonar_off_files(),
@@ -266,7 +270,7 @@ def test_properties_with_sonar_off_and_an_unwritable_output_cannot_judge(monkeyp
 def test_properties_on_a_run_sonarcloud_serves_nothing_of_writes_off_and_the_unserved_note(
     monkeypatch, capsys, build_repo, tmp_path, event, ref
 ):
-    """SONAR-129: a run that is neither a pull request nor on the default branch hands the job sonar=off, names the ref and exits 0."""
+    """SONAR-129, SONAR-147: a run that is neither a pull request nor on the default branch hands the job sonar=off, names the ref and exits 0."""
     step_output = tmp_path / "github_output"
     code, out, err = run_properties(
         monkeypatch, capsys, build_repo, environment=unserved_environment(event, ref), step_output=step_output
@@ -281,18 +285,18 @@ def test_properties_on_a_run_sonarcloud_serves_nothing_of_writes_off_and_the_uns
     ids=["push", "dispatch", "schedule"],
 )
 def test_properties_on_the_default_branch_hands_the_scan_its_arguments(monkeypatch, capsys, build_repo, tmp_path, environment):
-    """SONAR-129: a run on the default branch is scanned and read whatever started it."""
+    """SONAR-129, SONAR-147: a run on the default branch is scanned and read whatever started it."""
     step_output = tmp_path / "github_output"
     code, out, _ = run_properties(monkeypatch, capsys, build_repo, environment=environment, step_output=step_output)
-    assert (code, out.endswith("✓ clean · <1s\n"), step_output.read_text()) == (0, True, "scanner-arguments=\n")
+    assert (code, out.endswith("✓ clean · <1s\n"), hands_the_async_port_criterion(step_output)) == (0, True, True)
 
 
 def test_properties_decides_a_pull_request_from_the_event_alone(monkeypatch, capsys, build_repo, tmp_path):
-    """SONAR-130: the pull request's number belongs to the findings step; the preflight runs without it and still scans."""
+    """SONAR-130, SONAR-147: the pull request's number belongs to the findings step; the preflight runs without it and still scans."""
     step_output = tmp_path / "github_output"
     environment = {name: value for name, value in PULL_REQUEST_ENVIRONMENT.items() if name != "PULL_REQUEST_NUMBER"}
     code, _, _ = run_properties(monkeypatch, capsys, build_repo, environment=environment, step_output=step_output)
-    assert (code, step_output.read_text()) == (0, "scanner-arguments=\n")
+    assert (code, hands_the_async_port_criterion(step_output)) == (0, True)
 
 
 @pytest.mark.parametrize("name", ["GITHUB_EVENT_NAME", "GITHUB_REF_NAME", "DEFAULT_BRANCH"])
