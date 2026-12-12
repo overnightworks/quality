@@ -1,0 +1,8 @@
+claim_id = "1c692362f2c241db8de31f4d806b741a"
+agent = "Claude 60975157-377b-4299-8790-ea172b86670c"
+role = "builder"
+base = "f26cf4f5fcbf2544f0aba62a7c8beb49a4a2a778"
+branch = "claude/issue-1406-twins-cache-refusal"
+scope = ["docs/commands.md", "src/quality/advisories.py", "src/quality/fleet_twins.py", "src/quality/process.py", "tests/test_advisories_cache.py", "tests/test_fleet_twins.py", "tests/test_process.py"]
+opened_commit = "283c645ffd8c41691b0450173bd605cba8df67b6"
+whole_reason = "One shared writer moves out of advisories into process.py and twins calls it; the two callers, the writer, its doc sentence and their tests change together."
