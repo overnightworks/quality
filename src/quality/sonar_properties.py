@@ -33,6 +33,7 @@ from quality.sonar import (
 # of an unchanged file and a repository that leaves `.github` out of `sonar.sources` do not do. The gate applies
 # the same test everywhere, through the scan's arguments.
 DEPENDABOT_EXCEPTION_RULE = "docker:S8431"
+ASYNC_PORT_EXCEPTION_RULE = "python:S7503"
 IGNORE_CRITERIA_KEY = "sonar.issue.ignore.multicriteria"
 IGNORE_CRITERION_PREFIX = "e"
 ALL_FILES_PATTERN = "**/*"
@@ -77,11 +78,29 @@ class Criterion(NamedTuple):
     path: str
 
 
-def criteria(dependabot_config_exists: bool, allowances: tuple[SonarAllowance, ...]) -> tuple[Criterion, ...]:
+class AllFilesExclusion(NamedTuple):
+    """A rule the scan drops in every file: the file whose existence it needs, if any, and the fact its row prints."""
+
+    rule: str
+    required_file: str | None
+    fact: str
+
+
+ALL_FILES_EXCLUSIONS = (
+    AllFilesExclusion(DEPENDABOT_EXCEPTION_RULE, DEPENDABOT_CONFIG, f"{DEPENDABOT_CONFIG} exists"),
+    AllFilesExclusion(ASYNC_PORT_EXCEPTION_RULE, None, "an awaited port's implementation may have nothing to await"),
+)
+
+
+def applying_exclusions(root: Path) -> tuple[AllFilesExclusion, ...]:
+    """The table's rows whose required file exists in the checkout, in the table's order."""
+    return tuple(row for row in ALL_FILES_EXCLUSIONS if row.required_file is None or repository.is_on_disk(root, row.required_file))
+
+
+def criteria(exclusions: tuple[AllFilesExclusion, ...], allowances: tuple[SonarAllowance, ...]) -> tuple[Criterion, ...]:
     """The scan's exclusions in the order that numbers them: the sorted `(rule, path)`."""
     found = [Criterion(allowance.rule, allowance.path) for allowance in allowances]
-    if dependabot_config_exists:
-        found.append(Criterion(DEPENDABOT_EXCEPTION_RULE, ALL_FILES_PATTERN))
+    found += [Criterion(row.rule, ALL_FILES_PATTERN) for row in exclusions]
     return tuple(sorted(found))
 
 
@@ -249,7 +268,7 @@ def _judged_properties(environment: Mapping[str, str]) -> JudgedProperties:
             off = output.Row(output.Glyph.NOTE, "sonar", SonarEvent.OFF, f"{CONFIG_PATH} sets [gate] sonar = false")
             return JudgedProperties((off,), (output.SONAR_OUTPUT, output.SONAR_OFF), ("off", "nothing reaches SonarCloud"))
         check_properties(root, environment)
-        bot_config_exists = repository.is_on_disk(root, DEPENDABOT_CONFIG)
+        exclusions = applying_exclusions(root)
         run = Run.of(environment)
         if run.kind is RunKind.UNSERVED:
             return JudgedProperties((unserved_row(run),), (output.SONAR_OUTPUT, output.SONAR_OFF), (SonarEvent.UNSERVED,))
@@ -258,18 +277,18 @@ def _judged_properties(environment: Mapping[str, str]) -> JudgedProperties:
         raise config_refusal(error, PUSH_THE_FIX) from error
     except repository.RepositoryFileError as error:
         raise CannotJudge(str(error)) from error
-    rows = [output.Row(output.Glyph.CLEAN, "properties", SonarEvent.CLEAN, PROPERTIES_FILE), *_exclusion_rows(bot_config_exists, scan.allowances)]
-    exclusions = scanner_exclusions(criteria(bot_config_exists, scan.allowances))
-    return JudgedProperties(tuple(rows), (output.SCANNER_ARGUMENTS_OUTPUT, exclusions), ("clean",))
+    rows = [output.Row(output.Glyph.CLEAN, "properties", SonarEvent.CLEAN, PROPERTIES_FILE), *_exclusion_rows(exclusions, scan.allowances)]
+    arguments = scanner_exclusions(criteria(exclusions, scan.allowances))
+    return JudgedProperties(tuple(rows), (output.SCANNER_ARGUMENTS_OUTPUT, arguments), ("clean",))
 
 
-def _exclusion_rows(bot_config_exists: bool, allowances: tuple[SonarAllowance, ...]) -> list[output.Row]:
-    """The Dependabot row, then one row per entry in the order of the criteria."""
-    dropped = [f"{DEPENDABOT_EXCEPTION_RULE}{output.SEPARATOR}{DEPENDABOT_CONFIG} exists"] if bot_config_exists else []
+def _exclusion_rows(exclusions: tuple[AllFilesExclusion, ...], allowances: tuple[SonarAllowance, ...]) -> list[output.Row]:
+    """One row per exclusion over every file in the table's order, then one per entry in the order of the criteria."""
+    dropped = [f"{row.rule}{output.SEPARATOR}{row.fact}" for row in exclusions]
     by_criterion = {Criterion(allowance.rule, allowance.path): allowance for allowance in allowances}
     dropped += [
         f"{allowance.rule} in {allowance.path}{output.SEPARATOR}{allowance.item} of {allowance.date.isoformat()}"
-        for allowance in (by_criterion[criterion] for criterion in criteria(False, allowances))
+        for allowance in (by_criterion[criterion] for criterion in criteria((), allowances))
     ]
     return [output.Row(output.Glyph.NOTE, "scan", SonarEvent.EXCLUDES, text) for text in dropped]
 

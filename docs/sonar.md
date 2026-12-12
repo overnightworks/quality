@@ -56,6 +56,7 @@ Ruled by the operator:
 $ quality sonar properties
   ✓ properties    clean          sonar-project.properties
   · scan          excludes       docker:S8431 · .github/dependabot.yml exists
+  · scan          excludes       python:S7503 · an awaited port's implementation may have nothing to await
   · scan          excludes       python:S5332 in src/http_transport.py · overnightworks/songmaker#3740 of 2026-12-07
 ✓ clean · <1s
 ```
@@ -136,9 +137,8 @@ A planted `.git/` still reaches git; upload-artifact leaves hidden paths out unl
   a workflow step it appends nothing, prints its `· scan  excludes` rows (the Dependabot one reads
   `docker:S8431 · .github/dependabot.yml exists`) and exits `0`.
 - SONAR-96: `gate.yml` appends that step output to the scan's `args`.
-- SONAR-16: The value is empty unless
-  `.github/dependabot.yml` exists or `quality/config.toml` holds a `[[sonar.allow]]` entry, and the keys it sets are all
-  `sonar.issue.ignore.multicriteria` keys (see the Dependabot exception and the Sonar allowance below).
+- SONAR-16: The value holds the criteria of quality's exclusions over every file and one criterion per `[[sonar.allow]]` entry;
+  every key it sets is a `sonar.issue.ignore.multicriteria` key (see the exclusions over every file and the Sonar allowance below).
 - SONAR-65: With `[gate] sonar = false` the properties check refuses a properties file and a passed
   token,
 - SONAR-66: prints `· sonar  off  quality/config.toml sets [gate] sonar = false` instead and appends `sonar=off`,
@@ -409,6 +409,21 @@ legacy = "fail"
 
 Ruled by the operator: the verdict takes over the gate status, and the gate's result fails the job.
 
+### Quality's exclusions over every file
+
+Decided by the head.
+
+`quality sonar properties` keeps one table of the rules the scan drops in every file: the rule, an optional file whose
+existence it needs, and the fact its row prints. A row of the table is a multi-criteria exclusion over `**/*`, numbered with
+the `[[sonar.allow]]` entries in the sorted order of `(rule, path)`.
+
+- SONAR-146: **Only quality's table** holds an exception over every file: `docker:S8431` and `python:S7503`, each with its premise in its section.
+
+A rule enters the table only when its premise is false for a class of code that Sonar's analyzer cannot tell apart, no code
+change answers that class except a stand-in written for the scanner, and more than one repository holds the class; its
+section names what the fleet loses by it. An exception of one rule in one file stays a `[[sonar.allow]]` entry. Admitting a
+further rule is its own item with a plan review.
+
 ### A Dependabot exception for `docker:S8431`
 
 Sonar's rule `docker:S8431` ("Use either the version tag or the digest for the image instead of both") flags the
@@ -423,8 +438,7 @@ of the analysis:
   issue exclusion for `docker:S8431` over every file, so no analysis, pull request or branch, raises the finding; where
   it does not exist it hands nothing. A finding an earlier analysis raised is closed by the next analysis of
   its branch.
-- SONAR-139: The exclusions replace a multi-criteria exclusion set in SonarCloud's interface on a repository with
-  `.github/dependabot.yml` or a `[[sonar.allow]]` entry, because a value given to the scanner takes precedence over the
+- SONAR-139: The exclusions replace a multi-criteria exclusion set in SonarCloud's interface on every repository, because a value given to the scanner takes precedence over the
   interface's.
 - SONAR-18: **The rule:** `quality sonar properties` tests whether `.github/dependabot.yml` exists. Its content is never read, so
   an empty or broken file counts as existing;
@@ -442,8 +456,7 @@ of the analysis:
   default branch it is as ordinary as on a pull request: listed, counted, and judged by the branch's own rule.
 - SONAR-22: **An unreachable file:** a `.github` the filesystem refuses access to is exit `2` from `quality sonar properties`
   with a line naming the file, before it writes the step output.
-- SONAR-28: **Only this rule** has the exception in every file, because only it has the premise (Sonar's own exception that its
-  pull-request analysis misses); another rule's exception in one file is a `[[sonar.allow]]` entry
+- SONAR-28: Another rule's exception in one file is a `[[sonar.allow]]` entry
   ([below](#a-sonar-exception-for-one-rule-in-one-file)).
 - SONAR-140: Every other finding and rule counts as before. There is no per-image entry in `quality/config.toml` and no reading
   of `dependabot.yml`: Sonar itself checks existence only.
@@ -453,6 +466,27 @@ of the analysis:
   that has only `.github/dependabot.yaml` stays red on pull requests; Renovate is not judged.
 
 Ruled by the operator: Sonar's exception applies on pull requests too, and it holds when `.github/dependabot.yml` exists.
+
+### An async-port exception for `python:S7503`
+
+Decided by the head.
+
+Sonar's rule `python:S7503` ("async functions should use async features") flags every `async def` that awaits nothing. A
+function that implements a port its caller awaits has nothing to await when it does no I/O, and making it synchronous
+breaks the port. Sonar spares overrides and explicitly inherited protocol members, but cannot see a function handed to a
+parameter that awaits it. A class that implements a `Protocol` names it as its base, which Sonar sees.
+
+- SONAR-147: In every run SonarCloud serves, the properties check hands the scan a multi-criteria exclusion of `python:S7503`
+  over every file, whatever the checkout holds; with `[gate] sonar = false`, or in an unserved run, it hands none.
+- SONAR-149: It prints `· scan  excludes  python:S7503 · an awaited port's implementation may have nothing to await` after the
+  Dependabot row, or first where there is none, and before every `[[sonar.allow]]` row.
+- SONAR-148: A `python:S7503` finding that an analysis raises anyway is an ordinary finding: `quality sonar findings` and
+  `quality merge` count it like every open finding (SONAR-25).
+- **What the fleet loses:** Sonar types the rule a code smell of minor severity. It caught a function that awaited nothing and
+  did a synchronous session lookup and opened SQLite on the event loop. ruff's `ASYNC` rules cover that class only partly. An
+  `async def` with nothing to await outside any port is raised nowhere while the row stands; review judges it.
+- **Gaps:** a `[[sonar.allow]]` entry for `python:S7503` is accepted and redundant. `ipython:S7503` may fall under the
+  criterion too, since Sonar's rule-key match is unverified; no repository of the fleet tracks a notebook.
 
 ### A Sonar exception for one rule in one file
 
@@ -468,9 +502,9 @@ the code. The scan drops the rule in that file, so no analysis raises the findin
 - SONAR-133: A malformed entry is exit `2`, naming it by its position (`[[sonar.allow]] entry 2`) with an example; the
   verdict and the door refuse it too, since they read the whole config.
 - SONAR-134: The properties check turns each entry into one multi-criteria criterion over its `rule` and `path` and merges
-  them with the Dependabot criterion in the one `scanner-arguments` value, numbered `e1`, `e2`, ... in the sorted order of
+  them with quality's all-files criteria in the one `scanner-arguments` value, numbered `e1`, `e2`, ... in the sorted order of
   `(rule, path)`.
-- SONAR-135: Each entry prints `· scan  excludes  <rule> in <path> · <item> of <date>` after the Dependabot row, in the
+- SONAR-135: Each entry prints `· scan  excludes  <rule> in <path> · <item> of <date>` after the rows of the all-files exclusions, in the
   criteria's order.
 - SONAR-136: An entry whose `path` is no tracked file is exit `2` naming the entry and the fix (delete the entry), and nothing is
   written to the step output.
