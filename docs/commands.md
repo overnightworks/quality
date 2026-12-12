@@ -844,10 +844,10 @@ other file suffixes are not searched. Files declared under `[[size.generated]]` 
 are skipped leniently (unknown keys ignored; unreadable configs and source files are counted in `unread`). Each hit
 carries a package label (`overnightworks-*` from its `pyproject.toml` or `package.json`, or `app`). Extracted features
 are cached atomically per repository by blob SHA and combined extractor fingerprint under
-`<user cache>/overnightworks-quality/twins/`. A cache directory that refuses a write keeps no cache. Human output
-prints `checked:`, `not searched:` and `unread:` headers, package labels and `shared:` terms; `--json` writes one JSON object on stdout (including `kind`, `shapes_indexed`,
-`changed_shapes`, `shape_kind` and `members` alongside the function fields, and
-`{"ok": false, "reason": ..., "next": [...]}` on operational refusals). Exit codes: `0` answered, `2` could not
+`<user cache>/overnightworks-quality/twins/`. A cache directory that refuses a write keeps no cache. Human output prints
+`checked:`, `not searched:` and `unread:` headers, package labels and `shared:` terms; `--json` writes one JSON object
+on stdout (including `kind`, `shapes_indexed`, `changed_shapes`, `shape_kind` and `members` alongside the function
+fields, and `{"ok": false, "reason": ..., "next": [...]}` on operational refusals). Exit codes: `0` answered, `2` could not
 answer, `130` interrupted.
 
 ## `quality merge`
