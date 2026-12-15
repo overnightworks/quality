@@ -258,12 +258,18 @@ def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast
             if isinstance(node, ast.ClassDef):
                 if node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node]):
                     holders.append((list(ast.iter_child_nodes(node)), replaced | _replaced(node.decorator_list)))
-            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                if node.name.startswith(TEST_PREFIX):
-                    collected[id(node)] = replaced | _replaced(node.decorator_list)
-            elif not isinstance(node, LEAVES):
-                pending.extend(ast.iter_child_nodes(node))
+            else:
+                pending.extend(_collect_test(collected, node, replaced))
     return collected
+
+
+def _collect_test(collected: dict[int, frozenset[str]], node: ast.AST, replaced: frozenset[str]) -> list[ast.AST]:
+    """Adds a function named `test…` to `collected` with the fixture names it replaces, and returns the nodes inside `node` still to walk."""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        if node.name.startswith(TEST_PREFIX):
+            collected[id(node)] = replaced | _replaced(node.decorator_list)
+        return []
+    return [] if isinstance(node, LEAVES) else list(ast.iter_child_nodes(node))
 
 
 def _replaced(nodes: Iterable[ast.AST]) -> frozenset[str]:
