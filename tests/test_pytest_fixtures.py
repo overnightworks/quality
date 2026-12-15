@@ -345,7 +345,7 @@ def test_a_cycle_of_fixtures_ends():
 def test_the_last_definition_of_a_name_in_a_file_stands():
     conftest = STORE + "\n\n@pytest.fixture\ndef store(): ...\n"
     (entry,) = used_fixtures(source(MODULE, "def test_a(store): ...\n"), [source(CONFTEST, conftest)], [])
-    assert [fixture.imports for fixture in entry.fixtures] == [(1,)]
+    assert [tuple(statement.line for statement in fixture.imports) for fixture in entry.fixtures] == [(1,)]
 
 
 IMPORT_LINES = [
@@ -446,7 +446,30 @@ IMPORT_LINES = [
 def test_a_fixture_depends_on_the_import_statements_its_body_and_what_it_names_reach(conftest, expected):
     """ADAPTERIMPORT-47: the import statements of the defining file that a fixture depends on, at any depth."""
     (entry,) = used_fixtures(source(MODULE, "def test_a(store): ...\n"), [source(CONFTEST, conftest)], [])
-    assert [fixture.imports for fixture in entry.fixtures] == [expected]
+    assert [tuple(statement.line for statement in fixture.imports) for fixture in entry.fixtures] == [expected]
+
+
+@pytest.mark.parametrize(
+    ("conftest", "expected"),
+    [
+        pytest.param(
+            "import pytest\nfrom shop import adapters, core as main, util\n\n\n@pytest.fixture\ndef store():\n    return main\n",
+            {1: {"pytest"}, 2: {"main"}}, id="the names of a from-import the body names, as bound",
+        ),
+        pytest.param(
+            "import pytest\nimport shop.core, shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    return shop.core\n",
+            {1: {"pytest"}, 2: {"shop"}}, id="the name an import without an alias binds, its top package",
+        ),
+        pytest.param(
+            "import pytest\n\n\n@pytest.fixture\ndef store():\n    from shop import adapters, core\n    return core\n",
+            {1: {"pytest"}, 6: {"adapters", "core"}}, id="every name of an import inside the fixture itself",
+        ),
+    ],
+)
+def test_a_fixture_depends_on_the_names_of_an_import_statement_that_its_body_and_what_it_names_load(conftest, expected):
+    """ADAPTERIMPORT-58, ADAPTERIMPORT-59."""
+    (entry,) = used_fixtures(source(MODULE, "def test_a(store): ...\n"), [source(CONFTEST, conftest)], [])
+    assert [{statement.line: set(statement.names) for statement in fixture.imports} for fixture in entry.fixtures] == [expected]
 
 
 @pytest.mark.parametrize(

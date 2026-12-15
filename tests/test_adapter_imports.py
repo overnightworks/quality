@@ -794,6 +794,20 @@ FIXTURE_ROWS = [
         id="a fixture annotated with the adapter import of a TYPE_CHECKING block reaches it",
     ),
     pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "from shop import adapters, core\n\n\n@pytest.fixture\ndef store():\n    return core\n"}, STORE_TEST, CLEAN_TEST, [], [],
+        id="a fixture naming one clean name of a from-import whose other name is an adapter is clean",
+    ),
+    pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "from shop import adapters, core\n\n\n@pytest.fixture\ndef store():\n    return adapters\n"},
+        STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a fixture naming the adapter name of a from-import reaches it",
+    ),
+    pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "import shop.adapters.db as db, shop.core as core\n\n\n@pytest.fixture\ndef store():\n    return core\n"},
+        STORE_TEST, CLEAN_TEST, [], [],
+        id="a fixture naming one clean alias of an import whose other alias is an adapter is clean",
+    ),
+    pytest.param(
         {CONFTEST: FIXTURE_IMPORT + "import shop.core; import shop.adapters.db\n\n\n@pytest.fixture\ndef store():\n    return shop\n"},
         STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
         id="a clean import and an adapter import on one line of a fixture file are both judged",
@@ -825,7 +839,7 @@ def both_rules(build_repo, conftests, core, other, held=None):
 
 @pytest.mark.parametrize(("conftests", "core", "other", "adapter", "unmarked"), FIXTURE_ROWS)
 def test_a_used_fixture_carries_its_reach_into_both_rules(build_repo, conftests, core, other, adapter, unmarked):
-    """ADAPTERIMPORT-41, ADAPTERIMPORT-42, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
+    """ADAPTERIMPORT-41, ADAPTERIMPORT-42, ADAPTERIMPORT-45, ADAPTERIMPORT-46, ADAPTERIMPORT-48, ADAPTERIMPORT-49, ADAPTERIMPORT-50, ADAPTERIMPORT-51, ADAPTERIMPORT-58, ADAPTERIMPORT-59, INTEGRATION-12: a core and a non-core module are judged by the fixtures they use."""
     assert both_rules(build_repo, conftests, core, other) == (adapter, unmarked)
 
 

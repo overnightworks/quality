@@ -553,6 +553,9 @@ It applies these rules:
     module-level functions, classes and assignments they name depend on, at any depth.
   - ADAPTERIMPORT-48: Each is judged as ADAPTERIMPORT-9 to 15 judge a statement, through the support follow and the one reach; a
     fixture the module defines itself adds nothing beyond the module's own imports.
+  - ADAPTERIMPORT-58: A statement counts only with the names the fixture depends on, as it binds them: of `from M import a, b` a
+    fixture naming only `a` is judged as `from M import a`.
+  - ADAPTERIMPORT-59: Of `import x, y` a fixture naming only `x` is judged as `import x`; a test module's own statements stay whole.
   - ADAPTERIMPORT-49: Not counted, by design: a conftest's or plugin's module-level imports that no used fixture depends on, its
     hooks, and its load-time code; ADAPTERIMPORT-8 stays, so a `conftest.py` is no test module.
   - ADAPTERIMPORT-50: A core test that uses a fixture whose reach is red is an `adapter import` finding at the line where the
@@ -682,7 +685,7 @@ It applies these rules:
     holds the contract with the id, `no adapter contract` otherwise, and `not in <tag>` under a pin below v0.28.0.
     It first ships in v0.28.0.
 
-  - INTEGRATION-12: A module that uses a fixture whose reach is red (ADAPTERIMPORT-40 to 52, 54 to 57) is adapter-bound, and its `unmarked`
+  - INTEGRATION-12: A module that uses a fixture whose reach is red (ADAPTERIMPORT-40 to 52, 54 to 59) is adapter-bound, and its `unmarked`
     row sits at the first such line, without a line where only autouse fixtures are red.
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime

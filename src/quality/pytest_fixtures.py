@@ -26,17 +26,24 @@ CONSTRUCTORS = frozenset({"__init__", "__new__"})
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 
+class DependedImport(NamedTuple):
+    """An import statement of a fixture's defining file, by its line, with the names it binds that the fixture depends on."""
+
+    line: int
+    names: frozenset[str]
+
+
 @dataclass(frozen=True)
 class Fixture:
     """A fixture one file defines: its name, the fixture names its parameters, `usefixtures` and `getfixturevalue` ask for, whether
-    it calls `getfixturevalue` with no string constant (`dynamic`), and the lines of the import statements of that file it depends on."""
+    it calls `getfixturevalue` with no string constant (`dynamic`), and the import statements of that file it depends on."""
 
     name: str
     path: str
     autouse: bool
     requests: frozenset[str]
     dynamic: bool
-    imports: tuple[int, ...]
+    imports: tuple[DependedImport, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -365,7 +372,7 @@ def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixt
             closure = _closure(source.bindings, statement)
             walked = _walked(closure)
             requests = _requested(walked, [statement], walked)
-            fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _is_dynamic(walked), _import_lines(closure))
+            fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _is_dynamic(walked), _depended_imports(closure))
     return fixtures
 
 
@@ -448,8 +455,17 @@ def _closure(bindings: dict[str, list[ast.stmt]], start: ast.stmt) -> list[ast.s
     return list(closure.values())
 
 
-def _import_lines(statements: Iterable[ast.stmt]) -> tuple[int, ...]:
-    return tuple(sorted({node.lineno for statement in statements for node in ast.walk(statement) if isinstance(node, ast.Import | ast.ImportFrom)}))
+def _depended_imports(closure: Sequence[ast.stmt]) -> tuple[DependedImport, ...]:
+    """The import statements the closure holds, each with the names it binds that the closure loads; an import inside a function or
+    class of the closure is the fixture's own code and counts with every name it binds."""
+    loaded = set().union(*(free_names(statement) for statement in closure))
+    depended: dict[int, set[str]] = {}
+    for statement in closure:
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Import | ast.ImportFrom):
+                bound = {name for alias in node.names for name in bound_names(alias)}
+                depended.setdefault(node.lineno, set()).update(bound & loaded if node is statement else bound)
+    return tuple(DependedImport(line, frozenset(names)) for line, names in sorted(depended.items()))
 
 
 def _walked(statements: Iterable[ast.AST]) -> list[ast.AST]:

@@ -161,7 +161,7 @@ def _ancestors(module: str) -> list[str]:
 class _Judgement:
     split: Split
     reach: Mapping[str, str]
-    fixture_statements: dict[tuple[str, int], set[_Red]] = field(default_factory=dict, init=False, repr=False, compare=False)
+    fixture_statements: dict[tuple[str, int, frozenset[str]], set[_Red]] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def red(self, name: str, through: str | None) -> _Red | None:
         carried = () if through is None else (through,)
@@ -183,17 +183,20 @@ class _Judgement:
         reds: set[_Red] = set()
         for fixture in usage.fixtures:
             carrier = f"{FIXTURE_CARRIER} {fixture.name} in {fixture.path}"
+            by_line = {depended.line: depended.names for depended in fixture.imports}
             for position, statement in enumerate(imports_of(fixture.path)):
-                if statement.line in fixture.imports:
-                    reds |= {_Red(red.adapter, (*red.through, carrier)) for red in self._statement_reds(fixture.path, position, statement, imports_of)}
+                if statement.line in by_line:
+                    reds |= {_Red(red.adapter, (*red.through, carrier)) for red in self._statement_reds(fixture.path, position, statement, by_line[statement.line], imports_of)}
         return reds
 
-    def _statement_reds(self, path: str, position: int, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
-        """`reds` of the import statement at `position` among those of a file that defines fixtures, kept: every test module that uses a
-        fixture of the file asks again."""
-        key = (path, position)
+    def _statement_reds(
+        self, path: str, position: int, statement: layout.ModuleImport, names: frozenset[str], imports_of: Callable[[str], list[layout.ModuleImport]],
+    ) -> set[_Red]:
+        """`reds` of the import statement at `position` among those of a file that defines fixtures, as it imports only the local `names`
+        a fixture depends on, kept: every test module that uses a fixture of the file asks again."""
+        key = (path, position, names)
         if key not in self.fixture_statements:
-            self.fixture_statements[key] = self.reds(statement, imports_of)
+            self.fixture_statements[key] = self.reds(statement.narrowed(names), imports_of)
         return self.fixture_statements[key]
 
 
