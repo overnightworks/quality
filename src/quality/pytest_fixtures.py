@@ -396,8 +396,8 @@ def _bindings(body: list[ast.stmt]) -> dict[str, list[ast.stmt]]:
 
 
 def _plain_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
-    """The statements of a body, those a block holds in place of the block, which a `with`, `for` or `match` keeps as its header
-    that binds its targets and captures; walks without recursion."""
+    """The statements of a body, those a block holds in place of the block, which every block but a `try` keeps as its header
+    that binds its targets, captures and walrus names; walks without recursion."""
     pending = list(reversed(body))
     while pending:
         statement = pending.pop()
@@ -405,7 +405,7 @@ def _plain_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
         if blocks is None:
             yield statement
             continue
-        if isinstance(statement, ast.With | ast.AsyncWith | ast.For | ast.AsyncFor | ast.Match):
+        if not isinstance(statement, ast.Try | ast.TryStar):
             yield _header(statement)
         pending.extend(reversed([inner for block in blocks for inner in block]))
 
@@ -423,7 +423,7 @@ def _blocks(statement: ast.stmt) -> list[list[ast.stmt]] | None:
     return None
 
 
-def _header(statement: ast.With | ast.AsyncWith | ast.For | ast.AsyncFor | ast.Match) -> ast.stmt:
+def _header(statement: ast.If | ast.While | ast.With | ast.AsyncWith | ast.For | ast.AsyncFor | ast.Match) -> ast.stmt:
     """A copy of the block without the statements it holds: what it evaluates and the names it binds itself."""
     header = copy.copy(statement)
     if isinstance(header, ast.Match):

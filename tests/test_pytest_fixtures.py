@@ -420,6 +420,14 @@ IMPORT_LINES = [
         (1, 4), id="only the import of a while block that the body names, not its sibling import",
     ),
     pytest.param(
+        "import pytest\nimport shop.adapters.db as adapters\n\nwhile (db := adapters.connect()) is None:\n    pass\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 2), id="the test of a while block that binds a name by walrus, not the imports it holds",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as adapters\n\nif (db := adapters.connect()) is None:\n    import shop.core\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 2), id="the test of an if block that binds a name by walrus, not the imports it holds",
+    ),
+    pytest.param(
         "import pytest\nimport shop.adapters.db as adapters\n\nmatch adapters.rows():\n    case [db]:\n        import shop.core\n\n\n@pytest.fixture\ndef store():\n    return db\n",
         (1, 2), id="the header of a match block that binds a name the body names, not the imports it holds",
     ),
