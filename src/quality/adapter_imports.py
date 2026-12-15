@@ -183,14 +183,15 @@ class _Judgement:
         reds: set[_Red] = set()
         for fixture in usage.fixtures:
             carrier = f"{FIXTURE_CARRIER} {fixture.name} in {fixture.path}"
-            for statement in imports_of(fixture.path):
+            for position, statement in enumerate(imports_of(fixture.path)):
                 if statement.line in fixture.imports:
-                    reds |= {_Red(red.adapter, (*red.through, carrier)) for red in self._statement_reds(fixture.path, statement, imports_of)}
+                    reds |= {_Red(red.adapter, (*red.through, carrier)) for red in self._statement_reds(fixture.path, position, statement, imports_of)}
         return reds
 
-    def _statement_reds(self, path: str, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
-        """`reds` of an import statement of a file that defines fixtures, kept: every test module that uses a fixture of the file asks again."""
-        key = (path, statement.line)
+    def _statement_reds(self, path: str, position: int, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
+        """`reds` of the import statement at `position` among those of a file that defines fixtures, kept: every test module that uses a
+        fixture of the file asks again."""
+        key = (path, position)
         if key not in self.fixture_statements:
             self.fixture_statements[key] = self.reds(statement, imports_of)
         return self.fixture_statements[key]

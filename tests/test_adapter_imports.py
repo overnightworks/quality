@@ -793,6 +793,16 @@ FIXTURE_ROWS = [
         [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
         id="a fixture annotated with the adapter import of a TYPE_CHECKING block reaches it",
     ),
+    pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "import shop.core; import shop.adapters.db\n\n\n@pytest.fixture\ndef store():\n    return shop\n"},
+        STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a clean import and an adapter import on one line of a fixture file are both judged",
+    ),
+    pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "@pytest.fixture\ndef store():\n    import shop.core; import shop.adapters.db\n    return shop.adapters.db\n"},
+        STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a clean import before an adapter import on one line of a fixture body reaches the adapter",
+    ),
 ]
 
 
