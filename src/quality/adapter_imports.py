@@ -282,17 +282,19 @@ class _Imports:
         return self.parsed[path]
 
     def source(self, path: str) -> pytest_fixtures.Source:
-        """The syntax tree of a file the rule holds; `of` refuses a file Python cannot parse, so the parse after it holds."""
+        """The syntax tree of a file the rule holds, kept for the files many test modules share."""
         if path not in self.trees:
-            self.of(path)
-            self.trees[path] = pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
+            self.trees[path] = self._read(path)
         return self.trees[path]
 
-    def fixtures(self, path: str) -> list[pytest_fixtures.Usage]:
-        """The fixtures a test module uses that its conftests and plugins define. Only the trees of the conftests and plugins that many test
-        modules share are kept; `of` refuses a test module Python cannot parse, so the parse after it holds."""
+    def _read(self, path: str) -> pytest_fixtures.Source:
+        """`of` refuses a file Python cannot parse, so the parse after it holds."""
         self.of(path)
-        module = pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
+        return pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
+
+    def fixtures(self, path: str) -> list[pytest_fixtures.Usage]:
+        """The fixtures a test module uses that its conftests and plugins define; the module's own tree is not kept."""
+        module = self._read(path)
         conftests = [self.source(conftest) for conftest in _conftests_above(path) if conftest in self.contents]
         names = dict.fromkeys(name for source in (module, *conftests) for name in pytest_fixtures.plugin_names(source.tree))
         plugins = [self.source(plugin) for name in names for plugin in sorted(self.support.absolute(name)) if plugin in self.contents]
