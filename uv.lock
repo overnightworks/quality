@@ -261,8 +261,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.49.0"
-source = { git = "https://github.com/overnightworks/design?rev=72f43905a054c99b078951613596be7a449e5d4b#72f43905a054c99b078951613596be7a449e5d4b" }
+version = "0.51.0"
+source = { git = "https://github.com/overnightworks/design?rev=946ca09139ddf4234795925a11688b85db52deeb#946ca09139ddf4234795925a11688b85db52deeb" }
 
 [package.optional-dependencies]
 po = [
@@ -315,7 +315,7 @@ requires-dist = [
     { name = "grimp", specifier = "==3.20" },
     { name = "import-linter", specifier = "==2.17" },
     { name = "lizard", specifier = "==1.26.1" },
-    { name = "overnightworks-design", extras = ["po"], git = "https://github.com/overnightworks/design?rev=72f43905a054c99b078951613596be7a449e5d4b" },
+    { name = "overnightworks-design", extras = ["po"], git = "https://github.com/overnightworks/design?rev=946ca09139ddf4234795925a11688b85db52deeb" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=4121b57c138942ba02d1ea3959a4260ac428d777" },
     { name = "packaging", specifier = ">=24" },
     { name = "pyyaml", specifier = ">=6" },
