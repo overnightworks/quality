@@ -211,6 +211,10 @@ INDEPENDENT = {"type": "independence", "modules": ["shop.web", "shop.api"]}
          forbidding(source_modules=["shop.x"], forbidden_modules=["shop.*.z"]), [GUARDED_CHANGES + "source_modules"]),
         ({**INDEPENDENT, "modules": ["shop.web.a", "shop.web.b", "shop.api"]}, INDEPENDENT,
          [GUARDED_CHANGES + "modules"]),
+        ({**INDEPENDENT, "modules": ["shop.web.page", "shop.*"]}, {**INDEPENDENT, "modules": ["shop.web", "shop.*"]},
+         [GUARDED_CHANGES + "modules"]),
+        ({**INDEPENDENT, "modules": ["shop.web.a", "shop.*.models", "shop.api"]},
+         {**INDEPENDENT, "modules": ["shop.web", "shop.*.models", "shop.api"]}, [GUARDED_CHANGES + "modules"]),
     ],
     ids=[
         "an importer dropped from allowed_importers", "every importer dropped", "an importer replaced", "an importer dropped and a protected module added",
@@ -225,6 +229,8 @@ INDEPENDENT = {"type": "independence", "modules": ["shop.web", "shop.api"]}
         "a source package widened over a forbidden module in it", "a forbidden package widened over a source module in it",
         "a package overlapping the same other module as the dropped one", "a wildcard in the other list",
         "independent siblings merged into their package",
+        "a wildcard beside the dropped independent module",
+        "a wildcard among the independent modules leaves no name covered",
     ],
 )
 def test_a_shrunk_importer_list_and_a_dropped_entry_are_judged_by_what_the_head_still_forbids(base, head, expected):
