@@ -396,6 +396,10 @@ IMPORT_LINES = [
         (1, 4, 6), id="each import a name is bound by under a try and its handler",
     ),
     pytest.param(
+        "import pytest\n\ntry:\n    import shop.core as core\n    import shop.adapters.db as db\nexcept ImportError:\n    pass\n\n\n@pytest.fixture\ndef store():\n    return core\n",
+        (1, 4), id="only the import under a try that the body names, not its sibling import",
+    ),
+    pytest.param(
         "import pytest\n\nwith suppress(ImportError):\n    from shop import config\n    import shop.adapters.db as db\n\n\n@pytest.fixture\ndef store() -> config: ...\n",
         (1, 4), id="only the import of a with block that the annotation names",
     ),
