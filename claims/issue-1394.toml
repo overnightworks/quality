@@ -1,0 +1,8 @@
+claim_id = "2b82c15bc4c64fd38c6712f9416ea9d0"
+agent = "Claude bc870005-cba3-48c8-aad5-9b27985dec75"
+role = "builder"
+base = "30b98b291a7a88a9211a1444182b6fdedb6efece"
+branch = "claude/issue-1394-dependabot-default-cooldown"
+scope = ["docs/release.md", "docs/rules.md", "src/quality/dependabot_entries.py", "tests/test_dependabot_updates.py", "tests/test_fleet_sources.py"]
+opened_commit = "69ac3eda58e60d47c6fbc197ea6f33a774352a8b"
+whole_reason = "One decision (a missing key is Dependabot's default) read by two rules that share one helper, with their docs and tests."
