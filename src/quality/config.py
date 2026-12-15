@@ -16,6 +16,7 @@ from quality.config_allowances import (
     PYTHON_ALLOWANCE_EXAMPLE,
     ROOT_ALLOWANCE_EXAMPLE,
     ROOT_ENTRY_EXAMPLE,
+    SONAR_ALLOWANCE_EXAMPLE,
     WORKFLOW_ALLOWANCE_EXAMPLE,
     ComposeAllowance,
     ConfigSide,
@@ -29,6 +30,7 @@ from quality.config_allowances import (
     PythonAllowance,
     RootAllowance,
     RootEntry,
+    SonarAllowance,
     WorkflowAllowance,
     base_layout_entries,
     base_root_entries,
@@ -39,6 +41,7 @@ from quality.config_allowances import (
     program_owners,
     python_allowances,
     root_allowances,
+    sonar_allowances,
     workflow_allowances,
 )
 
@@ -146,6 +149,7 @@ TABLE_SHAPES: dict[str, TableShape] = {
     "compose": TableShape((), ("allow",), COMPOSE_ALLOWANCE_EXAMPLE),
     "workflow": TableShape((), ("allow",), WORKFLOW_ALLOWANCE_EXAMPLE),
     "marker": TableShape((), ("allow",), MARKER_ALLOWANCE_EXAMPLE),
+    "sonar": TableShape((), ("allow",), SONAR_ALLOWANCE_EXAMPLE),
     "dead": TableShape((), ("allow", "library"), DEAD_ALLOWANCE_EXAMPLE),
     "program": TableShape((), ("owner",), PROGRAM_OWNER_EXAMPLE),
     "size": TableShape((), ("generated",), GENERATED_FILE_EXAMPLE),
@@ -252,6 +256,7 @@ class GateSettings[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEn
     marker_allowances: tuple[MarkerAllowance, ...] = ()
     dead_allowances: tuple[DeadAllowance, ...] = ()
     dead_libraries: tuple[DeadLibrary, ...] = ()
+    sonar_allowances: tuple[SonarAllowance, ...] = ()
 
 
 type BaseSettings = GateSettings[RootEntry, LayoutEntry]
@@ -286,6 +291,7 @@ class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry
     layout: tuple[LayoutRecord, ...]
     marker: tuple[MarkerAllowance, ...]
     dead: DeadTable
+    sonar: tuple[SonarAllowance, ...]
 
 
 @dataclass(frozen=True)
@@ -339,6 +345,9 @@ class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: Layout
 
     def marker(self) -> tuple[MarkerAllowance, ...]:
         return marker_allowances(self._table("marker"))
+
+    def sonar(self) -> tuple[SonarAllowance, ...]:
+        return sonar_allowances(self._table("sonar"))
 
     def dead(self) -> DeadTable:
         return dead_table(self._table("dead"))
@@ -402,12 +411,13 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     layout = document.layout()
     marker = document.marker()
     dead = document.dead()
+    sonar = document.sonar()
     for unread in (document.python, document.compose, document.workflow, document.program):
         unread()
     generated = document.generated()
     implemented = document.spec_citations().implemented_documents
     document.render_pass_job()
-    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout, marker, dead)
+    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout, marker, dead, sonar)
 
 
 @overload
@@ -590,7 +600,7 @@ def _gate_settings[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: _
     return GateSettings(
         jobs, legacy, document.declarations, document.advisories, document.generated, document.implemented_documents,
         _sonar(document.gate, legacy), tuple(document.secrets), document.root, document.layout,
-        document.marker, document.dead.allowances, document.dead.libraries,
+        document.marker, document.dead.allowances, document.dead.libraries, document.sonar,
     )
 
 
@@ -613,10 +623,20 @@ def read_gate_table(repo: Path) -> GateSettings:
     return _gate_settings(_validated(ConfigDocument({"gate": document["gate"]} if "gate" in document else {})))
 
 
-def runs_sonar(repo: Path) -> bool:
-    """A repository without the config scans, and the findings step refuses the missing file."""
+class ScanSettings(NamedTuple):
+    """What the scan reads of the config: whether SonarCloud scans, and the exclusions it hands over."""
+
+    runs: bool
+    allowances: tuple[SonarAllowance, ...]
+
+
+def read_scan_settings(repo: Path) -> ScanSettings:
+    """A repository without the config scans with no exclusion, and the findings step refuses the missing file."""
     text = _read_config_text(repo)
-    return True if text is None else load_gate_settings(text, side=ConfigSide.HEAD).sonar
+    if text is None:
+        return ScanSettings(True, ())
+    settings = load_gate_settings(text, side=ConfigSide.HEAD)
+    return ScanSettings(settings.sonar, settings.sonar_allowances)
 
 
 def load_document(text: str | None) -> ConfigDocument:
