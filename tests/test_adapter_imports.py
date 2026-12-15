@@ -721,6 +721,10 @@ FIXTURE_ROWS = [
         id="a core module reaching through a fixture chain is a finding",
     ),
     pytest.param(
+        {CONFTEST: ADAPTER_STORE + APP}, "def test_a(app, store): ...\n", CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a core module naming a fixture and one that asks for it is one finding at the naming line",
+    ),
+    pytest.param(
         {CONFTEST: ADAPTER_STORE + PLAIN}, "def test_a(plain): ...\n", "def test_a(plain): ...\n", [], [],
         id="a module beneath an adapter conftest that uses another fixture is clean",
     ),

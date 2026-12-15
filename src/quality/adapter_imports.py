@@ -355,10 +355,13 @@ def measure_adapter_imports(
 
 
 def _reds_of(path: str, imports: _Imports, judgement: _Judgement) -> list[_RedAt]:
-    """The red import statements of a test module and the red fixtures it uses, each at the line where the module has it."""
+    """The red import statements of a test module and the red fixtures it uses, each at the line where the module has it; the fixtures
+    named at one line, or with none, are one entry whatever the chains that reach them."""
     reds: list[_RedAt] = [(statement.line, found) for statement in imports.of(path) if (found := judgement.reds(statement, imports.of))]
-    reds += [(usage.line, found) for usage in imports.fixtures(path) if (found := judgement.fixture_reds(usage, imports.of))]
-    return reds
+    named: dict[int | None, set[_Red]] = {}
+    for usage in imports.fixtures(path):
+        named.setdefault(usage.line, set()).update(judgement.fixture_reds(usage, imports.of))
+    return reds + [(line, found) for line, found in named.items() if found]
 
 
 def _unused_mark_findings(paths: Iterable[str], contents: Mapping[str, bytes]) -> list[Finding]:
