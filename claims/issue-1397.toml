@@ -1,8 +1,0 @@
-claim_id = "9550f1e96c5242d1a9252a81b74b93f0"
-agent = "Claude bc870005-cba3-48c8-aad5-9b27985dec75"
-role = "builder"
-base = "f5cafd0bdcb630d44f12c46bd9bb6c6b77850bc3"
-branch = "claude/issue-1397-tightening-cases"
-scope = ["docs/gate.md", "docs/rules.md", "src/quality/architecture.py", "tests/test_architecture_loosening.py"]
-opened_commit = "8792042bd296950a23242c63af69e73946a5bf5f"
-whole_reason = "Two cases of one tightening table with their rule text and tests."
