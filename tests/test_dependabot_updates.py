@@ -105,7 +105,7 @@ def lines_to_copy(repo: Path) -> str:
     ],
 )
 def test_a_right_entry_is_clean_and_a_repository_that_pins_no_gate_or_install_action_is_not_judged(build_repo, files, extent):
-    """DEPENDABOT-1, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5: a right entry is no finding at extent 1; a local call, CodeQL's file alone or no call at all is no caller, so no file is no finding at extent 0, and a file there is not read."""
+    """DEPENDABOT-1, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5, DEPENDABOT-9, DEPENDABOT-10, DEPENDABOT-11: a right entry is no finding at extent 1; a local call, CodeQL's file alone or no call at all is no caller, so no file is no finding at extent 0, and a file there is not read."""
     repo = build_repo(files)
     assert (rows(repo), rule_verdict(repo, RULE).extent) == ([], extent)
 
@@ -162,7 +162,7 @@ HIDDEN_INSTALL_FIRST = (
     ],
 )
 def test_an_entry_that_does_not_move_quality_s_pins_every_day_in_one_group_is_one_missing_finding(build_repo, files, line):
-    """DEPENDABOT-1, DEPENDABOT-2, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5: each way the file or an entry falls short is one `missing` finding, at the entry's line where there is one."""
+    """DEPENDABOT-1, DEPENDABOT-2, DEPENDABOT-3, DEPENDABOT-4, DEPENDABOT-5, DEPENDABOT-9, DEPENDABOT-10, DEPENDABOT-11: each way the file or an entry falls short is one `missing` finding, at the entry's line where there is one."""
     assert rows(build_repo(files)) == [(DEPENDABOT, line, FindingEvent.MISSING)]
 
 
@@ -233,7 +233,7 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
     ],
 )
 def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_right(build_repo, judged_again, sections, fixed, says, does_not_say):
-    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks and says where they go: the schedule is replaced, the group goes in place of one of its name, another group that contains a quality name gets the exclude and the cooldown's exclude is added to, so the entry's other keys, a cooldown's days included, stay."""
+    """DEPENDABOT-6, DEPENDABOT-12, DEPENDABOT-13: the finding prints the lines for exactly what the entry lacks and says where they go: the schedule is replaced, the group goes in place of one of its name, another group that contains a quality name gets the exclude and the cooldown's exclude is added to, so the entry's other keys, a cooldown's days included, stay."""
     repo = build_repo(calls_with(entry(*sections)))
     (found,) = rule_findings(repo, RULE)
     assert isinstance(found.fix, Example)
@@ -243,7 +243,7 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
 
 
 def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_its_exclude_patterns_once_the_group_is_added(build_repo, findings_again):
-    """DEPENDABOT-4, DEPENDABOT-6: the finding for an entry with no group of quality prints the group only; with that group added, the patternless group that remains is reported in a second run, whose fix names it."""
+    """DEPENDABOT-4, DEPENDABOT-6, DEPENDABOT-9, DEPENDABOT-12: the finding for an entry with no group of quality prints the group only; with that group added, the patternless group that remains is reported in a second run, whose fix names it."""
     original = calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY))
     first = lines_to_copy(build_repo(original))
     assert "later" not in first

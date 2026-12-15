@@ -290,7 +290,7 @@ BREACHES = [
 
 @pytest.mark.parametrize(("changes", "fact"), BREACHES)
 def test_a_uv_entry_that_breaches_the_standard_is_one_finding_at_its_line(build_repo, changes, fact):
-    """SOURCE-13, SOURCE-14, SOURCE-15, SOURCE-16, SOURCE-17, SOURCE-18, SOURCE-19: each way an entry stops the fleet pins from moving is one `missing` finding at the entry's line, naming the standard."""
+    """SOURCE-13, SOURCE-14, SOURCE-15, SOURCE-16, SOURCE-17, SOURCE-18, SOURCE-19, SOURCE-22: each way an entry stops the fleet pins from moving is one `missing` finding at the entry's line, naming the standard."""
     (finding,) = entry_findings(tag_lock_repo(build_repo, dependabot(**changes)))
     assert (finding.line, finding.event) == (ENTRY_LINE, FindingEvent.MISSING)
     assert fact in finding.fact
