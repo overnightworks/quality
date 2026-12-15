@@ -5,12 +5,15 @@ line, or the pair."""
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from quality import output, repository
 from quality.checkout import DEPENDABOT_CONFIG, require_unchanged_tracked_files, tracked_files
-from quality.config import runs_sonar
-from quality.config_entries import CONFIG_PATH, ConfigError
+from quality.config import read_scan_settings
+from quality.config_allowances import SONAR_ALLOWANCE_HEADING, SonarAllowance
+from quality.config_entries import CONFIG_PATH, ConfigError, delete_entry_fix, entry_name, toml_string
 from quality.report import FIX_THEN_RERUN, PUSH_THE_FIX, CannotJudge, Instruction, Reason, config_refusal
 from quality.sonar import (
     EXIT_CLEAN,
@@ -67,20 +70,42 @@ PROPERTY_LINE_BREAK = re.compile(r"\r\n|\r|\n")
 PROPERTY_ESCAPES = {"t": "\t", "n": "\n", "r": "\r", "f": "\f"}
 
 
-def excluded_rules(dependabot_config_exists: bool) -> frozenset[str]:
-    """The rules the scan drops in every file; a rule's file path is no input."""
-    return frozenset({DEPENDABOT_EXCEPTION_RULE}) if dependabot_config_exists else frozenset()
+class Criterion(NamedTuple):
+    """One multi-criteria exclusion: the rule the scan drops in the files `path` matches."""
+
+    rule: str
+    path: str
 
 
-def scanner_exclusions(rules: frozenset[str]) -> str:
-    """The scan arguments that make the analysis itself drop `rules` in every file; empty for no rule."""
-    criteria = {f"{IGNORE_CRITERION_PREFIX}{number}": rule for number, rule in enumerate(sorted(rules), 1)}
-    if not criteria:
+def criteria(dependabot_config_exists: bool, allowances: tuple[SonarAllowance, ...]) -> tuple[Criterion, ...]:
+    """The scan's exclusions in the order that numbers them: the sorted `(rule, path)`."""
+    found = [Criterion(allowance.rule, allowance.path) for allowance in allowances]
+    if dependabot_config_exists:
+        found.append(Criterion(DEPENDABOT_EXCEPTION_RULE, ALL_FILES_PATTERN))
+    return tuple(sorted(found))
+
+
+def scanner_exclusions(excluded: tuple[Criterion, ...]) -> str:
+    """The scan arguments that make the analysis itself drop each criterion's rule in its files; empty for no criterion."""
+    numbered = {f"{IGNORE_CRITERION_PREFIX}{number}": criterion for number, criterion in enumerate(excluded, 1)}
+    if not numbered:
         return ""
-    arguments = [f"{IGNORE_CRITERIA_KEY}={','.join(criteria)}"]
-    for criterion, rule in criteria.items():
-        arguments += [f"{IGNORE_CRITERIA_KEY}.{criterion}.ruleKey={rule}", f"{IGNORE_CRITERIA_KEY}.{criterion}.resourceKey={ALL_FILES_PATTERN}"]
+    arguments = [f"{IGNORE_CRITERIA_KEY}={','.join(numbered)}"]
+    for name, criterion in numbered.items():
+        arguments += [f"{IGNORE_CRITERIA_KEY}.{name}.ruleKey={criterion.rule}", f"{IGNORE_CRITERIA_KEY}.{name}.resourceKey={criterion.path}"]
     return " ".join(f"-D{argument}" for argument in arguments)
+
+
+def require_live_allowances(root: Path, allowances: tuple[SonarAllowance, ...], today: date) -> None:
+    """An entry of a file no commit tracks, or past its `until`, would silently drop a criterion, so it refuses the run."""
+    tracked = set(tracked_files(root))
+    for allowance in allowances:
+        name = f"{CONFIG_PATH} {entry_name(SONAR_ALLOWANCE_HEADING, allowance.position)}"
+        if allowance.path not in tracked:
+            raise CannotJudge(f"{name} names path = {toml_string(allowance.path)}, which is not a tracked file", (Instruction(delete_entry_fix(SONAR_ALLOWANCE_HEADING)),))
+        if allowance.ran_out(today):
+            fix = f"move its until to a later date with the operator's ruling in its item and date, or {delete_entry_fix(SONAR_ALLOWANCE_HEADING)}"
+            raise CannotJudge(f"{name} allows {allowance.rule} in {allowance.path} only until {allowance.until.isoformat()}", (Instruction(fix),))
 
 
 def check_properties(root: Path, environment: Mapping[str, str]) -> None:
@@ -218,24 +243,35 @@ def _judged_properties(environment: Mapping[str, str]) -> JudgedProperties:
     root = Path(".")
     try:
         require_unchanged_tracked_files(root, ADD_ONLY_STEP)
-        if not runs_sonar(root):
+        scan = read_scan_settings(root)
+        if not scan.runs:
             refuse_scan_wiring(environment)
             off = output.Row(output.Glyph.NOTE, "sonar", SonarEvent.OFF, f"{CONFIG_PATH} sets [gate] sonar = false")
             return JudgedProperties((off,), (output.SONAR_OUTPUT, output.SONAR_OFF), ("off", "nothing reaches SonarCloud"))
         check_properties(root, environment)
-        excluded = excluded_rules(repository.is_on_disk(root, DEPENDABOT_CONFIG))
+        bot_config_exists = repository.is_on_disk(root, DEPENDABOT_CONFIG)
         run = Run.of(environment)
         if run.kind is RunKind.UNSERVED:
             return JudgedProperties((unserved_row(run),), (output.SONAR_OUTPUT, output.SONAR_OFF), (SonarEvent.UNSERVED,))
+        require_live_allowances(root, scan.allowances, datetime.now(UTC).date())
     except ConfigError as error:
         raise config_refusal(error, PUSH_THE_FIX) from error
     except repository.RepositoryFileError as error:
         raise CannotJudge(str(error)) from error
-    rows = [output.Row(output.Glyph.CLEAN, "properties", SonarEvent.CLEAN, PROPERTIES_FILE)]
-    if excluded:
-        dropped = f"{', '.join(sorted(excluded))}{output.SEPARATOR}{DEPENDABOT_CONFIG} exists"
-        rows.append(output.Row(output.Glyph.NOTE, "scan", SonarEvent.EXCLUDES, dropped))
-    return JudgedProperties(tuple(rows), (output.SCANNER_ARGUMENTS_OUTPUT, scanner_exclusions(excluded)), ("clean",))
+    rows = [output.Row(output.Glyph.CLEAN, "properties", SonarEvent.CLEAN, PROPERTIES_FILE), *_exclusion_rows(bot_config_exists, scan.allowances)]
+    exclusions = scanner_exclusions(criteria(bot_config_exists, scan.allowances))
+    return JudgedProperties(tuple(rows), (output.SCANNER_ARGUMENTS_OUTPUT, exclusions), ("clean",))
+
+
+def _exclusion_rows(bot_config_exists: bool, allowances: tuple[SonarAllowance, ...]) -> list[output.Row]:
+    """The Dependabot row, then one row per entry in the order of the criteria."""
+    dropped = [f"{DEPENDABOT_EXCEPTION_RULE}{output.SEPARATOR}{DEPENDABOT_CONFIG} exists"] if bot_config_exists else []
+    by_criterion = {Criterion(allowance.rule, allowance.path): allowance for allowance in allowances}
+    dropped += [
+        f"{allowance.rule} in {allowance.path}{output.SEPARATOR}{allowance.item} of {allowance.date.isoformat()}"
+        for allowance in (by_criterion[criterion] for criterion in criteria(False, allowances))
+    ]
+    return [output.Row(output.Glyph.NOTE, "scan", SonarEvent.EXCLUDES, text) for text in dropped]
 
 
 def refuse_scan_wiring(environment: Mapping[str, str]) -> None:

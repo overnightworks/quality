@@ -24,7 +24,7 @@ from quality.config import (
     read_document,
     read_gate_settings,
 )
-from quality.config_allowances import ConfigSide, DeadTable, LayoutAllowance
+from quality.config_allowances import ConfigSide, DeadTable, LayoutAllowance, SonarAllowance
 from quality.config_entries import CONFIG_PATH, ConfigError
 from quality.report import printable
 from quality.rules import Rule
@@ -37,6 +37,7 @@ from tests.support.config_refusals import (
     HASH,
     ITEM_NEED,
     KNOWN_KEYS,
+    SONAR_ALLOW,
     Refusal,
     all_refusals,
     secret_entry,
@@ -50,7 +51,7 @@ load_head_settings = functools.partial(load_gate_settings, side=ConfigSide.HEAD)
 TABLE_READERS = {
     "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
     "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
-    "marker": ConfigDocument.marker, "dead": ConfigDocument.dead, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
+    "marker": ConfigDocument.marker, "sonar": ConfigDocument.sonar, "dead": ConfigDocument.dead, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
 }
 
 
@@ -649,7 +650,7 @@ REFUSALS = all_refusals()
     ids=[f"{refusal.id} ({loader})" for refusal in REFUSALS for loader in refusal.loaders],
 )
 def test_a_config_refusal_carries_its_whole_fact_and_its_example_apart(refusal, loader, tmp_path):
-    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5, DEAD-22, DEAD-24, DEAD-30, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
+    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, MARKERALLOW-1, MARKERALLOW-2, MARKERALLOW-3, MARKERALLOW-4, MARKERALLOW-5, SONAR-132, SONAR-133, SONAR-142, DEAD-22, DEAD-24, DEAD-30, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
     unmet need as the fact, without a Python repr, and carries the example the table owns as TOML lines, or none."""
     error = refused_by(refusal, loader, tmp_path)
     assert (error.fact, error.example) == (refusal.fact, refusal.example)
@@ -662,7 +663,7 @@ def test_the_refusals_use_every_example_and_every_refusal_without_one():
         config.LOOSENED_EXAMPLE, config_allowances.PROGRAM_OWNER_EXAMPLE,
         config.ADVISORY_ALLOWANCE_EXAMPLE, config_allowances.ROOT_ALLOWANCE_EXAMPLE, config_allowances.LAYOUT_ALLOWANCE_EXAMPLE,
         config_allowances.PYTHON_ALLOWANCE_EXAMPLE, config_allowances.COMPOSE_ALLOWANCE_EXAMPLE, config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE,
-        config_allowances.MARKER_ALLOWANCE_EXAMPLE, config_allowances.DEAD_ALLOWANCE_EXAMPLE, config_allowances.DEAD_LIBRARY_EXAMPLE,
+        config_allowances.MARKER_ALLOWANCE_EXAMPLE, config_allowances.SONAR_ALLOWANCE_EXAMPLE, config_allowances.DEAD_ALLOWANCE_EXAMPLE, config_allowances.DEAD_LIBRARY_EXAMPLE,
         config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE,
     }
 
@@ -798,3 +799,22 @@ def test_a_languages_entry_that_is_no_table_is_refused():
     """RENDER-3."""
     with pytest.raises(ConfigError, match=r"\[languages\] as a value, not a table"):
         read_tables('languages = "x"\n')
+
+
+UNTIL = datetime.date(2999, 12, 31)
+
+
+@pytest.mark.parametrize("side", [ConfigSide.HEAD, ConfigSide.BASE], ids=["head", "base"])
+def test_a_full_sonar_allowance_is_read_back_on_either_side(side):
+    """SONAR-131, SONAR-132: an entry with exactly its six keys is read whole, on the base side too."""
+    text = GATE_WITH_CHECKS + SONAR_ALLOW.entry()
+    expected = SonarAllowance(1, "src/a.py", "python:S4790", UNTIL, "#1", datetime.date(2026, 11, 11), "ruled")
+    assert load_gate_settings(text, side=side).sonar_allowances == (expected,)
+
+
+def test_two_sonar_allowances_of_one_rule_in_two_paths_are_both_read():
+    """SONAR-131: one entry stands per path and rule, so a rule may stand in two files."""
+    text = GATE_WITH_CHECKS + SONAR_ALLOW.entry(path="src/a.py") + SONAR_ALLOW.entry(path="src/b.py")
+    assert [(entry.path, entry.rule) for entry in load_head_settings(text).sonar_allowances] == [
+        ("src/a.py", "python:S4790"), ("src/b.py", "python:S4790"),
+    ]
