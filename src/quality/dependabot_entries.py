@@ -19,6 +19,7 @@ EVERY_DAY_FIELDS = ("*", "*", "*")
 CRONJOB = " ".join(("0", "5", *EVERY_DAY_FIELDS))
 VERSION_UPDATES = "version-updates"
 INDENT = "  "
+DEFAULT_COOLDOWN_DAYS = 3
 
 
 class Gap(NamedTuple):
@@ -45,11 +46,19 @@ def group_gap(fact: str, group_name: str, pattern: str) -> Gap:
     )
 
 
-def cooldown_gap(dependencies: str) -> Gap:
+def cooldown_gap(dependencies: str, has_cooldown: bool) -> Gap:
+    """What an entry lacks when a cooldown holds `dependencies`: their exclude, or, where it has no cooldown, the cooldown Dependabot applies by default."""
+    exclude = (f"{INDENT}exclude:", f'{INDENT * 2}- "{dependencies}"')
+    if has_cooldown:
+        return Gap(
+            f"holds {dependencies} in a cooldown",
+            f'add "{dependencies}" to the exclude list of its cooldown, which keeps its other settings, or add the exclude list where it has none',
+            ("cooldown:", *exclude),
+        )
     return Gap(
-        f"holds {dependencies} in a cooldown",
-        f'add "{dependencies}" to the exclude list of its cooldown, which keeps its other settings, or add the exclude list where it has none',
-        ("cooldown:", f"{INDENT}exclude:", f'{INDENT * 2}- "{dependencies}"'),
+        f"has no cooldown, so Dependabot holds {dependencies} in its default of {DEFAULT_COOLDOWN_DAYS} days",
+        f'add a cooldown with default-days and the exclude of "{dependencies}"',
+        ("cooldown:", f"{INDENT}default-days: {DEFAULT_COOLDOWN_DAYS}", *exclude),
     )
 
 
@@ -112,11 +121,16 @@ def groups(document: workflow_document.Document, name: str, entry: dict[str, Nod
     return [_group(document, name, node) for node in nodes.values()]
 
 
-def in_cooldown(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...]) -> bool:
-    """Whether a cooldown holds a dependency: its `include` takes the name, or has none, and its `exclude` does not."""
+def cooldown_finding(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...], pattern: str) -> Gap | None:
+    """The gap of an entry whose cooldown holds a dependency, None when none does; an entry with no cooldown is held by Dependabot's default, so its gap adds the cooldown."""
     cooldown = workflow_document.guarded(name, document, entry.get("cooldown"))
     if cooldown is None:
-        return False
+        return cooldown_gap(pattern, has_cooldown=False)
+    return cooldown_gap(pattern, has_cooldown=True) if _cooldown_holds(document, name, cooldown, dependencies) else None
+
+
+def _cooldown_holds(document: workflow_document.Document, name: str, cooldown: Node, dependencies: tuple[str, ...]) -> bool:
+    """Whether a cooldown holds a dependency: its `include` takes the name, or has none, and its `exclude` does not."""
     settings = workflow_document.mapping_values(cooldown)
     included = settings.get("include")
     included_patterns = None if included is None else texts(document, name, included)

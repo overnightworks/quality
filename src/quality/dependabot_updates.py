@@ -20,8 +20,7 @@ DEPENDENCY_NAMES = tuple(
     f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH, gate_calls.CODEQL_PATH)
 )
 NOT_GROUPED = dependabot_entries.group_gap(f"has no one group of {DEPENDENCIES}", "quality", DEPENDENCIES)
-IN_COOLDOWN = dependabot_entries.cooldown_gap(DEPENDENCIES)
-ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, NOT_GROUPED))
+ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, NOT_GROUPED, dependabot_entries.cooldown_gap(DEPENDENCIES, False)))
 
 
 def _in_one_group(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
@@ -35,12 +34,13 @@ def _in_one_group(document: workflow_document.Document, name: str, entry: dict[s
 
 
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
+    cooldown = dependabot_entries.cooldown_finding(document, name, entry, DEPENDENCY_NAMES, DEPENDENCIES)
     return [
         gap
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, name, entry)),
             (NOT_GROUPED, not _in_one_group(document, name, entry)),
-            (IN_COOLDOWN, dependabot_entries.in_cooldown(document, name, entry, DEPENDENCY_NAMES)),
+            (cooldown, cooldown is not None),
         )
         if lacking
     ]

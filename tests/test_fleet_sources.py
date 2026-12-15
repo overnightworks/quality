@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from textwrap import indent
 
@@ -239,6 +240,7 @@ BREACHES = [
     pytest.param({"schedule": "schedule:\n  interval: weekly\n"}, "does not update every day of the week", id="weekly"),
     pytest.param({"schedule": 'schedule:\n  interval: cron\n  cronjob: "0 5 * * 1"\n'}, "does not update every day of the week", id="a cron on one weekday"),
     pytest.param({"cooldown": "cooldown:\n  default-days: 7\n"}, "in a cooldown", id="no cooldown exclusion of the fleet names"),
+    pytest.param({"cooldown": None}, "no cooldown", id="no cooldown, which Dependabot gives a default that holds every name"),
     pytest.param({"groups": None}, "no first group", id="no group"),
     pytest.param(
         {"groups": 'groups:\n  tools:\n    patterns:\n      - "pytest*"\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'},
@@ -332,6 +334,7 @@ def test_a_lock_with_a_tag_and_no_dependabot_file_is_one_finding_with_the_whole_
     assert (finding.line, finding.event, "no tracked" in finding.fact) == (None, FindingEvent.MISSING, True)
     _, lines = fix_label_and_lines(finding)
     assert lines[:3] == ("version: 2", "updates:", "  - package-ecosystem: uv")
+    assert re.search(r"cooldown:\n\s+default-days: 3\n\s+exclude:\n", "\n".join(lines) + "\n")
 
 
 @pytest.mark.parametrize(
@@ -349,6 +352,7 @@ def test_a_lock_no_uv_entry_covers_is_one_finding_with_the_entry_to_add(build_re
     label, lines = fix_label_and_lines(finding)
     assert "Depending on a fleet package" in label
     assert f"  directory: {covers}" in lines
+    assert re.search(r"cooldown:\n\s+default-days: 3\n\s+exclude:\n", "\n".join(lines) + "\n")
 
 
 def test_a_nested_lock_a_directory_does_not_cover_is_a_finding_while_the_root_lock_is_covered(build_repo):

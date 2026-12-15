@@ -245,7 +245,7 @@ updates:
           - "overnightworks/quality*"
 ```
 
-The `cooldown` block is the caller's own choice for its other actions; without one nothing is excluded. A caller whose group holds every action (`patterns: ["*"]`) is grouped too.
+The `cooldown` block is required, since an entry without one gets Dependabot's 3-day default cooldown for every dependency; its days are the caller's own choice for its other actions. A caller whose group holds every action (`patterns: ["*"]`) is grouped too.
 
 ### Declared loosenings
 
