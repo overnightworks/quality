@@ -74,7 +74,7 @@ def _import_reaches(
 ) -> Iterable[_Reach]:
     for statement in statements:
         if isinstance(statement, python_imports.FromImport):
-            for _, _, target, line in python_imports.from_targets(statement, package):
+            for _, target, line in python_imports.from_targets(statement, package):
                 if reach := _reach_of(modules, target):
                     yield _Reach(line, reach[1], reach[0])
 

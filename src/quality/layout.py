@@ -1,7 +1,7 @@
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import PurePosixPath
@@ -676,15 +676,6 @@ def _import_findings(path: str, content: bytes, targets: ImportTargets) -> list[
     return [_imports_a_test_module(path, statement.line, list(statement.targets)) for statement in module_imports(path, content, targets) if statement.targets]
 
 
-def _imported_names(statement: python_imports.Statement) -> list[str]:
-    """The names a statement imports as it spells them, without the dots of a relative one: a from-import names its
-    module and each imported name."""
-    if isinstance(statement, python_imports.Import):
-        return list(statement.names)
-    module = statement.module
-    return ([module] if module else []) + [f"{module}.{name}" if module else name for name in statement.names if name != "*"]
-
-
 def _level(statement: python_imports.Statement) -> int:
     return 0 if isinstance(statement, python_imports.Import) else statement.level
 
@@ -692,15 +683,23 @@ def _level(statement: python_imports.Statement) -> int:
 @dataclass(frozen=True)
 class ModuleImport:
     """One import statement of a module: its line, the absolute dotted names it imports (none for a relative one) and
-    each name, spelled as written, that names a tracked module of the `ImportTargets`, with the paths it names."""
+    each name, spelled as written, that names a tracked module of the `ImportTargets`, with the paths it names. `bound` pairs
+    each local name the statement binds with the spelled name it imports; `module` is the spelled module of a from-import."""
 
     line: int
     names: tuple[str, ...]
     targets: Mapping[str, frozenset[str]]
+    bound: tuple[tuple[str, str], ...]
+    module: str
 
     @property
     def modules(self) -> frozenset[str]:
         return frozenset().union(*self.targets.values())
+
+    def narrowed(self, local_names: Collection[str]) -> ModuleImport:
+        """The statement as if it imported only the given local names, and always the module a from-import names."""
+        kept = {name for local, name in self.bound if local in local_names} | {self.module}
+        return ModuleImport(self.line, tuple(name for name in self.names if name in kept), {name: paths for name, paths in self.targets.items() if name in kept}, self.bound, self.module)
 
 
 def module_imports(path: str, content: bytes, targets: ImportTargets) -> list[ModuleImport]:
@@ -712,9 +711,12 @@ def module_imports(path: str, content: bytes, targets: ImportTargets) -> list[Mo
     folder = PurePosixPath(path).parent
     imports = []
     for statement in statements:
-        level, names = _level(statement), _imported_names(statement)
-        named = {"." * level + name: (targets.relative(folder, level, name) if level else targets.absolute(name)) for name in names}
-        imports.append(ModuleImport(statement.line, () if level else tuple(names), {name: paths for name, paths in named.items() if paths}))
+        level = _level(statement)
+        bound = tuple(python_imports.bound_names(statement))
+        module = "." * level + statement.module if isinstance(statement, python_imports.FromImport) and statement.module else ""
+        names = ([module] if module else []) + [name for _, name in bound]
+        named = {name: (targets.relative(folder, level, name.lstrip(".")) if level else targets.absolute(name)) for name in names}
+        imports.append(ModuleImport(statement.line, () if level else tuple(names), {name: paths for name, paths in named.items() if paths}, bound, module))
     return imports
 
 

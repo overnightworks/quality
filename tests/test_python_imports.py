@@ -26,3 +26,19 @@ def test_a_parenthesised_from_import_records_the_line_of_each_name():
 def test_the_statements_of_a_parsed_tree_include_those_inside_a_function():
     tree = python_imports.parsed("m.py", b"import a\n\ndef f():\n    from b import c\n")
     assert python_imports.tree_statements(tree) == [Import(1, ("a",), (None,)), FromImport(4, 0, "b", ("c",), (None,), (4,))]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("import a.b as m, c.d", [("m", "a.b"), ("c", "c.d")]),
+        ("from p import x as y, z", [("y", "p.x"), ("z", "p.z")]),
+        ("from .p import x", [("x", ".p.x")]),
+        ("from .. import x as y", [("y", "..x")]),
+        ("from p import *", []),
+    ],
+    ids=["import binds its alias or top package", "from-import binds its alias or name", "relative from-import keeps its dots", "relative from-import without a module", "star import binds nothing"],
+)
+def test_a_statement_binds_each_local_name_to_the_name_it_imports_as_written(source, expected):
+    [statement] = python_imports.import_statements("m.py", source.encode())
+    assert python_imports.bound_names(statement) == expected
