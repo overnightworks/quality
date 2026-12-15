@@ -1,0 +1,8 @@
+claim_id = "fa4c97b346844215ac8de08be8049f17"
+agent = "Claude bc870005-cba3-48c8-aad5-9b27985dec75"
+role = "builder"
+base = "f5cafd0bdcb630d44f12c46bd9bb6c6b77850bc3"
+branch = "claude/issue-1396-dependabot-group-specificity"
+scope = ["docs/gate.md", "docs/output.md", "docs/release.md", "docs/rules.md", "src/quality/dependabot_entries.py", "src/quality/dependabot_updates.py", "src/quality/fleet_sources.py", "tests/test_dependabot_updates.py", "tests/test_fleet_sources.py"]
+opened_commit = "2c5c4aa96e3b43ba54e5f16215261ffba0edf35c"
+whole_reason = "One premise (how Dependabot assigns a group) read by two rules through one shared helper, with their gap wording, docs and the caller example."
