@@ -803,6 +803,12 @@ FIXTURE_ROWS = [
         STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
         id="a clean import before an adapter import on one line of a fixture body reaches the adapter",
     ),
+    pytest.param(
+        {CONFTEST: "import contextlib\n" + FIXTURE_IMPORT + "with contextlib.suppress(ImportError):\n    from shop.core import config\n    import shop.adapters.db as db\n\n\n"
+         "@pytest.fixture\ndef store() -> config:\n    return 1\n"},
+        STORE_TEST, CLEAN_TEST, [], [],
+        id="a fixture annotated with one import of a with block is no use of a sibling import of that block",
+    ),
 ]
 
 

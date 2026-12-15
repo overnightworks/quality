@@ -3,6 +3,7 @@ which import statements of its defining file each definition depends on. No repo
 imported, so a fixture only a run adds is not seen."""
 
 import ast
+import copy
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -385,8 +386,8 @@ def _fixture_options(function: Function) -> tuple[str, bool] | None:
 
 
 def _bindings(body: list[ast.stmt]) -> dict[str, list[ast.stmt]]:
-    """Each name the module scope binds, with the statements that bind it: one under an `if` or `try` is its own statement, so
-    that a fixture naming one import of a `TYPE_CHECKING` block depends on that import and on no other of the block."""
+    """Each name the module scope binds, with the statements that bind it: one under a block is its own statement, so that a
+    fixture naming one import of a `TYPE_CHECKING` block depends on that import and on no other of the block."""
     bindings: dict[str, list[ast.stmt]] = {}
     for statement in _plain_statements(body):
         for name in {name for node in scope_nodes([statement]) for name in bound_names(node)}:
@@ -395,17 +396,43 @@ def _bindings(body: list[ast.stmt]) -> dict[str, list[ast.stmt]]:
 
 
 def _plain_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
-    """The statements of a body, those of an `if` or `try` block in place of the block; walks without recursion."""
+    """The statements of a body, those a block holds in place of the block, which a `with`, `for` or `match` keeps as its header
+    that binds its targets and captures; walks without recursion."""
     pending = list(reversed(body))
     while pending:
         statement = pending.pop()
-        if isinstance(statement, ast.If):
-            pending.extend(reversed([*statement.body, *statement.orelse]))
-        elif isinstance(statement, ast.Try | ast.TryStar):
-            blocks = [statement.body, *(handler.body for handler in statement.handlers), statement.orelse, statement.finalbody]
-            pending.extend(reversed([inner for block in blocks for inner in block]))
-        else:
+        blocks = _blocks(statement)
+        if blocks is None:
             yield statement
+            continue
+        if isinstance(statement, ast.With | ast.AsyncWith | ast.For | ast.AsyncFor | ast.Match):
+            yield _header(statement)
+        pending.extend(reversed([inner for block in blocks for inner in block]))
+
+
+def _blocks(statement: ast.stmt) -> list[list[ast.stmt]] | None:
+    """The statement lists a block statement holds; None for a statement that is no block."""
+    if isinstance(statement, ast.If | ast.For | ast.AsyncFor | ast.While):
+        return [statement.body, statement.orelse]
+    if isinstance(statement, ast.With | ast.AsyncWith):
+        return [statement.body]
+    if isinstance(statement, ast.Try | ast.TryStar):
+        return [statement.body, *(handler.body for handler in statement.handlers), statement.orelse, statement.finalbody]
+    if isinstance(statement, ast.Match):
+        return [case.body for case in statement.cases]
+    return None
+
+
+def _header(statement: ast.With | ast.AsyncWith | ast.For | ast.AsyncFor | ast.Match) -> ast.stmt:
+    """A copy of the block without the statements it holds: what it evaluates and the names it binds itself."""
+    header = copy.copy(statement)
+    if isinstance(header, ast.Match):
+        header.cases = [ast.match_case(pattern=case.pattern, guard=case.guard, body=[]) for case in header.cases]
+    else:
+        header.body = []
+        if not isinstance(header, ast.With | ast.AsyncWith):
+            header.orelse = []
+    return header
 
 
 def _closure(bindings: dict[str, list[ast.stmt]], start: ast.stmt) -> list[ast.stmt]:

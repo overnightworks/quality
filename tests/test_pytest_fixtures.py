@@ -396,6 +396,34 @@ IMPORT_LINES = [
         (1, 4, 6), id="each import a name is bound by under a try and its handler",
     ),
     pytest.param(
+        "import pytest\n\nwith suppress(ImportError):\n    from shop import config\n    import shop.adapters.db as db\n\n\n@pytest.fixture\ndef store() -> config: ...\n",
+        (1, 4), id="only the import of a with block that the annotation names",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as adapters\n\nwith adapters.connect() as db:\n    import shop.core\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 2), id="the header of a with block that binds a name the body names, not the imports it holds",
+    ),
+    pytest.param(
+        "import pytest\n\nfor item in range(3):\n    import shop.core as core\n    import shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    return core\n",
+        (1, 4), id="only the import of a for block that the body names, not its sibling import",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as adapters\n\nfor db in adapters.rows():\n    import shop.core\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 2), id="the header of a for block that binds a name the body names, not the imports it holds",
+    ),
+    pytest.param(
+        "import pytest\n\nwhile True:\n    import shop.core as core\n    import shop.adapters.db as db\n    break\n\n\n@pytest.fixture\ndef store():\n    return core\n",
+        (1, 4), id="only the import of a while block that the body names, not its sibling import",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.adapters.db as adapters\n\nmatch adapters.rows():\n    case [db]:\n        import shop.core\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 2), id="the header of a match block that binds a name the body names, not the imports it holds",
+    ),
+    pytest.param(
+        "import pytest\n\nmatch 1:\n    case 1:\n        import shop.core as core\n    case _:\n        import shop.adapters.db as db\n\n\n@pytest.fixture\ndef store():\n    return core\n",
+        (1, 5), id="only the import of a match case that the body names, not the import of another case",
+    ),
+    pytest.param(
         "import pytest\nimport shop.adapters.db\n\n\ndef unrelated():\n    return shop.adapters.db\n\n\n@pytest.fixture\ndef store(): ...\n",
         (1,), id="an import only an unrelated function names",
     ),
