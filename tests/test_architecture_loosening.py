@@ -159,6 +159,64 @@ def test_the_contract_diff_names_each_loosening_on_its_own_line(base, head, expe
     assert loosened(base, head) == expected
 
 
+def toml_sides(base: dict, head: dict) -> tuple[dict[str, str], dict[str, str]]:
+    return {"pyproject.toml": contracts_toml(one(base))}, {"pyproject.toml": contracts_toml(one(head))}
+
+
+def protecting(*importers: str) -> dict:
+    return {**PROTECTING, "allowed_importers": list(importers)}
+
+
+def forbidding(**options) -> dict:
+    return {**FORBIDDEN, **options}
+
+
+INDEPENDENT = {"type": "independence", "modules": ["shop.web", "shop.api"]}
+
+
+@pytest.mark.parametrize(
+    ("base", "head", "expected"),
+    [
+        (protecting("shop.api", "shop.web"), protecting("shop.api"), []),
+        (protecting("shop.api", "shop.web"), protecting(), []),
+        (protecting("shop.api"), protecting("shop.api", "shop.web"), [GUARDED_CHANGES + "allowed_importers"]),
+        (protecting("shop.api", "shop.web"), protecting("shop.api", "shop.cli"), [GUARDED_CHANGES + "allowed_importers"]),
+        (protecting("shop.api", "shop.web"),
+         {**protecting("shop.api"), "protected_modules": ["shop.db", "shop.web"]}, [GUARDED_CHANGES + "protected_modules"]),
+        (forbidding(source_modules=["shop.db", "shop.db.query"]), forbidding(), []),
+        (forbidding(source_modules=["shop.db.query"], as_packages=True), forbidding(as_packages=True), []),
+        (forbidding(forbidden_modules=["shop.web", "shop.web.page.form"]), forbidding(), []),
+        ({**INDEPENDENT, "modules": ["shop.web", "shop.web.page", "shop.api"]}, INDEPENDENT, []),
+        (forbidding(source_modules=["shop.db.query"], as_packages=False),
+         forbidding(as_packages=False), [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.db.query"], as_packages=False),
+         forbidding(source_modules=["shop.db.query"], as_packages=False), []),
+        (forbidding(source_modules=["shop.db.query"]), forbidding(as_packages=False),
+         [GUARDED_CHANGES + "as_packages", GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.db.query"], as_packages=False), forbidding(),
+         [GUARDED_CHANGES + "as_packages", GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.db.query"]), forbidding(source_modules=["shop.api"]),
+         [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.dbx"]), forbidding(), [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.db.*"]), forbidding(), [GUARDED_CHANGES + "source_modules"]),
+    ],
+    ids=[
+        "an importer dropped from allowed_importers", "every importer dropped", "an importer added",
+        "an importer replaced", "an importer dropped and a protected module added",
+        "a source module its listed package covers", "a source module covered under as_packages = true",
+        "a forbidden module its listed package covers", "an independent module its listed package covers",
+        "a covered source module under as_packages = false", "as_packages = false kept at both sides, nothing dropped",
+        "as_packages switched off with a covered module dropped", "as_packages switched on with a covered module dropped",
+        "a source module no listed package covers", "a sibling name is no ancestor package",
+        "a dropped wildcard is never covered",
+    ],
+)
+def test_a_shrunk_importer_list_and_an_entry_its_listed_package_covers_are_no_loosening(base, head, expected):
+    """LOOSE-25, LOOSE-38, LOOSE-39, LOOSE-40, LOOSE-10: allowed_importers that only keeps base names, and a dropped expression a
+    head expression names the ancestor package of while as_packages holds at both sides, forbid no less."""
+    assert loosened(*toml_sides(base, head)) == expected
+
+
 @pytest.mark.parametrize(
     ("files", "message"),
     [
