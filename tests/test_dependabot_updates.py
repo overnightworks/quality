@@ -19,7 +19,7 @@ from tests.support.check import (
     rule_verdict,
 )
 from tests.support.git_repositories import make_repo
-from tests.support.workflow_calls import COMMIT, EVERY_DAY, GROUPED, PINNED_GATE, entry
+from tests.support.workflow_calls import COMMIT, EVERY_DAY, EXCLUDING_QUALITY, GROUPED, PINNED_GATE, entry
 
 pytestmark = pytest.mark.integration
 
@@ -57,9 +57,6 @@ def covered(*patterns: str, **keys: str) -> str:
 
 def cooldown(*settings: str) -> str:
     return "cooldown:\n" + "".join(f"  {setting}\n" for setting in settings)
-
-
-EXCLUDING_QUALITY = cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality*"')
 
 
 def clean_entry(*extra: str) -> str:
