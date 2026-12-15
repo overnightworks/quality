@@ -95,11 +95,19 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
             if id(scope) in testing:
                 for name, line in _module_wide_requests(layers, marked).items():
                     named[name] = _earliest(named.get(name), line)
-            for name in sorted(named.keys() - replaced):
-                found = _resolve(layers, name, 0)
-                if found is not None and (fixtures := _needed(layers, len(scope.classes) + 1, found, replaced, chosen)):
-                    usages[fixtures] = _earliest(usages.get(fixtures), named[name])
+            for fixtures, line in _needed_by_name(layers, len(scope.classes) + 1, named, replaced, chosen):
+                usages[fixtures] = _earliest(usages.get(fixtures), line)
     return [Usage(line, fixtures) for fixtures, line in usages.items()]
+
+
+def _needed_by_name(
+    layers: Sequence[dict[str, Fixture]], owned: int, named: dict[str, int | None], replaced: frozenset[str], chosen: frozenset[str]
+) -> Iterator[tuple[tuple[Fixture, ...], int | None]]:
+    """The fixtures each name of `named` that resolves from the layers needs, with the line that names it, in name order."""
+    for name in sorted(named.keys() - replaced):
+        found = _resolve(layers, name, 0)
+        if found is not None and (fixtures := _needed(layers, owned, found, replaced, chosen)):
+            yield fixtures, named[name]
 
 
 class _Scope(NamedTuple):
