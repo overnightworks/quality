@@ -322,7 +322,7 @@ def measure_adapter_imports(
     allowances: Sequence[LayoutAllowance],
 ) -> Measure:
     """One finding per import statement of a core test that is red, itself or through a support module it imports, and per
-    fixture it uses whose reach is red, at the line where it names the fixture and with no line for an autouse fixture,
+    line at which it names fixtures whose reach is red, and one without a line for its red autouse fixtures,
     unless the module's `pytestmark` holds the `imports_adapter` mark its project registers; that exempts the module, which
     counts toward its directory. A mark on a module the rule would not report is an `unused` finding at its `pytestmark`
     line. One finding per other test module that reaches an adapter without the registered `integration` mark in its

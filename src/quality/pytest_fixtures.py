@@ -107,10 +107,11 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
 
 
 def _needed_by_group(
-    layers: Sequence[dict[str, Fixture]], owned: int, requests: Mapping[frozenset[str], dict[str, int | None]], wide: Mapping[str, int | None], chosen: frozenset[str]
+    layers: Sequence[dict[str, Fixture]], owned: int, requests: Mapping[frozenset[str], Mapping[str, int]], wide: Mapping[str, int | None], chosen: frozenset[str]
 ) -> Iterator[tuple[tuple[Fixture, ...], int | None]]:
     """The fixtures each group of replaced names of `requests` needs, with the names every test of the scope uses (`wide`) added to each."""
-    for replaced, named in requests.items():
+    for replaced, asked in requests.items():
+        named: dict[str, int | None] = {**asked}
         for name, line in wide.items():
             named[name] = _earliest(named.get(name), line)
         yield from _needed_by_name(layers, owned, named, replaced, chosen)
