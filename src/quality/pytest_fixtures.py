@@ -3,7 +3,7 @@ which import statements of its defining file each definition depends on. No repo
 imported, so a fixture only a run adds is not seen."""
 
 import ast
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import NamedTuple
@@ -314,15 +314,15 @@ def _held(tests: Sequence[tuple[Function, Around]], collected: Mapping[int, froz
     return held
 
 
-def _owners(within: Around, collected: Mapping[int, frozenset[str]], held: Mapping[ast.AST, set[frozenset[str]]]) -> Collection[frozenset[str]] | None:
+def _owners(within: Around, collected: Mapping[int, frozenset[str]], held: Mapping[ast.AST, set[frozenset[str]]]) -> set[frozenset[str]] | None:
     """The groups of replaced names a call inside `within` belongs to: none inside a fixture, that of its test inside a collected test,
     those of the tests a class holds inside the nearest class that holds some, and None, every group, elsewhere."""
     functions = [enclosing for enclosing in within if isinstance(enclosing, ast.FunctionDef | ast.AsyncFunctionDef)]
     if any(_is_fixture(function) for function in functions):
-        return ()
+        return set()
     test = next((function for function in functions if id(function) in collected), None)
     if test is not None:
-        return (collected[id(test)],)
+        return {collected[id(test)]}
     return next((held[holder] for holder in reversed(within) if holder in held), None)
 
 
