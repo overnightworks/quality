@@ -33,6 +33,7 @@ from quality.sonar import (
 # of an unchanged file and a repository that leaves `.github` out of `sonar.sources` do not do. The gate applies
 # the same test everywhere, through the scan's arguments.
 DEPENDABOT_EXCEPTION_RULE = "docker:S8431"
+
 ASYNC_PORT_EXCEPTION_RULE = "python:S7503"
 IGNORE_CRITERIA_KEY = "sonar.issue.ignore.multicriteria"
 IGNORE_CRITERION_PREFIX = "e"
@@ -105,10 +106,8 @@ def criteria(exclusions: tuple[AllFilesExclusion, ...], allowances: tuple[SonarA
 
 
 def scanner_exclusions(excluded: tuple[Criterion, ...]) -> str:
-    """The scan arguments that make the analysis itself drop each criterion's rule in its files; empty for no criterion."""
+    """The scan arguments that make the analysis itself drop each criterion's rule in its files."""
     numbered = {f"{IGNORE_CRITERION_PREFIX}{number}": criterion for number, criterion in enumerate(excluded, 1)}
-    if not numbered:
-        return ""
     arguments = [f"{IGNORE_CRITERIA_KEY}={','.join(numbered)}"]
     for name, criterion in numbered.items():
         arguments += [f"{IGNORE_CRITERIA_KEY}.{name}.ruleKey={criterion.rule}", f"{IGNORE_CRITERIA_KEY}.{name}.resourceKey={criterion.path}"]

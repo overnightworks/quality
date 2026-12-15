@@ -160,7 +160,7 @@ ASYNC_ROW = "  · scan          excludes       python:S7503 · an awaited port's
     ],
 )
 def test_clean_properties_print_their_row_and_the_closing_line(capsys, properties_checkout, elsewhere, files, row, arguments):
-    """SONAR-14, SONAR-16, SONAR-100, SONAR-131, SONAR-133, SONAR-134, SONAR-135, SONAR-139, SONAR-147, SONAR-149."""
+    """SONAR-14, SONAR-16, SONAR-28, SONAR-100, SONAR-131, SONAR-133, SONAR-134, SONAR-135, SONAR-139, SONAR-147, SONAR-149."""
     properties_checkout({"sonar-project.properties": CLEAN_PROPERTIES, **files})
     step_output = elsewhere / "github_output"
     result = drive(capsys, ["properties"], {**PULL_REQUEST_ENVIRONMENT, "GITHUB_OUTPUT": str(step_output)})

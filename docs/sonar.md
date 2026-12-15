@@ -237,9 +237,9 @@ release's `dist/index.js` on GitHub or the key as published on keys.openpgp.org.
     - `internal/facade/forked/ScannerEngineLauncherFactory.java` lines 123-130
     - `EnvironmentConfig.java` lines 50-76
 
-- SONAR-69: `quality sonar findings` is the SonarCloud zero-findings rule: every open finding counts. Where
-  `.github/dependabot.yml` exists the scan itself excludes one rule, see the
-  [Dependabot exception](#a-dependabot-exception-for-dockers8431).
+- SONAR-69: `quality sonar findings` is the SonarCloud zero-findings rule: every open finding counts. The
+  scan itself excludes the rules of [quality's exclusions over every file](#qualitys-exclusions-over-every-file) and each
+  `[[sonar.allow]]` entry's rule in its file.
 - SONAR-70: It reads the scanner's `.scannerwork/report-task.txt`
   relative to the working directory (no other path can be given);
 - SONAR-71: a missing or unreadable file is exit 2.
@@ -436,7 +436,7 @@ of the analysis:
 
 - SONAR-17: **In the analysis:** where `.github/dependabot.yml` exists, the properties check hands the scan a multi-criteria
   issue exclusion for `docker:S8431` over every file, so no analysis, pull request or branch, raises the finding; where
-  it does not exist it hands nothing. A finding an earlier analysis raised is closed by the next analysis of
+  it does not exist it hands no `docker:S8431` criterion. A finding an earlier analysis raised is closed by the next analysis of
   its branch.
 - SONAR-139: The exclusions replace a multi-criteria exclusion set in SonarCloud's interface on every repository, because a value given to the scanner takes precedence over the
   interface's.

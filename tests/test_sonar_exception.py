@@ -31,7 +31,13 @@ from tests.support.sonar import (
 
 MESSAGE = "Use either the version tag or the digest for the image instead of both"
 FIX = "fix it in the code; an accepted or false-positive mark in SonarCloud still counts"
-COUNTED_LINE = f"  ! new           1 finding\n    ! Dockerfile:3  open  {sonar_properties.DEPENDABOT_EXCEPTION_RULE}: {MESSAGE}\n      fix: {FIX}\n"
+
+
+def counted_line(rule: str) -> str:
+    return f"  ! new           1 finding\n    ! Dockerfile:3  open  {rule}: {MESSAGE}\n      fix: {FIX}\n"
+
+
+COUNTED_LINE = counted_line(sonar_properties.DEPENDABOT_EXCEPTION_RULE)
 
 
 def bot_issue(rule: str = sonar_properties.DEPENDABOT_EXCEPTION_RULE) -> dict:
@@ -58,23 +64,18 @@ def only_the_yaml_spelling() -> None:
     Path(".github/dependabot.yaml").write_text("")
 
 
+@pytest.mark.parametrize(
+    "rule",
+    [sonar_properties.DEPENDABOT_EXCEPTION_RULE, sonar_properties.ASYNC_PORT_EXCEPTION_RULE],
+    ids=["dependabot rule", "async port rule"],
+)
 @pytest.mark.parametrize("arrange", [write_bot_config, lambda: None, only_the_yaml_spelling], ids=["bot config", "no .github", "only dependabot.yaml"])
-def test_a_dependabot_rule_finding_counts_like_any_other(monkeypatch, capsys, arrange):
-    """SONAR-23: an analysis that raises the rule's finding anyway has it fail the run, with or without the config."""
+def test_a_finding_of_an_excluded_rule_counts_like_any_other(monkeypatch, capsys, arrange, rule):
+    """SONAR-23, SONAR-25, SONAR-148: an analysis that raises the rule's finding anyway has it fail the run, whatever the checkout holds."""
     arrange()
-    code, out, err, _ = run_cli(monkeypatch, capsys, findings_of(bot_issue()))
+    code, out, err, _ = run_cli(monkeypatch, capsys, findings_of(bot_issue(rule)))
     analysis, legacy, gate = f"  · analysis      pull request   #7 · {KEY}\n", "  · legacy        0 open         on main\n", "  ✓ quality gate  passed\n"
-    assert (code, out, err) == (1, f"{analysis}{COUNTED_LINE}{legacy}{gate}! red · new 1 · legacy 0 · <1s\n", "")
-
-
-@pytest.mark.parametrize("arrange", [write_bot_config, lambda: None], ids=["bot config", "no bot config"])
-def test_an_async_port_rule_finding_counts_like_any_other(monkeypatch, capsys, arrange):
-    """SONAR-25, SONAR-148: an analysis that raises the rule's finding anyway has it fail the run, whatever the checkout holds."""
-    arrange()
-    code, out, err, _ = run_cli(monkeypatch, capsys, findings_of(bot_issue(sonar_properties.ASYNC_PORT_EXCEPTION_RULE)))
-    analysis, legacy, gate = f"  · analysis      pull request   #7 · {KEY}\n", "  · legacy        0 open         on main\n", "  ✓ quality gate  passed\n"
-    counted = COUNTED_LINE.replace(sonar_properties.DEPENDABOT_EXCEPTION_RULE, sonar_properties.ASYNC_PORT_EXCEPTION_RULE)
-    assert (code, out, err) == (1, f"{analysis}{counted}{legacy}{gate}! red · new 1 · legacy 0 · <1s\n", "")
+    assert (code, out, err) == (1, f"{analysis}{counted_line(rule)}{legacy}{gate}! red · new 1 · legacy 0 · <1s\n", "")
 
 
 def test_the_default_branch_counts_the_dependabot_rule_finding(monkeypatch, capsys):
@@ -139,15 +140,24 @@ def serve_config_at_merge_commit(gh: FakeGh) -> None:
 
 
 @pytest.mark.parametrize("served", [True, False], ids=["file at the merge commit", "not served"])
-def test_the_merge_door_names_every_added_finding_where_the_bot_config_exists(served, capsys):
-    """SONAR-25."""
+@pytest.mark.parametrize(
+    "rules",
+    [
+        [sonar_properties.DEPENDABOT_EXCEPTION_RULE, "python:S1"],
+        [sonar_properties.ASYNC_PORT_EXCEPTION_RULE],
+        [sonar_properties.ASYNC_PORT_EXCEPTION_RULE, "python:S1"],
+    ],
+    ids=["bot rule and another", "only the async port rule", "async port rule and another"],
+)
+def test_the_merge_door_names_every_added_finding_where_the_bot_config_exists(served, rules, capsys):
+    """SONAR-25, SONAR-148."""
     gh = FakeGh()
     if served:
         serve_config_at_merge_commit(gh)
-    code = drive(gh, merge_sonar(added=[bot_issue(), bot_issue("python:S1")]))
+    code = drive(gh, merge_sonar(added=[bot_issue(rule) for rule in rules]))
     refusal = capsys.readouterr().out
     assert code == 1
-    assert (sonar_properties.DEPENDABOT_EXCEPTION_RULE in refusal, "python:S1" in refusal) == (True, True)
+    assert [rule in refusal for rule in rules] == [True] * len(rules)
     changed_nothing(gh)
 
 
@@ -221,7 +231,7 @@ def declared_criteria(declared: dict[str, str]) -> dict[str, str]:
 @pytest.mark.integration
 @pytest.mark.parametrize(("arrange", "excluded"), ARRANGEMENTS)
 def test_properties_hands_the_scan_the_all_files_criteria_the_checkout_calls_for(monkeypatch, capsys, build_repo, elsewhere, arrange, excluded):
-    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-28, SONAR-140, SONAR-141, SONAR-146, SONAR-147."""
+    """SONAR-17, SONAR-18, SONAR-19, SONAR-20, SONAR-21, SONAR-140, SONAR-141, SONAR-146, SONAR-147."""
     step_output = elsewhere / "output"
     code, out, _ = run_properties(monkeypatch, capsys, build_repo, arrange=arrange, step_output=step_output)
     (value,) = written_arguments(step_output)

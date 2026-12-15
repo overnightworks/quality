@@ -202,7 +202,8 @@ def test_a_properties_file_quality_cannot_use_is_exit_2_naming_it_repository_rel
     assert (result, said in output, str(repo) in output, TOKEN in output) == (code, True, False, False)
 
 
-def hands_the_async_port_criterion(step_output) -> bool:
+def hands_the_async_port_criterion(step_output: Path) -> bool:
+    """Whether the step output holds the `python:S7503` criterion."""
     return f".ruleKey={sonar_properties.ASYNC_PORT_EXCEPTION_RULE} " in step_output.read_text()
 
 
