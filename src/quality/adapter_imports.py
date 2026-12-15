@@ -289,8 +289,10 @@ class _Imports:
         return self.trees[path]
 
     def fixtures(self, path: str) -> list[pytest_fixtures.Usage]:
-        """The fixtures a test module uses that its conftests and plugins define."""
-        module = self.source(path)
+        """The fixtures a test module uses that its conftests and plugins define. Only the trees of the conftests and plugins that many test
+        modules share are kept; `of` refuses a test module Python cannot parse, so the parse after it holds."""
+        self.of(path)
+        module = pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
         conftests = [self.source(conftest) for conftest in _conftests_above(path) if conftest in self.contents]
         names = dict.fromkeys(name for source in (module, *conftests) for name in pytest_fixtures.plugin_names(source.tree))
         plugins = [self.source(plugin) for name in names for plugin in sorted(self.support.absolute(name)) if plugin in self.contents]

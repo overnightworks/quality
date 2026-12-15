@@ -3,7 +3,7 @@ which import statements of its defining file each definition depends on. No repo
 imported, so a fixture only a run adds is not seen."""
 
 import ast
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import NamedTuple
@@ -16,6 +16,8 @@ USEFIXTURES = "usefixtures"
 PARAMETRIZE = "parametrize"
 GETFIXTUREVALUE = "getfixturevalue"
 PYTESTMARK = "pytestmark"
+ASKING = frozenset({USEFIXTURES, PARAMETRIZE, GETFIXTUREVALUE})
+LEAVES = (ast.Constant, ast.Name, ast.expr_context)
 TEST_PREFIX = "test"
 TEST_CLASS_PREFIX = "Test"
 CONSTRUCTORS = frozenset({"__init__", "__new__"})
@@ -47,6 +49,11 @@ class Source:
     def fixtures(self) -> dict[str, Fixture]:
         """The fixtures the module level of the file defines, read once for every test module that sees the file."""
         return _defined(self, self.tree)
+
+    @cached_property
+    def bindings(self) -> dict[str, list[ast.stmt]]:
+        """Each name the module level of the file binds, with the statements that bind it, read once for the fixtures of the file."""
+        return _bindings(self.tree.body)
 
 
 @dataclass(frozen=True)
@@ -80,24 +87,33 @@ def used_fixtures(module: Source, outward: Sequence[Source], plugins: Sequence[S
     of the module that names a fixture."""
     own = module.fixtures
     outer = [source.fixtures for source in (*outward, *plugins)]
-    everywhere = list(ast.walk(module.tree))
     marks = _module_marks(module.tree)
-    marked = _requested(_walked(marks), [], everywhere)
-    chosen = frozenset(constant[0] for constant in map(_constant, everywhere) if constant is not None)
-    resolutions = _resolutions(module.tree)
+    found = _found(statement for statement in module.tree.body if not any(statement is mark for mark in marks))
+    marking = _found(marks)
+    strings = [*found.strings, *marking.strings]
+    marked = _requested([call for call, _ in marking.calls], [], strings)
+    chosen = frozenset(string.value for string in strings)
+    resolutions = _resolutions(found.classes)
     collected = _collected_tests(module.tree, resolutions, marks)
-    scopes = _scopes(module.tree, resolutions, marks)
-    testing = _testing_scopes(scopes, collected)
+    scopes = _scopes(found, resolutions, collected)
+    testing = {scope.classes for scope in scopes if scope.tests} or {()}
     usages: dict[tuple[Fixture, ...], int | None] = {}
     for scope in scopes:
         layers = [*(_inherited(module, resolution) for resolution in scope.classes), own, *outer]
-        for replaced, named in _local_requests(scope, collected, everywhere).items():
-            if id(scope) in testing:
-                for name, line in _module_wide_requests(layers, marked).items():
-                    named[name] = _earliest(named.get(name), line)
-            for fixtures, line in _needed_by_name(layers, len(scope.classes) + 1, named, replaced, chosen):
-                usages[fixtures] = _earliest(usages.get(fixtures), line)
+        wide = _module_wide_requests(layers, marked) if scope.classes in testing else {}
+        for fixtures, line in _needed_by_group(layers, len(scope.classes) + 1, _local_requests(scope, collected, strings), wide, chosen):
+            usages[fixtures] = _earliest(usages.get(fixtures), line)
     return [Usage(line, fixtures) for fixtures, line in usages.items()]
+
+
+def _needed_by_group(
+    layers: Sequence[dict[str, Fixture]], owned: int, requests: Mapping[frozenset[str], dict[str, int | None]], wide: Mapping[str, int | None], chosen: frozenset[str]
+) -> Iterator[tuple[tuple[Fixture, ...], int | None]]:
+    """The fixtures each group of replaced names of `requests` needs, with the names every test of the scope uses (`wide`) added to each."""
+    for replaced, named in requests.items():
+        for name, line in wide.items():
+            named[name] = _earliest(named.get(name), line)
+        yield from _needed_by_name(layers, owned, named, replaced, chosen)
 
 
 def _needed_by_name(
@@ -110,12 +126,27 @@ def _needed_by_name(
             yield fixtures, named[name]
 
 
+type Around = tuple[ast.ClassDef | Function, ...]
+
+
 class _Scope(NamedTuple):
-    """The nodes whose fixture requests resolve against the same layers, and the classes that define fixtures around them,
-    nearest first, each as its method resolution order over the classes the module defines."""
+    """The requests that resolve against the same layers: the classes that define fixtures around them, nearest first, each as its
+    method resolution order over the classes the module defines, and the calls that ask for fixtures and the collected tests that
+    stand in them, each with the classes and functions around it inside the scope, outermost first."""
 
     classes: tuple[tuple[ast.ClassDef, ...], ...]
-    nodes: list[ast.AST]
+    calls: list[tuple[ast.Call, Around]]
+    tests: list[tuple[Function, Around]]
+
+
+class _Found(NamedTuple):
+    """What one walk of statements finds: their classes, string constants, calls that ask for fixtures and functions named `test…`,
+    the last two with the classes and functions around them, outermost first."""
+
+    classes: list[ast.ClassDef]
+    strings: list[ast.Constant]
+    calls: list[tuple[ast.Call, Around]]
+    tests: list[tuple[Function, Around]]
 
 
 def _earliest(first: int | None, second: int | None) -> int | None:
@@ -123,33 +154,58 @@ def _earliest(first: int | None, second: int | None) -> int | None:
     return min(filter(None, (first, second)), default=None)
 
 
-def _testing_scopes(scopes: Sequence[_Scope], collected: Mapping[int, frozenset[str]]) -> set[int]:
-    """The ids of the scopes that hold a collected test, the module's own scope where none does."""
-    holding = {id(scope) for scope in scopes if any(id(node) in collected for node in scope.nodes)}
-    return holding or {id(scopes[0])}
+def _found(statements: Iterable[ast.stmt]) -> _Found:
+    """The classes, string constants, calls that ask for fixtures and functions named `test…` the statements hold, at any depth. The
+    nodes inside one class or function are walked together, so that only a class or function carries what is around it."""
+    found = _Found([], [], [], [])
+    holders: list[tuple[list[ast.AST], Around]] = [(list(statements), ())]
+    while holders:
+        pending, around = holders.pop()
+        while pending:
+            node = pending.pop()
+            if isinstance(node, LEAVES):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    found.strings.append(node)
+            elif isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                if isinstance(node, ast.ClassDef):
+                    found.classes.append(node)
+                elif node.name.startswith(TEST_PREFIX):
+                    found.tests.append((node, around))
+                holders.append((list(ast.iter_child_nodes(node)), (*around, node)))
+            else:
+                if isinstance(node, ast.Call) and _callee(node) in ASKING:
+                    found.calls.append((node, around))
+                pending.extend(ast.iter_child_nodes(node))
+    return found
 
 
-def _scopes(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], skipped: Sequence[ast.stmt]) -> list[_Scope]:
-    """The module's own nodes and, for each class that defines or inherits a fixture, the nodes inside it; `skipped`
-    statements belong to none."""
-    scopes = [_Scope((), [])]
-    pending: list[tuple[ast.AST, _Scope]] = [(tree, scopes[0])]
-    while pending:
-        node, scope = pending.pop()
-        if isinstance(node, ast.ClassDef) and any(_is_fixture(member) for owner in resolutions[node] for member in owner.body):
-            scope = _Scope((resolutions[node], *scope.classes), [])
-            scopes.append(scope)
-        scope.nodes.append(node)
-        pending.extend((child, scope) for child in ast.iter_child_nodes(node) if not any(child is statement for statement in skipped))
-    return scopes
+def _scopes(found: _Found, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], collected: Mapping[int, frozenset[str]]) -> list[_Scope]:
+    """The module's own scope, first, and each scope of a class that defines or inherits a fixture, that holds a call that asks for a
+    fixture or a collected test."""
+    holding = {node: resolution for node, resolution in resolutions.items() if any(_is_fixture(member) for owner in resolution for member in owner.body)}
+    scopes = {(): _Scope((), [], [])}
+    for call, around in found.calls:
+        classes, within = _placed(around, holding)
+        scopes.setdefault(classes, _Scope(classes, [], [])).calls.append((call, within))
+    for test, around in found.tests:
+        if id(test) in collected:
+            classes, within = _placed(around, holding)
+            scopes.setdefault(classes, _Scope(classes, [], [])).tests.append((test, within))
+    return list(scopes.values())
 
 
-def _resolutions(tree: ast.Module) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
-    """Each class of the module with the classes it inherits from that the module defines, in method resolution order
+def _placed(around: Around, holding: Mapping[ast.ClassDef, tuple[ast.ClassDef, ...]]) -> tuple[tuple[tuple[ast.ClassDef, ...], ...], Around]:
+    """The classes that define fixtures around a node, nearest first, as `_Scope` holds them, and the part of `around` inside the nearest."""
+    roots = [index for index, enclosing in enumerate(around) if enclosing in holding]
+    return tuple(holding[around[index]] for index in reversed(roots)), around[roots[-1] if roots else 0 :]
+
+
+def _resolutions(classes: Iterable[ast.ClassDef]) -> dict[ast.ClassDef, tuple[ast.ClassDef, ...]]:
+    """Each of the classes of a module with the classes it inherits from that the module defines, in method resolution order
     (C3 linearisation); a base the module does not define ends the walk."""
     named: dict[str, tuple[ast.ClassDef, ...]] = {}
     resolutions = {}
-    for node in sorted((node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)), key=lambda node: node.lineno):
+    for node in sorted(classes, key=lambda node: node.lineno):
         bases = [named[base.id] for base in node.bases if isinstance(base, ast.Name) and base.id in named]
         resolutions[node] = named[node.name] = (node, *_merged([*bases, tuple(resolution[0] for resolution in bases)]))
     return resolutions
@@ -182,18 +238,19 @@ def _collected_tests(tree: ast.Module, resolutions: dict[ast.ClassDef, tuple[ast
     no constructor, its own or one a base class the module defines has, and that no class pytest skips encloses. Each carries the
     fixture names a direct `parametrize` on it, on a class around it or in the module's `pytestmark` replaces."""
     collected: dict[int, frozenset[str]] = {}
-    pending: list[tuple[ast.AST, frozenset[str]]] = [(tree, _replaced(marks))]
-    while pending:
-        node, replaced = pending.pop()
-        if isinstance(node, ast.ClassDef):
-            if not (node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node])):
-                continue
-            replaced |= _replaced(node.decorator_list)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            if node.name.startswith(TEST_PREFIX):
-                collected[id(node)] = replaced | _replaced(node.decorator_list)
-            continue
-        pending.extend((child, replaced) for child in ast.iter_child_nodes(node))
+    holders = [([tree], _replaced(marks))]
+    while holders:
+        pending, replaced = holders.pop()
+        while pending:
+            node = pending.pop()
+            if isinstance(node, ast.ClassDef):
+                if node.name.startswith(TEST_CLASS_PREFIX) and not _constructors(resolutions[node]):
+                    holders.append((list(ast.iter_child_nodes(node)), replaced | _replaced(node.decorator_list)))
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if node.name.startswith(TEST_PREFIX):
+                    collected[id(node)] = replaced | _replaced(node.decorator_list)
+            elif not isinstance(node, LEAVES):
+                pending.extend(ast.iter_child_nodes(node))
     return collected
 
 
@@ -215,32 +272,40 @@ def _constructors(resolution: Sequence[ast.ClassDef]) -> list[ast.stmt]:
     return [member for owner in resolution for member in owner.body if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) and member.name in CONSTRUCTORS]
 
 
-def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], everywhere: Sequence[ast.AST]) -> dict[frozenset[str], dict[str, int | None]]:
-    """The fixture names the parameters of a scope's collected test functions and the calls of its nodes outside its fixtures ask for,
-    each with its first line, by the fixture names the tests replace: a test's own nodes belong to the group of its replaced names,
-    the nodes of a test class outside its tests to the groups of the tests the class holds, the other nodes to every group; a
-    fixture asks only when a used fixture reaches it."""
-    tests = {node: collected[id(node)] for node in sorted((node for node in scope.nodes if id(node) in collected), key=lambda node: node.lineno)}
-    owners = _owners(scope, tests)
-    return {
-        replaced: dict(_requested(
-            [node for node in scope.nodes if replaced in owners.get(id(node), {replaced})],
-            [test for test, owned in tests.items() if owned == replaced], everywhere,
-        ))
-        for replaced in dict.fromkeys(tests.values() or [frozenset()])
-    }
+def _local_requests(scope: _Scope, collected: Mapping[int, frozenset[str]], strings: Sequence[ast.Constant]) -> dict[frozenset[str], dict[str, int]]:
+    """The fixture names the parameters of a scope's collected test functions and its calls ask for, each with its first line, by the
+    fixture names the tests replace: a call inside a test belongs to the group of its replaced names, one inside a class outside its
+    tests to the groups of the tests the class holds, any other to every group; a call inside a fixture asks only when a used fixture
+    reaches it."""
+    tests = sorted(scope.tests, key=lambda located: located[0].lineno)
+    held = _held(tests, collected)
+    groups = dict.fromkeys(collected[id(test)] for test, _ in tests) or {frozenset(): None}
+    calls: dict[frozenset[str], list[ast.Call]] = {replaced: [] for replaced in groups}
+    for call, within in scope.calls:
+        for replaced in groups if (owners := _owners(within, collected, held)) is None else owners:
+            calls[replaced].append(call)
+    return {replaced: _requested(calls[replaced], [test for test, _ in tests if collected[id(test)] == replaced], strings) for replaced in groups}
 
 
-def _owners(scope: _Scope, tests: Mapping[ast.AST, frozenset[str]]) -> dict[int, frozenset[frozenset[str]]]:
-    """The groups of replaced names, by node id, that a node of a scope belongs to: those of the tests a test class holds for its
-    nodes outside its tests, the group of its test for a test's own nodes, none for a fixture's; a node of no entry belongs to every group."""
-    owners: dict[int, frozenset[frozenset[str]]] = {}
-    for holder in (node for node in scope.nodes if isinstance(node, ast.ClassDef)):
-        held = frozenset(tests[inner] for inner in ast.walk(holder) if inner in tests)
-        owners.update((id(inner), held) for inner in ast.walk(holder) if held)
-    owners.update((id(inner), frozenset({replaced})) for test, replaced in tests.items() for inner in ast.walk(test))
-    owners.update((id(inner), frozenset()) for node in scope.nodes if _is_fixture(node) for inner in ast.walk(node))
-    return owners
+def _held(tests: Sequence[tuple[Function, Around]], collected: Mapping[int, frozenset[str]]) -> dict[ast.AST, set[frozenset[str]]]:
+    """The groups of replaced names of the tests inside each class around them; a collected test has only classes around it."""
+    held: dict[ast.AST, set[frozenset[str]]] = {}
+    for test, within in tests:
+        for holder in within:
+            held.setdefault(holder, set()).add(collected[id(test)])
+    return held
+
+
+def _owners(within: Around, collected: Mapping[int, frozenset[str]], held: Mapping[ast.AST, set[frozenset[str]]]) -> Collection[frozenset[str]] | None:
+    """The groups of replaced names a call inside `within` belongs to: none inside a fixture, that of its test inside a collected test,
+    those of the tests a class holds inside the nearest class that holds some, and None, every group, elsewhere."""
+    functions = [enclosing for enclosing in within if isinstance(enclosing, ast.FunctionDef | ast.AsyncFunctionDef)]
+    if any(_is_fixture(function) for function in functions):
+        return ()
+    test = next((function for function in functions if id(function) in collected), None)
+    if test is not None:
+        return (collected[id(test)],)
+    return next((held[holder] for holder in reversed(within) if holder in held), None)
 
 
 def _module_wide_requests(layers: Sequence[dict[str, Fixture]], marked: dict[str, int]) -> dict[str, int | None]:
@@ -274,12 +339,11 @@ def _needed(layers: Sequence[dict[str, Fixture]], owned: int, first: tuple[int, 
 def _defined(source: Source, owner: ast.Module | ast.ClassDef) -> dict[str, Fixture]:
     """The fixtures the body of `owner`, a module or a class of the file, defines by name, the last definition standing."""
     fixtures = {}
-    bindings = _bindings(source.tree.body)
     for statement in owner.body:
         options = _fixture_options(statement) if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef) else None
         if options is not None:
             name, autouse = options
-            closure = _closure(bindings, statement)
+            closure = _closure(source.bindings, statement)
             walked = _walked(closure)
             requests = _requested(walked, [statement], walked)
             fixtures[name] = Fixture(name, source.path, autouse, frozenset(requests), _is_dynamic(walked), _import_lines(closure))
