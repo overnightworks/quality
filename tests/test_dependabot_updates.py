@@ -142,7 +142,7 @@ HIDDEN_INSTALL_FIRST = (
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"update-types": "[minor, patch]"}))), ENTRY_LINE, id="a group that takes some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"applies-to": "security-updates"}))), ENTRY_LINE, id="a group of security updates only"),
         pytest.param(calls_with(entry(EVERY_DAY, GROUPED + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a later group with no patterns, which contains every name"),
-        pytest.param(calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a patternless group with no group of quality, which the group fix then reports in a second run"),
+        pytest.param(calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a patternless group with no group of quality"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_INSTALL_FIRST)), ENTRY_LINE, id="an earlier group that takes the install action with some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a group of the gate's path alone"),
@@ -230,6 +230,17 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
     lines = lines_to_copy(repo)
     assert ("default-days: 3" in lines) == ("add a cooldown" in found.fix.label)
     assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
+
+
+def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_its_exclude_patterns_once_the_group_is_added(build_repo, tmp_path):
+    """DEPENDABOT-4, DEPENDABOT-6: the finding for an entry with no group of quality prints the group only; with that group added, the patternless group that remains is reported in a second run, whose fix names it."""
+    original = calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY))
+    (tmp_path / "again").mkdir()
+    first = lines_to_copy(build_repo(original))
+    assert "later" not in first
+    again = calls_with(entry(EVERY_DAY, first + LATER_GROUP, EXCLUDING_QUALITY))
+    (found,) = rule_findings(make_repo(tmp_path / "again", again), RULE)
+    assert (found.event, "exclude-patterns of those groups" in found.fix.label, any("later:" in line for line in found.fix.lines)) == (FindingEvent.MISSING, True, True)
 
 
 def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
