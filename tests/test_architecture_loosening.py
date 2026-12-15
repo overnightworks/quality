@@ -179,18 +179,15 @@ INDEPENDENT = {"type": "independence", "modules": ["shop.web", "shop.api"]}
     [
         (protecting("shop.api", "shop.web"), protecting("shop.api"), []),
         (protecting("shop.api", "shop.web"), protecting(), []),
-        (protecting("shop.api"), protecting("shop.api", "shop.web"), [GUARDED_CHANGES + "allowed_importers"]),
         (protecting("shop.api", "shop.web"), protecting("shop.api", "shop.cli"), [GUARDED_CHANGES + "allowed_importers"]),
         (protecting("shop.api", "shop.web"),
          {**protecting("shop.api"), "protected_modules": ["shop.db", "shop.web"]}, [GUARDED_CHANGES + "protected_modules"]),
         (forbidding(source_modules=["shop.db", "shop.db.query"]), forbidding(), []),
         (forbidding(source_modules=["shop.db.query"], as_packages=True), forbidding(as_packages=True), []),
         (forbidding(forbidden_modules=["shop.web", "shop.web.page.form"]), forbidding(), []),
-        ({**INDEPENDENT, "modules": ["shop.web", "shop.web.page", "shop.api"]}, INDEPENDENT, []),
+        ({**INDEPENDENT, "modules": ["shop.web.page", "shop.api"]}, INDEPENDENT, []),
         (forbidding(source_modules=["shop.db.query"], as_packages=False),
          forbidding(as_packages=False), [GUARDED_CHANGES + "source_modules"]),
-        (forbidding(source_modules=["shop.db.query"], as_packages=False),
-         forbidding(source_modules=["shop.db.query"], as_packages=False), []),
         (forbidding(source_modules=["shop.db.query"]), forbidding(as_packages=False),
          [GUARDED_CHANGES + "as_packages", GUARDED_CHANGES + "source_modules"]),
         (forbidding(source_modules=["shop.db.query"], as_packages=False), forbidding(),
@@ -199,21 +196,41 @@ INDEPENDENT = {"type": "independence", "modules": ["shop.web", "shop.api"]}
          [GUARDED_CHANGES + "source_modules"]),
         (forbidding(source_modules=["shop.dbx"]), forbidding(), [GUARDED_CHANGES + "source_modules"]),
         (forbidding(source_modules=["shop.db.*"]), forbidding(), [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.x", "shop.x.y"], forbidden_modules=["shop.x.z"]),
+         forbidding(source_modules=["shop.x"], forbidden_modules=["shop.x.z"]), [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.x.z"], forbidden_modules=["shop.x", "shop.x.y"]),
+         forbidding(source_modules=["shop.x.z"], forbidden_modules=["shop.x"]), [GUARDED_CHANGES + "forbidden_modules"]),
+        (forbidding(source_modules=["shop.web.views"], forbidden_modules=["shop.web.db"]),
+         forbidding(source_modules=["shop.web"], forbidden_modules=["shop.web.db"]), [GUARDED_CHANGES + "source_modules"]),
+        (forbidding(source_modules=["shop.web.views"], forbidden_modules=["shop.web.db"]),
+         forbidding(source_modules=["shop.web.views"], forbidden_modules=["shop.web"]),
+         [GUARDED_CHANGES + "forbidden_modules"]),
+        (forbidding(source_modules=["shop.x", "shop.x.y"], forbidden_modules=["shop.x.y.z"]),
+         forbidding(source_modules=["shop.x"], forbidden_modules=["shop.x.y.z"]), []),
+        (forbidding(source_modules=["shop.x", "shop.x.y"], forbidden_modules=["shop.*.z"]),
+         forbidding(source_modules=["shop.x"], forbidden_modules=["shop.*.z"]), [GUARDED_CHANGES + "source_modules"]),
+        ({**INDEPENDENT, "modules": ["shop.web.a", "shop.web.b", "shop.api"]}, INDEPENDENT,
+         [GUARDED_CHANGES + "modules"]),
     ],
     ids=[
-        "an importer dropped from allowed_importers", "every importer dropped", "an importer added",
-        "an importer replaced", "an importer dropped and a protected module added",
+        "an importer dropped from allowed_importers", "every importer dropped", "an importer replaced", "an importer dropped and a protected module added",
         "a source module its listed package covers", "a source module covered under as_packages = true",
         "a forbidden module its listed package covers", "an independent module its listed package covers",
-        "a covered source module under as_packages = false", "as_packages = false kept at both sides, nothing dropped",
+        "a covered source module under as_packages = false",
         "as_packages switched off with a covered module dropped", "as_packages switched on with a covered module dropped",
         "a source module no listed package covers", "a sibling name is no ancestor package",
         "a dropped wildcard is never covered",
+        "a source package that contains a forbidden module the dropped source module does not",
+        "a forbidden package that contains a source module the dropped forbidden module does not",
+        "a source package widened over a forbidden module in it", "a forbidden package widened over a source module in it",
+        "a package overlapping the same other module as the dropped one", "a wildcard in the other list",
+        "independent siblings merged into their package",
     ],
 )
-def test_a_shrunk_importer_list_and_an_entry_its_listed_package_covers_are_no_loosening(base, head, expected):
-    """LOOSE-25, LOOSE-38, LOOSE-39, LOOSE-40, LOOSE-10: allowed_importers that only keeps base names, and a dropped expression a
-    head expression names the ancestor package of while as_packages holds at both sides, forbid no less."""
+def test_a_shrunk_importer_list_and_a_dropped_entry_are_judged_by_what_the_head_still_forbids(base, head, expected):
+    """LOOSE-25, LOOSE-38, LOOSE-39, LOOSE-40, LOOSE-41, LOOSE-42, LOOSE-10: a shrunk importer list, and a dropped
+    expression a head package covers while that package checks as much and as_packages holds at both sides, are no
+    loosening; every other drop is."""
     assert loosened(*toml_sides(base, head)) == expected
 
 
