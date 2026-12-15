@@ -703,6 +703,8 @@ CLASS_TEST = CLASS_STORE.replace("def test_a(self, store)", "def test_a(self)")
 BASE_STORE = FIXTURE_IMPORT + "class Base:\n    @pytest.fixture\n    def store(self):\n        return None\n\n\nclass TestA(Base):\n    def test_a(self, store): ...\n"
 SCENE = "tests/support/scene.py"
 SUPPORTED_STORE = FIXTURE_IMPORT.replace("import pytest", "import pytest\nfrom tests.support import scene") + "@pytest.fixture\ndef store():\n    return scene\n"
+CLEAN_SUPPORT = "tests/support/clean.py"
+RELATIVE_SUPPORT = FIXTURE_IMPORT + "from .support import scene, clean\n\n\n@pytest.fixture\ndef store():\n    return {used}\n"
 THROUGH_STORE = "imports shop.adapters (through fixture store in tests/conftest.py)"
 UNMARKED_FACT = f"{THROUGH_STORE} \u00b7 module not marked integration"
 MARKED_CORE = FIXTURE_IMPORT + "pytestmark = pytest.mark.imports_adapter\n\n\n" + STORE_TEST
@@ -801,6 +803,20 @@ FIXTURE_ROWS = [
         {CONFTEST: FIXTURE_IMPORT + "from shop import adapters, core\n\n\n@pytest.fixture\ndef store():\n    return adapters\n"},
         STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
         id="a fixture naming the adapter name of a from-import reaches it",
+    ),
+    pytest.param(
+        {CONFTEST: FIXTURE_IMPORT + "from shop import adapters as db, core\n\n\n@pytest.fixture\ndef store():\n    return db\n"},
+        STORE_TEST, CLEAN_TEST, [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a fixture naming the alias of an adapter name of a from-import reaches it",
+    ),
+    pytest.param(
+        {CONFTEST: RELATIVE_SUPPORT.format(used="scene"), SCENE: "import shop.adapters.db\n", CLEAN_SUPPORT: "import shop.core\n"}, STORE_TEST, CLEAN_TEST,
+        [(f"{CORE_TEST}:1", ADAPTER_ROW, f"imports shop.adapters (through fixture store in tests/conftest.py, {SCENE})")], [],
+        id="a fixture naming a support module of a relative from-import that reaches the adapter is followed through it",
+    ),
+    pytest.param(
+        {CONFTEST: RELATIVE_SUPPORT.format(used="clean"), SCENE: "import shop.adapters.db\n", CLEAN_SUPPORT: "import shop.core\n"}, STORE_TEST, CLEAN_TEST, [], [],
+        id="a fixture naming the clean support module of a relative from-import whose other module reaches the adapter is clean",
     ),
     pytest.param(
         {CONFTEST: FIXTURE_IMPORT + "import shop.adapters.db as db, shop.core as core\n\n\n@pytest.fixture\ndef store():\n    return core\n"},
