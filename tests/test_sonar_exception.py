@@ -149,7 +149,7 @@ def serve_config_at_merge_commit(gh: FakeGh) -> None:
     ],
     ids=["bot rule and another", "only the async port rule", "async port rule and another"],
 )
-def test_the_merge_door_names_every_added_finding_where_the_bot_config_exists(served, rules, capsys):
+def test_the_merge_door_names_every_added_finding_whatever_the_bot_config_holds(served, rules, capsys):
     """SONAR-25, SONAR-148."""
     gh = FakeGh()
     if served:
