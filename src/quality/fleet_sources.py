@@ -32,13 +32,12 @@ GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
 NOT_FLEET_GROUP = dependabot_entries.group_gap("has no first group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
-FLEET_COOLDOWN = dependabot_entries.cooldown_gap(FLEET_PATTERN)
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
 ALLOW_LEAVES_OUT = Gap(
     "has an allow list that leaves a fleet name out", "add the fleet to its allow list", ("allow:", f'{INDENT}- dependency-name: "{FLEET_PATTERN}"')
 )
-ENTRY_GAPS = (dependabot_entries.NOT_EVERY_DAY, NOT_FLEET_GROUP, FLEET_COOLDOWN)
+ENTRY_GAPS = (dependabot_entries.NOT_EVERY_DAY, NOT_FLEET_GROUP, dependabot_entries.cooldown_gap(FLEET_PATTERN, False))
 
 
 class TagLock(NamedTuple):
@@ -241,7 +240,7 @@ def _gaps(document: workflow_document.Document, entry: dict[str, Node], covered:
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, DEPENDABOT_CONFIG, entry)),
             (NOT_FLEET_GROUP, not _first_group_holds_the_fleet(document, entry, names)),
-            (FLEET_COOLDOWN, dependabot_entries.in_cooldown(document, DEPENDABOT_CONFIG, entry, names)),
+            (dependabot_entries.cooldown_gap(FLEET_PATTERN, "cooldown" in entry), dependabot_entries.in_cooldown(document, DEPENDABOT_CONFIG, entry, names)),
             (LOCKFILE_ONLY, workflow_document.scalar_or_none(entry.get("versioning-strategy")) == "lockfile-only"),
             (NO_PULL_REQUESTS, workflow_document.scalar_or_none(entry.get("open-pull-requests-limit")) == "0"),
             (ALLOW_LEAVES_OUT, _allow_leaves_out(document, entry, names)),

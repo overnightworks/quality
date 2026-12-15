@@ -239,6 +239,7 @@ BREACHES = [
     pytest.param({"schedule": "schedule:\n  interval: weekly\n"}, "does not update every day of the week", id="weekly"),
     pytest.param({"schedule": 'schedule:\n  interval: cron\n  cronjob: "0 5 * * 1"\n'}, "does not update every day of the week", id="a cron on one weekday"),
     pytest.param({"cooldown": "cooldown:\n  default-days: 7\n"}, "in a cooldown", id="no cooldown exclusion of the fleet names"),
+    pytest.param({"cooldown": None}, "no cooldown", id="no cooldown, which Dependabot gives a default that holds every name"),
     pytest.param({"groups": None}, "no first group", id="no group"),
     pytest.param(
         {"groups": 'groups:\n  tools:\n    patterns:\n      - "pytest*"\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'},

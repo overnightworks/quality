@@ -58,8 +58,12 @@ def cooldown(*settings: str) -> str:
     return "cooldown:\n" + "".join(f"  {setting}\n" for setting in settings)
 
 
+EXCLUDING_QUALITY = cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality*"')
+
+
 def clean_entry(*extra: str) -> str:
-    return entry(EVERY_DAY, GROUPED, *extra)
+    """An every-day, grouped entry; with no `extra` it also carries a cooldown that excludes quality."""
+    return entry(EVERY_DAY, GROUPED, *(extra or (EXCLUDING_QUALITY,)))
 
 
 def rows(repo: Path) -> list[tuple[str, int | None, FindingEvent]]:
@@ -75,14 +79,14 @@ def lines_to_copy(repo: Path) -> str:
 @pytest.mark.parametrize(
     ("files", "extent"),
     [
-        pytest.param(calls_with(clean_entry()), 1, id="an every-day, grouped entry with no cooldown"),
+        pytest.param(calls_with(clean_entry()), 1, id="an every-day, grouped entry whose cooldown excludes quality"),
         pytest.param(calls_with(clean_entry(), PINNED_INSTALL), 1, id="the install action as the only call"),
-        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"'))), 1, id="a group of every action"),
-        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/*"'))), 1, id="a group of the whole organisation"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"'), EXCLUDING_QUALITY)), 1, id="a group of every action"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/*"'), EXCLUDING_QUALITY)), 1, id="a group of the whole organisation"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality*"'))), 1, id="a cooldown that excludes quality"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", "  - requests"))), 1, id="a cooldown that includes other dependencies only"),
-        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/*"'))), 1, id="a group of every path of quality's pins"),
-        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}))), 1, id="a group that excludes the bare repository name, which no pin carries"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/*"'), EXCLUDING_QUALITY)), 1, id="a group of every path of quality's pins"),
+        pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality"]'}), EXCLUDING_QUALITY)), 1, id="a group that excludes the bare repository name, which no pin carries"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/other/*"'))), 1, id="a cooldown that includes another repository's paths only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality/*"'))), 1, id="a cooldown that excludes the paths of both pins"),
         pytest.param(
@@ -91,7 +95,7 @@ def lines_to_copy(repo: Path) -> str:
             id="a cooldown that includes the gate's path and excludes it again",
         ),
         pytest.param(
-            calls_with(entry("schedule:\n  interval: |\n    cron\n  cronjob: \"0 5 * * *\"\n", GROUPED)), 1, id="a cron interval written as a block scalar"
+            calls_with(entry("schedule:\n  interval: |\n    cron\n  cronjob: \"0 5 * * *\"\n", GROUPED, EXCLUDING_QUALITY)), 1, id="a cron interval written as a block scalar"
         ),
         pytest.param(calls_with(clean_entry() + "  - package-ecosystem: uv\n    directory: /\n"), 1, id="another ecosystem beside it"),
         pytest.param(calls_with(None, "./.github/workflows/gate.yml"), 0, id="a call of the repository's own gate, with no file at all"),
@@ -147,12 +151,13 @@ HIDDEN_INSTALL_FIRST = (
             id="a group of the gate and the install action that leaves the CodeQL name out, though the caller pins no CodeQL call",
         ),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/codeql.yml"'))), ENTRY_LINE, id="a cooldown that includes the CodeQL call only"),
+        pytest.param(calls_with(entry(EVERY_DAY, GROUPED)), ENTRY_LINE, id="no cooldown, which Dependabot gives a default that holds every name"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7"))), ENTRY_LINE, id="a cooldown for every dependency"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", "  - requests"))), ENTRY_LINE, id="a cooldown that excludes other dependencies only"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/*"'))), ENTRY_LINE, id="a cooldown that includes quality"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", '  - "overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a cooldown that includes the gate's path"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "exclude:", '  - "overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a cooldown that excludes the gate's path only"),
-        pytest.param(calls_with(clean_entry() + "  - package-ecosystem: github-actions\n    directory: /other\n"), 12, id="a second github-actions entry that falls short"),
+        pytest.param(calls_with(clean_entry() + "  - package-ecosystem: github-actions\n    directory: /other\n"), 16, id="a second github-actions entry that falls short"),
     ],
 )
 def test_an_entry_that_does_not_move_quality_s_pins_every_day_in_one_group_is_one_missing_finding(build_repo, files, line):
@@ -193,11 +198,12 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
 @pytest.mark.parametrize(
     ("sections", "fixed", "says", "does_not_say"),
     [
-        pytest.param((GROUPED,), lambda lines: (lines, GROUPED), ("replace its schedule",), ("groups", "cooldown"), id="the schedule, replaced"),
-        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP), lambda lines: (EVERY_DAY, lines + OTHER_GROUP), ("first under its groups",), ("schedule", "cooldown"), id="the group, put first among the groups the entry keeps"),
-        pytest.param((EVERY_DAY, SHORT_GROUP), lambda lines: (EVERY_DAY, lines), ("in place of any group of that name",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
-        pytest.param((EVERY_DAY,), lambda lines: (EVERY_DAY, lines), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
-        pytest.param((), lambda lines: (lines,), ("replace its schedule", "first under its groups"), ("cooldown",), id="the schedule and the group, with no cooldown"),
+        pytest.param((GROUPED, EXCLUDING_QUALITY), lambda lines: (lines, GROUPED, EXCLUDING_QUALITY), ("replace its schedule",), ("groups", "cooldown"), id="the schedule, replaced"),
+        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines + OTHER_GROUP, EXCLUDING_QUALITY), ("first under its groups",), ("schedule", "cooldown"), id="the group, put first among the groups the entry keeps"),
+        pytest.param((EVERY_DAY, SHORT_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("in place of any group of that name",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
+        pytest.param((EVERY_DAY, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
+        pytest.param((), lambda lines: (lines,), ("replace its schedule", "first under its groups", "add a cooldown"), (), id="the schedule, the group and the cooldown, which Dependabot defaults where it is absent"),
+        pytest.param((EVERY_DAY, GROUPED), lambda lines: (EVERY_DAY, GROUPED, lines), ("add a cooldown with default-days and the exclude",), ("replace", "schedule", "groups"), id="the cooldown, added with its days where the entry has none"),
         pytest.param(
             (EVERY_DAY, GROUPED, cooldown("default-days: 7")),
             lambda lines: (EVERY_DAY, GROUPED, lines + DEFAULT_DAYS),

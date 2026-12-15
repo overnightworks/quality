@@ -2188,8 +2188,8 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file (to create and commit) or the entry; `.yaml` is not read.
 - DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
 - DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, whether or not the caller pins CodeQL, without `update-types`.
-- DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; a cooldown that holds any of the three names is a gap.
-- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is the one finding, one clause per gap, with its lines and where they go: replace `schedule`, first under `groups`, in the `exclude` of `cooldown`; other keys, `default-days` included, stay.
+- DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; no `cooldown` holds every name, as Dependabot's default does; one holding any of the three names is a gap.
+- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is one finding, one clause per gap, its lines: replace `schedule`, first under `groups`, in `exclude` of `cooldown` or, with none, a `cooldown` of `default-days` and `exclude`; other keys stay.
 - DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
 - DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
 
@@ -3006,7 +3006,7 @@ name are named in [the standard](release.md#depending-on-a-fleet-package).
 - SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
 - SOURCE-15: Its first group holds `overnightworks-*` and no other name. It has no `update-types`, `dependency-type` or
   `applies-to` that limits the bump, and no `exclude-patterns` that leave a fleet name of its locks out.
-- SOURCE-16: No cooldown holds a fleet name of its locks (DEPENDABOT-5).
+- SOURCE-16: No cooldown holds a fleet name of its locks, and an entry with no `cooldown` holds every name (DEPENDABOT-5).
 - SOURCE-17: It sets no `versioning-strategy: lockfile-only` and no `open-pull-requests-limit: 0`, and an `allow` list
   matches every fleet name of its locks by a `dependency-name`.
 - SOURCE-18: **The ignore.** It ignores no fleet name by a pattern: a `dependency-name` with `*` that matches a fleet name of
