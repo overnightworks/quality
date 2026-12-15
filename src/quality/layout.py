@@ -676,15 +676,6 @@ def _import_findings(path: str, content: bytes, targets: ImportTargets) -> list[
     return [_imports_a_test_module(path, statement.line, list(statement.targets)) for statement in module_imports(path, content, targets) if statement.targets]
 
 
-def _imported_names(statement: python_imports.Statement) -> list[str]:
-    """The names a statement imports as it spells them, without the dots of a relative one: a from-import names its
-    module and each imported name."""
-    if isinstance(statement, python_imports.Import):
-        return list(statement.names)
-    module = statement.module
-    return ([module] if module else []) + [f"{module}.{name}" if module else name for name in statement.names if name != "*"]
-
-
 def _level(statement: python_imports.Statement) -> int:
     return 0 if isinstance(statement, python_imports.Import) else statement.level
 
@@ -720,21 +711,13 @@ def module_imports(path: str, content: bytes, targets: ImportTargets) -> list[Mo
     folder = PurePosixPath(path).parent
     imports = []
     for statement in statements:
-        level, names = _level(statement), _imported_names(statement)
-        dots = "." * level
-        named = {dots + name: (targets.relative(folder, level, name) if level else targets.absolute(name)) for name in names}
-        module = dots + statement.module if isinstance(statement, python_imports.FromImport) and statement.module else ""
-        bound = tuple((local, dots + name) for local, name in _bound_names(statement))
+        level = _level(statement)
+        bound = tuple(python_imports.bound_names(statement))
+        module = "." * level + statement.module if isinstance(statement, python_imports.FromImport) and statement.module else ""
+        names = ([module] if module else []) + [name for _, name in bound]
+        named = {name: (targets.relative(folder, level, name.lstrip(".")) if level else targets.absolute(name)) for name in names}
         imports.append(ModuleImport(statement.line, () if level else tuple(names), {name: paths for name, paths in named.items() if paths}, bound, module))
     return imports
-
-
-def _bound_names(statement: python_imports.Statement) -> list[tuple[str, str]]:
-    """Each local name a statement binds with the name it imports, spelled without the dots of a relative one."""
-    if isinstance(statement, python_imports.Import):
-        return [(alias or name.partition(".")[0], name) for name, alias in zip(statement.names, statement.aliases, strict=True)]
-    return [(alias or name, f"{statement.module}.{name}" if statement.module else name)
-            for name, alias in zip(statement.names, statement.aliases, strict=True) if name != python_imports.STAR]
 
 
 def _imports_a_test_module(path: str, line: int, names: Sequence[str]) -> Finding:

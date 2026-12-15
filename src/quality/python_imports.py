@@ -1,7 +1,7 @@
 """The one reader of the import statements of a Python module, as Python's own parser reads them."""
 
 import ast
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from quality import ratchet
@@ -83,14 +83,19 @@ def from_module(statement: FromImport, package: list[str] | None) -> str | None:
     return ".".join([*kept, *([statement.module] if statement.module else [])])
 
 
-def from_targets(statement: FromImport, package: list[str] | None) -> Iterable[tuple[str, str | None, str, int]]:
-    """Each imported name of a from-import with its alias, the dotted name it stands for and its line."""
+def from_targets(statement: FromImport, package: list[str] | None) -> Iterable[tuple[str, str, int]]:
+    """Each imported name of a from-import: the local name it binds, the dotted name it stands for and its line."""
     module = from_module(statement, package)
-    if module is None:
-        return
-    for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
-        if name != STAR:
-            yield name, alias, f"{module}.{name}" if module else name, line
+    if module is not None:
+        yield from _from_bound(statement, module)
+
+
+def bound_names(statement: Statement) -> list[tuple[str, str]]:
+    """Each local name a statement binds with the name it imports as written, the dots of a relative from-import kept."""
+    if isinstance(statement, Import):
+        return [(local, name) for local, name, _ in _import_bound(statement)]
+    dots = "." * statement.level
+    return [(local, dots + name) for local, name, _ in _from_bound(statement, statement.module)]
 
 
 def bindings(statements: Sequence[Statement], package: list[str] | None) -> dict[str, str]:
@@ -98,9 +103,20 @@ def bindings(statements: Sequence[Statement], package: list[str] | None) -> dict
     bound = {}
     for statement in statements:
         if isinstance(statement, Import):
-            for name, alias in zip(statement.names, statement.aliases, strict=True):
-                top = name.partition(".")[0]
-                bound[alias or top] = name if alias else top
+            bound.update({local: target for local, _, target in _import_bound(statement)})
         else:
-            bound.update({alias or name: target for name, alias, target, _ in from_targets(statement, package)})
+            bound.update({local: target for local, target, _ in from_targets(statement, package)})
     return bound
+
+
+def _import_bound(statement: Import) -> Iterator[tuple[str, str, str]]:
+    """Each name of an import with the local name it binds and what that stands for: the name when aliased, else its top package."""
+    for name, alias in zip(statement.names, statement.aliases, strict=True):
+        top = name.partition(".")[0]
+        yield alias or top, name, name if alias else top
+
+
+def _from_bound(statement: FromImport, module: str) -> Iterator[tuple[str, str, int]]:
+    for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
+        if name != STAR:
+            yield alias or name, f"{module}.{name}" if module else name, line
