@@ -7,7 +7,7 @@ from textwrap import indent
 import pytest
 
 from quality import checkout, dependabot_updates
-from quality.report import Example, FindingEvent
+from quality.report import Example, Finding, FindingEvent
 from quality.rules import Rule, Switch
 from tests.support.check import (
     assert_finding_vocabulary,
@@ -167,13 +167,23 @@ def test_an_entry_that_does_not_move_quality_s_pins_every_day_in_one_group_is_on
 
 
 @pytest.fixture
-def judged_again(tmp_path):
-    """Judges `files` in a repository of its own beside the one the test built, so a fix can be tried on a copy."""
+def findings_again(tmp_path):
+    """Judges `files` in a repository of its own beside the one the test built, so a fix can be tried on a copy, and returns the findings."""
 
-    def judge(files: dict[str, str]) -> list[tuple[str, int | None, FindingEvent]]:
+    def judge(files: dict[str, str]) -> list[Finding]:
         directory = tmp_path / "again"
         directory.mkdir()
-        return rows(make_repo(directory, files))
+        return rule_findings(make_repo(directory, files), RULE)
+
+    return judge
+
+
+@pytest.fixture
+def judged_again(findings_again):
+    """The path, line and event of each finding `findings_again` returns."""
+
+    def judge(files: dict[str, str]) -> list[tuple[str, int | None, FindingEvent]]:
+        return [(found.path, found.line, found.event) for found in findings_again(files)]
 
     return judge
 
@@ -232,14 +242,12 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
     assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
 
 
-def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_its_exclude_patterns_once_the_group_is_added(build_repo, tmp_path):
+def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_its_exclude_patterns_once_the_group_is_added(build_repo, findings_again):
     """DEPENDABOT-4, DEPENDABOT-6: the finding for an entry with no group of quality prints the group only; with that group added, the patternless group that remains is reported in a second run, whose fix names it."""
     original = calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY))
-    (tmp_path / "again").mkdir()
     first = lines_to_copy(build_repo(original))
     assert "later" not in first
-    again = calls_with(entry(EVERY_DAY, first + LATER_GROUP, EXCLUDING_QUALITY))
-    (found,) = rule_findings(make_repo(tmp_path / "again", again), RULE)
+    (found,) = findings_again(calls_with(entry(EVERY_DAY, first + LATER_GROUP, EXCLUDING_QUALITY)))
     assert (found.event, "exclude-patterns of those groups" in found.fix.label, any("later:" in line for line in found.fix.lines)) == (FindingEvent.MISSING, True, True)
 
 
