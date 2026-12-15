@@ -710,6 +710,10 @@ MARKED_OTHER = FIXTURE_IMPORT + "pytestmark = pytest.mark.integration\n\n\n" + S
 HELPER_STORE = "def describe(store: str) -> str:\n    return store\n\n\ndef test_a():\n    assert describe('x')\n"
 DYNAMIC_TEST = 'def test_a(request, flag):\n    name = "store" if flag else "plain"\n    request.getfixturevalue(name)\n'
 ADAPTER_ROW = FindingEvent.ADAPTER_IMPORT
+TYPED = (
+    "from __future__ import annotations\nfrom typing import TYPE_CHECKING\n\nimport pytest\n\n"
+    "if TYPE_CHECKING:\n    from shop.core import config\n    import shop.adapters.db as db\n\n\n"
+)
 
 FIXTURE_ROWS = [
     pytest.param(
@@ -779,6 +783,15 @@ FIXTURE_ROWS = [
     pytest.param(
         {CONFTEST: ADAPTER_STORE}, HELPER_STORE, HELPER_STORE, [], [],
         id="a helper function parameter named like an adapter fixture is no use of it in either kind of module",
+    ),
+    pytest.param(
+        {CONFTEST: TYPED + "@pytest.fixture\ndef store() -> config:\n    return 1\n"}, STORE_TEST, CLEAN_TEST, [], [],
+        id="a fixture annotated with one import of a TYPE_CHECKING block is no use of a sibling import of that block",
+    ),
+    pytest.param(
+        {CONFTEST: TYPED + "@pytest.fixture\ndef store() -> db.Connection:\n    return 1\n"}, STORE_TEST, CLEAN_TEST,
+        [(f"{CORE_TEST}:1", ADAPTER_ROW, THROUGH_STORE)], [],
+        id="a fixture annotated with the adapter import of a TYPE_CHECKING block reaches it",
     ),
 ]
 

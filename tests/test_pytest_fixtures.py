@@ -384,6 +384,18 @@ IMPORT_LINES = [
         (1, 2), id="an import a lambda in the body names",
     ),
     pytest.param(
+        "from typing import TYPE_CHECKING\n\nimport pytest\n\nif TYPE_CHECKING:\n    from shop import config\n    import shop.adapters.db as db\n\n\n@pytest.fixture\ndef store() -> config: ...\n",
+        (3, 6), id="only the import of a TYPE_CHECKING block that the annotation names",
+    ),
+    pytest.param(
+        "import pytest\nimport shop.core\n\nif True:\n    import shop.adapters.db as db\n    Core = shop.core\n\n\n@pytest.fixture\ndef store() -> Core: ...\n",
+        (1, 2), id="only the imports an assignment under an if names, not its sibling import",
+    ),
+    pytest.param(
+        "import pytest\n\ntry:\n    import shop.adapters.db as db\nexcept ImportError:\n    import shop.core as db\n\n\n@pytest.fixture\ndef store():\n    return db\n",
+        (1, 4, 6), id="each import a name is bound by under a try and its handler",
+    ),
+    pytest.param(
         "import pytest\nimport shop.adapters.db\n\n\ndef unrelated():\n    return shop.adapters.db\n\n\n@pytest.fixture\ndef store(): ...\n",
         (1,), id="an import only an unrelated function names",
     ),

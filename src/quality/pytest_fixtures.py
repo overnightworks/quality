@@ -385,12 +385,27 @@ def _fixture_options(function: Function) -> tuple[str, bool] | None:
 
 
 def _bindings(body: list[ast.stmt]) -> dict[str, list[ast.stmt]]:
-    """Each name the module scope binds, with the statements of the body that bind it."""
+    """Each name the module scope binds, with the statements that bind it: one under an `if` or `try` is its own statement, so
+    that a fixture naming one import of a `TYPE_CHECKING` block depends on that import and on no other of the block."""
     bindings: dict[str, list[ast.stmt]] = {}
-    for statement in body:
+    for statement in _plain_statements(body):
         for name in {name for node in scope_nodes([statement]) for name in bound_names(node)}:
             bindings.setdefault(name, []).append(statement)
     return bindings
+
+
+def _plain_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    """The statements of a body, those of an `if` or `try` block in place of the block; walks without recursion."""
+    pending = list(reversed(body))
+    while pending:
+        statement = pending.pop()
+        if isinstance(statement, ast.If):
+            pending.extend(reversed([*statement.body, *statement.orelse]))
+        elif isinstance(statement, ast.Try | ast.TryStar):
+            blocks = [statement.body, *(handler.body for handler in statement.handlers), statement.orelse, statement.finalbody]
+            pending.extend(reversed([inner for block in blocks for inner in block]))
+        else:
+            yield statement
 
 
 def _closure(bindings: dict[str, list[ast.stmt]], start: ast.stmt) -> list[ast.stmt]:
