@@ -274,7 +274,7 @@ BREACHES = [
     ),
     pytest.param(
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    applies-to: security-updates\n'},
-        "no group", id="a first group that applies to security updates only",
+        "no group", id="a group that applies to security updates only",
     ),
     pytest.param({"strategy": "versioning-strategy: lockfile-only\n"}, "lockfile-only", id="lockfile-only"),
     pytest.param({"limit": "open-pull-requests-limit: 0\n"}, "open-pull-requests-limit", id="no pull requests"),

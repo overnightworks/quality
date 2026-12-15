@@ -142,6 +142,7 @@ HIDDEN_INSTALL_FIRST = (
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"update-types": "[minor, patch]"}))), ENTRY_LINE, id="a group that takes some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"applies-to": "security-updates"}))), ENTRY_LINE, id="a group of security updates only"),
         pytest.param(calls_with(entry(EVERY_DAY, GROUPED + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a later group with no patterns, which contains every name"),
+        pytest.param(calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a patternless group with no group of quality, which the group fix then reports in a second run"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_INSTALL_FIRST)), ENTRY_LINE, id="an earlier group that takes the install action with some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a group of the gate's path alone"),
