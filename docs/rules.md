@@ -2187,9 +2187,9 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-1: **Callers.** A repository with a tracked workflow calling quality's `gate.yml` or install action by `@<ref>` is judged, extent 1; any other is not, with no file read: local calls, CodeQL calls alone and workflows gone from disk call nothing.
 - DEPENDABOT-2: **The file.** A caller with no tracked `.github/dependabot.yml`, or no `github-actions` entry in it, gets one `missing` finding at the file, its fix the lines of the file (to create and commit) or the entry; `.yaml` is not read.
 - DEPENDABOT-3: **Every day.** An entry whose `schedule` is not `interval: cron` with a `cronjob` of five fields whose last three are `* * *` is one `missing` finding at its line; `daily` skips weekends.
-- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. The first version-updates group whose `patterns` match a name and whose `exclude-patterns` do not must be one group for all three, whether or not the caller pins CodeQL, without `update-types`.
+- DEPENDABOT-4: **One group.** Dependabot names `overnightworks/quality/.github/workflows/gate.yml`, `overnightworks/quality/.github/actions/install` and `overnightworks/quality/.github/workflows/codeql.yml`. One version-updates group whose `patterns` match every name and whose `exclude-patterns` match none must hold all three, whether or not the caller pins CodeQL, without `update-types`, and no other version-updates group of the entry may contain any of them. A group contains a name when its `patterns` match it or it has none, and its `exclude-patterns` do not match it. The order of the groups decides nothing: Dependabot ranks the groups that contain a dependency by specificity, and a group with no `patterns` outranks one with a wildcard.
 - DEPENDABOT-5: **No cooldown.** A `cooldown` holds a name when its `include` matches it or is absent and its `exclude` does not; no `cooldown` holds every name, as Dependabot's default does; one holding any of the three names is a gap.
-- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is one finding, one clause per gap, its lines: replace `schedule`, first under `groups`, in `exclude` of `cooldown` or, with none, a `cooldown` of `default-days` and `exclude`; other keys stay.
+- DEPENDABOT-6: **One finding.** The first `github-actions` entry that falls short is one finding, one clause per gap, its lines: replace `schedule`, the group under `groups` or the pattern in the `exclude-patterns` of each other group that contains a quality name, in `exclude` of `cooldown` or, with none, a `cooldown` of `default-days` and `exclude`; other keys stay.
 - DEPENDABOT-7: **Reading.** A `.github/dependabot.yml` or workflow that is no YAML, or whose alias or merge key could hide what the rule reads, is exit `2` naming the file.
 - DEPENDABOT-8: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off; quality's own checkout, calling its gate by its own file, is not judged.
 
@@ -3004,8 +3004,12 @@ name are named in [the standard](release.md#depending-on-a-fleet-package).
 - SOURCE-13: An entry that covers such a lock is judged: one `missing` finding at its line, one clause per breach, naming
   the standard. A lock with commit pins only, and an entry whose locks hold no `?tag=` source, are not judged.
 - SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
-- SOURCE-15: Its first group holds `overnightworks-*` and no other name. It has no `update-types`, `dependency-type` or
-  `applies-to` that limits the bump, and no `exclude-patterns` that leave a fleet name of its locks out.
+- SOURCE-15: One group holds `overnightworks-*` and no other name, and no other version-updates group of the entry contains a
+  fleet name of its locks. The group has no `update-types`, `dependency-type` or `applies-to` that limits the bump, and no
+  `exclude-patterns` that leave a fleet name of its locks out. A group contains a name when its `patterns` match it or it has
+  none, and its `exclude-patterns` do not match it; the order of the groups decides nothing, since Dependabot ranks the groups
+  that contain a dependency by specificity and a group with no `patterns` outranks one with a wildcard. A gap names each
+  other group that contains a name; its fix adds `overnightworks-*` to that group's `exclude-patterns`.
 - SOURCE-16: No cooldown holds a fleet name of its locks, and an entry with no `cooldown` holds every name (DEPENDABOT-5).
 - SOURCE-17: It sets no `versioning-strategy: lockfile-only` and no `open-pull-requests-limit: 0`, and an `allow` list
   matches every fleet name of its locks by a `dependency-name`.

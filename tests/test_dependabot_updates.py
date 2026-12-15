@@ -32,6 +32,7 @@ DAILY_SCHEDULE = "schedule:\n  interval: daily\n"
 UNREADABLE = "updates: [\n"
 NO_CALL = "on: push\npermissions: {}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
 OTHER_ECOSYSTEM = "version: 2\nupdates:\n  - package-ecosystem: uv\n    directory: /\n"
+LATER_GROUP = "  later:\n    update-types: [minor]\n"
 
 
 def calling(uses: str = PINNED_GATE) -> str:
@@ -80,6 +81,7 @@ def lines_to_copy(repo: Path) -> str:
         pytest.param(calls_with(clean_entry()), 1, id="an every-day, grouped entry whose cooldown excludes quality"),
         pytest.param(calls_with(clean_entry(), PINNED_INSTALL), 1, id="the install action as the only call"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"'), EXCLUDING_QUALITY)), 1, id="a group of every action"),
+        pytest.param(calls_with(entry(EVERY_DAY, GROUPED + LATER_GROUP.replace("minor]\n", 'minor]\n    exclude-patterns: ["overnightworks/quality*"]\n'), EXCLUDING_QUALITY)), 1, id="a later group of every action that excludes quality's names"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/*"'), EXCLUDING_QUALITY)), 1, id="a group of the whole organisation"),
         pytest.param(calls_with(clean_entry(cooldown("default-days: 7", "include:", "  - requests"))), 1, id="a cooldown that includes other dependencies only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/*"'), EXCLUDING_QUALITY)), 1, id="a group of every path of quality's pins"),
@@ -139,6 +141,7 @@ HIDDEN_INSTALL_FIRST = (
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"exclude-patterns": '["overnightworks/quality/.github/actions/*"]'}))), ENTRY_LINE, id="a group that excludes the install action"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"update-types": "[minor, patch]"}))), ENTRY_LINE, id="a group that takes some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"*"', **{"applies-to": "security-updates"}))), ENTRY_LINE, id="a group of security updates only"),
+        pytest.param(calls_with(entry(EVERY_DAY, GROUPED + LATER_GROUP, EXCLUDING_QUALITY)), ENTRY_LINE, id="a later group with no patterns, which contains every name"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_FIRST)), ENTRY_LINE, id="an earlier group that takes quality's bumps in part"),
         pytest.param(calls_with(entry(EVERY_DAY, HIDDEN_INSTALL_FIRST)), ENTRY_LINE, id="an earlier group that takes the install action with some bumps only"),
         pytest.param(calls_with(entry(EVERY_DAY, covered('"overnightworks/quality/.github/workflows/*"'))), ENTRY_LINE, id="a group of the gate's path alone"),
@@ -188,7 +191,7 @@ def test_the_lines_the_finding_prints_for_a_missing_file_or_entry_make_it_right_
     assert judged_again(calls_with(filled.format(lines=lines, indented=indent(lines, "  ")))) == []
 
 
-OTHER_GROUP = '  other:\n    patterns:\n      - "*"\n    update-types: [minor]\n'
+OTHER_GROUP = '  other:\n    patterns:\n      - "pytest*"\n    update-types: [minor]\n'
 DEFAULT_DAYS = "  default-days: 7\n"
 SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"})
 
@@ -197,10 +200,17 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
     ("sections", "fixed", "says", "does_not_say"),
     [
         pytest.param((GROUPED, EXCLUDING_QUALITY), lambda lines: (lines, GROUPED, EXCLUDING_QUALITY), ("replace its schedule",), ("groups", "cooldown"), id="the schedule, replaced"),
-        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines + OTHER_GROUP, EXCLUDING_QUALITY), ("first under its groups",), ("schedule", "cooldown"), id="the group, put first among the groups the entry keeps"),
+        pytest.param((EVERY_DAY, "groups:\n" + OTHER_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines + OTHER_GROUP, EXCLUDING_QUALITY), ("under its groups, in place",), ("schedule", "cooldown", "first"), id="the group, added among the groups the entry keeps"),
+        pytest.param(
+            (EVERY_DAY, GROUPED + LATER_GROUP, EXCLUDING_QUALITY),
+            lambda lines: (EVERY_DAY, GROUPED + lines.removeprefix("groups:\n") + "    update-types: [minor]\n", EXCLUDING_QUALITY),
+            ("exclude-patterns of those groups",),
+            ("schedule", "cooldown", "first"),
+            id="the exclude-patterns of a later group that contains the quality names, added",
+        ),
         pytest.param((EVERY_DAY, SHORT_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("in place of any group of that name",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
         pytest.param((EVERY_DAY, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
-        pytest.param((), lambda lines: (lines,), ("replace its schedule", "first under its groups", "add a cooldown"), (), id="the schedule, the group and the cooldown, which Dependabot defaults where it is absent"),
+        pytest.param((), lambda lines: (lines,), ("replace its schedule", "under its groups", "add a cooldown"), (), id="the schedule, the group and the cooldown, which Dependabot defaults where it is absent"),
         pytest.param((EVERY_DAY, GROUPED), lambda lines: (EVERY_DAY, GROUPED, lines), ("add a cooldown with default-days and the exclude",), ("replace", "schedule", "groups"), id="the cooldown, added with its days where the entry has none"),
         pytest.param(
             (EVERY_DAY, GROUPED, cooldown("default-days: 7")),
@@ -212,7 +222,7 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
     ],
 )
 def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_right(build_repo, judged_again, sections, fixed, says, does_not_say):
-    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks and says where they go: the schedule is replaced, the group goes first in place of one of its name and the cooldown's exclude is added to, so the entry's other keys, a cooldown's days included, stay."""
+    """DEPENDABOT-6: the finding prints the lines for exactly what the entry lacks and says where they go: the schedule is replaced, the group goes in place of one of its name, another group that contains a quality name gets the exclude and the cooldown's exclude is added to, so the entry's other keys, a cooldown's days included, stay."""
     repo = build_repo(calls_with(entry(*sections)))
     (found,) = rule_findings(repo, RULE)
     assert isinstance(found.fix, Example)

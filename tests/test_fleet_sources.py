@@ -235,39 +235,46 @@ def entry_findings(repo: Path):
     return [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.path == DEPENDABOT]
 
 
+FLEET_GROUP = 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'
+PATTERNLESS_GROUP = "  everything:\n    update-types:\n      - minor\n"
+
 BREACHES = [
     pytest.param({"schedule": "schedule:\n  interval: daily\n"}, "does not update every day of the week", id="daily"),
     pytest.param({"schedule": "schedule:\n  interval: weekly\n"}, "does not update every day of the week", id="weekly"),
     pytest.param({"schedule": 'schedule:\n  interval: cron\n  cronjob: "0 5 * * 1"\n'}, "does not update every day of the week", id="a cron on one weekday"),
     pytest.param({"cooldown": "cooldown:\n  default-days: 7\n"}, "in a cooldown", id="no cooldown exclusion of the fleet names"),
     pytest.param({"cooldown": None}, "no cooldown", id="no cooldown, which Dependabot gives a default that holds every name"),
-    pytest.param({"groups": None}, "no first group", id="no group"),
+    pytest.param({"groups": None}, "no group", id="no group"),
     pytest.param(
-        {"groups": 'groups:\n  tools:\n    patterns:\n      - "pytest*"\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'},
-        "no first group", id="the fleet group not first",
+        {"groups": FLEET_GROUP + PATTERNLESS_GROUP},
+        "groups other than fleet that contain names of overnightworks-* (everything)", id="a later group of every name by its update-types alone",
     ),
     pytest.param(
-        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n      - "pytest"\n'}, "no first group", id="a non-fleet name in the fleet group"
+        {"groups": FLEET_GROUP + '  minor:\n    patterns:\n      - "overnightworks-log*"\n'},
+        "(minor)", id="a later group of a wildcard that matches a locked name",
     ),
     pytest.param(
-        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "*"\n'}, "no first group", id="a group of every name"
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n      - "pytest"\n'}, "no group", id="a non-fleet name in the fleet group"
     ),
     pytest.param(
-        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-logline"\n'}, "no first group", id="a group of the locked names only"
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "*"\n'}, "no group", id="a group of every name"
     ),
     pytest.param(
-        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    update-types:\n      - patch\n'}, "no first group", id="update-types on the group"
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-logline"\n'}, "no group", id="a group of the locked names only"
     ),
     pytest.param(
-        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    dependency-type: production\n'}, "no first group", id="dependency-type on the group"
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    update-types:\n      - patch\n'}, "no group", id="update-types on the group"
+    ),
+    pytest.param(
+        {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    dependency-type: production\n'}, "no group", id="dependency-type on the group"
     ),
     pytest.param(
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    exclude-patterns:\n      - "overnightworks-logline"\n'},
-        "no first group", id="exclude-patterns that leave a locked fleet name out",
+        "no group", id="exclude-patterns that leave a locked fleet name out",
     ),
     pytest.param(
         {"groups": 'groups:\n  fleet:\n    patterns:\n      - "overnightworks-*"\n    applies-to: security-updates\n'},
-        "no first group", id="a first group that applies to security updates only",
+        "no group", id="a first group that applies to security updates only",
     ),
     pytest.param({"strategy": "versioning-strategy: lockfile-only\n"}, "lockfile-only", id="lockfile-only"),
     pytest.param({"limit": "open-pull-requests-limit: 0\n"}, "open-pull-requests-limit", id="no pull requests"),
@@ -304,6 +311,9 @@ def test_an_entry_with_several_breaches_names_each_in_one_finding(build_repo):
     ("text", "lock_text"),
     [
         pytest.param(dependabot(), None, id="the compliant entry"),
+        pytest.param(dependabot(groups='groups:\n  tools:\n    patterns:\n      - "pytest*"\n  fleet:\n    patterns:\n      - "overnightworks-*"\n'), None, id="the fleet group after a group of other names"),
+        pytest.param(dependabot(groups=FLEET_GROUP + '  everything:\n    update-types:\n      - minor\n    exclude-patterns:\n      - "overnightworks-*"\n'), None, id="a later group of every name that excludes the fleet"),
+        pytest.param(dependabot(groups=FLEET_GROUP + '  security:\n    applies-to: security-updates\n    update-types:\n      - minor\n'), None, id="a later group of security updates, which contains no version update"),
         pytest.param(dependabot(strategy="versioning-strategy: auto\n", limit="open-pull-requests-limit: 5\n"), None, id="auto strategy and a pull request limit"),
         pytest.param(dependabot(allow='allow:\n  - dependency-name: "overnightworks-*"\n'), None, id="an allow list of the fleet"),
         pytest.param(dependabot(ignore="ignore:\n  - dependency-name: pytest\n"), None, id="an ignore of a name outside the fleet"),

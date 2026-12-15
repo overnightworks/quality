@@ -3,7 +3,7 @@ never from an index, where the bare name may belong to a stranger, and by a git 
 entry can move the tags."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -31,7 +31,7 @@ REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
-NOT_FLEET_GROUP = dependabot_entries.group_gap("has no first group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
+NOT_FLEET_GROUP = dependabot_entries.group_gap("has no group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
 ALLOW_LEAVES_OUT = Gap(
@@ -208,19 +208,19 @@ def _dependency_names(document: workflow_document.Document, node: Node | None) -
     return [name for name in names if name is not None]
 
 
-def _first_group_holds_the_fleet(document: workflow_document.Document, entry: dict[str, Node], names: tuple[str, ...]) -> bool:
-    """Whether the first group holds every fleet name and no other, whatever bump."""
-    groups = dependabot_entries.groups(document, DEPENDABOT_CONFIG, entry)
-    if not groups:
-        return False
-    first = groups[0]
-    return (
-        FLEET_PATTERN in first.patterns
-        and all(pattern.startswith(FLEET_PREFIX) for pattern in first.patterns)
-        and all(dependabot_entries.claims(first, name) for name in names)
-        and not first.limits_bumps
-        and not first.limits_dependencies
-    )
+def _is_fleet_group(names: tuple[str, ...]) -> Callable[[dependabot_entries.Group], bool]:
+    """Whether a group holds every fleet name and no other, whatever bump."""
+
+    def holds_the_fleet(group: dependabot_entries.Group) -> bool:
+        return (
+            FLEET_PATTERN in group.patterns
+            and all(pattern.startswith(FLEET_PREFIX) for pattern in group.patterns)
+            and all(dependabot_entries.contains(group, name) for name in names)
+            and not group.limits_bumps
+            and not group.limits_dependencies
+        )
+
+    return holds_the_fleet
 
 
 def _allow_leaves_out(document: workflow_document.Document, entry: dict[str, Node], names: tuple[str, ...]) -> bool:
@@ -236,11 +236,12 @@ def _gaps(document: workflow_document.Document, entry: dict[str, Node], covered:
     by_pattern = [name for name in ignored if "*" in name and any(dependabot_entries.matches(name, probe) for probe in (*names, FLEET_PATTERN))]
     by_name = [name for name in ignored if _is_foreign_fleet_name(name, own)]
     cooldown = dependabot_entries.cooldown_finding(document, DEPENDABOT_CONFIG, entry, names, FLEET_PATTERN)
+    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, DEPENDABOT_CONFIG, entry), names, FLEET_PATTERN, NOT_FLEET_GROUP, _is_fleet_group(names))
     return [
         gap
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, DEPENDABOT_CONFIG, entry)),
-            (NOT_FLEET_GROUP, not _first_group_holds_the_fleet(document, entry, names)),
+            (grouping, grouping is not None),
             (cooldown, cooldown is not None),
             (LOCKFILE_ONLY, workflow_document.scalar_or_none(entry.get("versioning-strategy")) == "lockfile-only"),
             (NO_PULL_REQUESTS, workflow_document.scalar_or_none(entry.get("open-pull-requests-limit")) == "0"),
