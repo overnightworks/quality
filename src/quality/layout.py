@@ -689,8 +689,8 @@ class ModuleImport:
     line: int
     names: tuple[str, ...]
     targets: Mapping[str, frozenset[str]]
-    bound: tuple[tuple[str, str], ...] = ()
-    module: str = ""
+    bound: tuple[tuple[str, str], ...]
+    module: str
 
     @property
     def modules(self) -> frozenset[str]:
