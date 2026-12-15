@@ -164,20 +164,31 @@ def _found(statements: Iterable[ast.stmt]) -> _Found:
         pending, around = holders.pop()
         while pending:
             node = pending.pop()
-            if isinstance(node, LEAVES):
-                if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                    found.strings.append(node)
-            elif isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
-                if isinstance(node, ast.ClassDef):
-                    found.classes.append(node)
-                elif node.name.startswith(TEST_PREFIX):
-                    found.tests.append((node, around))
+            if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                _record_definition(found, node, around)
                 holders.append((list(ast.iter_child_nodes(node)), (*around, node)))
             else:
-                if isinstance(node, ast.Call) and _callee(node) in ASKING:
-                    found.calls.append((node, around))
-                pending.extend(ast.iter_child_nodes(node))
+                pending.extend(_record_other(found, node, around))
     return found
+
+
+def _record_definition(found: _Found, node: ast.ClassDef | Function, around: Around) -> None:
+    """Adds a class, or a function named `test…`, to what `found` holds."""
+    if isinstance(node, ast.ClassDef):
+        found.classes.append(node)
+    elif node.name.startswith(TEST_PREFIX):
+        found.tests.append((node, around))
+
+
+def _record_other(found: _Found, node: ast.AST, around: Around) -> list[ast.AST]:
+    """Adds a string constant or a call that asks for a fixture to what `found` holds, and returns the nodes inside `node` still to walk."""
+    if isinstance(node, LEAVES):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.strings.append(node)
+        return []
+    if isinstance(node, ast.Call) and _callee(node) in ASKING:
+        found.calls.append((node, around))
+    return list(ast.iter_child_nodes(node))
 
 
 def _scopes(found: _Found, resolutions: dict[ast.ClassDef, tuple[ast.ClassDef, ...]], collected: Mapping[int, frozenset[str]]) -> list[_Scope]:
