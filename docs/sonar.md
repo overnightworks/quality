@@ -434,10 +434,9 @@ SONARIAC-3096). A pull-request analysis does not see an unchanged `.github/depen
 `sonar.sources` leaves `.github` out keeps the finding on its default branch too. The gate therefore keeps the rule out
 of the analysis:
 
-- SONAR-17: **In the analysis:** where `.github/dependabot.yml` exists, the properties check hands the scan a multi-criteria
-  issue exclusion for `docker:S8431` over every file, so no analysis, pull request or branch, raises the finding; where
-  it does not exist it hands no `docker:S8431` criterion. A finding an earlier analysis raised is closed by the next analysis of
-  its branch.
+- SONAR-17: **In the analysis:** where `.github/dependabot.yml` exists, the properties check hands the scan an exclusion of
+  `docker:S8431` over every file, so no analysis raises it and the next closes an earlier finding; without the file it
+  hands no `docker:S8431` criterion.
 - SONAR-139: The exclusions replace a multi-criteria exclusion set in SonarCloud's interface on every repository, because a value given to the scanner takes precedence over the
   interface's.
 - SONAR-18: **The rule:** `quality sonar properties` tests whether `.github/dependabot.yml` exists. Its content is never read, so
