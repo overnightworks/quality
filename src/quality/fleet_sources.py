@@ -235,12 +235,13 @@ def _gaps(document: workflow_document.Document, entry: dict[str, Node], covered:
     ignored = _dependency_names(document, entry.get("ignore"))
     by_pattern = [name for name in ignored if "*" in name and any(dependabot_entries.matches(name, probe) for probe in (*names, FLEET_PATTERN))]
     by_name = [name for name in ignored if _is_foreign_fleet_name(name, own)]
+    cooldown = dependabot_entries.cooldown_finding(document, DEPENDABOT_CONFIG, entry, names, FLEET_PATTERN)
     return [
         gap
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, DEPENDABOT_CONFIG, entry)),
             (NOT_FLEET_GROUP, not _first_group_holds_the_fleet(document, entry, names)),
-            (dependabot_entries.cooldown_gap(FLEET_PATTERN, "cooldown" in entry), dependabot_entries.in_cooldown(document, DEPENDABOT_CONFIG, entry, names)),
+            (cooldown, cooldown is not None),
             (LOCKFILE_ONLY, workflow_document.scalar_or_none(entry.get("versioning-strategy")) == "lockfile-only"),
             (NO_PULL_REQUESTS, workflow_document.scalar_or_none(entry.get("open-pull-requests-limit")) == "0"),
             (ALLOW_LEAVES_OUT, _allow_leaves_out(document, entry, names)),

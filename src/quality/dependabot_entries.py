@@ -121,11 +121,16 @@ def groups(document: workflow_document.Document, name: str, entry: dict[str, Nod
     return [_group(document, name, node) for node in nodes.values()]
 
 
-def in_cooldown(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...]) -> bool:
-    """Whether a cooldown holds a dependency: its `include` takes the name, or has none, and its `exclude` does not; an entry with no cooldown is held by Dependabot's default."""
+def cooldown_finding(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...], pattern: str) -> Gap | None:
+    """The gap of an entry whose cooldown holds a dependency, None when none does; an entry with no cooldown is held by Dependabot's default, so its gap adds the cooldown."""
     cooldown = workflow_document.guarded(name, document, entry.get("cooldown"))
     if cooldown is None:
-        return True
+        return cooldown_gap(pattern, has_cooldown=False)
+    return cooldown_gap(pattern, has_cooldown=True) if _cooldown_holds(document, name, cooldown, dependencies) else None
+
+
+def _cooldown_holds(document: workflow_document.Document, name: str, cooldown: Node, dependencies: tuple[str, ...]) -> bool:
+    """Whether a cooldown holds a dependency: its `include` takes the name, or has none, and its `exclude` does not."""
     settings = workflow_document.mapping_values(cooldown)
     included = settings.get("include")
     included_patterns = None if included is None else texts(document, name, included)

@@ -34,12 +34,13 @@ def _in_one_group(document: workflow_document.Document, name: str, entry: dict[s
 
 
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
+    cooldown = dependabot_entries.cooldown_finding(document, name, entry, DEPENDENCY_NAMES, DEPENDENCIES)
     return [
         gap
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, name, entry)),
             (NOT_GROUPED, not _in_one_group(document, name, entry)),
-            (dependabot_entries.cooldown_gap(DEPENDENCIES, "cooldown" in entry), dependabot_entries.in_cooldown(document, name, entry, DEPENDENCY_NAMES)),
+            (cooldown, cooldown is not None),
         )
         if lacking
     ]
