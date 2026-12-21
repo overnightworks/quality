@@ -19,8 +19,8 @@ DEPENDENCIES = f"{checkout.GATE_REPOSITORY}*"
 DEPENDENCY_NAMES = tuple(
     f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH, gate_calls.CODEQL_PATH)
 )
-NOT_GROUPED = dependabot_entries.group_gap(f"has no one group of {DEPENDENCIES}", "quality", DEPENDENCIES)
-ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, NOT_GROUPED, dependabot_entries.cooldown_gap(DEPENDENCIES, False)))
+QUALITY_GROUP = dependabot_entries.WantedGroup("quality", DEPENDENCIES, f"has no one group of {DEPENDENCIES}")
+ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, QUALITY_GROUP.gap, dependabot_entries.cooldown_gap(DEPENDENCIES, False)))
 
 
 def _holds_every_name(group: dependabot_entries.Group) -> bool:
@@ -30,7 +30,7 @@ def _holds_every_name(group: dependabot_entries.Group) -> bool:
 
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
     cooldown = dependabot_entries.cooldown_finding(document, name, entry, DEPENDENCY_NAMES, DEPENDENCIES)
-    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, name, entry), DEPENDENCY_NAMES, DEPENDENCIES, NOT_GROUPED, _holds_every_name)
+    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, name, entry), DEPENDENCY_NAMES, QUALITY_GROUP, _holds_every_name)
     return [
         gap
         for gap, lacking in (

@@ -221,6 +221,19 @@ SHORT_GROUP = covered('"overnightworks/quality*"', **{"update-types": "[minor]"}
             id="the exclude-patterns of a later group that contains the quality names, added",
         ),
         pytest.param((EVERY_DAY, SHORT_GROUP, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("in place of any group of that name",), ("schedule", "cooldown"), id="the group, in place of the quality group that falls short"),
+        *(
+            pytest.param(
+                (EVERY_DAY, groups + LATER_GROUP, EXCLUDING_QUALITY),
+                lambda lines: (EVERY_DAY, lines + "    update-types: [minor]\n", EXCLUDING_QUALITY),
+                ("in place of any group of that name", "exclude-patterns of those groups"),
+                ("schedule", "cooldown"),
+                id=name,
+            )
+            for groups, name in (
+                ("groups:\n", "the group and the exclude-patterns of a patternless group, added at once where no group is quality's"),
+                (SHORT_GROUP, "the group in place of the short one and the exclude-patterns of a patternless group, added at once"),
+            )
+        ),
         pytest.param((EVERY_DAY, EXCLUDING_QUALITY), lambda lines: (EVERY_DAY, lines, EXCLUDING_QUALITY), ("or add groups where it has none",), ("schedule", "cooldown"), id="the group, added where the entry has none"),
         pytest.param((), lambda lines: (lines,), ("replace its schedule", "under its groups", "add a cooldown"), (), id="the schedule, the group and the cooldown, which Dependabot defaults where it is absent"),
         pytest.param((EVERY_DAY, GROUPED), lambda lines: (EVERY_DAY, GROUPED, lines), ("add a cooldown with default-days and the exclude",), ("replace", "schedule", "groups"), id="the cooldown, added with its days where the entry has none"),
@@ -241,15 +254,6 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
     lines = lines_to_copy(repo)
     assert ("default-days: 3" in lines) == ("add a cooldown" in found.fix.label)
     assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
-
-
-def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_its_exclude_patterns_once_the_group_is_added(build_repo, findings_again):
-    """DEPENDABOT-4, DEPENDABOT-6, DEPENDABOT-9, DEPENDABOT-12: the finding for an entry with no group of quality prints the group only; with that group added, the patternless group that remains is reported in a second run, whose fix names it."""
-    original = calls_with(entry(EVERY_DAY, "groups:\n" + LATER_GROUP, EXCLUDING_QUALITY))
-    first = lines_to_copy(build_repo(original))
-    assert "later" not in first
-    (found,) = findings_again(calls_with(entry(EVERY_DAY, first + LATER_GROUP, EXCLUDING_QUALITY)))
-    assert (found.event, "exclude-patterns of those groups" in found.fix.label, any("later:" in line for line in found.fix.lines)) == (FindingEvent.MISSING, True, True)
 
 
 def test_each_other_group_that_contains_a_quality_name_is_named_and_given_the_exclude(build_repo):

@@ -37,13 +37,21 @@ NOT_EVERY_DAY = Gap(
 )
 
 
-def group_gap(fact: str, group_name: str, pattern: str) -> Gap:
-    """What an entry lacks when no group holds `pattern`: the group `group_name` of it."""
-    return Gap(
-        fact,
-        f"put the {group_name} group under its groups, in place of any group of that name, or add groups where it has none",
-        ("groups:", f"{INDENT}{group_name}:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{pattern}"'),
-    )
+class WantedGroup(NamedTuple):
+    """The group an entry is told to hold: its name, the pattern of the names it keeps and what an entry with no such group lacks."""
+
+    name: str
+    pattern: str
+    lacking: str
+
+    @property
+    def gap(self) -> Gap:
+        """What an entry lacks when no group holds the pattern: this group."""
+        return Gap(
+            self.lacking,
+            f"put the {self.name} group under its groups, in place of any group of that name, or add groups where it has none",
+            ("groups:", f"{INDENT}{self.name}:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{self.pattern}"'),
+        )
 
 
 def cooldown_gap(dependencies: str, has_cooldown: bool) -> Gap:
@@ -130,23 +138,24 @@ def _patterns_within(group: Group, pattern: str) -> bool:
     return all(matches(pattern, own) for own in group.patterns)
 
 
-def group_finding(listed: list[Group], names: tuple[str, ...], pattern: str, missing: Gap, is_named: Callable[[Group], bool]) -> Gap | None:
-    """The gap of an entry whose named group does not hold `names` alone: `missing` where no group is the named one, else the
-    other groups that contain a name, whose fix adds `pattern` to their exclude-patterns; None when no other group contains one.
-    Of several groups that could be the named one, one whose patterns lie within `pattern` comes before a wider one, whatever
-    their order."""
+def group_finding(listed: list[Group], names: tuple[str, ...], wanted: WantedGroup, is_named: Callable[[Group], bool]) -> Gap | None:
+    """The gap of an entry whose named group does not hold `names` alone: the wanted group where no group is the named one, and
+    the other groups that contain a name, whose fix adds the wanted pattern to their exclude-patterns; None when a group is the
+    named one and no other contains a name. Of several groups that could be the named one, one whose patterns lie within the
+    wanted pattern comes before a wider one, whatever their order."""
     candidates = [group for group in listed if is_named(group)]
-    named = min(candidates, key=lambda group: (not _patterns_within(group, pattern), group.name), default=None)
-    if named is None:
-        return missing
-    others = [group.name for group in listed if group.name != named.name and any(contains(group, name) for name in names)]
+    named = min(candidates, key=lambda group: (not _patterns_within(group, wanted.pattern), group.name), default=None)
+    kept = wanted.name if named is None else named.name
+    others = [group.name for group in listed if group.name != kept and any(contains(group, name) for name in names)]
     if not others:
-        return None
-    return Gap(
-        f"has groups other than {named.name} that contain names of {pattern} ({', '.join(others)})",
-        f'add "{pattern}" to the exclude-patterns of those groups, which keep their other settings, or add the list where they have none',
-        ("groups:", *(line for other in others for line in (f"{INDENT}{other}:", f"{INDENT * 2}exclude-patterns:", f'{INDENT * 3}- "{pattern}"'))),
-    )
+        return wanted.gap if named is None else None
+    fact = f"has groups other than {kept} that contain names of {wanted.pattern} ({', '.join(others)})"
+    action = f'add "{wanted.pattern}" to the exclude-patterns of those groups, which keep their other settings, or add the list where they have none'
+    lines = tuple(line for other in others for line in (f"{INDENT}{other}:", f"{INDENT * 2}exclude-patterns:", f'{INDENT * 3}- "{wanted.pattern}"'))
+    if named is None:
+        missing = wanted.gap
+        return Gap(f"{missing.fact} and {fact}", f"{missing.action}; {action}", (*missing.lines, *lines))
+    return Gap(fact, action, ("groups:", *lines))
 
 
 def cooldown_finding(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...], pattern: str) -> Gap | None:

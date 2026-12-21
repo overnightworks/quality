@@ -308,6 +308,12 @@ def test_a_uv_entry_that_breaches_the_standard_is_one_finding_at_its_line(build_
             ("groups:", "  early:", "    exclude-patterns:", '      - "overnightworks-*"', "  everything:", "    exclude-patterns:", '      - "overnightworks-*"'),
             id="a containing group before and one after the fleet group",
         ),
+        pytest.param(
+            "groups:\n" + PATTERNLESS_GROUP,
+            "every bump and has groups other than fleet that contain names of overnightworks-* (everything)",
+            ("groups:", "  fleet:", "    patterns:", '      - "overnightworks-*"', "  everything:", "    exclude-patterns:", '      - "overnightworks-*"'),
+            id="no fleet group beside a patternless one",
+        ),
     ],
 )
 def test_a_uv_entry_names_each_other_group_that_contains_a_fleet_name_and_prints_its_exclude(build_repo, groups, clause, lines):

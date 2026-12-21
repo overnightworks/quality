@@ -31,13 +31,13 @@ REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
 
 
-NOT_FLEET_GROUP = dependabot_entries.group_gap("has no group that takes every fleet name of its locks, and only those, for every bump", "fleet", FLEET_PATTERN)
+FLEET_GROUP = dependabot_entries.WantedGroup("fleet", FLEET_PATTERN, "has no group that takes every fleet name of its locks, and only those, for every bump")
 LOCKFILE_ONLY = Gap("sets versioning-strategy lockfile-only", "replace its versioning-strategy", ("versioning-strategy: auto",))
 NO_PULL_REQUESTS = Gap("sets open-pull-requests-limit 0", "replace its open-pull-requests-limit", ("open-pull-requests-limit: 5",))
 ALLOW_LEAVES_OUT = Gap(
     "has an allow list that leaves a fleet name out", "add the fleet to its allow list", ("allow:", f'{INDENT}- dependency-name: "{FLEET_PATTERN}"')
 )
-ENTRY_GAPS = (dependabot_entries.NOT_EVERY_DAY, NOT_FLEET_GROUP, dependabot_entries.cooldown_gap(FLEET_PATTERN, False))
+ENTRY_GAPS = (dependabot_entries.NOT_EVERY_DAY, FLEET_GROUP.gap, dependabot_entries.cooldown_gap(FLEET_PATTERN, False))
 
 
 class TagLock(NamedTuple):
@@ -236,7 +236,7 @@ def _gaps(document: workflow_document.Document, entry: dict[str, Node], covered:
     by_pattern = [name for name in ignored if "*" in name and any(dependabot_entries.matches(name, probe) for probe in (*names, FLEET_PATTERN))]
     by_name = [name for name in ignored if _is_foreign_fleet_name(name, own)]
     cooldown = dependabot_entries.cooldown_finding(document, DEPENDABOT_CONFIG, entry, names, FLEET_PATTERN)
-    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, DEPENDABOT_CONFIG, entry), names, FLEET_PATTERN, NOT_FLEET_GROUP, _is_fleet_group(names))
+    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, DEPENDABOT_CONFIG, entry), names, FLEET_GROUP, _is_fleet_group(names))
     return [
         gap
         for gap, lacking in (

@@ -2207,7 +2207,7 @@ Not covered, named, and judged by the audit skill's `tests` lens ([proof](proof.
 - DEPENDABOT-9: **No other group.** No other version-updates group of the entry may contain any of the three names.
 - DEPENDABOT-10: **Containing.** A group contains a name when its `patterns` match it or it has none, and its `exclude-patterns` do not match it.
 - DEPENDABOT-11: **No order.** The order of the groups decides nothing: Dependabot ranks the groups that contain a dependency by specificity, and a group with no `patterns` outranks one with a wildcard.
-- DEPENDABOT-12: **The group's lines.** The fix adds the group under `groups`, or the pattern to the `exclude-patterns` of each other group that contains a quality name.
+- DEPENDABOT-12: **The group's lines.** The fix adds a missing group under `groups`, and the pattern to the `exclude-patterns` of each other group that contains a quality name.
 - DEPENDABOT-13: **The cooldown's lines.** The fix adds to `exclude` of `cooldown` or, with none, a `cooldown` of `default-days` and `exclude`.
 
 Not covered, named: the entry's `directory` and `directories`; a `dependency-type` or `ignore` that keeps quality out of the update; the days of a cooldown, so that one with `default-days: 0` still holds quality in a cooldown and is a gap; a duplicate key inside the entry, which is not refused; a second ecosystem such as `uv`.
