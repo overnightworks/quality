@@ -645,8 +645,8 @@ def _build_graph(repository: str, roots: Mapping[str, str], options: UserOptions
                 cache_dir=None,
             )
     except BaseException as error:
-        # last resort for a source that changed after the walk: grimp 3.20 still panics on a FIFO and on a file name that
-        # is not UTF-8, which the walk refuses. The panic type derives from BaseException and lives in `pyo3_runtime`,
+        # last resort for a source that changed after the walk: grimp still panics on a FIFO and on a file name that is
+        # not UTF-8, which the walk refuses. The panic type derives from BaseException and lives in `pyo3_runtime`,
         # which cannot be imported; the Rust panic hook has already written its native diagnostic (with an absolute
         # path) to fd 2 and redirecting fds would hide grimp's own output
         if type(error).__module__ != PANIC_MODULE:
