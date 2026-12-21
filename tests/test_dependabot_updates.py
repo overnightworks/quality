@@ -251,6 +251,22 @@ def test_a_patternless_group_beside_no_group_of_quality_is_reported_again_for_it
     assert (found.event, "exclude-patterns of those groups" in found.fix.label, any("later:" in line for line in found.fix.lines)) == (FindingEvent.MISSING, True, True)
 
 
+def test_each_other_group_that_contains_a_quality_name_is_named_and_given_the_exclude(build_repo):
+    """DEPENDABOT-9, DEPENDABOT-12: with a containing group before and one after the quality group, the fact and the lines name both."""
+    (found,) = rule_findings(build_repo(calls_with(entry(EVERY_DAY, HIDDEN_FIRST + LATER_GROUP, EXCLUDING_QUALITY))), RULE)
+    assert isinstance(found.fix, Example)
+    assert "groups other than quality that contain names of overnightworks/quality* (taking, later)" in found.fact
+    assert found.fix.lines == (
+        "groups:",
+        "  taking:",
+        "    exclude-patterns:",
+        '      - "overnightworks/quality*"',
+        "  later:",
+        "    exclude-patterns:",
+        '      - "overnightworks/quality*"',
+    )
+
+
 def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
     """DEPENDABOT-6: an entry that fails all three requirements is one finding naming each of them, in one fact."""
     (found,) = rule_findings(build_repo(calls_with(entry(cooldown("default-days: 7")))), RULE)

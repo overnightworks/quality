@@ -299,6 +299,24 @@ def test_a_uv_entry_that_breaches_the_standard_is_one_finding_at_its_line(build_
     assert_finding_vocabulary(finding)
 
 
+@pytest.mark.parametrize(
+    ("groups", "clause", "lines"),
+    [
+        pytest.param(
+            'groups:\n  early:\n    patterns:\n      - "overnightworks-log*"\n' + FLEET_GROUP.removeprefix("groups:\n") + PATTERNLESS_GROUP,
+            "groups other than fleet that contain names of overnightworks-* (early, everything)",
+            ("groups:", "  early:", "    exclude-patterns:", '      - "overnightworks-*"', "  everything:", "    exclude-patterns:", '      - "overnightworks-*"'),
+            id="a containing group before and one after the fleet group",
+        ),
+    ],
+)
+def test_a_uv_entry_names_each_other_group_that_contains_a_fleet_name_and_prints_its_exclude(build_repo, groups, clause, lines):
+    """SOURCE-22: the fact names each other group that contains a fleet name, and the fix adds the fleet pattern to each one's `exclude-patterns`."""
+    (finding,) = entry_findings(tag_lock_repo(build_repo, dependabot(groups=groups)))
+    assert clause in finding.fact
+    assert fix_label_and_lines(finding)[1] == lines
+
+
 def test_an_entry_with_several_breaches_names_each_in_one_finding(build_repo):
     """SOURCE-13: the entry's finding holds one clause per breach."""
     changes = {"schedule": "schedule:\n  interval: daily\n", "strategy": "versioning-strategy: lockfile-only\n"}
