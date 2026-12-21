@@ -125,10 +125,18 @@ def groups(document: workflow_document.Document, name: str, entry: dict[str, Nod
     return [_group(document, name, group_name, node) for group_name, node in nodes.items()]
 
 
+def _patterns_within(group: Group, pattern: str) -> bool:
+    """Whether every pattern of the group takes only names that `pattern` takes."""
+    return all(matches(pattern, own) for own in group.patterns)
+
+
 def group_finding(listed: list[Group], names: tuple[str, ...], pattern: str, missing: Gap, is_named: Callable[[Group], bool]) -> Gap | None:
     """The gap of an entry whose named group does not hold `names` alone: `missing` where no group is the named one, else the
-    other groups that contain a name, whose fix adds `pattern` to their exclude-patterns; None when no other group contains one."""
-    named = next((group for group in listed if is_named(group)), None)
+    other groups that contain a name, whose fix adds `pattern` to their exclude-patterns; None when no other group contains one.
+    Of several groups that could be the named one, one whose patterns lie within `pattern` comes before a wider one, whatever
+    their order."""
+    candidates = [group for group in listed if is_named(group)]
+    named = min(candidates, key=lambda group: (not _patterns_within(group, pattern), group.name), default=None)
     if named is None:
         return missing
     others = [group.name for group in listed if group.name != named.name and any(contains(group, name) for name in names)]
