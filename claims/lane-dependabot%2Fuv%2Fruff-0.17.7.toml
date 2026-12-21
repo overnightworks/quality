@@ -1,7 +1,0 @@
-claim_id = "9c9e3576ebb14ef896fa0b0da8d4ab43"
-agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
-role = "builder"
-base = "a438db5c937b4f60e3c151cd5f6749e9d9c32bef"
-branch = "dependabot/uv/ruff-0.17.7"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "abbfe6ac7354cd311c6c7e27bacc52412b3cfdd5"
