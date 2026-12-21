@@ -41,7 +41,7 @@ from importlinter.contracts.layers import Layer, LayersContract
 from importlinter.contracts.protected import ProtectedContract
 from importlinter.domain.contract import Contract, InvalidContractOptions
 from importlinter.domain.helpers import MissingImport
-from importlinter.domain.imports import ImportExpression, ModuleExpression
+from importlinter.domain.imports import ImportExpression, Module, ModuleExpression
 
 from quality import contract_results, external_imports, python_imports, ratchet
 from quality import repository as checkout_files
@@ -62,6 +62,7 @@ class Tightening(Enum):
     """A change of one contract field that can only forbid more."""
 
     EXPRESSIONS_ADDED = auto()
+    EXPRESSIONS_ONLY_KEPT = auto()
     INDIRECT_IMPORTS_FORBIDDEN = auto()
     MODULES_PLACED_IN_LAYERS = auto()
 
@@ -72,12 +73,10 @@ TIGHTENINGS: Mapping[tuple[str, str], Tightening] = MappingProxyType({
     (ForbiddenContract.type_name, "allow_indirect_imports"): Tightening.INDIRECT_IMPORTS_FORBIDDEN,
     (IndependenceContract.type_name, "modules"): Tightening.EXPRESSIONS_ADDED,
     (LayersContract.type_name, "layers"): Tightening.MODULES_PLACED_IN_LAYERS,
+    (ProtectedContract.type_name, "allowed_importers"): Tightening.EXPRESSIONS_ONLY_KEPT,
 })
-_TIGHTENING_HOLDS: Mapping[Tightening, Callable[[object, object], bool]] = MappingProxyType({
-    Tightening.EXPRESSIONS_ADDED: lambda before, after: _expressions_kept_or_covered(before, after),
-    Tightening.INDIRECT_IMPORTS_FORBIDDEN: lambda before, after: before is True and after is False,
-    Tightening.MODULES_PLACED_IN_LAYERS: lambda before, after: _without_modules_unknown_to(before, after) == before,
-})
+# The list of a forbidden contract that its pairs are made with.
+OTHER_LIST: Mapping[str, str] = MappingProxyType({"source_modules": "forbidden_modules", "forbidden_modules": "source_modules"})
 STRUCK_FIELDS = ("layers", "containers", "source_modules", "forbidden_modules", "modules", "protected_modules")
 UNCOMPARED_FIELDS = frozenset({"ignore_imports", "broken_contract_guidance"})
 SESSION_OPTIONS = ("root_packages", "include_external_packages", "exclude_type_checking_imports")
@@ -120,6 +119,29 @@ class ContractFields:
     type: str
     ignores: frozenset[ImportExpression]
     fields: Mapping[str, object]
+
+
+@dataclass(frozen=True)
+class FieldChange:
+    """One field of a contract at the base and at the head."""
+
+    option: str
+    base: ContractFields
+    head: ContractFields
+
+    @property
+    def before(self) -> object:
+        return self.base.fields[self.option]
+
+    @property
+    def after(self) -> object:
+        return self.head.fields[self.option]
+
+    @property
+    def as_packages(self) -> bool:
+        """Whether the contract treats its listed modules as packages at both sides; a type without the field, an
+        independence contract, always does."""
+        return self.base.fields.get("as_packages", True) is True and self.head.fields.get("as_packages", True) is True
 
 
 @dataclass(frozen=True)
@@ -467,29 +489,52 @@ def _contract_loosenings(name: str, base: ContractFields, head: ContractFields) 
 
 
 def _field_changed(option: str, base: ContractFields, head: ContractFields) -> bool:
-    before, after = base.fields[option], head.fields[option]
-    if before == after:
+    change = FieldChange(option, base, head)
+    if change.before == change.after:
         return False
     tightening = TIGHTENINGS.get((base.type, option))
-    return tightening is None or not _holds(tightening, before, after)
+    return tightening is None or not _TIGHTENING_HOLDS[tightening](change)
 
 
-def _holds(tightening: Tightening, before: object, after: object) -> bool:
-    return _TIGHTENING_HOLDS[tightening](before, after)
-
-
-def _expressions_kept_or_covered(before: Iterable[ModuleExpression], after: Iterable[ModuleExpression]) -> bool:
-    """Every base expression is kept, or is a plain module name one of the head's wildcard expressions matches; the match
-    is import-linter's own, asked of a graph holding only those names."""
-    dropped = set(before) - set(after)
+def _expressions_kept_or_covered(change: FieldChange) -> bool:
+    """Every base expression is kept, or is a plain module name that one of the head's wildcard expressions matches (the
+    match is import-linter's own, asked of a graph holding only those names) or, when the modules are packages, that a
+    head expression names an ancestor package of without that package checking less (`_ancestor_checks_as_much`)."""
+    dropped = set(change.before) - set(change.after)
     if any(expression.has_wildcard_expression() for expression in dropped):
         return False
     graph = grimp.ImportGraph()
     for expression in dropped:
         graph.add_module(expression.expression)
-    covered = {module for expression in after if expression.has_wildcard_expression()
+    listed = {Module(expression.expression) for expression in change.after if not expression.has_wildcard_expression()}
+    covered = {module for expression in change.after if expression.has_wildcard_expression()
                for module in graph.find_matching_modules(expression.expression)}
-    return {expression.expression for expression in dropped} <= covered
+    return all(expression.expression in covered
+               or (change.as_packages and _covered_by_ancestor(Module(expression.expression), listed, change))
+               for expression in dropped)
+
+
+def _covered_by_ancestor(module: Module, listed: Iterable[Module], change: FieldChange) -> bool:
+    return any(module.is_descendant_of(package) and _ancestor_checks_as_much(module, package, change) for package in listed)
+
+
+def _ancestor_checks_as_much(module: Module, package: Module, change: FieldChange) -> bool:
+    """Whether `package` in place of `module` leaves every check the base made. import-linter skips a forbidden
+    contract's (source, forbidden) pair when one module contains the other, so the package must overlap no module of the
+    other list that `module` did not; it treats an independence contract's modules as siblings, so the package must hold
+    no other module of the list. A wildcard among those modules is never judged."""
+    others = change.base.fields[OTHER_LIST.get(change.option, change.option)]
+    if any(expression.has_wildcard_expression() for expression in others):
+        return False
+    modules = {Module(expression.expression) for expression in others}
+    if change.option in OTHER_LIST:
+        return not _overlapping(package, modules) - _overlapping(module, modules)
+    return not any(other.is_in_package(package) for other in modules - {module})
+
+
+def _overlapping(module: Module, others: Iterable[Module]) -> set[Module]:
+    """The modules that import-linter's forbidden contract skips as a pair with `module`, as_packages being true."""
+    return {other for other in others if other.is_in_package(module) or module.is_in_package(other)}
 
 
 def _without_modules_unknown_to(base_layers: Sequence[Layer], head_layers: Sequence[Layer]) -> list[Layer]:
@@ -503,6 +548,14 @@ def _known_part(layer: Layer, known: frozenset[str]) -> Layer:
     """A layer's modules the base names; one left alone has no sibling, so its independence says nothing."""
     tails = {tail for tail in layer.module_tails if tail.name in known}
     return replace(layer, module_tails=tails, is_independent=layer.is_independent or len(tails) == 1)
+
+
+_TIGHTENING_HOLDS: Mapping[Tightening, Callable[[FieldChange], bool]] = MappingProxyType({
+    Tightening.EXPRESSIONS_ADDED: _expressions_kept_or_covered,
+    Tightening.EXPRESSIONS_ONLY_KEPT: lambda change: set(change.after) <= set(change.before),
+    Tightening.INDIRECT_IMPORTS_FORBIDDEN: lambda change: change.before is True and change.after is False,
+    Tightening.MODULES_PLACED_IN_LAYERS: lambda change: _without_modules_unknown_to(change.before, change.after) == change.before,
+})
 
 
 def _fields_of(contract: Contract, contract_type: str) -> ContractFields:

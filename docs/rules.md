@@ -1532,6 +1532,18 @@ It applies these rules:
   - LOOSE-35: a base expression that is a plain module name counts as kept when a wildcard expression of the head's same
     list matches it by import-linter's own matcher, so base `a.x`, `a.y` against head `a.*` is green and base `a.*`
     against head `a.x` is red;
+  - LOOSE-38: the `allowed_importers` of a `protected` contract at the head, as parsed, holds only expressions the
+    base's holds, despite LOOSE-34: base `a`, `b` against head `a` is green, and against `a`, `new` stays a loosening
+    (LOOSE-10);
+  - LOOSE-39: in every list LOOSE-27, LOOSE-28 and LOOSE-35 judge, a base plain module name counts as kept when a head
+    expression of the same list names one of its ancestor packages: base `a.x`, `a.x.y` against head `a.x` is green;
+  - LOOSE-40: that holds only while `as_packages` is true at both sides, as an `independence` contract's always is: with
+    `false` at either side it stays a loosening;
+  - LOOSE-41: and in a `forbidden` contract only while the package overlaps no module of the other base list the
+    name does not, import-linter skipping overlapping pairs, and no wildcard is there: base `a.x`, `a.x.y` against head
+    `a.x` stays red beside `a.x.z`;
+  - LOOSE-42: and in an `independence` contract only while the package holds no other base module, and a wildcard
+    among the base modules leaves no name covered;
   - LOOSE-29: and a module newly placed in a `layers` contract: the head's `layers` are compared with every module name
     the base's `layers` do not name stripped, and a layer left empty dropped. Base layers `a`, `b` against head `a`,
     `new`, `b` is green.
