@@ -177,7 +177,7 @@ rows, by area:
   `uv` entry that covers it is a `missing` finding at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`,
   `no uv entry covers the uv.lock of <directory>`), its fix the entry or the file; a `uv` entry that falls short is `missing`
   at its line (`the uv entry does not update every day of the week`, `the uv entry has no group that takes every fleet
-  name of its locks, and only those, for every bump`, that same clause followed by `and has groups other than fleet that contain names of overnightworks-* (<groups>)`, `the uv entry has groups other than fleet that contain names of overnightworks-* (<groups>)`, `the uv entry has no cooldown, so Dependabot holds <names> in its default of 3 days`, `the uv entry holds overnightworks-* in a cooldown`, `the uv entry sets
+  name of its locks, and only those, for every bump`, that same clause followed by `and has groups other than fleet that contain names of overnightworks-* (<groups>)`, `the uv entry has groups other than <group> that contain names of overnightworks-* (<groups>)`, `the uv entry has no cooldown, so Dependabot holds overnightworks-* in its default of 3 days`, `the uv entry holds overnightworks-* in a cooldown`, `the uv entry sets
   versioning-strategy lockfile-only`, `the uv entry sets open-pull-requests-limit 0`, `the uv entry has an allow list that
   leaves a fleet name out`, `the uv entry ignores fleet names by a pattern (<names>)`, `the uv entry ignores fleet names by
   name, though it is neither a package of its own workspace nor a client package (<names>)`, joined by ` · `)

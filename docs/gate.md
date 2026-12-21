@@ -250,7 +250,7 @@ updates:
           - "overnightworks/quality*"
 ```
 
-The `cooldown` block is required, since an entry without one gets Dependabot's 3-day default cooldown for every dependency; its days are the caller's own choice for its other actions. A caller whose group holds every action (`patterns: ["*"]`) is grouped too. Every other version-updates group of the entry leaves the quality names out through `exclude-patterns`, as `other` does: Dependabot gives a dependency to the most specific group that contains it, and a group with no `patterns` outranks one with a wildcard, whatever the order.
+The `cooldown` block is required, since an entry without one gets Dependabot's 3-day default cooldown for every dependency; its days are the caller's own choice for its other actions. A caller whose group holds every action (`patterns: ["*"]`) is grouped too. Every other version-updates group of the entry that would contain the quality names leaves them out through `exclude-patterns`, as `other` does: Dependabot gives a dependency to the most specific group that contains it, and a group with no `patterns` outranks one with a wildcard, whatever the order.
 
 ### Declared loosenings
 

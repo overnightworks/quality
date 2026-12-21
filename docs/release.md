@@ -328,7 +328,7 @@ with the root's version, and not from the range, since uv does not hold a worksp
 Each repository whose tracked `uv.lock` holds a fleet package from a git `tag` source carries one Dependabot `uv` entry whose
 `directory` or `directories` cover every such lock. The entry runs every day of the week (`interval: cron` with a `cronjob` whose
 day fields are `* * *`); one group holds every `overnightworks-*` name and no other, with no `update-types` or
-`dependency-type` limit, and every other group leaves them out through `exclude-patterns: ["overnightworks-*"]`, since Dependabot gives a name to the most specific group that contains it and a group with no `patterns` outranks one with a wildcard; it carries a `cooldown` block with `default-days` that excludes those names, since an entry with none gets Dependabot's 3-day default; and it sets no `versioning-strategy: lockfile-only`, no
+`dependency-type` limit, and every other group that would contain them leaves them out through `exclude-patterns: ["overnightworks-*"]`, since Dependabot gives a name to the most specific group that contains it and a group with no `patterns` outranks one with a wildcard; it carries a `cooldown` block with `default-days` that excludes those names, since an entry with none gets Dependabot's 3-day default; and it sets no `versioning-strategy: lockfile-only`, no
 `open-pull-requests-limit: 0` and no `allow` list that leaves a fleet name out. It ignores no fleet name by a pattern, and a
 single fleet name only for a package of its own workspace or a client package this section names below. Dependabot then opens one
 pull request per such entry that moves only the fleet pins. Dependabot cannot move: the commit pin of a host installed without a
