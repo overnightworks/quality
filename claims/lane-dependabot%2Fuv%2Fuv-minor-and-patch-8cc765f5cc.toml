@@ -1,0 +1,7 @@
+claim_id = "f589fee6859b4585adf7a9b8003b9313"
+agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
+role = "builder"
+base = "52cc0f6a796a739e307018841a5b0503aaaca8d0"
+branch = "dependabot/uv/uv-minor-and-patch-8cc765f5cc"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "0ce34e0cb807114b3999ce007aa64986eb2d87af"
