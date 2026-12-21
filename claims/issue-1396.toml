@@ -1,5 +1,5 @@
 claim_id = "fa4c97b346844215ac8de08be8049f17"
-agent = "Claude bc870005-cba3-48c8-aad5-9b27985dec75"
+agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
 role = "builder"
 base = "f5cafd0bdcb630d44f12c46bd9bb6c6b77850bc3"
 branch = "claude/issue-1396-dependabot-group-specificity"
