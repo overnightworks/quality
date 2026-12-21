@@ -1,0 +1,7 @@
+claim_id = "2367832d39624fc8bebdbdb59e9591fe"
+agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
+role = "builder"
+base = "2b8060a4809c96104254da965627698ae3509452"
+branch = "claude/issue-1389-sonar-job-budget"
+scope = [".github/workflows/gate.yml", "src/quality/sonar.py"]
+opened_commit = "29ff108ee27c0024d1ef6f11e548935c9a627821"
