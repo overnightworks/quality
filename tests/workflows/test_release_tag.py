@@ -140,7 +140,7 @@ def test_only_the_release_run_starts_the_tag_job(release_tag):
     assert set(release_tag[True]) == {"workflow_call"}
     callers = [
         path.name
-        for path in sorted(WORKFLOWS.glob("*.yml"))
+        for path in sorted(WORKFLOWS.glob("*.y*ml"))
         for job in workflow(path.name)["jobs"].values()
         if job.get("uses", "").partition("@")[0].endswith("/release-tag.yml")
     ]
