@@ -381,7 +381,7 @@ def test_a_title_matching_neither_of_two_remotes_is_one_finding_naming_both(buil
     "content", ["## guidance\n", "guidance\n", "# \n", ""], ids=["level 2", "text", "blank title", "empty"]
 )
 def test_a_first_line_that_is_no_title_gets_no_name_finding(build_repo, content):
-    """AGENTS-12: only AGENTS-1's finding, with a remote present."""
+    """AGENTS-12, AGENTS-21: only AGENTS-1's finding, with a remote present, and its fix quotes the line to write."""
     repo = with_github_remote(build_repo({"AGENTS.md": content}), "acme/other")
     assert title_findings(repo) == [(TITLE, 1, NOT_A_TITLE, "make line 1 `# <repository name>`")]
 

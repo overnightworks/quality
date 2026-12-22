@@ -1,4 +1,5 @@
 import pytest
+from design.catalogs import DeclarationError, catalog_directory
 
 from quality.report import FindingEvent
 from quality.rules import Rule
@@ -175,9 +176,12 @@ def test_catalogs_in_the_default_directory_do_not_count_when_another_is_declared
 )
 def test_a_table_design_refuses_in_a_covered_repository_is_exit_two_naming_the_pyproject(build_repo, capsys, table):
     """RENDER-2: any key of `[tool.design-catalogs]` that design's lookup refuses, not only `catalogs`."""
-    repo = build_repo({"pyproject.toml": pyproject(table=table), **catalogs(), CONFIG: GATE + LANGUAGES})
+    text = pyproject(table=table)
+    with pytest.raises(DeclarationError) as refusal:
+        catalog_directory(text)
+    repo = build_repo({"pyproject.toml": text, **catalogs(), CONFIG: GATE + LANGUAGES})
     code, out = check_output(capsys, repo)
-    assert (code, "pyproject.toml" in out) == (2, True)
+    assert (code, f"pyproject.toml: {refusal.value}" in out) == (2, True)
 
 
 def test_an_invalid_catalogs_path_in_an_uncovered_repository_is_no_exit(build_repo, capsys):
