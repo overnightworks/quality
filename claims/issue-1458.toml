@@ -1,0 +1,8 @@
+claim_id = "21a17786cdf64355b2c2da5e88f6bf59"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "d91906442d972eea5f0ab8fb2513b488c7e64371"
+branch = "claude/issue-1458-quality-twins-calls-the-owners-it-copied"
+scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "src/quality/checkout.py", "src/quality/fleet_twins.py", "src/quality/fleet_twins_index.py", "src/quality/fleet_twins_shapes.py", "tests/test_fleet_twins.py"]
+opened_commit = "81a54f1100d8d08ea797863554b736ca9196ee51"
+whole_reason = "Three small repairs of one command's readers share its module and its tests."
