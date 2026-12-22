@@ -168,18 +168,18 @@ def test_the_advisory_rule_judges_when_the_rule_cannot(build_repo):
 @pytest.mark.parametrize(
     ("source", "fact"),
     [
-        pytest.param(f'git = "{REPOSITORY}?rev=v1.2.3#{COMMIT}"', "revision v1.2.3", id="an inline pin by a tag, which the lock records as a revision"),
-        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT[:39]}#{COMMIT}"', f"revision {COMMIT[:39]}", id="a revision one character short of a commit"),
-        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT.upper()}#{COMMIT}"', f"revision {COMMIT.upper()}", id="a revision of 40 uppercase hex characters"),
-        pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "branch main", id="a branch"),
-        pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "no ref", id="no ref"),
+        pytest.param(f'git = "{REPOSITORY}?rev=v1.2.3#{COMMIT}"', "by rev v1.2.3, which uv keeps as a revision; the sources table's tag key pins a tag", id="an inline pin by a tag, which the lock records as a revision"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT[:39]}#{COMMIT}"', f"by rev {COMMIT[:39]}, which uv keeps as a revision; the sources table's tag key pins a tag", id="a revision one character short of a commit"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT.upper()}#{COMMIT}"', f"by rev {COMMIT.upper()}, which uv keeps as a revision; the sources table's tag key pins a tag", id="a revision of 40 uppercase hex characters"),
+        pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "at branch main, not at a tag or a commit", id="a branch"),
+        pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "at no ref, not at a tag or a commit", id="no ref"),
     ],
 )
 def test_a_fleet_git_source_that_is_neither_a_tag_nor_a_commit_is_an_unpinned_finding_at_its_lock(build_repo, source, fact):
     """SOURCE-10: any `rev` that is not 40 hex, a `branch` and no ref are `unpinned`, once per package and lock, the fix the sources form."""
     (finding,) = findings_of({"uv.lock": lock("overnightworks-logline", source)}, build_repo)
     assert (finding.path, finding.line, finding.event) == ("uv.lock", None, FindingEvent.UNPINNED)
-    assert fact in finding.fact
+    assert finding.fact == f"overnightworks-logline 0.2.1 is locked {fact}"
     assert_the_sources_form(finding.fix)
     assert_finding_vocabulary(finding)
 
