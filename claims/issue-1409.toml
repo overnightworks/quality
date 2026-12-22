@@ -1,5 +1,5 @@
 claim_id = "fb0c670fbce043ee861e7e37383188c0"
-agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
 role = "builder"
 base = "c700b041d8fef1b40d7937a05053732d4b9d020d"
 branch = "claude/issue-1409-md5-sonar-allow"
