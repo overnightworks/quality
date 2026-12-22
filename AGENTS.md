@@ -35,4 +35,4 @@
 - `docs/proof.md`: read when you add tests or a CI job, or change a proof or CI-time rule or number.
 - `docs/sonar.md`: read when you change `sonar findings`, coverage on new code or the Sonar gate.
 - `docs/protective-checks.md`: read when you plan or judge a trial, or change a check it lists.
-- `docs/runbooks/`: read when the door past a red gate is the question, a pull request red that no change can turn green; the files are named by their task.
+- `docs/runbooks/`: read when a pull request is red and no change can turn it green, or the `door-merges` audit is due; the files are named by their task.
