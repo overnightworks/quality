@@ -1,0 +1,8 @@
+claim_id = "60e14844dce54b9b91e7f8657f7da30d"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "b57c36b3e54725ecb6f8a4ac36b9110d429d26f0"
+branch = "claude/issue-1452-one-mapping-of-an-unreadable-python-modu"
+scope = ["docs/ARCHITECTURE.md", "src/quality/adapter_imports.py", "src/quality/architecture.py", "src/quality/check.py", "src/quality/dead_code.py", "src/quality/fleet_libraries.py", "src/quality/layout.py", "src/quality/locator_text.py", "src/quality/program_owners.py", "src/quality/pytest_marks.py", "src/quality/python_imports.py", "tests/test_adapter_imports.py", "tests/test_dead_code.py", "tests/test_locator_text.py", "tests/test_private_names.py", "tests/test_python_imports.py"]
+opened_commit = "b10b8c9600c48be39a6e0dedf8df8dc05151727e"
+whole_reason = "One reader changes what it raises, so every caller of it, the exception it replaces and the tests that pin the wording change together."
