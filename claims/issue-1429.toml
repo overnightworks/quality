@@ -1,8 +1,0 @@
-claim_id = "2c101d5d16904837856d5b2653c47c5e"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "de9433350f058f9cb11abb49a4fdec9041a795e4"
-branch = "claude/issue-1429-quality-adopts-r11-core-tests-import-no"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "tests"]
-opened_commit = "1a97f5e0ba7ec6bd4c6cc7a1e66ee75c1f8132fe"
-whole_reason = "The mark goes into 108 test modules and the contract needs all of them at once."
