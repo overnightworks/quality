@@ -34,6 +34,7 @@ NO_CALL = "on: push\npermissions: {}\njobs:\n  j:\n    runs-on: ubuntu-latest\n 
 OTHER_ECOSYSTEM = "version: 2\nupdates:\n  - package-ecosystem: uv\n    directory: /\n"
 LATER_GROUP = "  later:\n    update-types: [minor]\n"
 CATCH_ALL_GROUP = '  actions:\n    patterns: ["*"]\n'
+QUALITY_ONLY = GROUPED.removeprefix("groups:\n")
 
 
 def calling(uses: str = PINNED_GATE) -> str:
@@ -256,35 +257,20 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
     assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
 
 
-def test_each_other_group_that_contains_a_quality_name_is_named_and_given_the_exclude(build_repo):
-    """DEPENDABOT-9, DEPENDABOT-12: with a containing group before and one after the quality group, the fact and the lines name both."""
-    (found,) = rule_findings(build_repo(calls_with(entry(EVERY_DAY, HIDDEN_FIRST + LATER_GROUP, EXCLUDING_QUALITY))), RULE)
-    assert isinstance(found.fix, Example)
-    assert "groups other than quality that contain names of overnightworks/quality* (taking, later)" in found.fact
-    assert found.fix.lines == (
-        "groups:",
-        "  taking:",
-        "    exclude-patterns:",
-        '      - "overnightworks/quality*"',
-        "  later:",
-        "    exclude-patterns:",
-        '      - "overnightworks/quality*"',
-    )
-
-
 @pytest.mark.parametrize(
-    "groups",
+    ("groups", "others"),
     [
-        pytest.param("groups:\n" + CATCH_ALL_GROUP + GROUPED.removeprefix("groups:\n"), id="the catch-all first"),
-        pytest.param(GROUPED + CATCH_ALL_GROUP, id="the catch-all last"),
+        pytest.param(HIDDEN_FIRST + LATER_GROUP, ("taking", "later"), id="a containing group before and one after"),
+        pytest.param("groups:\n" + CATCH_ALL_GROUP + QUALITY_ONLY, ("actions",), id="the catch-all first"),
+        pytest.param(GROUPED + CATCH_ALL_GROUP, ("actions",), id="the catch-all last"),
     ],
 )
-def test_the_group_of_quality_names_is_the_named_one_beside_a_group_of_every_name_in_either_order(build_repo, groups):
-    """DEPENDABOT-11, DEPENDABOT-12: the group whose patterns are quality's is the one that keeps the names, so the catch-all gets the exclude in either order."""
+def test_each_other_group_that_contains_a_quality_name_is_named_and_given_the_exclude(build_repo, groups, others):
+    """DEPENDABOT-9, DEPENDABOT-11, DEPENDABOT-12: the group of quality's names keeps them, and the fact and the lines name each other group that contains one, in either order."""
     (found,) = rule_findings(build_repo(calls_with(entry(EVERY_DAY, groups, EXCLUDING_QUALITY))), RULE)
     assert isinstance(found.fix, Example)
-    assert "groups other than quality that contain names of overnightworks/quality* (actions)" in found.fact
-    assert found.fix.lines == ("groups:", "  actions:", "    exclude-patterns:", '      - "overnightworks/quality*"')
+    assert f"groups other than quality that contain names of overnightworks/quality* ({', '.join(others)})" in found.fact
+    assert found.fix.lines == ("groups:", *(line for other in others for line in (f"  {other}:", "    exclude-patterns:", '      - "overnightworks/quality*"')))
 
 
 def test_every_gap_of_one_entry_is_named_in_the_one_finding(build_repo):
