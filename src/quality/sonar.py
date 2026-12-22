@@ -35,7 +35,7 @@ EXIT_CLEAN, EXIT_FINDINGS, EXIT_CANNOT_JUDGE = 0, 1, 2
 
 # The sonar job's timeout covers these polls and the findings wait below.
 TASK_POLL_INTERVAL_SECONDS = 5
-TASK_POLL_ATTEMPTS = 70
+TASK_POLL_ATTEMPTS = 24
 # 12 reads at the poll interval wait at most 55 s for the issue search to hold the analysis's findings.
 FINDINGS_READ_ATTEMPTS = 12
 FINISHED_TASK_STATUS = "SUCCESS"
