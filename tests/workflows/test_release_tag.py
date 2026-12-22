@@ -134,6 +134,11 @@ def test_no_tag_job_or_step_is_skippable(release_tag):
     assert [candidate["name"] for candidate in job["steps"] if "if" in candidate] == [FETCH_STEP]
 
 
+def test_only_a_calling_workflow_starts_the_tag_job(release_tag):
+    """RELEASE-10."""
+    assert set(release_tag[True]) == {"workflow_call"}
+
+
 def test_only_contents_write_is_granted(release_tag):
     """TAG-15."""
     assert release_tag["permissions"] == {}
