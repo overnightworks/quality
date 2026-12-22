@@ -22,8 +22,8 @@ def library(api: str = USED, **more: str) -> dict[str, str]:
     return {"quality/config.toml": declaring(), "pyproject.toml": "", "src/lib/__init__.py": "", API: api, **more}
 
 
-def table(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> list[tuple[str, ...]]:
-    """The cells of each row over `repositories`, each written as a clone and read the way the report reads one."""
+def library_rows(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> list[fleet_libraries.LibraryRow]:
+    """The rows over `repositories`, each written as a clone and read the way the report reads one."""
     readings = {}
     for name, files in repositories.items():
         clone = tmp_path / name
@@ -33,7 +33,11 @@ def table(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> list[tuple
         clone.mkdir(parents=True, exist_ok=True)
         sources = {path: text.encode() for path, text in files.items() if path.endswith(".py")}
         readings[name] = fleet_libraries.read_repository(clone, name, dict.fromkeys(files, REGULAR_FILE), sources)
-    return [row.cells for row in fleet_libraries.rows(readings)]
+    return fleet_libraries.rows(readings)
+
+
+def table(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> list[tuple[str, ...]]:
+    return [row.cells for row in library_rows(tmp_path, repositories)]
 
 
 def names(rows: list[tuple[str, ...]]) -> list[str]:
@@ -145,8 +149,10 @@ def test_a_class_member_is_named_with_its_class(tmp_path):
     ids=["nobody imports it", "one repository imports it"],
 )
 def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_path, others, importers):
-    """FLEET-169: such a library still has its row, with its importers."""
-    assert table(tmp_path, {"o/lib": library(""), **others}) == [empty_row(importers)]
+    """FLEET-169: such a library still has its row, with its importers, and the heading counts it as no name."""
+    found = library_rows(tmp_path, {"o/lib": library(""), **others})
+    assert [row.cells for row in found] == [empty_row(importers)]
+    assert " · 0 names · " in fleet_libraries.heading(found, 1, 1)
 
 
 def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tmp_path):
