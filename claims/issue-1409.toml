@@ -1,0 +1,8 @@
+claim_id = "fb0c670fbce043ee861e7e37383188c0"
+agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
+role = "builder"
+base = "c700b041d8fef1b40d7937a05053732d4b9d020d"
+branch = "claude/issue-1409-md5-sonar-allow"
+scope = ["docs/sonar.md", "quality/config.toml", "src/quality/advisories.py", "src/quality/sonar.py", "tests/test_sonar.py", "tests/test_sonar_exception.py", "tests/test_sonar_rows.py"]
+opened_commit = "f32e74df44e03c14c7ac71bd84cba2553e3fa8c2"
+whole_reason = "The table's first use in quality and the one line that tells a reader of a finding about it, with the tests that pin that line."
