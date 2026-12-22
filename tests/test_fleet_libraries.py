@@ -152,7 +152,7 @@ def test_a_class_member_is_named_with_its_class(tmp_path):
     ids=["nobody imports it", "one repository imports it"],
 )
 def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_path, others, importers):
-    """FLEET-169: such a library still has its row, with its importers, and the heading counts it as no name."""
+    """FLEET-169: such a library still has its row, with its importers. FLEET-164: the heading counts it as no name."""
     found = library_rows(tmp_path, {"o/lib": library(""), **others})
     assert [row.cells for row in found] == [empty_row(importers)]
     assert " · 0 names · " in fleet_libraries.heading(found, 1, 1)
@@ -179,7 +179,8 @@ def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tm
 def test_rows_of_one_group_stand_by_path_and_line_not_by_name(tmp_path):
     """FLEET-170: within a group the path and the line order the rows."""
     api = "def zeta():\n    return 1\n\n\ndef alpha():\n    return 2\n"
-    assert names(table(tmp_path, {"o/lib": library(api)})) == ["zeta", "alpha"]
+    other = {"src/lib/other.py": "def omega():\n    return 3\n"}
+    assert names(table(tmp_path, {"o/lib": library(api, **other)})) == ["zeta", "alpha", "omega"]
 
 
 def test_the_rows_of_one_repository_stand_by_library_before_path(tmp_path):
