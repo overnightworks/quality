@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from dataclasses import replace
 
 import pytest
 
@@ -78,7 +79,7 @@ def declared(**fields) -> Declared:
     tables = frozenset(HELD_TABLE_FIELDS[name] for name, held in fields.items() if name in HELD_TABLE_FIELDS and held)
     others = {name: value for name, value in fields.items() if name not in HELD_TABLE_FIELDS}
     return Declared(**{"settings": None, "has_baseline": False, "tables": tables, "has_import_config": False, "has_adapter_contract": False, "has_judged_project": False,
-                       "declares_catalogs": False, "unreadable": frozenset(), **others})
+                       "declares_catalogs": False, "declares_logline": False, "unreadable": frozenset(), **others})
 
 
 CLONE = Rule.CLONE.release
@@ -322,6 +323,44 @@ def test_a_report_only_rule_first_shipped_in_a_release_reads_report_only_under_t
     tags = {**FIRST_RELEASES, rule_release.first_release: FIRST_RELEASE_COMMIT}
     release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, tags)
     assert rule_cell(rule_release, release, declared(declares_catalogs=True)) == "report-only"
+
+
+LOGGING = Rule.LOGGING.release
+
+
+LOGLINE_DECLARATIONS = [(True, "enforced"), (False, "no logline declaration")]
+
+
+LOGLINE_DECLARATION_IDS = ["a logline declaration", "no declaration"]
+
+
+@pytest.mark.parametrize(("declares_logline", "words"), LOGLINE_DECLARATIONS, ids=LOGLINE_DECLARATION_IDS)
+def test_logging_on_main_reads_whether_the_clone_declares_logline(declares_logline, words):
+    """FLEET-175, LOGGING-6: on main the logline declaration switches the rule on, and a catalogs declaration does not."""
+    declaration = declared(declares_logline=declares_logline, declares_catalogs=not declares_logline)
+    assert rule_cell(LOGGING, Gate.MAIN, declaration) == words
+
+
+def test_logging_on_main_names_a_pyproject_it_cannot_read():
+    """FLEET-100."""
+    declaration = declared(unreadable=frozenset({"pyproject.toml"}))
+    assert str(rule_cell(LOGGING, Gate.MAIN, declaration)) == "cannot read pyproject.toml"
+
+
+@pytest.mark.parametrize("declares_logline", [True, False], ids=LOGLINE_DECLARATION_IDS)
+@pytest.mark.parametrize("tag", [LOGGING.first_release, "v0.37.0"], ids=["the rule's first release", "a later release"])
+def test_logging_under_a_release_before_the_switch_reads_report_only(tag, declares_logline):
+    """FLEET-18, LOGGING-6: a gate pinned before the release that names the logline declaration only reports the rule."""
+    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, tag: FIRST_RELEASE_COMMIT})
+    assert rule_cell(LOGGING, release, declared(declares_logline=declares_logline)) == "report-only"
+
+
+@pytest.mark.parametrize(("declares_logline", "words"), LOGLINE_DECLARATIONS, ids=LOGLINE_DECLARATION_IDS)
+def test_logging_under_the_release_that_names_the_switch_reads_the_declaration(declares_logline, words):
+    """FLEET-18, FLEET-175, LOGGING-6: from the release the switch change names the cell reads as on main."""
+    named = replace(LOGGING, switched=(replace(LOGGING.switched[-1], release="v9.0.0"),))
+    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, "v9.0.0": FIRST_RELEASE_COMMIT})
+    assert rule_cell(named, release, declared(declares_logline=declares_logline)) == words
 
 
 LITERAL_SWITCH_PIN = "7" * 40

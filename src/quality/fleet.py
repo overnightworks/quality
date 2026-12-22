@@ -38,6 +38,7 @@ from quality import (
     fleet_suites,
     gate_calls,
     layout,
+    logging_rule,
     output,
     pin_lag,
     process,
@@ -399,17 +400,18 @@ def read_declared(clone: Path, tracked: list[str]) -> Declared:
         has_import_config, has_adapter_contract = find_import_config(clone, tracked)
     except (repository.RepositoryFileError, architecture.ContractError):
         unreadable.add(IMPORT_LINTER_CONFIG)
+    declares_catalogs, declares_logline = False, False
     try:
         declares_catalogs = catalog_rules.declares_catalogs(clone, tracked)
+        declares_logline = logging_rule.declares_logline(clone, tracked)
     except report.CannotJudge:
-        declares_catalogs = False
         unreadable.add(catalog_rules.PYPROJECT)
     has_judged_project = any(project.packages for project in layout.python_projects(tracked)) or bool(
         layout.frontend_projects(tracked)
     )
     return Declared(
         settings, has_baseline, tables, has_import_config, has_adapter_contract,
-        has_judged_project, declares_catalogs, frozenset(unreadable),
+        has_judged_project, declares_catalogs, declares_logline, frozenset(unreadable),
     )
 
 

@@ -532,7 +532,8 @@ def _check_logging(linted: python_lint.Lint) -> RuleResult:
 
 
 def _judge_logging(inputs: RunInputs, lint: python_lint.Lint | CannotJudge) -> Judged | None:
-    """The logging rule's verdict, None for a repository that does not declare logline; the declaration is read before any file."""
+    """The logging rule's verdict, None for a repository that does not declare logline; the declaration is checked before
+    logline judges any file."""
     declared = inputs.logline_declared
     if declared is False:
         return None
