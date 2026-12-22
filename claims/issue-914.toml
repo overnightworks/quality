@@ -1,0 +1,8 @@
+claim_id = "464ea0596d8d49e4b7b66b5b47b9f40e"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "d91906442d972eea5f0ab8fb2513b488c7e64371"
+branch = "claude/issue-914-enforce-the-logging-rule-in-repositories"
+scope = ["docs/commands.md", "docs/output.md", "docs/rules.md", "src/quality/check.py", "src/quality/fleet.py", "src/quality/fleet_matrix.py", "src/quality/logging_rule.py", "src/quality/report.py", "src/quality/rules.py", "tests/test_check.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py", "tests/test_logging_rule.py"]
+opened_commit = "43b73c40e9609561003a7a6913c09cc7965542e3"
+whole_reason = "The finding, its switch and the matrix word are one contract; a gate that is red while the matrix says report-only would be wrong."
