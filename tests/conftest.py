@@ -42,7 +42,7 @@ MISE_DIRECTORIES = (
     ("MISE_STATE_DIR", "XDG_STATE_HOME", ".local/state"),
 )
 REAL_XDG_VARIABLES = {variable: os.environ.get(variable) for _, variable, _ in MISE_DIRECTORIES}
-# The one owner of the audit event names that define `integration`.
+# The one owner of the audit events a test without the `integration` mark may not raise.
 STARTING_EVENTS = frozenset(
     {
         "subprocess.Popen",
@@ -65,6 +65,9 @@ EVENT_DETAIL_ARGUMENTS = {
     "socket.connect": slice(1, 2),
     "socket.bind": slice(1, 2),
 }
+
+# What an integration module gets without naming it, so no test of it reaches a real scanner or github.com by accident.
+STAND_INS = pytest.mark.usefixtures("served_scanners", "unserved_github")
 
 RepoBuilder = Callable[[dict[str, str]], Path]
 Responder = Callable[[http.server.BaseHTTPRequestHandler], None]
@@ -105,9 +108,16 @@ def _stop_recording_and_judge(item) -> None:
     if events and not item.get_closest_marker("integration"):
         pytest.fail(
             f"a test without the integration mark started a process or opened a socket: {_describe(*events[0])}. "
-            "Add @pytest.mark.integration to the test, its class or the module's pytestmark.",
+            "Move a core test to the adapter's test module; any other module declares pytestmark = pytest.mark.integration.",
             pytrace=False,
         )
+
+
+def pytest_pycollect_makeitem(collector):
+    """Ahead of the module's items, so pytest sets the stand-ins up before every fixture a test names and a test's own
+    fake on PATH wins."""
+    if isinstance(collector, pytest.Module) and collector.get_closest_marker("integration") and STAND_INS.mark not in collector.own_markers:
+        collector.add_marker(STAND_INS)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -231,11 +241,11 @@ def path_without_mise(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("PATH", str(directory))
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def served_scanners(tmp_path_factory, monkeypatch, publish_database) -> Path:
-    """The directory whose clean fake gitleaks, actionlint and osv-scanner a fake `mise` on PATH serves, so no test
-    reaches a real scanner or the network by accident; a valid advisory database for each ecosystem is published
-    locally for the same reason."""
+    """The directory whose clean fake gitleaks, actionlint and osv-scanner a fake `mise` on PATH serves, so no
+    integration test reaches a real scanner or the network by accident; a valid advisory database for each ecosystem is
+    published locally for the same reason."""
     toolchain = tmp_path_factory.mktemp("toolchain")
     directory = toolchain / "scanners"
     directory.mkdir()
@@ -376,7 +386,7 @@ def github_base(remotes, monkeypatch) -> None:
     monkeypatch.setenv(GITHUB_BASE_VARIABLE, f"{remotes}/")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def unserved_github(fake_git, github_base) -> None:
     """Looks up below `remotes` every git call that names `https://github.com/`, where nothing is served unless a test
     serves it, so no such call reaches github.com by accident."""
@@ -403,13 +413,11 @@ def missing(public) -> str:
 
 
 @pytest.fixture
-def published_databases(request, tmp_path_factory, monkeypatch, stub_server) -> PublishedDatabases:
-    """The advisory database root the gate reads instead of the live one; nothing is published in it. A test with the
-    integration mark gets a loopback server for it, every other test a root no opener serves, whose download is
-    refused at once."""
+def published_databases(tmp_path_factory, monkeypatch, stub_server) -> PublishedDatabases:
+    """The advisory database root a loopback server gives the gate instead of the live one; nothing is published in
+    it."""
     databases = PublishedDatabases(tmp_path_factory.mktemp("osv-database"))
-    origin = stub_server(databases.respond)[0] if request.node.get_closest_marker("integration") else databases.unserved_origin
-    monkeypatch.setattr(advisories, "DATABASE_ROOT", origin)
+    monkeypatch.setattr(advisories, "DATABASE_ROOT", stub_server(databases.respond)[0])
     return databases
 
 

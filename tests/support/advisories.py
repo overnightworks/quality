@@ -124,12 +124,9 @@ class Asked:
 
 class PublishedDatabases:
     """The advisory bucket: the files below `root` with their md5 as `ETag`, a 304 for an `If-None-Match` that names the
-    file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server; a test with no server
-    gets `unserved_origin`, which no opener serves.
+    file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server.
 
     `etag` and `not_modified` are what a test changes to play a server that contradicts itself."""
-
-    unserved_origin = "unserved://database"
 
     def __init__(self, root: Path) -> None:
         self.root = root
