@@ -122,6 +122,11 @@ def test_definitions_of_one_name_in_a_file_are_one_row_and_a_listed_import_its_o
     assert [row[3:5] for row in rows] == [("parse", f"{API}:4"), ("parse", "src/lib/facade.py:1")]
 
 
+def test_a_class_member_is_named_with_its_class(tmp_path):
+    """FLEET-166: the name of a member is `Class.member`."""
+    assert names(table(tmp_path, {"o/lib": library("class Box:\n    def open(self):\n        return 1\n")})) == ["Box", "Box.open"]
+
+
 @pytest.mark.parametrize(
     ("others", "importers"),
     [({}, "0"), ({"o/app": {"src/app.py": "import lib\n"}}, "1")],
