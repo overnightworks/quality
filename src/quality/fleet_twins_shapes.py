@@ -32,7 +32,7 @@ from quality.fleet_twins_index import (
     rank_word_bags,
     subtokens,
 )
-from quality.typescript_tokens import Kind, ScriptSyntaxError, Token
+from quality.typescript_tokens import Kind, ScriptSyntaxError, Token, is_punct, skip_angles
 
 SHAPE_EXTRACTOR_SPEC = "twins-shapes-v1:py-ast+ts-tokens:min-members=4"
 
@@ -329,10 +329,6 @@ def _script_blocks(text: str) -> list[tuple[int, str]]:
     return parser.blocks
 
 
-def _is_punct(token: Token, value: str) -> bool:
-    return token.kind is Kind.PUNCTUATION and token.value == value
-
-
 def _at_declaration_start(tokens: Sequence[Token], index: int) -> bool:
     if index == 0:
         return True
@@ -342,21 +338,6 @@ def _at_declaration_start(tokens: Sequence[Token], index: int) -> bool:
     if prev.kind is Kind.IDENTIFIER:
         return prev.value in DECL_PREFIX_KEYWORDS
     return prev.kind is Kind.PUNCTUATION and prev.value in DECL_PREFIX_PUNCT
-
-
-def _skip_angles(tokens: Sequence[Token], index: int) -> int:
-    if index >= len(tokens) or not _is_punct(tokens[index], "<"):
-        return index
-    depth = 1
-    cursor = index + 1
-    while cursor < len(tokens) and depth > 0:
-        tok = tokens[cursor]
-        if _is_punct(tok, "<"):
-            depth += 1
-        elif _is_punct(tok, ">") and not _is_punct(tokens[cursor - 1], "="):
-            depth -= 1
-        cursor += 1
-    return cursor
 
 
 def _is_continuation(prev: Token, prev_is_arrow: bool) -> bool:
@@ -408,7 +389,7 @@ def _step_delimiters(cursor: _BraceCursor, token: Token, prev: Token) -> None:
         case "<":
             cursor.angle += 1
         case ">":
-            if not _is_punct(prev, "="):
+            if not is_punct(prev, "="):
                 cursor.angle = max(0, cursor.angle - 1)
         case ";" | ",":
             if cursor.at_top_level():
@@ -424,12 +405,12 @@ def _parse_brace_members(tokens: Sequence[Token], open_brace: int) -> tuple[list
         tok = tokens[index]
         if cursor.at_top_level() and tok.line != prev.line and not _is_continuation(prev, cursor.prev_is_arrow):
             cursor.at_start = True
-        if _is_punct(tok, "}") and cursor.depth == 1:
+        if is_punct(tok, "}") and cursor.depth == 1:
             return members, index
         consumed = _consume_member_start(tokens, index, cursor, members) if cursor.at_top_level() and cursor.at_start else False
         if not consumed:
             _step_delimiters(cursor, tok, prev)
-        cursor.prev_is_arrow = _is_punct(tok, ">") and _is_punct(prev, "=")
+        cursor.prev_is_arrow = is_punct(tok, ">") and is_punct(prev, "=")
         prev = tok
         index += 1
     return None
@@ -439,9 +420,9 @@ def _skip_extends(tokens: Sequence[Token], cursor: int) -> int:
     angle = 0
     while cursor < len(tokens):
         tok = tokens[cursor]
-        if _is_punct(tok, "<"):
+        if is_punct(tok, "<"):
             angle += 1
-        elif _is_punct(tok, ">") and not _is_punct(tokens[cursor - 1], "="):
+        elif is_punct(tok, ">") and not is_punct(tokens[cursor - 1], "="):
             angle = max(0, angle - 1)
         elif angle == 0 and tok.kind is Kind.PUNCTUATION and tok.value in {"{", ";"}:
             return cursor
@@ -453,10 +434,10 @@ def _parse_interface(tokens: Sequence[Token], index: int) -> _ParsedShape | None
     if index + 1 >= len(tokens) or tokens[index + 1].kind is not Kind.IDENTIFIER:
         return None
     name = tokens[index + 1].value
-    cursor = _skip_angles(tokens, index + 2)
+    cursor = skip_angles(tokens, index + 2)
     if cursor < len(tokens) and tokens[cursor].kind is Kind.IDENTIFIER and tokens[cursor].value == "extends":
         cursor = _skip_extends(tokens, cursor + 1)
-    if cursor >= len(tokens) or not _is_punct(tokens[cursor], "{"):
+    if cursor >= len(tokens) or not is_punct(tokens[cursor], "{"):
         return None
     parsed = _parse_brace_members(tokens, cursor)
     if parsed is None:
@@ -466,14 +447,14 @@ def _parse_interface(tokens: Sequence[Token], index: int) -> _ParsedShape | None
 
 
 def _parse_string_union(tokens: Sequence[Token], start_line: int, name: str, cursor: int) -> _ParsedShape | None:
-    if _is_punct(tokens[cursor], "|"):
+    if is_punct(tokens[cursor], "|"):
         cursor += 1
     if cursor >= len(tokens) or tokens[cursor].kind is not Kind.STRING:
         return None
     raw_members = [tokens[cursor].value]
     last_line = tokens[cursor].line
     cursor += 1
-    while cursor < len(tokens) and _is_punct(tokens[cursor], "|"):
+    while cursor < len(tokens) and is_punct(tokens[cursor], "|"):
         cursor += 1
         if cursor >= len(tokens) or tokens[cursor].kind is not Kind.STRING:
             return None
@@ -491,13 +472,13 @@ def _parse_type_alias(tokens: Sequence[Token], index: int) -> _ParsedShape | Non
     if index + 1 >= len(tokens) or tokens[index + 1].kind is not Kind.IDENTIFIER:
         return None
     name = tokens[index + 1].value
-    cursor = _skip_angles(tokens, index + 2)
-    if cursor >= len(tokens) or not _is_punct(tokens[cursor], "="):
+    cursor = skip_angles(tokens, index + 2)
+    if cursor >= len(tokens) or not is_punct(tokens[cursor], "="):
         return None
     cursor += 1
     if cursor >= len(tokens):
         return None
-    if _is_punct(tokens[cursor], "{"):
+    if is_punct(tokens[cursor], "{"):
         parsed = _parse_brace_members(tokens, cursor)
         if parsed is None:
             return None
