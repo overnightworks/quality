@@ -453,6 +453,9 @@ It applies these rules:
     package keeps the submodules the contract names.
   - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
     `-> agents.*` name no submodule.
+  - IMPORT-38: A wildcard with a dot in `forbidden_modules` or `protected_modules` whose first segment is no root
+    package cannot be judged (exit `2`): it matches no submodule of an external package that the contract does not
+    name.
 
   A line such as `skat.table.** -> agents.calling` is one stock import-linter reports as unmatched, so an app that uses
   it drops its own `lint-imports` run.
