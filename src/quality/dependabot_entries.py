@@ -3,7 +3,7 @@ ecosystem, and the findings for a missing file, a missing entry and an entry tha
 `github-actions` entry with it and `fleet-source` the `uv` entry."""
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -37,13 +37,21 @@ NOT_EVERY_DAY = Gap(
 )
 
 
-def group_gap(fact: str, group_name: str, pattern: str) -> Gap:
-    """What an entry lacks when no first group holds `pattern`: the group `group_name` of it."""
-    return Gap(
-        fact,
-        f"put the {group_name} group first under its groups, which Dependabot reads in order, in place of any group of that name, or add groups where it has none",
-        ("groups:", f"{INDENT}{group_name}:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{pattern}"'),
-    )
+class WantedGroup(NamedTuple):
+    """The group an entry is told to hold: its name, the pattern of the names it keeps and what an entry with no such group lacks."""
+
+    name: str
+    pattern: str
+    lacking: str
+
+    @property
+    def gap(self) -> Gap:
+        """What an entry lacks when no group holds the pattern: this group."""
+        return Gap(
+            self.lacking,
+            f"put the {self.name} group under its groups, in place of any group of that name, or add groups where it has none",
+            ("groups:", f"{INDENT}{self.name}:", f"{INDENT * 2}patterns:", f'{INDENT * 3}- "{self.pattern}"'),
+        )
 
 
 def cooldown_gap(dependencies: str, has_cooldown: bool) -> Gap:
@@ -92,6 +100,7 @@ def texts(document: workflow_document.Document, name: str, node: Node | None) ->
 class Group(NamedTuple):
     """What a `groups` entry says of which dependencies and bumps it takes."""
 
+    name: str
     applies_to: str | None
     patterns: tuple[str, ...]
     excluded: tuple[str, ...]
@@ -99,9 +108,10 @@ class Group(NamedTuple):
     limits_dependencies: bool
 
 
-def _group(document: workflow_document.Document, name: str, node: Node) -> Group:
+def _group(document: workflow_document.Document, name: str, group_name: str, node: Node) -> Group:
     values = workflow_document.mapping_values(workflow_document.guarded(name, document, node))
     return Group(
+        group_name,
         workflow_document.scalar_or_none(values.get("applies-to")),
         texts(document, name, values.get("patterns")),
         texts(document, name, values.get("exclude-patterns")),
@@ -110,15 +120,42 @@ def _group(document: workflow_document.Document, name: str, node: Node) -> Group
     )
 
 
-def claims(group: Group, name: str) -> bool:
-    """Whether the group takes the dependency: Dependabot gives a dependency to the first group that does."""
-    return group.applies_to in (None, VERSION_UPDATES) and _matches_any(group.patterns, name) and not _matches_any(group.excluded, name)
+def contains(group: Group, name: str) -> bool:
+    """Whether the version-updates group contains the dependency: its patterns match it or it has none, and its exclude-patterns do not.
+    The order of the groups decides nothing: Dependabot ranks the groups that contain a dependency by specificity, and a group with no
+    patterns outranks one with a wildcard."""
+    return group.applies_to in (None, VERSION_UPDATES) and (not group.patterns or _matches_any(group.patterns, name)) and not _matches_any(group.excluded, name)
 
 
 def groups(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Group]:
-    """The groups of an entry in the order Dependabot reads them."""
+    """The groups of an entry."""
     nodes = workflow_document.mapping_values(workflow_document.guarded(name, document, entry.get("groups")))
-    return [_group(document, name, node) for node in nodes.values()]
+    return [_group(document, name, group_name, node) for group_name, node in nodes.items()]
+
+
+def patterns_within(group: Group, pattern: str) -> bool:
+    """Whether every pattern of the group takes only names that `pattern` takes."""
+    return all(matches(pattern, own) for own in group.patterns)
+
+
+def group_finding(listed: list[Group], names: tuple[str, ...], wanted: WantedGroup, is_named: Callable[[Group], bool]) -> Gap | None:
+    """The gap of an entry whose named group does not hold `names` alone: the wanted group where no group is the named one, and
+    the other groups that contain a name, whose fix adds the wanted pattern to their exclude-patterns; None when a group is the
+    named one and no other contains a name. Of several groups that could be the named one, one whose patterns lie within the
+    wanted pattern comes before a wider one and a group with the pattern `*` comes last, whatever their order."""
+    candidates = [group for group in listed if is_named(group)]
+    named = min(candidates, key=lambda group: (not patterns_within(group, wanted.pattern), "*" in group.patterns, group.name), default=None)
+    kept = wanted.name if named is None else named.name
+    others = [group.name for group in listed if group.name != kept and any(contains(group, name) for name in names)]
+    if not others:
+        return wanted.gap if named is None else None
+    fact = f"has groups other than {kept} that contain names of {wanted.pattern} ({', '.join(others)})"
+    action = f'add "{wanted.pattern}" to the exclude-patterns of those groups, which keep their other settings, or add the list where they have none'
+    lines = tuple(line for other in others for line in (f"{INDENT}{other}:", f"{INDENT * 2}exclude-patterns:", f'{INDENT * 3}- "{wanted.pattern}"'))
+    if named is None:
+        missing = wanted.gap
+        return Gap(f"{missing.fact} and {fact}", f"{missing.action}; {action}", (*missing.lines, *lines))
+    return Gap(fact, action, ("groups:", *lines))
 
 
 def cooldown_finding(document: workflow_document.Document, name: str, entry: dict[str, Node], dependencies: tuple[str, ...], pattern: str) -> Gap | None:
