@@ -142,11 +142,6 @@ class _Base:
     outside: bool
 
 
-def within(dotted: str, module: str) -> bool:
-    """Whether the dotted name is `module` or lies inside it."""
-    return dotted == module or dotted.startswith(f"{module}.")
-
-
 def first_line(node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     """The line vulture reports a definition at: its first decorator, else its keyword."""
     return node.decorator_list[0].lineno if node.decorator_list else node.lineno
@@ -313,7 +308,7 @@ class Reach:
         return Allowable(site.owned_name, classes if fields else frozenset())
 
     def in_library(self, module: _Module) -> bool:
-        return module.name is not None and any(within(module.name, library) for library in self._libraries)
+        return module.name is not None and any(python_imports.within(module.name, library) for library in self._libraries)
 
     def _site(self, path: str, kind: DeadKind, name: str, line: int) -> Site | None:
         return self._sites.get((path, GROUP_OF_KIND.get(kind), name, line))

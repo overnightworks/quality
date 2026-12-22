@@ -73,6 +73,11 @@ def _statement(node: ast.Import | ast.ImportFrom) -> Statement:
     return FromImport(node.lineno, node.level, node.module or "", names, aliases, tuple(alias.lineno for alias in node.names))
 
 
+def within(dotted: str, module: str) -> bool:
+    """Whether the dotted name is `module` or lies inside it."""
+    return dotted == module or dotted.startswith(f"{module}.")
+
+
 def imported_names(statement: Statement) -> Iterator[str]:
     """The dotted names a statement imports: each name of an import and, of an absolute from-import, `module.name`, the
     module itself for `*`; a relative from-import gives none."""

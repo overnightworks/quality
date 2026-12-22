@@ -87,7 +87,7 @@ def library_names(
         if name is not None:
             found.setdefault((item.path, name, item.kind is DeadKind.IMPORT), LibraryName(item.path, item.line, name))
     return {
-        library.module: [name for name in found.values() if dead_reach.within(production.names[name.path], library.module)]
+        library.module: [name for name in found.values() if python_imports.within(production.names[name.path], library.module)]
         for library in libraries
     }
 

@@ -32,7 +32,7 @@ def library_rows(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> lis
             (clone / path).write_text(text)
         clone.mkdir(parents=True, exist_ok=True)
         sources = {path: text.encode() for path, text in files.items() if path.endswith(".py")}
-        readings[name] = fleet_libraries.read_repository(clone, name, dict.fromkeys(files, REGULAR_FILE), sources)
+        readings[name] = fleet_libraries.read_repository(clone, dict.fromkeys(files, REGULAR_FILE), sources)
     return fleet_libraries.rows(readings)
 
 

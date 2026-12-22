@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 
-from quality import config, config_entries, dead_code, dead_reach, layout, output, python_imports, python_lint, ratchet
+from quality import config, config_entries, dead_code, layout, output, python_imports, python_lint, ratchet
 from quality.report import CannotJudge
 
 COLUMNS = ("Repo", "Library", "Imported by", "Name", "Place", "Tests")
@@ -67,7 +67,7 @@ class LibraryRow:
         return self.repository, self.library, self.importers, self.name, place, self.tests
 
 
-def read_repository(clone: Path, name: str, modes: Mapping[str, str], sources: Mapping[str, bytes]) -> Reading:
+def read_repository(clone: Path, modes: Mapping[str, str], sources: Mapping[str, bytes]) -> Reading:
     """The reading of the clone: its declared libraries' names and, for every `.py` file, what it could use of another's."""
     contents = {path: sources[path] for path in python_lint.candidates(modes) if path in sources}
     files = tuple(uses for path, content in contents.items() if (uses := _file_uses(path, content)) is not None)
@@ -75,15 +75,10 @@ def read_repository(clone: Path, name: str, modes: Mapping[str, str], sources: M
         libraries = config.read_document(clone).dead().libraries
         names = dead_code.library_names(modes, contents, layout.pyproject_contents(clone, modes), libraries) if libraries else {}
     except config_entries.ConfigError as error:
-        return _refused(clone, name, error.fact, files)
+        return Reading({}, error.fact, files)
     except CannotJudge as error:
-        return _refused(clone, name, error.reason.fact, files)
+        return Reading({}, error.reason.fact, files)
     return Reading(names, None, files)
-
-
-def _refused(clone: Path, name: str, reason: str, files: tuple[FileUses, ...]) -> Reading:
-    # The fact may name the local clone directory, which a published reason never carries.
-    return Reading({}, reason.replace(str(clone), name), files)
 
 
 def _file_uses(path: str, content: bytes) -> FileUses | None:
@@ -112,7 +107,7 @@ def rows(readings: Mapping[str, Reading]) -> list[LibraryRow]:
 def _importers(readings: Mapping[str, Reading], owner: str, library: str) -> dict[str, list[FileUses]]:
     """By each other repository that has one, its files that import the module or one inside it."""
     importing = {
-        repository: [file for file in reading.files if any(dead_reach.within(dotted, library) for dotted in file.imports)]
+        repository: [file for file in reading.files if any(python_imports.within(dotted, library) for dotted in file.imports)]
         for repository, reading in readings.items()
         if repository != owner
     }

@@ -370,7 +370,7 @@ def measure_repository(name: str, time_left: float, verdict: branch_rules.Requir
             return Unjudged(name, f"cannot measure ({str(error).replace(str(clone), name)})")
         workflows = gate_calls.read_workflows(clone, tracked)
         declared = read_declared(clone, tracked)
-        libraries = fleet_libraries.read_repository(clone, name, modes, sources)
+        libraries = fleet_libraries.read_repository(clone, modes, sources)
     tree = ratchet.measure(sources)
     units = clones.units_of(sources, name)
     pairs = clones.summarise_pairs(clones.file_pairs(units).pairs)

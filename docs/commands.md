@@ -640,6 +640,8 @@ Who acts on the library table:
   row needing action and no open item naming it. The item has `[caller] kind = "ruling"`, cites quality#1203 line 1 and
   quality#1264, and lists its rows inline.
 
+The tests-per-layer table follows:
+
 - FLEET-119: Under `Tests per layer`, last, stands one row per repository: `Repo`, `Unit`, `Integration`, `Flow`, `Live`,
   `Skipped`, `Fixme` and `Note`, numbers with thousands separators as the size table. It is counted in the clone the
   size table measures, with no further GitHub call or clone, runs no repository code, raises no finding, changes no exit
