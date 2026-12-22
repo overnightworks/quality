@@ -39,6 +39,8 @@ from tests.support.merge import (
 from tests.support.merge import pull_row as pull_row_with_line_end
 from tests.support.terminal import screen
 
+pytestmark = pytest.mark.integration
+
 
 def frame(*lines):
     return "".join(f"{line}\n" for line in lines)

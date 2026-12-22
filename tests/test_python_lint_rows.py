@@ -36,6 +36,8 @@ from tests.support.python_lint import (
     ruff_entry,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @dataclass(frozen=True)
 class CodeRun:
@@ -65,7 +67,6 @@ def drive_code(build_repo, capsys):
     return drive
 
 
-@pytest.mark.integration
 def test_a_security_finding_stands_as_a_row_with_its_fix_under_the_code_row(drive_code):
     """SECURITY-8: a security finding stands as an `insecure` row at its line, ruff's code and message its fact."""
     run = drive_code({"src/p/a.py": f"use(1)\n{EVAL}"})
@@ -75,7 +76,6 @@ def test_a_security_finding_stands_as_a_row_with_its_fix_under_the_code_row(driv
     assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, ())
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("path", "source", "location", "reason"),
     [
@@ -96,7 +96,6 @@ def test_a_print_stands_as_a_row_with_its_fix_under_the_code_row(drive_code, pat
     assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, ())
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("directive", "codes"),
     [(OWNER, ["T201"]), ("# ruff: noqa: T201, T203 - the command line owns its output", ["T201", "T203"])],
@@ -113,7 +112,6 @@ def test_an_owner_that_clears_no_finding_stands_as_an_unused_row_on_its_line(dri
     assert_block_prints(area_block(run.out, Area.CODE), run.area.findings, ())
 
 
-@pytest.mark.integration
 def test_a_code_finding_ends_in_no_full_stop_and_names_no_rule_id(drive_code):
     """ROW-7, ROW-14: no code finding ends in a full stop or names a rule id."""
     run = drive_code({"src/p/a.py": f"{PRINT}\n{EVAL}", "src/p/b.py": f"use(1)\n{OWNER}\n", "src/p/c.py": f"{OWNER}\n{PRINT}\n"})
@@ -126,7 +124,6 @@ def test_a_code_finding_ends_in_no_full_stop_and_names_no_rule_id(drive_code):
     assert run.err == ""
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "fix_follows"),
     [
@@ -153,7 +150,6 @@ def test_equal_fixes_in_the_code_area_print_once(drive_code, files, fix_follows)
     assert run.err == ""
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "rows"),
     [
@@ -172,7 +168,6 @@ def test_the_security_rows_stand_before_the_print_rows(drive_code, files, rows):
     assert run.err == ""
 
 
-@pytest.mark.integration
 def test_an_honoured_owner_stands_after_the_findings_and_its_file_keeps_its_security_row(drive_code):
     """PRINT-9, PRINT-13, PRINT-14, ROW-15: an honoured owner stands as a note after the findings, clears no print of
     another file and no S finding of its own."""
@@ -195,7 +190,6 @@ MARKED = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("source", "changes", "code", "rows", "allowed"), MARKED.values(), ids=MARKED.keys())
 def test_an_allowance_stands_as_allowed_rows_and_its_own_findings_as_rows_at_the_config(drive_code, source, changes, code, rows, allowed):
     """MARKERALLOW-8, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-13: each cleared finding stands as an `allowed` row on its line after the findings,
@@ -211,7 +205,6 @@ def test_an_allowance_stands_as_allowed_rows_and_its_own_findings_as_rows_at_the
     assert (run.code, run.err) == (code, "")
 
 
-@pytest.mark.integration
 def test_a_refused_marker_table_refuses_only_python_security(drive_code):
     """MARKERALLOW-6: `quality check` reads the table as its own, so a malformed entry refuses python-security alone and
     python-print still judges."""
@@ -222,7 +215,6 @@ def test_a_refused_marker_table_refuses_only_python_security(drive_code):
     assert run.code == 2
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "python_files"),
     [
@@ -241,7 +233,6 @@ def test_a_clean_code_row_counts_its_rules_and_every_python_file_ruff_judged(dri
     assert [verdict.extent for verdict in run.area.verdicts if verdict.rule is not Rule.DEAD_CODE] == [python_files] * 3
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "python_files", "locations"),
     [
@@ -268,7 +259,6 @@ def test_a_clean_code_row_counts_each_honoured_owner_as_allowed(drive_code, file
     assert (row.glyph, run.code, run.err) == (Glyph.CLEAN, 0, "")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("path", "reason", "original", "escaped"),
     [
@@ -288,7 +278,6 @@ def test_an_owner_note_prints_its_path_and_reason_escaped(drive_code, path, reas
     assert run.err == ""
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("code", "locations"),
     [("S307", ["src/p/door.py:1"]), ("T201", [])],
@@ -313,7 +302,6 @@ def test_an_owner_note_stands_under_a_refused_row_only_where_its_rule_judged(dri
     assert run.err == f"error: {cli.refusal_error(run.areas)}\nnext: {cli.REFUSED_AREAS_NEXT.text}\n"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("path", "message", "original", "escaped"),
     [
@@ -340,7 +328,6 @@ def test_a_row_prints_a_path_and_a_ruff_message_escaped(drive_code, build_repo, 
     assert (run.code, run.err) == (1, "")
 
 
-@pytest.mark.integration
 def test_a_finding_beside_a_rule_that_refused_stands_under_the_refused_row_with_the_exact_pair(drive_code, build_repo, elsewhere):
     """REFUSAL-7, SECURITY-26, SECURITY-28: a python-security finding beside a python-print that cannot read a file's
     comments stands under the `✗` row, and the run exits 2."""
@@ -360,7 +347,6 @@ def test_a_finding_beside_a_rule_that_refused_stands_under_the_refused_row_with_
     assert run.err == f"error: {cli.refusal_error(run.areas)}\nnext: {cli.REFUSED_AREAS_NEXT.text}\n"
 
 
-@pytest.mark.integration
 def test_a_file_that_opens_with_a_byte_order_mark_is_judged(drive_code):
     run = drive_code({"src/p/a.py": f"\ufeff{PRINT}\n"})
     (finding,) = run.area.findings
@@ -396,7 +382,6 @@ OWNED = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("files", "rows", "allowed"), OWNED.values(), ids=OWNED.keys())
 def test_an_owner_stands_as_an_allowed_row_and_an_entry_that_clears_nothing_as_an_unused_row_at_the_config(drive_code, files, rows, allowed):
     """OWNER-11, OWNER-15, OWNER-17, OWNER-18, ROW-42: each honoured owner, by entry or by rule, stands as one `allowed` row on its
@@ -410,7 +395,6 @@ def test_an_owner_stands_as_an_allowed_row_and_an_entry_that_clears_nothing_as_a
     assert run.err == ""
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "rows"),
     [
@@ -432,7 +416,6 @@ def test_a_file_that_is_no_one_file_program_owns_nothing_and_its_print_and_proce
     assert run.area.notes == ()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "config",
     [

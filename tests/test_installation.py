@@ -8,6 +8,8 @@ import pytest
 from quality import installation
 from quality.installation import UnpinnedDependency
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("name", ["ruff", "zizmor"])
 def test_the_version_quality_requires_is_the_version_its_environment_installed(name):

@@ -2,6 +2,8 @@ import pytest
 
 from quality import layout
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("paths", "expected"),

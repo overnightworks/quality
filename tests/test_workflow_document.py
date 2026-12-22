@@ -3,6 +3,8 @@ import pytest
 from quality import workflow_document
 from tests.support.workflow_calls import calling
 
+pytestmark = pytest.mark.integration
+
 PULL_REQUEST, TARGET, REVIEW = workflow_document.PullRequestEvent
 
 

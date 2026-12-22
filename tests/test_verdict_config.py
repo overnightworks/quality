@@ -6,6 +6,8 @@ from quality import cli
 from quality.config_entries import CONFIG_PATH
 from tests.support.verdict import CHECKS_GREEN, without_standing_rows
 
+pytestmark = pytest.mark.integration
+
 READABLE = '[gate]\nmandatory_jobs = ["checks"]\n'
 SONAR_STRING = (
     READABLE + 'sonar = "false"\n',
@@ -38,7 +40,6 @@ def refused_at_the_base_commit(repo, commit_base, config):
     return BASE_STEP
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("refuse", "config"),
     [
@@ -58,7 +59,6 @@ def test_a_config_the_verdict_cannot_read_is_its_fact_with_the_example_and_the_s
     assert (code, without_standing_rows(printed.out), printed.err, without_standing_rows(summary.read_text())) == (2, "", pair, f"```\n{pair}```\n")
 
 
-@pytest.mark.integration
 def test_a_config_refused_at_both_sides_is_fixed_on_the_base_first(capsys, run_env, pull_request):
     """VERDICT-42."""
     (repo, _), (_, commit_base) = run_env, pull_request

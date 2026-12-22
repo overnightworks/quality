@@ -27,6 +27,8 @@ from tests.support.workflow_steps import (
     write_executable,
 )
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 SETUP_UV = "astral-sh/setup-uv"
 MISE_ACTION = "jdx/mise-action"
@@ -118,7 +120,6 @@ def test_the_tests_job_of_quality_installs_its_own_checkout_through_the_install_
     assert [candidate for candidate in steps if "quality check" in candidate.get("run", "")] == []
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("source", "refused"),
     [("release", False), ("checkout", False), ("x", True), ("", True), ("Release", True)],
@@ -175,7 +176,6 @@ def release(action, tmp_path) -> Runner:
     return Runner(action, tmp_path)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("planted", [None, *CALLER_CONFIGURATION], ids=["no caller file", *CALLER_CONFIGURATION])
 def test_the_release_installs_its_wheels_without_their_dependencies_whatever_configuration_the_caller_holds(release, planted):
     """INSTALL-2, INSTALL-3, SONAR-92: the working directory's uv.toml or pyproject.toml takes no part in the install."""
@@ -198,7 +198,6 @@ def hashed_source_distribution_requirement(directory: Path) -> str:
     return f"built @ {source.as_uri()} --hash=sha256:{hashlib.sha256(source.read_bytes()).hexdigest()}\n"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("requirement", "module"),
     [(unhashed_wheel_requirement, "tiny"), (hashed_source_distribution_requirement, "built")],
@@ -213,7 +212,6 @@ def test_the_release_refuses_a_requirement_it_cannot_verify_or_would_build_and_i
     assert not list((directory / "venv").glob(f"lib/python*/site-packages/{module}.py"))
 
 
-@pytest.mark.integration
 def test_the_release_names_its_requirements_at_the_address_the_gate_repository_serves_them(release):
     """INSTALL-1, INSTALL-7: the request goes to the release download address of the one release the action names."""
     release.serve("tiny @ {wheel} --hash=sha256:{digest}\n")
@@ -244,7 +242,6 @@ def test_the_action_names_one_release_which_is_a_release_tag():
     assert RELEASE_TAG.fullmatch(named[0])
 
 
-@pytest.mark.integration
 def test_the_checkout_is_installed_from_its_lock_in_the_workspace(action, tmp_path):
     """INSTALL-5: the workspace's quality is synced from its `uv.lock`, which no change of the lock may escape."""
     tools = tmp_path / "tools"
@@ -281,7 +278,6 @@ def test_the_action_writes_no_environment_variable_of_its_own_and_none_that_stee
     assert "python-version" not in the_install_action_step_using(SETUP_UV)["with"]
 
 
-@pytest.mark.integration
 def test_the_uv_setup_works_outside_the_workspace_with_no_cache_and_leaves_uv_off_path(action, tmp_path):
     """INSTALL-3, INSTALL-4: the setup's working directory is an empty directory under the runner's temp that the step before creates; it restores and saves no cache and does not modify `PATH`."""
     setup = the_install_action_step_using(SETUP_UV)
@@ -306,7 +302,6 @@ def test_every_uv_setup_of_the_gate_and_the_action_restores_and_saves_no_actions
     assert [candidate["with"].get("enable-cache") for candidate in steps] == [False] * len(steps)
 
 
-@pytest.mark.integration
 def test_mise_is_started_in_the_installed_manifest_directory_under_a_ceiling_at_its_parent(action, tmp_path):
     """INSTALL-3, CALLER-3: the scanners come from the manifest of the installed quality and no `mise.toml` above its parent takes part."""
     done, _ = run_action_step(action, FIND_STEP, tmp_path, tmp_path, VENV=sys.prefix)
@@ -320,7 +315,6 @@ def test_mise_is_started_in_the_installed_manifest_directory_under_a_ceiling_at_
     assert evaluated(mise["env"]["MISE_CEILING_PATHS"], tmp_path, **values) == outputs["ceiling"]
 
 
-@pytest.mark.integration
 def test_quality_is_linked_into_the_directory_of_mise_and_nowhere_else(action, tmp_path):
     """INSTALL-4: the only directory the action adds to `PATH` is mise's, which then holds one link to `quality`; the step is repeatable."""
     mise_directory = tmp_path / "mise-bin"
@@ -334,7 +328,6 @@ def test_quality_is_linked_into_the_directory_of_mise_and_nowhere_else(action, t
     assert not (tmp_path / "github_path").exists()
 
 
-@pytest.mark.integration
 def test_without_mise_on_path_nothing_is_linked(action, tmp_path):
     """INSTALL-4: a link is never made in the directory the step runs in."""
     tools = tmp_path / "tools"

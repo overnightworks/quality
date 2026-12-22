@@ -12,6 +12,8 @@ from tests.support.check import (
 )
 from tests.support.scanners import FINDING_EXIT, recorded, recorded_entry
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("report", "exit_code", "expected"),

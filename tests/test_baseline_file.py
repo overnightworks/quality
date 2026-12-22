@@ -20,6 +20,8 @@ from quality.report import TwinKind
 from quality.rules import Area
 from tests.support.baselines import CONFLICT_MARKERS, ceiling
 
+pytestmark = pytest.mark.integration
+
 SPELLINGS = [
     pytest.param("[{name}]\n", True, id="a header"),
     pytest.param("[ {name} ]\n", True, id="a header with spaces"),

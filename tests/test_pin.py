@@ -13,6 +13,8 @@ from quality.pin import JudgingRelease, ReleaseAtPin, ReleaseEvent, RunningQuali
 from quality.report import CannotJudge, Command, Instruction, Release
 from tests.support.git_repositories import git, head_commit, make_repo
 
+pytestmark = pytest.mark.integration
+
 CHECK = "quality check"
 
 
@@ -278,7 +280,6 @@ def tool(tmp_path_factory) -> tuple[Path, str, str]:
     return directory, tagged, later
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("files", "remotes", "running", "arrange", "staged", "expected"), CASES)
 def test_the_release_that_judges_here_is_decided_from_the_gate_pin(build_repo, tool, monkeypatch, files, remotes, running, arrange, staged, expected):
     """PIN-1, PIN-2, PIN-3, PIN-4, PIN-5, PIN-7, PIN-8, PIN-9, PIN-10, PIN-11, PIN-12, PIN-13, PIN-34: the gate pin, the
@@ -301,7 +302,6 @@ def test_the_release_that_judges_here_is_decided_from_the_gate_pin(build_repo, t
         assert (refused.value.reason.fact, refused.value.reason.next_steps) == wanted
 
 
-@pytest.mark.integration
 def test_a_directory_installation_whose_git_answers_with_what_is_not_text_re_executes(build_repo, tool, fake_git):
     """PIN-4: a directory installation is the pinned commit only where git shows its work tree clean, and a git whose
     answer cannot be read shows nothing."""
@@ -312,7 +312,6 @@ def test_a_directory_installation_whose_git_answers_with_what_is_not_text_re_exe
     assert judging == ReleaseAtPin(Release("v0.34.0"), tagged)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("fetch", list(pin.Fetch))
 def test_a_child_in_quality_s_checkout_that_runs_other_code_refuses(build_repo, fetch):
     """PIN-18, PIN-34: a run the guard marks in quality's checkout never re-executes, and where it is not the
@@ -350,7 +349,6 @@ def child_refusal(version: str, at: str) -> tuple[str, tuple]:
     return fact, (removal, Instruction(f"then run {CHECK} again"))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("fetch", list(pin.Fetch))
 def test_the_child_judges_at_the_pins_commit_and_release(build_repo, fetch):
     """PIN-1, PIN-5, PIN-6, PIN-17: a run marked as re-executed that is the pinned commit judges at its release, and its
@@ -362,7 +360,6 @@ def test_the_child_judges_at_the_pins_commit_and_release(build_repo, fetch):
     assert judging == JudgingRelease(Release("v0.34.1"), f"{fetched}pinned in .github/workflows/ci.yml")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("fetch", list(pin.Fetch))
 @pytest.mark.parametrize(
     ("running", "expected"),
@@ -592,7 +589,6 @@ def wheel_scene(tmp_path_factory, build_repo) -> WheelScene:
     return WheelScene(build_repo(gate_call(commit, WHEEL_RELEASE)), commit, head_commit(tags), tags, tmp_path_factory.mktemp("cache"))
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_runs_as_the_commit_the_remote_shows_its_tag_at_and_keeps_a_record(wheel_scene, judge):
     """PIN-51, PIN-22: a quality wheel from its own version's release address judges as the pinned release once quality's
@@ -602,7 +598,6 @@ def test_a_release_wheel_runs_as_the_commit_the_remote_shows_its_tag_at_and_keep
     assert (judging, wheel_scene.is_recorded()) == (JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}"), True)
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_without_a_cache_directory_keeps_no_record_and_asks_the_remote_again(wheel_scene, judge):
     """PIN-22, PIN-23: where no cache directory exists, the wheel judges as the pinned release but keeps no record, so the
@@ -620,7 +615,6 @@ def test_a_release_wheel_without_a_cache_directory_keeps_no_record_and_asks_the_
     )
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_with_a_record_runs_without_asking_the_remote(wheel_scene, judge):
     """PIN-51, PIN-21: where a record stands for the pinned commit and release, the wheel runs with no ask, offline too."""
@@ -629,7 +623,6 @@ def test_a_release_wheel_with_a_record_runs_without_asking_the_remote(wheel_scen
     assert judging == JudgingRelease(Release(WHEEL_RELEASE), f"pinned in {CI_WORKFLOW}")
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_whose_tag_stands_at_another_commit_is_the_misnamed_pin(wheel_scene, judge):
     """PIN-52, PIN-10: where the remote shows the release at another commit than the pin, the run is the pair of a
@@ -644,7 +637,6 @@ def test_a_release_wheel_whose_tag_stands_at_another_commit_is_the_misnamed_pin(
     )
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_without_an_answer_from_the_remote_is_the_offline_pair(wheel_scene, judge):
     """PIN-52, PIN-27: where the ask fails and no record stands, the run is the pair of an unreachable remote."""
@@ -663,7 +655,6 @@ def the_address_with(old: str, new: str) -> ArchiveOrigin:
 OTHER_WHEEL = checkout.quality_wheel_name("0.31.1")
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 @pytest.mark.parametrize(
     ("version", "origin"),
@@ -688,7 +679,6 @@ def test_a_wheel_from_any_other_address_is_prepared_as_the_pinned_release(wheel_
     assert (prepared, wheel_scene.is_recorded()) == (ReleaseAtPin(Release(WHEEL_RELEASE), wheel_scene.commit), False)
 
 
-@pytest.mark.integration
 @EVERY_ENTRY
 def test_a_release_wheel_of_another_release_than_the_pin_prepares_the_pinned_release(wheel_scene, judge):
     """PIN-13, PIN-51: a release wheel of v0.30.0 under a pin of v0.31.0 prepares v0.31.0, with no ask."""

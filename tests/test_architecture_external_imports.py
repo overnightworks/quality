@@ -15,6 +15,8 @@ from tests.support.architecture import (
     skat_files,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def unmatched_ignored() -> dict:
     return core_keeps_to_two_of_agents(unmatched_ignore_imports_alerting="none")

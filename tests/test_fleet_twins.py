@@ -12,6 +12,8 @@ from quality.fleet_twins import CachedBlob, LocalClone, SearchTarget, TwinsPorts
 from quality.fleet_twins_format import TwinsKind
 from quality.report import CannotJudge, Command
 
+pytestmark = pytest.mark.integration
+
 CERT_PY = (
     b"def write_self_signed_certificate(target_path, hostname, days=365):\n"
     b"    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"

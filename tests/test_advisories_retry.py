@@ -10,6 +10,8 @@ from quality import advisories, deadline, web
 from quality.scanners import ScannerError
 from tests.support.advisories import uv_lock, zipped
 
+pytestmark = pytest.mark.integration
+
 DATABASE = zipped({"GHSA-aaaa-bbbb-cccc.json": "{}"})
 TODAY = datetime.date(2026, 11, 9)
 GATEWAY_TIMEOUT = 504
@@ -104,7 +106,6 @@ def scan(build_repo, tmp_path):
     return run
 
 
-@pytest.mark.integration
 def test_a_gateway_timeout_is_tried_again_after_three_seconds_and_then_used(scan, scripted_server):
     """ADVISORY-9: a transient failure is retried; the first delay is 3 seconds."""
     scripted_server.script = [GATEWAY_TIMEOUT, SERVED]
@@ -113,7 +114,6 @@ def test_a_gateway_timeout_is_tried_again_after_three_seconds_and_then_used(scan
     assert (isinstance(result, ScannerError), len(scripted_server.requested), scan.state.slept) == (False, 2, [3])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("status", [GATEWAY_TIMEOUT, 429])
 def test_a_database_that_never_arrives_is_refused_after_four_attempts_with_growing_delays(
     scan, scripted_server, status
@@ -131,7 +131,6 @@ def test_a_database_that_never_arrives_is_refused_after_four_attempts_with_growi
     assert (len(scripted_server.requested), scan.state.slept) == (4, [3, 9, 27])
 
 
-@pytest.mark.integration
 def test_a_redirect_is_refused_at_once_and_its_target_hears_nothing(scan, scripted_server, stub_server):
     """ADVISORY-47: a 3xx answer is exit 2 naming the database and the status, and no other host is asked."""
     target, target_heard = stub_server(lambda handler: (handler.send_response(HTTPStatus.OK), handler.end_headers()))
@@ -145,7 +144,6 @@ def test_a_redirect_is_refused_at_once_and_its_target_hears_nothing(scan, script
     assert (len(scripted_server.requested), target_heard, scan.state.slept) == (1, [], [])
 
 
-@pytest.mark.integration
 def test_a_missing_database_is_not_tried_again(scan, scripted_server):
     """ADVISORY-42: another 4xx is permanent."""
     scripted_server.script = [404]
@@ -157,7 +155,6 @@ def test_a_missing_database_is_not_tried_again(scan, scripted_server):
     assert (len(scripted_server.requested), scan.state.slept) == (1, [])
 
 
-@pytest.mark.integration
 def test_a_database_missing_from_a_local_root_is_not_tried_again(scan, database_root):
     """ADVISORY-42: a missing file is permanent."""
     (database_root / "PyPI" / "all.zip").unlink()
@@ -167,7 +164,6 @@ def test_a_database_missing_from_a_local_root_is_not_tried_again(scan, database_
     assert (*observed, scan.state.slept) == (True, True, [])
 
 
-@pytest.mark.integration
 def test_a_refused_connection_is_tried_again_until_the_server_listens(scan, scripted_server):
     """ADVISORY-9: a refused connection is transient."""
     scan.state.on_sleep = scripted_server.open
@@ -176,7 +172,6 @@ def test_a_refused_connection_is_tried_again_until_the_server_listens(scan, scri
     assert observed == (False, ["/PyPI/all.zip"], [3])
 
 
-@pytest.mark.integration
 def test_a_body_cut_short_is_tried_again(scan, scripted_server):
     """ADVISORY-9: a truncated body is transient."""
     scripted_server.script = [TRUNCATED, SERVED]
@@ -185,7 +180,6 @@ def test_a_body_cut_short_is_tried_again(scan, scripted_server):
     assert (isinstance(result, ScannerError), len(scripted_server.requested), scan.state.slept) == (False, 2, [3])
 
 
-@pytest.mark.integration
 def test_a_body_that_arrived_whole_but_is_not_a_zip_is_not_tried_again(scan, scripted_server):
     """ADVISORY-42: every error after the body is whole is permanent."""
     scripted_server.script = [NOT_A_ZIP]
@@ -207,7 +201,6 @@ DOWNLOAD_REFUSAL = "the PyPI advisory database download exceeded 300 seconds"
 RUN_REFUSAL = "the run's 100 seconds are spent"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("run_seconds", "failure_arrives_at", "refusal_type", "expected"),
     [
@@ -249,7 +242,6 @@ def test_a_wait_is_cut_to_the_time_left_and_no_request_follows_the_end_of_its_de
     assert actual == expected
 
 
-@pytest.mark.integration
 def test_a_download_whose_thread_dies_is_refused_at_once_in_its_own_words(scan):
     """ADVISORY-9: a request that stopped unexpectedly is not a failure to try again."""
     asked = []
@@ -264,7 +256,6 @@ def test_a_download_whose_thread_dies_is_refused_at_once_in_its_own_words(scan):
         "the PyPI advisory database download stopped on an unexpected error", 1, [])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "script",
     [[NOT_MODIFIED, GATEWAY_TIMEOUT], [GATEWAY_TIMEOUT, GATEWAY_TIMEOUT, GATEWAY_TIMEOUT, NOT_MODIFIED]],

@@ -24,10 +24,11 @@ from tests.support.check import (
 from tests.support.check import check_output as run
 from tests.support.merge import BASE_SHA, ONE_JOB, SONAR_GREEN, FakeGh, changed_nothing, declaring, drive
 
+pytestmark = pytest.mark.integration
+
 QUALITY_ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.integration
 def test_qualitys_own_tree_holds_its_layers(capsys):
     """IMPORT-1, ROW-11: quality's own layers contract is kept, and the clean row counts its contracts."""
     code, output = run(capsys, QUALITY_ROOT)

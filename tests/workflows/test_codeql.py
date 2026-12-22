@@ -4,6 +4,8 @@ import pytest
 
 from tests.support.workflow_steps import the_workflow_the_call_fits, workflow
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def codeql() -> dict:

@@ -19,6 +19,8 @@ from tests.support.processes import process_is_gone
 from tests.support.verdict import declaration, gate_config, join_pull_request, verdict_of, verdict_streams, viewed
 from tests.support.verdict_renames import MOVABLE_FILE, OLD_ENTRY, commit_all, file_text, pulled
 
+pytestmark = pytest.mark.integration
+
 STRUCK_FIELD = "source_modules"
 DEAD = {**FORBIDDEN, "source_modules": ["shop.db", "shop.dead"]}
 STRUCK = {**FORBIDDEN, "source_modules": ["shop.db"]}
@@ -62,7 +64,6 @@ LISTED_IN_OTHER_CONTRACT = {**OTHER_CONTRACT, "source_modules": ["shop.api", "sh
 NOT_UTF8_FOLDER = {"src/shop/dead.py": None, "src/shop/dead/__init__.py": None, "src/shop/dead/\udcff.py": "x = 2\n"}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head_contract", "head_files", "code", "expected"),
     [
@@ -83,7 +84,6 @@ def test_the_verdict_reads_the_merge_commits_files_before_a_strike_loosens(capsy
     assert viewed(repo, capsys) == (code, expected)
 
 
-@pytest.mark.integration
 def test_the_verdict_reads_a_submodule_at_a_struck_modules_file_path_as_no_file_of_the_module(capsys, pull_request):
     """LOOSE-19: a struck module with no tracked file of its own at the head is no loosening, and a submodule the head
     tracks where the module stood is a commit, not a file."""
@@ -91,7 +91,6 @@ def test_the_verdict_reads_a_submodule_at_a_struck_modules_file_path_as_no_file_
     assert viewed(repo, capsys) == (0, GREEN)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head_contract", "head_files", "also", "code", "expected"),
     [
@@ -121,7 +120,6 @@ REMOVED_LINE = 'import contract "removed" removed'
 REMOVED = [f"    ! {REMOVED_LINE}", "! red"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("removed", "head_files", "also", "code", "expected"),
     [
@@ -144,7 +142,6 @@ def test_the_verdict_reads_the_merge_commits_files_before_a_removed_contract_loo
 LAYERS_WITH_DEAD = {"type": "layers", "containers": ["shop"], "layers": ["web", "db", "dead"]}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("layers", "code", "expected"),
     [(["web", "db", "new"], 0, GREEN), (["new", "web", "db"], 1, [f"    ! {GUARDED_CHANGES}layers", "! red"])],
@@ -160,7 +157,6 @@ MOVED_PATHS = ("src/old.py", "src/new.py")
 MOVED_BASELINES = (OLD_ENTRY, OLD_ENTRY.replace(*MOVED_PATHS))
 
 
-@pytest.mark.integration
 def test_the_verdict_carries_a_baseline_entry_under_the_renames_of_the_tree_a_strike_reads(capsys, pull_request):
     """LOOSE-24: beside a dead strike, a baseline entry whose file the head renames is carried, not read as raised."""
     old, new = MOVED_PATHS
@@ -169,7 +165,6 @@ def test_the_verdict_carries_a_baseline_entry_under_the_renames_of_the_tree_a_st
     assert viewed(repo, capsys) == (0, GREEN)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head_contract", "also", "declared"),
     [(STRUCK, None, f"{GUARDED_CHANGES}{STRUCK_FIELD}"), (DEAD, {"removed": (GONE_CONTRACT, None)}, REMOVED_LINE)],
@@ -185,7 +180,6 @@ def test_a_declaration_for_a_strike_or_removal_the_files_make_green_matches_noth
     assert (code, "unmatched" in output) == (1, True)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("stalls", "fact"),
     [
@@ -214,7 +208,6 @@ STRIKE_OR_REMOVAL = pytest.mark.parametrize(
 )
 
 
-@pytest.mark.integration
 @STRIKE_OR_REMOVAL
 def test_a_tree_git_cannot_list_cannot_be_judged_once_a_module_is_struck_or_a_contract_removed(
     capsys, pull_request, fake_git, head_contract, also
@@ -226,7 +219,6 @@ def test_a_tree_git_cannot_list_cannot_be_judged_once_a_module_is_struck_or_a_co
     assert (code, "error: cannot list the files tracked at " in output) == (2, True)
 
 
-@pytest.mark.integration
 def test_a_verdict_without_a_struck_module_asks_git_for_no_listing(capsys, pull_request, fake_git):
     """LOOSE-24: with no module struck no listing is asked."""
     repo = committed(pull_request, DEAD, DEAD, DELETED)
@@ -234,7 +226,6 @@ def test_a_verdict_without_a_struck_module_asks_git_for_no_listing(capsys, pull_
     assert viewed(repo, capsys) == (0, GREEN)
 
 
-@pytest.mark.integration
 @STRIKE_OR_REMOVAL
 def test_a_rename_list_that_came_with_a_warning_cannot_be_judged_once_a_module_is_struck_or_a_contract_removed(
     capsys, pull_request, fake_git, head_contract, also
@@ -246,7 +237,6 @@ def test_a_rename_list_that_came_with_a_warning_cannot_be_judged_once_a_module_i
     assert (code, "may miss renames" in output, "exhaustive" in output) == (2, True, False)
 
 
-@pytest.mark.integration
 @STRIKE_OR_REMOVAL
 def test_a_rename_list_git_cannot_produce_cannot_be_judged_once_a_module_is_struck_or_a_contract_removed_without_baselines(
     capsys, pull_request, fake_git, head_contract, also
@@ -272,7 +262,6 @@ DECLARED_JOB_REMOVAL = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head_contract", "removed", "line"),
     [(STRUCK, None, STRUCK_FIELD), (DEAD, GONE_CONTRACT, REMOVED_LINE)],
@@ -289,7 +278,6 @@ def test_the_door_merges_a_dead_strike_or_removal_beside_a_declared_loosening_wi
     assert (code, closing_line() in out, line in out, len(gh.merge_calls)) == (0, True, False, 1)
 
 
-@pytest.mark.integration
 def test_the_door_carries_a_baseline_entry_under_the_renames_of_the_tree_a_strike_reads(capsys, tmp_path):
     """LOOSE-24: beside a dead strike, a baseline entry whose file the merge commit renames is carried and the door merges."""
     gh = struck_pull(tmp_path, STRUCK, DELETED, [MOVED_PATHS], MOVED_BASELINES, **DECLARED_JOB_REMOVAL)
@@ -298,7 +286,6 @@ def test_the_door_carries_a_baseline_entry_under_the_renames_of_the_tree_a_strik
     assert (code, closing_line() in out, len(gh.merge_calls)) == (0, True, 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("merge_files", "moves"),
     [({}, ()), ({}, (("src/shop/dead.py", "src/shop/new.py"),))],
@@ -316,7 +303,6 @@ RENAME_MOVE = (("src/shop/dead.py", "src/shop/new.py"),)
 PLAIN_JOBS = {"checks": SONAR_GREEN, "base_config": ONE_JOB, "merge_config": ONE_JOB}
 
 
-@pytest.mark.integration
 def test_the_door_refuses_an_undeclared_removal_of_a_contract_whose_modules_stay(capsys, tmp_path):
     """LOOSE-2, LOOSE-23: the door says `removed` and merges nothing."""
     gh = struck_pull(tmp_path, DEAD, DELETED, removed=LIVE_CONTRACT, **PLAIN_JOBS)
@@ -325,7 +311,6 @@ def test_the_door_refuses_an_undeclared_removal_of_a_contract_whose_modules_stay
     changed_nothing(gh)
 
 
-@pytest.mark.integration
 def test_a_declared_removal_of_a_contract_whose_modules_stay_merges_through_the_door(capsys, tmp_path):
     """LOOSE-1, LOOSE-23: the declared removal is shown and the door merges."""
     gh = struck_pull(
@@ -336,7 +321,6 @@ def test_a_declared_removal_of_a_contract_whose_modules_stay_merges_through_the_
     assert gh.sequence == ["gate false", "merge", "gate true", "comment"]
 
 
-@pytest.mark.integration
 def test_the_door_merges_a_renamed_strike_whose_new_name_the_merge_commit_lists_with_no_line_for_the_strike(capsys, tmp_path):
     """LOOSE-22, LOOSE-24: beside a declared loosening, the renamed module in the same list leaves no line for the strike."""
     gh = struck_pull(tmp_path, STRUCK_WITH_NEW, {}, RENAME_MOVE, **DECLARED_JOB_REMOVAL)
@@ -345,7 +329,6 @@ def test_the_door_merges_a_renamed_strike_whose_new_name_the_merge_commit_lists_
     assert (code, closing_line() in out, "source_modules" in out, len(gh.merge_calls)) == (0, True, False, 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head_contract", "removed", "moves", "merge_files", "red"),
     [
@@ -377,7 +360,6 @@ def test_the_verdict_and_the_door_print_the_same_loosening_lines_for_the_same_tw
     assert verdict_code == door_code == int(red)
 
 
-@pytest.mark.integration
 def test_the_door_asks_for_no_remote_without_a_strike_and_without_baselines(tmp_path):
     """LOOSE-24: nothing is fetched when no module is struck."""
     gh = pulled(tmp_path, None, None, base_files=SHOP_BASE, checks=SONAR_GREEN, base_config=TWO_JOBS,
@@ -388,7 +370,6 @@ def test_the_door_asks_for_no_remote_without_a_strike_and_without_baselines(tmp_
     assert (drive(gh), len(gh.merge_calls)) == (0, 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("fact", "break_it"),
     [

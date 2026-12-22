@@ -17,6 +17,8 @@ from tests.support.fleet import (
     write_organizations,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def http_error(status: int) -> Answer:
     return Answer(failure=urllib.error.HTTPError("https://api.github.com", status, "", Message(), None))

@@ -6,6 +6,8 @@ import yaml
 
 from quality import cli
 
+pytestmark = pytest.mark.integration
+
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 
 

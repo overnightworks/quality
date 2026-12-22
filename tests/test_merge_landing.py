@@ -16,6 +16,8 @@ from tests.support.merge import (
     run,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def landing_sentence(count="no"):
     return f"the pull request body carries {count} Work-Item: or No-Item: lines outside code blocks; the merge commit ends with exactly one"

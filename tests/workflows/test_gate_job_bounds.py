@@ -5,6 +5,8 @@ import yaml
 
 from quality import deadline, gate_calls, scanners, sides, sonar, sonar_scanner, verdict, web
 
+pytestmark = pytest.mark.integration
+
 GATE = Path(__file__).parents[2] / ".github" / "workflows" / "gate.yml"
 INSTALL_ACTION_CALL = f"$/{gate_calls.INSTALL_PATH}"
 SCAN_STEP = "Scan"

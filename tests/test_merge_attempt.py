@@ -32,6 +32,8 @@ from tests.support.merge import (
     run,
 )
 
+pytestmark = pytest.mark.integration
+
 SONGMAKER_RULING = "1 declared loosening(s) on overnightworks/songmaker#1345 of 2026-10-20; "
 PRESENTATOR_RULING = "overnightworks/agent-presentator#371 of 2026-10-21"
 

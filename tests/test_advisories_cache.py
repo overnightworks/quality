@@ -11,6 +11,8 @@ from tests.support.check import is_clean
 from tests.support.door import check_door
 from tests.support.scanners import OUTPUTS, fake_scanner
 
+pytestmark = pytest.mark.integration
+
 NPM_LOCK = "pnpm-lock.yaml"
 NEW_ADVISORY = advisory("GHSA-dddd-eeee-ffff")
 MISSING = object()
@@ -56,7 +58,6 @@ def published_bytes(database_root: Path) -> bytes:
     return (database_root / "PyPI" / "all.zip").read_bytes()
 
 
-@pytest.mark.integration
 def test_an_unchanged_archive_is_not_downloaded_again(run, published_databases, copy_of, database_root):
     """ADVISORY-44: the server confirms the copy: the second run sends its hash, receives no body and judges as the first."""
     first, second = run(), run()
@@ -66,7 +67,6 @@ def test_an_unchanged_archive_is_not_downloaded_again(run, published_databases, 
     assert [stat.S_IMODE(level.stat().st_mode) for level in (copy_of().parent.parent, copy_of().parent)] == [0o700, 0o700]
 
 
-@pytest.mark.integration
 def test_a_changed_archive_is_downloaded_and_replaces_the_copy(run, published_databases, publish_database, copy_of, database_root):
     """ADVISORY-44: the server states another hash: the archive comes in full, the copy becomes the new bytes and the next run reuses it."""
     run()
@@ -77,7 +77,6 @@ def test_a_changed_archive_is_downloaded_and_replaces_the_copy(run, published_da
     assert statuses(published_databases) == [200, 200, 304]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("damage", [lambda genuine: genuine[:-30], lambda genuine: genuine + b"x"], ids=["truncated", "altered"])
 @pytest.mark.parametrize(
     ("server_says", "last_request_is_plain"), [("its hash differs", False), ("unchanged to any request", True)]
@@ -98,7 +97,6 @@ def test_a_copy_that_is_not_the_servers_archive_is_never_used(
     assert (published_databases.asked[-1].if_none_match is None) == last_request_is_plain
 
 
-@pytest.mark.integration
 def test_a_second_ecosystem_is_judged_on_its_own_hash(build_repo, run_gate, publish_database, published_databases):
     """One archive changed and one not: the changed one is downloaded and the other reused."""
     repo = build_repo({"uv.lock": uv_lock(), NPM_LOCK: "lockfileVersion: '9.0'\n"})
@@ -111,7 +109,6 @@ def test_a_second_ecosystem_is_judged_on_its_own_hash(build_repo, run_gate, publ
     assert {(asked.path, asked.status) for asked in published_databases.asked} == {("/PyPI/all.zip", 304), ("/npm/all.zip", 200)}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("etag", [MISSING, 'W/"abc"', '"not-hex"', f'"{"0" * 32}"'], ids=["none", "weak", "not hex", "another body's hash"])
 def test_a_download_whose_hash_cannot_be_compared_is_exit_2_and_keeps_nothing(run, published_databases, copy_of, etag):
     """ADVISORY-45: once a copy exists, a body whose ETag states no md5 of its own bytes cannot be compared."""
@@ -123,7 +120,6 @@ def test_a_download_whose_hash_cannot_be_compared_is_exit_2_and_keeps_nothing(ru
     assert (code, "PyPI advisory database" in output, copy_of().read_bytes()) == (2, True, genuine)
 
 
-@pytest.mark.integration
 def test_a_body_that_is_not_its_etags_md5_is_exit_2_and_kept_nowhere(run, published_databases, copy_of):
     """ADVISORY-45: corruption in transit: nothing is scanned and no copy is written."""
     published_databases.etag = lambda body: f'"{"0" * 32}"'
@@ -131,7 +127,6 @@ def test_a_body_that_is_not_its_etags_md5_is_exit_2_and_kept_nowhere(run, publis
     assert (code, "PyPI advisory database" in output, copy_of().exists()) == (2, True, False)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("etag", [None, 'W/"abc"'], ids=["missing", "weak"])
 def test_a_download_with_no_md5_etag_and_no_copy_is_judged_and_kept_nowhere(
     run, scanned, published_databases, copy_of, database_root, etag
@@ -143,7 +138,6 @@ def test_a_download_with_no_md5_etag_and_no_copy_is_judged_and_kept_nowhere(
     assert (code, seen.read_bytes(), copy_of().exists()) == (0, published_bytes(database_root), False)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("etag", [None, 'W/"abc"'], ids=["without an ETag", "with a weak ETag"])
 def test_a_not_modified_without_an_md5_etag_is_exit_2(run, published_databases, copy_of, etag):
     """ADVISORY-45: the server confirms nothing the copy could be compared with."""
@@ -155,7 +149,6 @@ def test_a_not_modified_without_an_md5_etag_is_exit_2(run, published_databases, 
     assert (code, "PyPI advisory database" in output, copy_of().read_bytes()) == (2, True, genuine)
 
 
-@pytest.mark.integration
 def test_a_not_modified_answering_a_request_with_no_hash_is_exit_2_and_keeps_nothing(run, published_databases, copy_of):
     """ADVISORY-45: a 304 to a request that sent no copy confirms nothing."""
     published_databases.not_modified = lambda sent, current: True
@@ -163,7 +156,6 @@ def test_a_not_modified_answering_a_request_with_no_hash_is_exit_2_and_keeps_not
     assert (code, "PyPI advisory database" in output, copy_of().exists()) == (2, True, False)
 
 
-@pytest.mark.integration
 def test_a_server_that_does_not_answer_is_exit_2_even_with_a_valid_copy(run, monkeypatch, copy_of):
     """A copy is never used unverified."""
     run()
@@ -173,7 +165,6 @@ def test_a_server_that_does_not_answer_is_exit_2_even_with_a_valid_copy(run, mon
     assert (code, "PyPI advisory database" in output, copy_of().read_bytes()) == (2, True, genuine)
 
 
-@pytest.mark.integration
 def test_a_cache_directory_that_cannot_be_written_is_a_run_without_a_copy(run, published_databases, cache_home):
     """ADVISORY-46: a cache directory that cannot be created keeps no copy and changes no verdict."""
     blocker = cache_home / "overnightworks-quality"
@@ -184,7 +175,6 @@ def test_a_cache_directory_that_cannot_be_written_is_a_run_without_a_copy(run, p
     assert all(is_clean(output) for _, output in results)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "unreadable",
     [
@@ -201,7 +191,6 @@ def test_a_copy_that_cannot_be_read_counts_as_none_and_is_replaced(run, publishe
     assert (code, statuses(published_databases), copy_of().read_bytes()) == (0, [200], published_bytes(database_root))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("kind", ["directory", "fifo"])
 def test_a_cache_file_that_is_not_a_regular_file_is_no_copy(run, published_databases, copy_of, kind):
     """ADVISORY-43: a directory or a FIFO in place of the copy is no copy, and the run neither hangs nor fails."""
@@ -215,7 +204,6 @@ def test_a_cache_file_that_is_not_a_regular_file_is_no_copy(run, published_datab
     assert published_databases.asked[-1].if_none_match is None
 
 
-@pytest.mark.integration
 def test_without_a_usable_cache_base_every_run_downloads(build_repo, published_databases):
     """ADVISORY-43: with no absolute `XDG_CACHE_HOME` or `HOME`, no copy is kept and every run downloads."""
     repo = tracked_lock_repo(build_repo)
@@ -225,7 +213,6 @@ def test_without_a_usable_cache_base_every_run_downloads(build_repo, published_d
     assert not (repo / "also").exists()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "archive",
     [b"not a zip", zipped({"readme.txt": "x"}), zipped({"a.json": "{not json"})],
@@ -238,7 +225,6 @@ def test_an_archive_that_cannot_be_used_is_never_kept(run, publish_database, cop
     assert (code, copy_of().exists()) == (2, False)
 
 
-@pytest.mark.integration
 def test_the_scanner_reads_the_verified_bytes_although_the_copy_changes_after_the_check(run, scanned, copy_of, database_root):
     """ADVISORY-44: osv-scanner reads a private copy of the checked bytes, so a change of the cache file during the scan changes nothing."""
     run()
@@ -247,7 +233,6 @@ def test_the_scanner_reads_the_verified_bytes_although_the_copy_changes_after_th
     assert (code, seen.read_bytes(), copy_of().read_bytes()) == (0, published_bytes(database_root), b"altered")
 
 
-@pytest.mark.integration
 def test_no_run_leaves_a_temporary_file_and_a_failed_replacement_keeps_no_copy(run, copy_of, monkeypatch):
     """ADVISORY-44, ADVISORY-46: the temporary file has its fixed prefix and goes on every exit path."""
     names = []
@@ -267,7 +252,6 @@ def test_the_hash_of_an_archive_is_its_md5():
     assert advisories.md5_digest(b"abc") == "900150983cd24fb0d6963f7d28e17f72"
 
 
-@pytest.mark.integration
 def test_reading_the_copy_does_not_spend_the_time_of_the_requests(
     build_repo, served_scanners, published_databases, database_root, tmp_path, monkeypatch
 ):

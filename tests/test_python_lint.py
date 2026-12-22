@@ -30,6 +30,8 @@ from tests.support.marker_allowances import MARKER, TODAY, marker_allowance
 from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, program_owner, ruff_entry
 from tests.support.scanners import never_located, nothing_installed
 
+pytestmark = pytest.mark.integration
+
 GREEN_NOQA_LINES = [
     "run(argv)  # noqa: S603 - argv is fixed words",
     "run(argv)  # noqa: S603, S607 - argv is fixed words",
@@ -145,7 +147,6 @@ def test_a_finding_spanning_lines_is_judged_at_noqa_row(text, is_red):
     assert bool(judged(text, record(line=1, noqa_line=3))) is is_red
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("source", "noqa_rows"),
     [
@@ -162,7 +163,6 @@ def test_ruff_reports_noqa_row_at_the_last_line_of_a_multi_line_string_and_not_o
     assert [re.search(r"end line (\d+)", finding.fix)[1] for finding in verdict.findings] == noqa_rows
 
 
-@pytest.mark.integration
 def test_a_password_text_at_a_name_is_no_python_security_finding(build_repo):
     """SECURITY-31: S105 is not judged; a password text at a name is the secret scan's."""
     assert flagged_paths(build_repo({"src/p/a.py": 'password = "hunter2"\n'})) == []
@@ -354,7 +354,6 @@ def test_a_syntax_error_is_unparsable_naming_the_file():
         python_lint.read_report(report, {"/r/src/a.py": "src/a.py", "/r/src/b.py": "src/b.py"})
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "path",
     [
@@ -369,7 +368,6 @@ def test_every_tracked_regular_python_file_is_judged(build_repo, path):
     assert flagged_paths(build_repo(files)) == [path]
 
 
-@pytest.mark.integration
 def test_two_files_whose_names_ruff_prints_alike_cannot_be_judged(build_repo, capsys):
     """SECURITY-28, SECURITY-30: two names that differ only in bytes that are not UTF-8 make both rules `cannot judge`,
     exit 2, and the other rules are still judged."""
@@ -378,7 +376,6 @@ def test_two_files_whose_names_ruff_prints_alike_cannot_be_judged(build_repo, ca
     assert (code, list(refusals(repo)), env_row_stands(output)) == (2, [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT], True)
 
 
-@pytest.mark.integration
 def test_untracked_linked_submodule_notebook_stub_and_suffixless_files_are_not_judged(build_repo):
     """SECURITY-6: none of these is judged, and the rule is clean."""
     repo = build_repo({"a.ipynb": EVAL, "a.pyi": EVAL, "scripts/run_it": EVAL, "real.txt": EVAL})
@@ -392,7 +389,6 @@ def test_untracked_linked_submodule_notebook_stub_and_suffixless_files_are_not_j
     assert [rule_verdict(repo, rule).extent for rule in (Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT)] == [0, 0]
 
 
-@pytest.mark.integration
 def test_a_repository_without_tracked_python_is_clean_even_when_quality_holds_no_ruff_and_an_untracked_file_stays_unjudged(
     build_repo, capsys
 ):
@@ -405,7 +401,6 @@ def test_a_repository_without_tracked_python_is_clean_even_when_quality_holds_no
     assert is_clean(output), output
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "leave_out",
     [lambda repo: (repo / "src" / "p" / "a.py").unlink(), lambda repo: in_index(repo, "sparse-checkout", "set", "--no-cone", "/.env")],
@@ -422,7 +417,6 @@ def test_a_tracked_python_file_the_checkout_does_not_hold_cannot_be_judged(build
     assert env_row_stands(output)
 
 
-@pytest.mark.integration
 def test_more_files_than_one_run_holds_are_all_judged(build_repo, monkeypatch):
     """SECURITY-3: the file list is batched, and every batch is judged."""
     monkeypatch.setattr(python_lint, "ARGUMENT_BYTES_PER_RUN", 1)
@@ -431,7 +425,6 @@ def test_more_files_than_one_run_holds_are_all_judged(build_repo, monkeypatch):
     ]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "config",
     [
@@ -451,7 +444,6 @@ def test_the_repositorys_own_ruff_settings_have_no_effect(build_repo, config, ru
     assert flagged_paths(build_repo({**config, "src/p/a.py": source}), rule) == ["src/p/a.py"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("path", "is_red"),
     [("tests/test_a.py", False), ("tests/fixtures/a.py", True), ("src/p/a.py", True)],
@@ -465,7 +457,6 @@ def test_an_exempt_code_is_exempt_only_in_the_test_files_test_import_judges(buil
     assert bool(flagged_paths(build_repo(files))) is is_red
 
 
-@pytest.mark.integration
 def test_the_pinned_ruff_itself_honours_every_green_noqa_form_and_not_a_code_in_a_second_directive(tmp_path):
     """SECURITY-16, SECURITY-17: the canonical form is a subset of ruff's own grammar, and ruff reads only a line's
     first directive, so ruff still reports a code named only in the second one."""
@@ -484,7 +475,6 @@ def test_the_pinned_ruff_itself_honours_every_green_noqa_form_and_not_a_code_in_
     assert (honoured.returncode, reported, honoured.stderr) == (1, [names[-1]], "")
 
 
-@pytest.mark.integration
 def test_the_pinned_ruff_itself_honours_the_owner_form(tmp_path):
     """PRINT-8: ruff reads the owner directive below a docstring as a file-level exemption of the code it names."""
     (tmp_path / "door.py").write_text(f'"""Runs it."""\n\n{OWNER}\n{PRINT}\n')
@@ -498,7 +488,6 @@ def test_the_pinned_ruff_itself_honours_the_owner_form(tmp_path):
     assert (honoured.returncode, json.loads(honoured.stdout), honoured.stderr) == (0, [], "")
 
 
-@pytest.mark.integration
 def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build_repo, capsys):
     """SECURITY-18, SECURITY-28, CHECK-4: a file ruff cannot parse makes both rules unparsable, naming the file,
     exit 2, and the other rules are still judged."""
@@ -511,7 +500,6 @@ def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build
     assert env_row_stands(output)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("on_check", "says"),
     [
@@ -536,7 +524,6 @@ def test_a_ruff_run_quality_cannot_trust_cannot_be_judged(build_repo, capsys, mo
     assert env_row_stands(output)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("case", ["not installed", "recorded file deleted", "another version", "failing version", "unpinned"])
 def test_a_ruff_quality_cannot_find_or_trust_names_the_reinstall_command(build_repo, capsys, monkeypatch, elsewhere, case):
     """SCANNER-16, SCANNER-17, SCANNER-18, SECURITY-28, CHECK-4: a ruff that is missing, at another version or unable
@@ -572,7 +559,6 @@ def test_a_ruff_quality_cannot_find_or_trust_names_the_reinstall_command(build_r
         assert f"ruff 0.0.1 found, the release pins {installation.required_version('ruff')}" in output
 
 
-@pytest.mark.integration
 def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_repo, capsys, elsewhere):
     """PRINT-16, SECURITY-26, SECURITY-28: a print finding in a file whose comments tokenize cannot read makes
     python-print `cannot judge`, naming the file, while python-security is still judged; private-name refuses the file
@@ -586,7 +572,6 @@ def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_
     assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE], output
 
 
-@pytest.mark.integration
 def test_a_finding_in_a_file_nested_past_the_tokenizers_limit_cannot_be_judged(build_repo):
     """SECURITY-26: ruff reads a file nested deeper than Python's tokenizer allows, so its finding is `cannot judge`."""
     nested = "(" * 250 + "'1'" + ")" * 250
@@ -594,7 +579,6 @@ def test_a_finding_in_a_file_nested_past_the_tokenizers_limit_cannot_be_judged(b
     assert "src/p/a.py" in str(verdict.refusal)
 
 
-@pytest.mark.integration
 def test_a_python_file_that_is_not_utf8_cannot_be_judged(build_repo, capsys):
     """SECURITY-20: a file Python cannot decode is `cannot judge`, naming the file; quality reads it before ruff."""
     repo = build_repo({"src/p/a.py": "use(1)\n"})
@@ -603,7 +587,6 @@ def test_a_python_file_that_is_not_utf8_cannot_be_judged(build_repo, capsys):
     assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read src/p/a.py" in output) == (2, True, True), output
 
 
-@pytest.mark.integration
 def test_code_a_cookie_hides_from_ruff_cannot_be_judged(build_repo, capsys):
     """SECURITY-21: Python reads this UTF-8-valid file with its utf-7 cookie as a second line holding an `eval` where
     ruff reads a comment, so it is `cannot judge`; judging it clean would fail open."""
@@ -613,7 +596,6 @@ def test_code_a_cookie_hides_from_ruff_cannot_be_judged(build_repo, capsys):
     assert (code, f"{refusal_row('code')}cannot read src/p/a.py" in output) == (2, True), output
 
 
-@pytest.mark.integration
 def test_the_run_writes_nothing_and_never_uses_a_ruff_on_path(build_repo, monkeypatch, elsewhere):
     """SECURITY-2, SECURITY-4: no `.ruff_cache` in the checkout, and a ruff on PATH never runs."""
     repo = build_repo({"src/p/a.py": EVAL})

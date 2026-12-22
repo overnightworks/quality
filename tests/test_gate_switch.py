@@ -7,6 +7,8 @@ import pytest
 from quality import cli
 from tests.support.merge import REPO, FakeGh, gate_request, guarded, restore_line
 
+pytestmark = pytest.mark.integration
+
 ON_ROW = "  ✓ quality_gate  on             acme/widgets\n"
 SWITCH_ON = gate_request(REPO, "true")
 

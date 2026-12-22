@@ -5,6 +5,8 @@ from _pytest.config import _prepareconfig
 
 from quality import pytest_options
 
+pytestmark = pytest.mark.integration
+
 DECLARED_SPELLINGS = [
     pytest.param(pytest_options.WORKERS_NAMES, id="workers"),
     pytest.param(pytest_options.LISTING_NAMES, id="listing"),

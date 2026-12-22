@@ -12,6 +12,8 @@ from tests.support.door import FIX_WORDS, door_in
 from tests.support.git_repositories import build_repo_with_source
 from tests.support.source_code import long_file, minified_bundle, typescript_file, typescript_function
 
+pytestmark = pytest.mark.integration
+
 EMPTY_BASELINE = ""
 
 MIXED_TREE = {
@@ -100,7 +102,6 @@ def test_a_repeated_function_name_of_a_typescript_file_is_keyed_by_its_number_in
     assert reading(".ts", code) == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "path", ["src/api.tsx", "src/api.jsx", "src/api.mts", "src/api.cts", "src/api.cjs", "src/app.css"]
 )
@@ -112,7 +113,6 @@ def test_a_file_of_a_suffix_whose_functions_are_not_read_is_not_measured(build_r
     assert (code, rule_notes(repo, Rule.SIZE), rule_findings(repo, Rule.SIZE)) == (0, [], []), output
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("suffix", ["ts", "js", "mjs", "svelte", "vue"])
 def test_a_function_of_120_lines_in_a_measured_script_suffix_is_new_debt_at_its_own_line(build_repo, capsys, suffix):
     """SIZE-4: against a baseline the 120-line function of a script file is new debt at the line the file has it."""
@@ -144,7 +144,6 @@ UNREADABLE_SCRIPTS = pytest.mark.parametrize(
 )
 
 
-@pytest.mark.integration
 @UNREADABLE_SCRIPTS
 def test_without_a_baseline_the_size_rule_notes_an_unreadable_script_file(build_repo, capsys, name, source, reason):
     """SIZE-9: with no baseline a script file that is not UTF-8 or nested too deeply to read is a note naming the
@@ -155,7 +154,6 @@ def test_without_a_baseline_the_size_rule_notes_an_unreadable_script_file(build_
     assert (code, note.path, note.event, note.fact) == (0, name, NoteEvent.NOT_MEASURED, reason), output
 
 
-@pytest.mark.integration
 @UNREADABLE_SCRIPTS
 def test_against_a_baseline_an_unreadable_script_file_is_unparsable(build_repo, capsys, name, source, reason):
     """SIZE-10: with a baseline such a file makes the debt row `✗ not checked`, naming it, exit 2."""
@@ -165,7 +163,6 @@ def test_against_a_baseline_an_unreadable_script_file_is_unparsable(build_repo, 
     assert f"{refusal_row('debt')}{name} is {reason}" in output
 
 
-@pytest.mark.integration
 @UNREADABLE_SCRIPTS
 def test_a_fix_refuses_an_unreadable_script_file_and_writes_nothing(build_repo, capsys, name, source, reason):
     """SIZE-11: a fix refuses such a file with `✗ not fixed`, exit 2, writing no baseline."""

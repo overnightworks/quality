@@ -25,6 +25,8 @@ from quality.fleet_job_time import (
 )
 from tests.support.clock import Clock
 
+pytestmark = pytest.mark.integration
+
 START = datetime(2026, 11, 20, 10, tzinfo=UTC)
 
 

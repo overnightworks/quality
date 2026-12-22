@@ -7,6 +7,8 @@ from quality.report import Instruction, Reason
 from tests.support.git_repositories import git
 from tests.support.workflow_calls import calling
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("target", [gate_calls.GATE_PATH, gate_calls.CODEQL_PATH, gate_calls.INSTALL_PATH])
 @pytest.mark.parametrize("prefix", ["./", "$/"])
@@ -51,7 +53,6 @@ def gate_calls_of(repo: Path, name: str) -> tuple[gate_calls.Call, ...]:
     return gate_calls.read_workflows(repo, [name]).gate
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("line", "ref", "release"),
     [
@@ -72,7 +73,6 @@ def test_a_gate_call_is_its_ref_its_file_and_the_release_its_line_names(build_re
     assert gate_calls_of(repo, ".github/workflows/ci.yml") == (gate_calls.Call(ref.format(**words), ".github/workflows/ci.yml", release),)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "text",
     [
@@ -102,7 +102,6 @@ def unreadable(workflow: str) -> gate_calls.UnknownGatePin:
     return unknown(f"cannot read {workflow}, so the gate pin is unknown", f"fix {workflow}")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "remotes", "settings", "deleted", "expected"),
     [
@@ -255,7 +254,6 @@ def test_the_gate_pin_of_a_checkout_is_one_state(build_repo, files, remotes, set
     assert gate_calls.gate_pin(repo) == expected(commit)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("remote", "is_quality"), [(f"https://github.com/{checkout.GATE_REPOSITORY}", True), ("https://github.com/acme/shop", False)],
     ids=["quality", "another repository"],

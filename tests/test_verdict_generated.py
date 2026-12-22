@@ -14,6 +14,8 @@ from tests.support.generated_files import TYPES_FILE, generated_config
 from tests.support.specs import foreign_entry, implemented_entry
 from tests.support.verdict import declaration, gate_config, job
 
+pytestmark = pytest.mark.integration
+
 DATE = datetime.date(2026, 10, 30)
 
 

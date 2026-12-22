@@ -20,6 +20,8 @@ from tests.support.sonar import (
     sonar_answering,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(autouse=True)
 def checkout(monkeypatch, tmp_path):

@@ -48,6 +48,8 @@ from tests.support.merge import (
 )
 from tests.support.sonar import GATE_OK, failed_condition, gate_error
 
+pytestmark = pytest.mark.integration
+
 GATE_URL = "https://sonarcloud.io/api/qualitygates/project_status"
 REPORT_CONFIG = GATE_CONFIG.replace("fail", "report")
 LINEAR_HISTORY = {"type": "required_linear_history"}
@@ -422,7 +424,6 @@ def test_names_the_missing_right(capsys):
     assert f"no admin permission on {REPO}" in capsys.readouterr().out
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("base_baseline", "merge_baseline", "code", "message"),
     [
@@ -691,7 +692,6 @@ def test_a_method_github_refuses_at_merge_time_leaves_the_gate_on_and_the_pull_r
     assert "not merged" in capsys.readouterr().out
 
 
-@pytest.mark.integration
 def test_the_github_remote_is_the_https_clone_address_of_the_repository(tmp_path):
     """The GitHub remote of a repository is its https clone address: git, told that the GitHub address stands for a
     local directory, reads it as that directory's repository of the same name."""

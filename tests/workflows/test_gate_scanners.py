@@ -1,6 +1,10 @@
 import re
 
+import pytest
+
 from tests.support.workflow_steps import the_install_action_step_using
+
+pytestmark = pytest.mark.integration
 
 MISE_ACTION_NAME = "jdx/mise-action"
 MISE_ACTION = re.compile(rf"{re.escape(MISE_ACTION_NAME)}@[0-9a-f]{{40}}")

@@ -15,6 +15,8 @@ from quality.ratchet import Measured, lower_ceiling
 from quality.report import Note, NoteEvent
 from tests.support.baselines import ceiling
 
+pytestmark = pytest.mark.integration
+
 
 def size_key(metric: Metric, symbol: str) -> Key:
     return Key(metric, "src/a.py", symbol)

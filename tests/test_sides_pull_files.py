@@ -9,6 +9,8 @@ from quality.sides import pull_files, side_of
 from tests.support.layout import declaring, root_declaring
 from tests.support.verdict import gate_config
 
+pytestmark = pytest.mark.integration
+
 CHECKS = gate_config("checks")
 LISTED = Renames({"tests/a.py": "tests/b.py"}, frozenset({"tests/b.py"}))
 BOTH_TABLES = root_declaring("specs/") + declaring("tests/a.py", rule="test-layout")

@@ -9,6 +9,8 @@ from quality.gate_calls import GATE_PATH, INSTALL_PATH
 from tests.support.sonar import CLEAN_PROPERTIES, run_properties, unserved_environment
 from tests.support.workflow_steps import workflow
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 GATE_FILE = Path(GATE_PATH).name
 SCANNER_VERSION_EXPRESSION = f"${{{{ env.{sonar_scanner.VERSION_VARIABLE} }}}}"
@@ -131,7 +133,6 @@ def test_the_sonar_job_and_its_properties_step_run_for_every_actor(gate, sonar_s
     assert "if" not in step_named(sonar_steps, "Refuse a token")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("properties", "environment", "files"),
     [
@@ -162,7 +163,6 @@ def test_quality_passes_the_gate_exactly_the_secrets_it_declares_by_name(gate):
     assert caller["secrets"] == {name: f"${{{{ secrets.{name} }}}}" for name in gate[True]["workflow_call"]["secrets"]}
 
 
-@pytest.mark.integration
 def test_quality_binds_its_own_scan_to_its_own_project(build_repo):
     """SONAR-59, SONAR-91: quality's own sonar-project.properties passes its own properties check once the tests job's report is there"""
     checkout = build_repo({sonar_properties.PROPERTIES_FILE: (ROOT / sonar_properties.PROPERTIES_FILE).read_text(encoding="utf-8"), "coverage.xml": "<coverage/>"})

@@ -21,6 +21,8 @@ from tests.support.specs import (
     uncited_ids,
 )
 
+pytestmark = pytest.mark.integration
+
 UNCITED = ["X-1"]
 
 
@@ -53,7 +55,6 @@ STALE_TABLES = {
 EVERY_BASELINE = {**WITHOUT_THE_TABLE, **{name: {BASELINE_PATH: text} for name, text in STALE_TABLES.items()}}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "spec",
     [
@@ -71,14 +72,12 @@ def test_a_list_item_that_opens_with_an_id_and_a_colon_defines_it(build_repo, sp
     assert uncited_ids(build_repo(spec_with(*spec))) == UNCITED
 
 
-@pytest.mark.integration
 def test_a_byte_order_mark_hides_neither_the_first_line_nor_the_authority_line(build_repo):
     """CITE-1, CITE-40: a file's first line is read without its byte order mark."""
     repo = build_repo({SPEC: "\ufeff" + spec_with("- X-1: a rule.")[SPEC]})
     assert found(repo) == [("uncited", SPEC, 2)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "spec",
     [
@@ -111,7 +110,6 @@ def test_nothing_else_defines_an_id(build_repo, spec):
     assert found(build_repo(spec_without_authority(*spec))) == []
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("header", ["ID", "Name", "Id"])
 def test_a_table_row_under_a_rule_defines_its_first_cell(build_repo, header):
     """CITE-1: whatever the table's header says."""
@@ -119,7 +117,6 @@ def test_a_table_row_under_a_rule_defines_its_first_cell(build_repo, header):
     assert uncited_ids(build_repo(spec_with(*spec))) == ["X-1", "X-2"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("spec", "cited"),
     [
@@ -138,7 +135,6 @@ def test_a_table_whose_header_opens_with_id_defines_its_rows_wherever_it_stands(
     assert uncited_ids(build_repo({**spec_with(*spec), **cited})) == UNCITED
 
 
-@pytest.mark.integration
 def test_only_tracked_markdown_files_define(build_repo):
     """CITE-1: an untracked `.md` file defines nothing."""
     repo = build_repo(spec_with("- X-1: a rule."))
@@ -146,7 +142,6 @@ def test_only_tracked_markdown_files_define(build_repo):
     assert found(repo) == [("uncited", SPEC, 2)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "files",
     [
@@ -161,7 +156,6 @@ def test_an_id_defined_twice_is_one_uncited_id_and_a_duplicate(build_repo, files
     assert [event for event, _, _ in found(build_repo(files))] == ["uncited", "duplicate"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("docstring", "uncited"),
     [
@@ -182,7 +176,6 @@ def test_a_python_test_docstring_cites_the_ids_at_its_head(build_repo, docstring
     assert uncited_ids(build_repo({**spec, **cited_by_python(docstring)})) == uncited
 
 
-@pytest.mark.integration
 def test_a_method_of_a_class_cites(build_repo):
     """CITE-2."""
     files = {"tests/test_a.py": 'class TestA:\n    def test_it(self):\n        """X-1: it."""\n'}
@@ -193,7 +186,6 @@ def cited_at(path: str, docstring: str = "X-1: it.") -> dict[str, str]:
     return {path: f'def test_x():\n    """{docstring}"""\n'}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "path", ["tests/e2e/prove.py", "tests/conftest.py", "tests/e2e/conftest.py", "scripts/prove.py"],
     ids=["another name in a test folder", "conftest", "a nested conftest", "outside a test folder"],
@@ -204,27 +196,23 @@ def test_a_python_file_pytest_does_not_collect_by_its_name_cites_nothing(build_r
     assert (found(repo), check_output(capsys, repo)[0]) == ([("uncited", SPEC, 2)], 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("path", ["tests/test_a.py", "tests/a_test.py", "scripts/test_b.py", "a_test.py", "tests/e2e/oidc/test_bearer.py"])
 def test_a_python_file_pytest_collects_by_its_name_cites_in_any_folder(build_repo, path):
     """CITE-36: `test_*.py` and `*_test.py`, in a test folder or outside one."""
     assert found(build_repo({**spec_with("- X-1: a."), **cited_at(path)})) == []
 
 
-@pytest.mark.integration
 def test_a_python_file_pytest_does_not_collect_cites_no_undefined_id(build_repo):
     """CITE-36: the citation of an ID defined nowhere is no finding where the file is never run."""
     files = {**spec_with("- X-1: a."), **cited_by_python("X-1: it."), **cited_at("tests/e2e/prove.py", "X-9: it.")}
     assert found(build_repo(files)) == []
 
 
-@pytest.mark.integration
 def test_a_script_test_keeps_the_directory_rule_pytests_names_do_not_apply_to(build_repo):
     """CITE-3."""
     assert found(build_repo({**spec_with("- X-1: a."), **cited_by_script("'X-1: it'", path="tests/helpers.ts")})) == []
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "files",
     [
@@ -241,7 +229,6 @@ def test_nothing_else_cites_in_python(build_repo, files):
     assert uncited_ids(build_repo({**spec_with("- X-1: a."), **files})) == UNCITED
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "uncited"),
     [
@@ -259,7 +246,6 @@ def test_a_script_test_cites_by_the_head_of_its_name(build_repo, files, uncited)
     assert uncited_ids(build_repo({**spec_with("- X-1: a.", "- X-2: b."), **files})) == uncited
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "files",
     [
@@ -279,7 +265,6 @@ def test_nothing_else_cites_in_a_script(build_repo, files):
     assert uncited_ids(build_repo({**spec_with("- X-1: a."), **files})) == UNCITED
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("baseline", EVERY_BASELINE.values(), ids=EVERY_BASELINE.keys())
 def test_a_live_id_no_test_cites_is_uncited_at_its_definition_whatever_the_baseline_holds(build_repo, capsys, baseline):
     """CITE-8, CITE-28, ROW-41: no table is needed and none excuses the ID: it is `uncited` at its path and line, the run
@@ -293,7 +278,6 @@ def test_a_live_id_no_test_cites_is_uncited_at_its_definition_whatever_the_basel
     assert (code, rule_notes(repo, Rule.SPEC_CITATION), "uncited spec ID" in output) == (1, [], False)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("spec", "expected"),
     [
@@ -306,7 +290,6 @@ def test_every_uncited_id_is_a_finding_at_its_own_definition(build_repo, spec, e
     assert found(build_repo(spec_with(*spec))) == expected
 
 
-@pytest.mark.integration
 def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_fall(build_repo):
     """CITE-8, CITE-28: the listed ID stays `uncited` though the table holds it, and the one a test cites yields no
     `can fall`."""
@@ -315,7 +298,6 @@ def test_a_table_an_earlier_release_wrote_holds_no_id_and_a_cited_one_is_no_can_
     assert found(repo) == [("uncited", SPEC, 2)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("spec", "event"),
     [(spec_with("- X-2: b."), "undefined"), (spec_without_authority("- X-1 (retired)."), "retired")],
@@ -335,7 +317,6 @@ def test_a_citation_of_an_undefined_or_retired_id_is_a_finding_at_the_citing_tes
     assert [row for row in found(repo) if row[0] != "uncited"] == [(event, path, line)]
 
 
-@pytest.mark.integration
 def test_every_test_that_cites_an_undefined_id_is_a_finding(build_repo):
     """CITE-25."""
     tests = {"tests/test_a.py": 'def test_one():\n    """Z-1: it."""\n\n\ndef test_two():\n    """Z-1: it."""\n'}
@@ -345,14 +326,12 @@ def test_every_test_that_cites_an_undefined_id_is_a_finding(build_repo):
     ]
 
 
-@pytest.mark.integration
 def test_an_id_that_differs_by_a_token_is_another_id(build_repo):
     """CITE-1, CITE-25: `CSRF-01` is not `CSRF-1`."""
     files = {**spec_with("- CSRF-1: a."), **cited_by_python("CSRF-01: it.")}
     assert found(build_repo(files)) == [("uncited", SPEC, 2), ("undefined", "tests/test_a.py", 1)]
 
 
-@pytest.mark.integration
 def test_every_definition_after_the_first_is_a_duplicate_naming_the_first(build_repo):
     """CITE-26: an ID defined in two files and as a table row is `duplicate` at each later definition."""
     files = {"docs/a.md": "- X-1: a.\n", "docs/b.md": "\n- X-1: b.\n\n  | X-1 | row |\n"}
@@ -364,7 +343,6 @@ def test_every_definition_after_the_first_is_a_duplicate_naming_the_first(build_
     ]
 
 
-@pytest.mark.integration
 def test_a_repository_whose_ids_are_all_cited_is_clean_and_its_debt_row_counts_no_spec_part(build_repo, capsys):
     """CITE-8, ROW-18, ROW-41: a retired ID needs no test, no note stands and the row ends with its clone pairs."""
     spec = spec_with("- X-1: a.", "- X-2 (retired).")
@@ -390,7 +368,6 @@ UNREAD_UNDER_A_BASELINE = [
 ]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("unread", "baseline"), UNREAD_UNDER_A_BASELINE, ids=[f"{unread} under {baseline}" for unread, baseline in UNREAD_UNDER_A_BASELINE])
 def test_a_tracked_file_the_rule_cannot_read_makes_it_cannot_judge_whatever_the_baseline_holds(build_repo, capsys, unread, baseline):
     """CITE-9, CITE-28: an unread file can hide a definition or a citation, so the rule names it and the run exits 2."""
@@ -401,14 +378,12 @@ def test_a_tracked_file_the_rule_cannot_read_makes_it_cannot_judge_whatever_the_
     assert check_output(capsys, repo)[0] == 2
 
 
-@pytest.mark.integration
 def test_every_unread_file_is_named_in_order(build_repo):
     """CITE-9."""
     files = {**spec_with("- X-1: a."), "web/b.test.ts": "const a = `\n", "web/a.test.ts": "it('does it, () => {});\n"}
     assert refusals(build_repo(files))[Rule.SPEC_CITATION].endswith("2 files not read: web/a.test.ts, web/b.test.ts")
 
 
-@pytest.mark.integration
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def test_a_markdown_file_the_filesystem_refuses_makes_the_rule_cannot_judge(build_repo):
     """CITE-9."""
@@ -417,7 +392,6 @@ def test_a_markdown_file_the_filesystem_refuses_makes_the_rule_cannot_judge(buil
     assert "docs/x.md" in refusals(repo)[Rule.SPEC_CITATION]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("baseline", [WITHOUT_THE_TABLE["no ceiling file"], {BASELINE_PATH: rendered(EMPTY_CLONES_TABLE)}], ids=["no ceiling file", "a ceiling file"])
 def test_a_python_test_file_that_does_not_parse_cites_nothing_and_does_not_refuse_the_rule(build_repo, baseline):
     """CITE-24, ROW-43: the rule judges what it can read; with a ceiling file `size` refuses the area, without one it
@@ -434,14 +408,12 @@ CALLING = "docs/calling.md"
 OWNED = {CALLING: ruled("- CALLING-1: a rule.\n- CALLING-2: another.\n")}
 
 
-@pytest.mark.integration
 def test_a_citation_of_an_id_defined_nowhere_is_not_judged_where_its_prefix_is_declared_foreign(build_repo):
     """CITE-14: no `undefined` finding, and the declared prefix is no unused declaration."""
     files = {**spec_with("- X-1: a."), **cited_by_python("X-1 and LANG-7: it."), **declaring(foreign_entry("LANG"))}
     assert found(build_repo(files)) == []
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("entries", "expected"),
     [
@@ -465,7 +437,6 @@ CONFLICTS = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("spec", "docstring", "expected"), CONFLICTS.values(), ids=CONFLICTS.keys())
 def test_a_declared_prefix_the_tree_defines_is_a_conflict_and_its_ids_are_judged_as_any_other(build_repo, spec, docstring, expected):
     """CITE-19, CITE-30: the declaration is `conflict` at the config, and the local ID is judged locally."""
@@ -473,14 +444,12 @@ def test_a_declared_prefix_the_tree_defines_is_a_conflict_and_its_ids_are_judged
     assert found(build_repo(files)) == expected
 
 
-@pytest.mark.integration
 def test_a_declared_prefix_the_tree_defines_exempts_no_citation_of_a_deleted_id(build_repo):
     """CITE-19: a repository cannot silence the undefined citations of its own prefix."""
     files = {**spec_with("- ST-1: a."), **cited_by_python("ST-1 and ST-9: it."), **declaring(foreign_entry("ST"))}
     assert found(build_repo(files)) == [("conflict", CONFIG_PATH, None), ("undefined", "tests/test_a.py", 1)]
 
 
-@pytest.mark.integration
 def test_a_conflict_names_the_first_definition_of_the_prefix_and_the_way_out(build_repo):
     """CITE-19."""
     files = {**spec_with("- ST-3: a.", "- ST-1: b."), **cited_by_python("ST-1 and ST-3: it."), **declaring(foreign_entry("ST"))}
@@ -491,7 +460,6 @@ def test_a_conflict_names_the_first_definition_of_the_prefix_and_the_way_out(bui
     )
 
 
-@pytest.mark.integration
 def test_a_declared_prefix_no_foreign_citation_matches_is_unused(build_repo):
     """CITE-17: `unused` at the config, fixed by deleting the entry, without a table."""
     files = {**spec_with("- X-1: a."), **cited_by_python("X-1: it."), **declaring(foreign_entry("LANG"))}
@@ -502,7 +470,6 @@ def test_a_declared_prefix_no_foreign_citation_matches_is_unused(build_repo):
     )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("declared", "findings"),
     [(True, []), (False, [("uncited", CALLING, 2), ("uncited", CALLING, 3)])],
@@ -514,7 +481,6 @@ def test_an_id_of_a_declared_document_is_not_uncited(build_repo, declared, findi
     assert found(repo) == findings
 
 
-@pytest.mark.integration
 def test_an_id_of_a_declared_document_that_the_repositorys_own_test_cites_counts_as_cited(build_repo):
     """CITE-31: the citation is no `undefined` one and the document stays in use."""
     files = {**OWNED, **cited_by_python("CALLING-1: it."), **declaring(implemented_entry(CALLING))}
@@ -529,7 +495,6 @@ JUDGED_IN_A_DECLARED_DOCUMENT = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("files", "tests", "expected"), JUDGED_IN_A_DECLARED_DOCUMENT.values(), ids=JUDGED_IN_A_DECLARED_DOCUMENT.keys())
 def test_a_declared_document_silences_neither_a_duplicate_nor_a_retired_or_undefined_citation(build_repo, files, tests, expected):
     """CITE-15, CITE-31: only the uncited ID is left to the implementers."""
@@ -544,7 +509,6 @@ UNUSED_DOCUMENTS = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("files", UNUSED_DOCUMENTS.values(), ids=UNUSED_DOCUMENTS.keys())
 def test_a_declared_document_that_defines_no_live_id_is_unused(build_repo, files):
     """CITE-32: `unused` at the path, fixed by deleting the entry."""
@@ -558,7 +522,6 @@ def test_a_declared_document_that_defines_no_live_id_is_unused(build_repo, files
     ]
 
 
-@pytest.mark.integration
 def test_a_malformed_declaration_refuses_the_rule(build_repo):
     """CITE-16, CITE-33, CITE-34: the rule reads the declarations, so a config it cannot read leaves it unjudged, as every rule that reads the config."""
     repo = build_repo({**spec_with("- X-1: a."), **declaring(implemented_entry("docs/"))})

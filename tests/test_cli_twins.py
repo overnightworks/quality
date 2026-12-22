@@ -7,6 +7,8 @@ import pytest
 from quality import cli, cli_help, fleet_twins
 from quality.fleet_twins_format import TwinsKind
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("words", "expected"),

@@ -18,6 +18,8 @@ from quality.report import (
     shell_word,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_a_finding_without_an_event_cannot_be_built():
     with pytest.raises(TypeError, match="event"):
