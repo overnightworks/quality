@@ -1,0 +1,7 @@
+claim_id = "d9b2a4f81ab34920b51e59822e57e940"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "acd1fb4e2d2257cd6ae8c407b77091a86ad212eb"
+branch = "dependabot/github_actions/actions-0c45da0320"
+scope = [".github/actions/install/action.yml", ".github/workflows/codeql.yml"]
+opened_commit = "b6e170aa0e89f56f1bb303db8bf40538e508e140"
