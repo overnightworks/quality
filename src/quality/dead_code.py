@@ -56,19 +56,70 @@ def check_dead_code(
     `[dead]` clear. A file Python cannot parse, or one nested too deeply to walk, is `Unparsable`; an entry that names a
     module or file the repository lacks cannot be judged. Findings are sorted by path, line and name; the extent counts the
     production files."""
+    production = _read_production(modes, contents, pyprojects, table.libraries, table.allowances)
+    reach = production.reach
+    remaining = [item for item in production.unused if not reach.reached(item.path, item.kind, item.name, item.line)]
+    allowed = _Allowed(table.allowances, remaining, reach)
+    findings = [*(_finding(item, allowed.fix_of(item)) for item in remaining if not allowed.clears(item)), *allowed.entry_findings()]
+    notes = [*allowed.notes(), *(_library_note(library, production.library_paths[library.module]) for library in table.libraries)]
+    return RuleResult(sorted(findings, key=_order), len(production.judged), False, tuple(notes))
+
+
+@dataclass(frozen=True, order=True)
+class LibraryName:
+    """A name only a library's declaration clears: its file, its first line there and `name`, the top-level name or
+    `Class.member`."""
+
+    path: str
+    line: int
+    name: str
+
+
+def library_names(
+    modes: Mapping[str, str], contents: Mapping[str, bytes], pyprojects: Mapping[str, bytes], libraries: Collection[DeadLibrary]
+) -> dict[str, list[LibraryName]]:
+    """Per declared module, the names the rule would report without its declaration and no other reach clears: one per
+    name and file, an import apart from a definition."""
+    production = _read_production(modes, contents, pyprojects, libraries, ())
+    found: dict[tuple[str, str, bool], LibraryName] = {}
+    for item in production.unused:
+        name = production.reach.only_library(item.path, item.kind, item.name, item.line)
+        if name is not None:
+            found.setdefault((item.path, name, item.kind is DeadKind.IMPORT), LibraryName(item.path, item.line, name))
+    return {
+        library.module: [name for name in found.values() if dead_reach.within(production.names[name.path], library.module)]
+        for library in libraries
+    }
+
+
+@dataclass(frozen=True)
+class _Production:
+    """The production half as the rule reads it: the judged files, the module of each file, the file of each declared
+    library, what vulture reports, sorted, and the reaches over the same trees."""
+
+    judged: list[str]
+    names: Mapping[str, str]
+    library_paths: Mapping[str, str]
+    unused: list[_Unused]
+    reach: dead_reach.Reach
+
+
+def _read_production(
+    modes: Mapping[str, str],
+    contents: Mapping[str, bytes],
+    pyprojects: Mapping[str, bytes],
+    libraries: Collection[DeadLibrary],
+    allowances: Collection[DeadAllowance],
+) -> _Production:
     judged = sorted(path for path in contents if ratchet.area_of(path) is ratchet.Area.PRODUCTION)
     names = layout.module_names(modes)
-    library_paths = _library_paths(table.libraries, names)
-    _require_judged(table.allowances, judged)
+    library_paths = _library_paths(libraries, names)
+    _require_judged(allowances, judged)
     trees = {path: python_imports.readable(path, contents[path]) for path in judged}
     unused = sorted(_unused(trees))
     classes = {(item.path, item.line) for item in unused if item.kind is DeadKind.CLASS}
-    reach = dead_reach.Reach(trees, names, _script_targets(pyprojects), {library.module for library in table.libraries}, classes)
-    remaining = [item for item in unused if not reach.reached(item.path, item.kind, item.name, item.line)]
-    allowed = _Allowed(table.allowances, remaining, reach)
-    findings = [*(_finding(item, allowed.fix_of(item)) for item in remaining if not allowed.clears(item)), *allowed.entry_findings()]
-    notes = [*allowed.notes(), *(_library_note(library, library_paths[library.module]) for library in table.libraries)]
-    return RuleResult(sorted(findings, key=_order), len(judged), False, tuple(notes))
+    reach = dead_reach.Reach(trees, names, _script_targets(pyprojects), {library.module for library in libraries}, classes)
+    return _Production(judged, names, library_paths, unused, reach)
 
 
 def _order(finding: Finding) -> tuple[str, int]:

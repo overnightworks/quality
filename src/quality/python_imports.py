@@ -73,6 +73,16 @@ def _statement(node: ast.Import | ast.ImportFrom) -> Statement:
     return FromImport(node.lineno, node.level, node.module or "", names, aliases, tuple(alias.lineno for alias in node.names))
 
 
+def imported_names(statement: Statement) -> Iterator[str]:
+    """The dotted names a statement imports: each name of an import and, of an absolute from-import, `module.name`, the
+    module itself for `*`; a relative from-import gives none."""
+    if isinstance(statement, Import):
+        yield from statement.names
+    elif statement.level == 0:
+        for name in statement.names:
+            yield statement.module if name == STAR else f"{statement.module}.{name}"
+
+
 def from_module(statement: FromImport, package: list[str] | None) -> str | None:
     """The dotted module a from-import names, None for a relative one that leaves its package or lies outside one."""
     if not statement.level:

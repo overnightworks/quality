@@ -137,6 +137,11 @@ class _Base:
     outside: bool
 
 
+def within(dotted: str, module: str) -> bool:
+    """Whether the dotted name is `module` or lies inside it."""
+    return dotted == module or dotted.startswith(f"{module}.")
+
+
 def first_line(node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     """The line vulture reports a definition at: its first decorator, else its keyword."""
     return node.decorator_list[0].lineno if node.decorator_list else node.lineno
@@ -280,6 +285,14 @@ class Reach:
         site = self._site(path, kind, name, line)
         return site is not None and any(reaches(site, self) for reaches in CASES.values())
 
+    def only_library(self, path: str, kind: DeadKind, name: str, line: int) -> str | None:
+        """The name, `Class.member` for a member, of the definition vulture reports when the library reach (DEAD-23) is
+        the one case of `CASES` that clears it; else None."""
+        site = self._site(path, kind, name, line)
+        if site is None or [reaches for reaches in CASES.values() if reaches(site, self)] != [_library_name]:
+            return None
+        return site.name if site.owner is None else f"{site.owner.name}.{site.name}"
+
     def allowable(self, path: str, kind: DeadKind, name: str, line: int) -> Allowable | None:
         """How an allowance names the definition vulture reports, None for a parameter, a local, a top-level class (an entry
         naming it covers its fields, not the class) and a line the table cannot find."""
@@ -295,7 +308,7 @@ class Reach:
         return Allowable(f"{site.owner.name}.{site.name}", classes if fields else frozenset())
 
     def in_library(self, module: _Module) -> bool:
-        return module.name is not None and any(module.name == library or module.name.startswith(f"{library}.") for library in self._libraries)
+        return module.name is not None and any(within(module.name, library) for library in self._libraries)
 
     def _site(self, path: str, kind: DeadKind, name: str, line: int) -> Site | None:
         return self._sites.get((path, GROUP_OF_KIND.get(kind), name, line))

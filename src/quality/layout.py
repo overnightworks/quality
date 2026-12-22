@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from quality import checkout, comments, python_imports, ratchet
 from quality.config_allowances import LayoutAllowance, declared_paths
@@ -204,6 +204,26 @@ def python_projects(paths: Iterable[str]) -> list[PythonProject]:
     file's content is never read. Sorted by directory."""
     tracked = [PurePosixPath(path) for path in paths]
     return [PythonProject(str(directory), _packages(directory, tracked)) for directory in _project_directories(tracked, PROJECT_FILE)]
+
+
+def pyproject_contents(root: Path, modes: Mapping[str, str], wanted: Callable[[str], bool] = lambda _: True) -> dict[str, bytes]:
+    """The content of the `pyproject.toml` of each project that the tree holds and `wanted` accepts; a gitlink is never entered."""
+    names = [_in(project.directory, PROJECT_FILE) for project in python_projects(modes)]
+    return _tracked_contents(root, modes, [name for name in names if wanted(name)])
+
+
+def package_json_contents(root: Path, modes: Mapping[str, str], wanted: Callable[[str], bool] = lambda _: True) -> dict[str, bytes]:
+    """The content of each project's `package.json` that the tree holds and `wanted` accepts; a gitlink is never entered."""
+    names = [_in(directory, PACKAGE_FILE) for directory in frontend_projects(modes)]
+    return _tracked_contents(root, modes, [name for name in names if wanted(name)])
+
+
+def _in(directory: str, name: str) -> str:
+    return str(PurePosixPath(directory) / name)
+
+
+def _tracked_contents(root: Path, modes: Mapping[str, str], names: list[str]) -> dict[str, bytes]:
+    return checkout.read_bytes_on_disk(root, [name for name in names if modes[name] != GITLINK_MODE])
 
 
 def dotted_module(package: Sequence[str], name: str) -> str:

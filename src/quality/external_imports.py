@@ -13,7 +13,8 @@ from importlinter.contracts.protected import ProtectedContract
 from importlinter.domain.contract import Contract
 from importlinter.domain.imports import Module
 
-from quality.python_imports import Import, Statement
+from quality import python_imports
+from quality.python_imports import Statement
 
 
 class SubmoduleForbiddenContract(ForbiddenContract):
@@ -72,16 +73,8 @@ def refine(graph: grimp.ImportGraph, package: str, names: frozenset[str], statem
 def _held_names(statements: Sequence[Statement], line: int, package: str, names: frozenset[str]) -> list[str]:
     """Where every import of the package at `line` is held; the package itself when no statement there names it."""
     imported = [name for statement in statements if statement.line == line
-                for name in _imported_names(statement) if name == package or name.startswith(f"{package}.")]
+                for name in python_imports.imported_names(statement) if name == package or name.startswith(f"{package}.")]
     return list(dict.fromkeys(_held(name, package, names) for name in imported)) or [package]
-
-
-def _imported_names(statement: Statement) -> Iterator[str]:
-    if isinstance(statement, Import):
-        yield from statement.names
-    elif statement.level == 0:
-        for name in statement.names:
-            yield statement.module if name == "*" else f"{statement.module}.{name}"
 
 
 def _held(name: str, package: str, names: frozenset[str]) -> str:
