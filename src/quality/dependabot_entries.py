@@ -142,9 +142,9 @@ def group_finding(listed: list[Group], names: tuple[str, ...], wanted: WantedGro
     """The gap of an entry whose named group does not hold `names` alone: the wanted group where no group is the named one, and
     the other groups that contain a name, whose fix adds the wanted pattern to their exclude-patterns; None when a group is the
     named one and no other contains a name. Of several groups that could be the named one, one whose patterns lie within the
-    wanted pattern comes before a wider one, whatever their order."""
+    wanted pattern comes before a wider one and a group with the pattern `*` comes last, whatever their order."""
     candidates = [group for group in listed if is_named(group)]
-    named = min(candidates, key=lambda group: (not patterns_within(group, wanted.pattern), group.name), default=None)
+    named = min(candidates, key=lambda group: (not patterns_within(group, wanted.pattern), "*" in group.patterns, group.name), default=None)
     kept = wanted.name if named is None else named.name
     others = [group.name for group in listed if group.name != kept and any(contains(group, name) for name in names)]
     if not others:

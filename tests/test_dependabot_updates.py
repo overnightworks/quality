@@ -264,6 +264,7 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
         pytest.param(HIDDEN_FIRST + LATER_GROUP, ("taking", "later"), id="a containing group before and one after"),
         pytest.param("groups:\n" + CATCH_ALL_GROUP + QUALITY_ONLY, ("actions",), id="the catch-all first"),
         pytest.param(GROUPED + CATCH_ALL_GROUP, ("actions",), id="the catch-all last"),
+        pytest.param(GROUPED + "      - actions/checkout\n" + CATCH_ALL_GROUP, ("actions",), id="the catch-all after a group of quality's names and another"),
         pytest.param(GROUPED + SECOND_QUALITY_GROUP, ("zz",), id="a second group of quality's names after"),
         pytest.param("groups:\n" + SECOND_QUALITY_GROUP + QUALITY_ONLY, ("zz",), id="a second group of quality's names before"),
     ],
