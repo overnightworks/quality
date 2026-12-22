@@ -2597,8 +2597,10 @@ does not read, and a section whose authority is missing or heads no rule are red
 - CITE-36: **Collected files.** A Python file cites only where pytest collects it by its name, `test_*.py` or `*_test.py`, in any
   folder. A `conftest.py` or any other Python file cites nothing, so an ID only it cites is `uncited`.
 - CITE-3: **TypeScript and JavaScript citations.** In a file `Language.is_test_file` accepts, a bare `it(` or `test(` whose
-  first token is a string, or a template without a hole, cites by its head as in CITE-2. `describe`, `.each`, `.skip` and other
+  first token is a string, or a template without a hole, cites by its head as in CITE-2. `describe`, `.skip` and other
   modifiers are not read (a named gap).
+- CITE-50: **Parametrized titles.** A bare `it.each(<table>)(` or `test.each(<table>)(` cites as CITE-3 says, `%s` or `$name`
+  being text. A tagged-template table and a type argument are not read (a named gap).
 - CITE-43: **Comment citations.** In a file or script that CITE-44 to CITE-46 read, the first line after an optional `#!` line
   cites by its head as in CITE-2 where it is a comment: `# Spec: OPS-1, OPS-2`, in HCL also `//`.
 - CITE-44: **Shell scripts.** A tracked `.sh` file cites where a `run:` step of a tracked workflow names its path as a word, read

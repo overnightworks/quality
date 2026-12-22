@@ -2,7 +2,7 @@
 from, live IDs under no authority line and authority lines over no live ID, each a finding whatever the baseline holds.
 
 `quality.spec_definitions` reads the IDs the Markdown defines and the sections and forms it holds. A test cites the IDs at the
-head of its Python docstring, in a file pytest collects by its name, or of its `it(` and `test(` title;
+head of its Python docstring, in a file pytest collects by its name, or of its `it(` and `test(` title, `.each` included;
 `quality.comment_citations` reads the head of the leading comment of a shell script, an OpenTofu test and a CI job's `run:`
 script.
 
