@@ -38,7 +38,7 @@ from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note
 from quality.rules import Rule
 
 RESTORE_STEP = Instruction(f"restore {BASELINE_PATH} from git, or repair it by hand")
-UNKNOWN_TABLE_HINT = "raise the gate pin to a release that knows the table, or repair quality/baseline.toml by hand"
+UNKNOWN_TABLE_HINT = f"raise the gate pin to a release that knows the table, or repair {BASELINE_PATH} by hand"
 RAISE_IS_BY_HAND = "a raise is a hand edit and a declared loosening"
 OCCURRENCE_MARK = "#"
 PARSE_ERRORS = (SyntaxError, ValueError, LookupError, RecursionError)
