@@ -1,5 +1,5 @@
 claim_id = "026d290b851640258545e9615125475d"
-agent = "Claude 433d30a8-342f-49c2-aa06-292f4ddad3ca"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
 role = "builder"
 base = "5879b6bd228254d5906cfd46ec5555c0fd406a6e"
 branch = "claude/issue-1395-adapter-import-ignored-edges"
