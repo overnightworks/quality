@@ -1,11 +1,10 @@
 from pathlib import Path
 
 import pytest
-import yaml
 
 from quality import deadline, gate_calls, scanners, sides, sonar, sonar_scanner, verdict, web
+from tests.support.workflow_steps import workflow
 
-GATE = Path(__file__).parents[2] / ".github" / "workflows" / "gate.yml"
 INSTALL_ACTION_CALL = f"$/{gate_calls.INSTALL_PATH}"
 SCAN_STEP = "Scan"
 SONAR_INSTALL_STEP = sonar_scanner.INSTALL_STEP
@@ -14,7 +13,7 @@ START_UP_ALLOWANCE_SECONDS = 10
 
 @pytest.fixture(scope="module")
 def jobs() -> dict:
-    return yaml.safe_load(GATE.read_text(encoding="utf-8"))["jobs"]
+    return workflow("gate.yml")["jobs"]
 
 
 def limit_seconds(jobs: dict, job: str) -> int:
@@ -31,13 +30,17 @@ def install_action_step(jobs: dict, job: str) -> str:
     return next(step["name"] for step in jobs[job]["steps"] if step.get("uses") == INSTALL_ACTION_CALL)
 
 
-def test_the_check_job_outlasts_its_checkout_install_run_deadline_and_margin(jobs):
-    """ADVISORY-34: GitHub cancelling the job would show nothing; the run's own deadline expires first"""
+@pytest.mark.parametrize(
+    ("name", "job"), [("gate.yml", "check"), ("release-gate.yml", "advisories")], ids=["check", "release gate advisories"]
+)
+def test_a_job_that_judges_a_checkout_outlasts_its_checkout_install_run_deadline_and_margin(name, job):
+    """ADVISORY-34, GATE-34: GitHub cancelling the job would show nothing; the run's own deadline expires first"""
+    jobs = workflow(name)["jobs"]
     setup_allowance = 60
     untimed_calls_allowance = 60
     margin = 4 * scanners.VET_TIMEOUT_SECONDS + untimed_calls_allowance
-    parts = setup_allowance + step_limit_seconds(jobs, "check", install_action_step(jobs, "check")) + deadline.RUN_DEADLINE_SECONDS + margin
-    assert limit_seconds(jobs, "check") >= parts
+    parts = setup_allowance + step_limit_seconds(jobs, job, install_action_step(jobs, job)) + deadline.RUN_DEADLINE_SECONDS + margin
+    assert limit_seconds(jobs, job) >= parts
 
 
 def test_the_sonar_job_outlasts_its_install_scan_task_wait_findings_wait_and_one_request(jobs):
@@ -85,11 +88,26 @@ def test_the_fingerprint_and_the_version_stand_in_the_workflow_alone(jobs):
 
 
 @pytest.mark.parametrize(
-    ("job", "name"),
-    [("check", None), ("verdict", None), ("sonar", None), ("sonar", SONAR_INSTALL_STEP), ("sonar", SCAN_STEP)],
-    ids=["check install action", "verdict install action", "sonar install action", "sonar scanner install", "sonar scan"],
+    ("workflow_name", "job", "name"),
+    [
+        ("gate.yml", "check", None),
+        ("gate.yml", "verdict", None),
+        ("gate.yml", "sonar", None),
+        ("gate.yml", "sonar", SONAR_INSTALL_STEP),
+        ("gate.yml", "sonar", SCAN_STEP),
+        ("release-gate.yml", "advisories", None),
+    ],
+    ids=[
+        "check install action",
+        "verdict install action",
+        "sonar install action",
+        "sonar scanner install",
+        "sonar scan",
+        "release gate advisories install action",
+    ],
 )
-def test_the_install_and_scan_steps_declare_a_limit_of_their_own(jobs, job, name):
-    """CALLER-12: a slow download or scan ends before the job does"""
+def test_the_install_and_scan_steps_declare_a_limit_of_their_own(workflow_name, job, name):
+    """CALLER-12, GATE-34: a slow download or scan ends before the job does"""
+    jobs = workflow(workflow_name)["jobs"]
     step = next(step for step in jobs[job]["steps"] if step.get("name") == (name or install_action_step(jobs, job)))
     assert isinstance(step["timeout-minutes"], int)

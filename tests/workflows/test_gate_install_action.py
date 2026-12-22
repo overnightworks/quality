@@ -25,6 +25,7 @@ from tests.support.workflow_steps import (
     the_install_action_step_using,
     workflow,
     write_executable,
+    write_recording_tool,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -38,14 +39,6 @@ LINK_STEP = "Link quality into the directory of mise on PATH"
 LOCAL_CALL = f"$/{INSTALL_ACTION.parent.relative_to(ROOT)}"
 UNSATISFIABLE_UV = ">=99"
 EXPRESSION = re.compile(r"\$\{\{ (.*?) \}\}")
-FAKE_UV = """\
-#!{python}
-import json, sys
-from pathlib import Path
-
-with (Path(__file__).parent / "calls.jsonl").open("a") as calls:
-    calls.write(json.dumps(sys.argv[1:]) + "\\n")
-"""
 FAKE_CURL = """\
 #!{python}
 import shutil, sys
@@ -95,17 +88,19 @@ def run_action_step(action: dict, name: str, temp: Path, tools: Path, **scenario
     return run_step(step_script(action, INSTALL_ACTION_JOB, name), directory, environment, tools), directory
 
 
-@pytest.mark.parametrize("job", ["check", "sonar", "verdict"])
-def test_every_gate_job_installs_quality_through_the_install_action_of_the_commit_the_caller_pins(job):
-    """CALLER-14, SONAR-95: one step per job calls the action by `$/`, from the checkout in quality's own repository and
-    from the release elsewhere; no job checks out the tool or points uv at one."""
-    gate = workflow("gate.yml")
-    steps = gate["jobs"][job]["steps"]
+@pytest.mark.parametrize(
+    ("name", "job"),
+    [("gate.yml", "check"), ("gate.yml", "sonar"), ("gate.yml", "verdict"), ("release-gate.yml", "advisories")],
+    ids=["check", "sonar", "verdict", "release gate advisories"],
+)
+def test_every_gate_job_installs_quality_through_the_install_action_of_the_commit_the_caller_pins(name, job):
+    """CALLER-14, SONAR-95, GATE-30: one step per job calls the action by `$/`, from the checkout in quality's own
+    repository and from the release elsewhere; no job checks out the tool or points uv at one."""
+    steps = workflow(name)["jobs"][job]["steps"]
     calls = [candidate for candidate in steps if candidate.get("uses") == LOCAL_CALL]
     assert len(calls) == 1
-    source = calls[0]["with"]["from"]
-    assert "'checkout'" in source
-    assert "'release'" in source
+    chosen = f"github.repository == '{checkout.GATE_REPOSITORY}' && 'checkout' || 'release'"
+    assert calls[0]["with"]["from"] == "${{ " + chosen + " }}"
     assert not [candidate for candidate in steps if candidate.get("with", {}).get("repository") == checkout.GATE_REPOSITORY]
     assert "--project" not in str(steps)
 
@@ -249,7 +244,7 @@ def test_the_checkout_is_installed_from_its_lock_in_the_workspace(action, tmp_pa
     """INSTALL-5: the workspace's quality is synced from its `uv.lock`, which no change of the lock may escape."""
     tools = tmp_path / "tools"
     tools.mkdir()
-    write_executable(tools / "uv", FAKE_UV.format(python=sys.executable))
+    write_recording_tool(tools / "uv")
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     the_step = step(action, INSTALL_ACTION_JOB, CHECKOUT_STEP)

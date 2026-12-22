@@ -14,6 +14,14 @@ INSTALL_ACTION = WORKFLOWS.parents[1] / gate_calls.INSTALL_PATH / "action.yml"
 INSTALL_ACTION_JOB = "install"
 FORMAT_STEP = "Refuse a malformed version"
 GITHUB_SHELL = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+RECORDING_TOOL = """\
+#!{python}
+import json, sys
+from pathlib import Path
+
+with (Path(__file__).parent / "calls.jsonl").open("a") as calls:
+    calls.write(json.dumps(sys.argv[1:]) + "\\n")
+"""
 FAKE_GH = """\
 #!{python}
 import json, subprocess, sys
@@ -57,6 +65,11 @@ class StepRun:
     stderr: str
     calls: list[list[str]]
     outputs: str
+
+
+def write_recording_tool(path: Path, then: str = "") -> None:
+    """An executable fake tool that records each call's arguments beside itself and then runs `then`."""
+    write_executable(path, RECORDING_TOOL.format(python=sys.executable) + then)
 
 
 def workflow(name: str) -> dict:

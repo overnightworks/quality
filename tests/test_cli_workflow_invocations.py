@@ -1,24 +1,25 @@
-import shlex
 from pathlib import Path
 
 import pytest
 import yaml
 
-from quality import cli
+from quality import cli, run_script
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 
 
 def quality_invocations() -> list[tuple[str, str, str, list[str]]]:
-    """Every `quality ...` line of every workflow step as (workflow, step, line, argv after `quality`)."""
+    """Every `quality ...` command of every workflow step as (workflow, step, line, argv after `quality`)."""
     invocations = []
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         for job in yaml.safe_load(workflow.read_text(encoding="utf-8")).get("jobs", {}).values():
             for step in job.get("steps", []):
-                for line in step.get("run", "").replace("\\\n", " ").splitlines():
-                    tokens = shlex.split(line)
-                    if "quality" in tokens:
-                        invocations.append((workflow.name, step.get("name", ""), line.strip(), tokens[tokens.index("quality") + 1 :]))
+                physical = [(text, number) for number, text in enumerate(step.get("run", "").splitlines(), 1)]
+                for line in run_script.logical_lines(physical):
+                    for segment in run_script.segments(line.text):
+                        if "quality" in segment.words:
+                            argv = list(segment.words[segment.words.index("quality") + 1 :])
+                            invocations.append((workflow.name, step.get("name", ""), line.text.strip(), argv))
     return invocations
 
 

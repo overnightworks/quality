@@ -7,7 +7,7 @@ inputs:
   from:
     description: >-
       `release` installs the quality release this action's commit names from that release's hash-locked wheel set;
-      `checkout` installs the workspace's quality checkout from its uv.lock, for quality's own gate and CI.
+      `checkout` installs the workspace's quality checkout from its uv.lock, for quality's own gate, release gate and CI.
     default: release
 
 runs:
