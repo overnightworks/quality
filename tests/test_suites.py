@@ -70,6 +70,7 @@ def test_a_test_is_counted_in_the_layer_its_path_names(path, manifest, source, l
         ("it.skipIf(c)('a', () => {});", 1),
         ("it.runIf(c)('a', () => {});", 1),
         ("it.each([1, 2])('a', () => {});", 1),
+        ("test.each<[() => void]>(cases)('a', () => {});", 1),
         ("test.describe('d', () => { test('a', () => {}); });", 1),
         ("test('a', async () => { await test.step('s', async () => {}); });", 1),
         ("test.use({ locale: 'de' });", 0),
@@ -82,7 +83,7 @@ def test_a_test_is_counted_in_the_layer_its_path_names(path, manifest, source, l
         ("it.each([1, 2", 0),
     ],
     ids=[
-        "test", "it", "template title", "skip", "only", "fixme", "concurrent", "skipIf", "runIf", "each", "inside a describe",
+        "test", "it", "template title", "skip", "only", "fixme", "concurrent", "skipIf", "runIf", "each", "each with a type argument", "inside a describe",
         "step is no test", "use is no test", "hook is no test", "member call is no test", "runtime skip is no test", "configure is no test",
         "a computed title is no test", "a bare name is no call", "an unclosed modifier call is no test",
     ],

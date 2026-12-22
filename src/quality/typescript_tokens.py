@@ -1,8 +1,10 @@
 """A lexer for the TypeScript and JavaScript a test file holds: strings, templates, regex literals, identifiers, punctuation and
 numbers as typed tokens with the line they start on, comments skipped. It decides only what a reader of locator positions or
-of a config's keys needs, and it refuses only a construct that does not close, because the tokens after it would be wrong in silence."""
+of a config's keys needs, and where a `<...>` type argument ends for the shape reader and the test-call reader. It refuses only a
+construct that does not close, because the tokens after it would be wrong in silence."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -30,6 +32,27 @@ class ScriptSyntaxError(ValueError):
 
     def __init__(self, reason: str, line: int) -> None:
         super().__init__(f"{reason} at line {line}")
+
+
+def is_punct(token: Token, value: str) -> bool:
+    return token.kind is Kind.PUNCTUATION and token.value == value
+
+
+def skip_angles(tokens: Sequence[Token], index: int) -> int:
+    """The index after the `<...>` that opens at `index`, else `index`, and the end of the tokens where it does not close;
+    the `>` of a `=>` closes nothing."""
+    if index >= len(tokens) or not is_punct(tokens[index], "<"):
+        return index
+    depth = 1
+    cursor = index + 1
+    while cursor < len(tokens) and depth > 0:
+        tok = tokens[cursor]
+        if is_punct(tok, "<"):
+            depth += 1
+        elif is_punct(tok, ">") and not is_punct(tokens[cursor - 1], "="):
+            depth -= 1
+        cursor += 1
+    return cursor
 
 
 REGEX_KEYWORDS = frozenset(

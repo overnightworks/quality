@@ -238,11 +238,21 @@ def test_nothing_else_cites_in_python(build_repo, files):
         (cited_by_script("'X-1: it'", path="web/a.spec.js"), ["X-2"]),
         (cited_by_script('"X-1: it"', path="web/__tests__/a.ts"), ["X-2"]),
         (cited_by_script('"X-1 and X-2: it"'), []),
+        (cited_by_script("'X-1: adds %s to %i'", call="it.each([[1, 2]])"), ["X-2"]),
+        (cited_by_script("`X-1: $name`", call="test.each(cases)"), ["X-2"]),
+        (cited_by_script('"X-1: it"', call="test.each([\n  // a ) comment [\n  { name: 'a)', of: [`b(${c}`, /* ( */ (1)] },\n])"), ["X-2"]),
+        (cited_by_script('"X-1: it"', call="it.each<[number]>([[1]])"), ["X-2"]),
+        (cited_by_script('"X-1: it"', call="test.each<{\n  name: string;\n  of: Array<Set<string>>;\n}>(cases)"), ["X-2"]),
+        (cited_by_script('"X-1: it"', call="it.each<[() => void, (a: A) => B<C>]>(cases)"), ["X-2"]),
     ],
-    ids=["it", "test", "template without a hole", "spec file", "tests directory", "and head"],
+    ids=[
+        "it", "test", "template without a hole", "spec file", "tests directory", "and head", "it.each", "test.each",
+        "each over a nested table on several lines", "each with a type argument", "each with a type argument on several lines",
+        "each with a function type in its type argument",
+    ],
 )
 def test_a_script_test_cites_by_the_head_of_its_name(build_repo, files, uncited):
-    """CITE-3."""
+    """CITE-3, CITE-50."""
     assert uncited_ids(build_repo({**spec_with("- X-1: a.", "- X-2: b."), **files})) == uncited
 
 
@@ -257,11 +267,23 @@ def test_a_script_test_cites_by_the_head_of_its_name(build_repo, files, uncited)
         {"web/a.test.ts": "it('does it, X-1', () => {});\n"},
         {"web/a.test.ts": "expect(/x/.test('X-1: it')).toBe(true);\n"},
         {"web/a.test.ts": "suite.it('X-1: it', () => {});\n"},
+        cited_by_script('"X-1: it"', call="describe.each([1])"),
+        cited_by_script('"X-1: it"', call="it.skip.each([1])"),
+        cited_by_script('"X-1: it"', call="test.only.each([1])"),
+        cited_by_script('"X-1: it"', call="suite.it.each([1])"),
+        cited_by_script("`X-1: ${name}`", call="it.each([1])"),
+        cited_by_script('"does %s"', call="it.each(['X-1: a row'])"),
+        cited_by_script('"X-1: it"', call="it.each([1])", path="web/a.ts"),
+        cited_by_script('"X-1: it"', call="it.each`\n  a\n  ${1}\n`"),
     ],
-    ids=["describe", "template with a hole", "a modifier", "non-test file", "comment", "later mention", "method test", "method it"],
+    ids=[
+        "describe", "template with a hole", "a modifier", "non-test file", "comment", "later mention", "method test", "method it",
+        "describe.each", "a skipped each", "an only each", "method it.each", "each with a hole in its title", "a title inside the table",
+        "each in a non-test file", "a tagged template table",
+    ],
 )
 def test_nothing_else_cites_in_a_script(build_repo, files):
-    """CITE-3: `describe`, a template with a hole, a modifier, a comment and a non-test file do not cite."""
+    """CITE-3, CITE-50: `describe`, a template with a hole, a modifier, a table, a comment and a non-test file do not cite."""
     assert uncited_ids(build_repo({**spec_with("- X-1: a."), **files})) == UNCITED
 
 

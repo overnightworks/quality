@@ -10,11 +10,12 @@ from pathlib import PurePosixPath
 
 from quality import clones, layout, pytest_marks
 from quality.ratchet import language_of
-from quality.typescript_tokens import Kind, ScriptSyntaxError, Token, tokenize
+from quality.typescript_tokens import Kind, ScriptSyntaxError, Token, skip_angles, tokenize
 
 SCRIPT_TEST_CALLS = frozenset({"it", "test"})
 SCRIPT_TEST = "test"
 SCRIPT_GROUP = "describe"
+SCRIPT_EACH = "each"
 SCRIPT_MODIFIERS = frozenset({"skip", "skipIf", "runIf", "only", "fixme", "concurrent", "each"})
 SCRIPT_CALLED_MODIFIERS = frozenset({"skipIf", "runIf", "each"})
 SCRIPT_RUNTIME_MARKS = frozenset({"skip", "fixme"})
@@ -48,14 +49,6 @@ class Suites:
     skipped: int
     fixme: int
     unread: int
-
-
-def script_titles(tokens: list[Token]) -> Iterator[Token]:
-    """The title of each bare `it(` or `test(` call whose first argument is a string or a template without a hole."""
-    for before, name, opening, title in zip([None, *tokens], tokens, tokens[1:], tokens[2:], strict=False):
-        is_bare = before is None or before.value != "."
-        if is_bare and name.kind is Kind.IDENTIFIER and name.value in SCRIPT_TEST_CALLS and opening.value == "(" and title.kind is Kind.STRING:
-            yield title
 
 
 def is_script_test(path: str) -> bool:
@@ -109,14 +102,22 @@ def _value_at(tokens: list[Token], index: int) -> str:
     return tokens[index].value if 0 <= index < len(tokens) else ""
 
 
+def _bare_names(tokens: list[Token], names: frozenset[str]) -> Iterator[int]:
+    """The indices of the identifiers among `names` that are no member of another name."""
+    return (index for index, token in enumerate(tokens) if token.kind is Kind.IDENTIFIER and token.value in names and _value_at(tokens, index - 1) != ".")
+
+
 def _chain(tokens: list[Token], start: int, paired: dict[int, int]) -> tuple[list[str], int] | None:
-    """The names of `a.b(c).d` read from `start` and the index of the `(` that calls them, None where no call follows."""
+    """The names of `a.b(c).d` read from `start` and the index of the `(` that calls them, None where no call follows; the
+    type argument of `each<T>(c)` is passed over."""
     names = [tokens[start].value]
     position = start + 1
     while _value_at(tokens, position) == "." and position + 1 < len(tokens) and tokens[position + 1].kind is Kind.IDENTIFIER:
         names.append(tokens[position + 1].value)
         position += 2
         if names[-1] in SCRIPT_CALLED_MODIFIERS:
+            if names[-1] == SCRIPT_EACH:
+                position = skip_angles(tokens, position)
             if position not in paired:
                 return None
             position = paired[position] + 1
@@ -140,6 +141,19 @@ def _script_call(tokens: list[Token], start: int, paired: dict[int, int]) -> _Sc
     if base == SCRIPT_TEST and len(rest) == 1 and rest[0] in SCRIPT_RUNTIME_MARKS:
         return _ScriptCall(rest[0], marks, opening, end)
     return None
+
+
+def script_titles(tokens: list[Token]) -> Iterator[Token]:
+    """The title of each bare `it(`, `test(`, `it.each(<table>)(` or `test.each(<table>)(` call whose first argument is a
+    string or a template without a hole."""
+    paired = _paired_parentheses(tokens)
+    for index in _bare_names(tokens, SCRIPT_TEST_CALLS):
+        chained = _chain(tokens, index, paired)
+        if chained is None:
+            continue
+        (_, *modifiers), opening = chained
+        if modifiers in ([], [SCRIPT_EACH]) and opening + 1 < len(tokens) and tokens[opening + 1].kind is Kind.STRING:
+            yield tokens[opening + 1]
 
 
 def _call_nesting(calls: list[_ScriptCall]) -> tuple[dict[int, int | None], dict[int, set[Mark]], set[Mark]]:
@@ -166,12 +180,7 @@ def _script_test_marks(tokens: list[Token]) -> Iterator[Marks]:
     """The marks that reach each test call: its own, those of every enclosing group, and a runtime skip or fixme call, which
     marks the innermost test or group that holds it, or every test of the file where none holds it."""
     paired = _paired_parentheses(tokens)
-    calls = [
-        call
-        for index, token in enumerate(tokens)
-        if token.kind is Kind.IDENTIFIER and token.value in {*SCRIPT_TEST_CALLS, SCRIPT_GROUP} and _value_at(tokens, index - 1) != "."
-        if (call := _script_call(tokens, index, paired))
-    ]
+    calls = [call for index in _bare_names(tokens, SCRIPT_TEST_CALLS | {SCRIPT_GROUP}) if (call := _script_call(tokens, index, paired))]
     parent, runtime, file_level = _call_nesting(calls)
     for index, call in enumerate(calls):
         if call.name == SCRIPT_TEST:
