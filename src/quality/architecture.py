@@ -778,8 +778,9 @@ def refined_graph(contract: Contract, read: ContractsRead) -> grimp.ImportGraph:
     the tracked statements of the modules importing it, and holds each as a node. The contract check and the
     adapter-import reach both read this one copy."""
     if wildcards := external_imports.unjudgeable_wildcards(contract, read.roots):
-        raise ContractError(f"contract {contract.name} lists {', '.join(wildcards)}: a wildcard matches no submodule of an external"
-                            " package that the contract does not name; name the submodules, or start the expression with a root package")
+        raise ContractError(f"contract {contract.name} lists {', '.join(wildcards)}: an external package is one module to this check,"
+                            " so a wildcard cannot find its submodules; name the package itself to cover all of it, name the submodules,"
+                            " or start the expression with a root package")
     graph = copy.deepcopy(read.graph)
     for package, names in external_imports.named_submodules(contract, read.roots).items():
         if not contract.as_packages:
