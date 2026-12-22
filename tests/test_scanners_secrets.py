@@ -22,6 +22,7 @@ from tests.support.check import (
     NoteLine,
     area_block,
     area_fact,
+    area_finding_rows,
     assert_block_prints,
     assert_every_line_starts_with_the_door,
     assert_finding_vocabulary,
@@ -49,6 +50,7 @@ from tests.support.scanners import (
 from tests.support.secrets import (
     FAKE_KEY,
     HOSTILE_FILE,
+    HYBRID_AGE_RULE,
     NAMES_NOT_PASSWORDS,
     OTHER_KEY,
     PASSWORD_RULE,
@@ -57,6 +59,8 @@ from tests.support.secrets import (
     allow_config,
     assert_key_found,
     assert_no_value,
+    hybrid_age_key,
+    hybrid_age_recipient,
     sha256_of,
 )
 
@@ -680,6 +684,49 @@ def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_rep
     value = "sommer2026"
     repo = build_repo({"src/a.py": f"ADMIN_PASSWORD = '{value}'\n", "quality/config.toml": allow_config((PASSWORD_RULE, "src/a.py", value, "scenario"))})
     assert (secret_findings(repo), [(note.event, note.location) for note in rule_notes(repo, Rule.LEAK)]) == ([], [(NoteEvent.ALLOWED, "src/a.py:1")])
+
+
+def committed_key(build_repo, key: str) -> Path:
+    return build_repo({"keys.txt": f"{key}\n"})
+
+
+def removed_key(build_repo, key: str) -> Path:
+    repo = committed_key(build_repo, key)
+    (repo / "keys.txt").write_text("removed\n")
+    commit(repo, "remove the key")
+    return repo
+
+
+def staged_key(build_repo, key: str) -> Path:
+    repo = build_repo({"README.md": "x\n"})
+    stage(repo, {"keys.txt": f"{key}\n"})
+    return repo
+
+
+@pytest.mark.scanner
+@pytest.mark.parametrize(
+    ("arrange", "words"),
+    [(committed_key, (CHECK_WORD,)), (removed_key, (CHECK_WORD,)), (staged_key, STAGED_WORDS)],
+    ids=["alone on its line", "in a commit that later removed it", "in the staged change"],
+)
+def test_a_hybrid_age_private_key_is_one_secret_finding(build_repo, installed_scanners, capsys, arrange, words):
+    """SECRET-40: the hybrid private key is found in the tree, in the history and in the staged change, by one rule."""
+    key = hybrid_age_key()
+    repo = arrange(build_repo, key)
+    assert door_in(repo, *words) == 1
+    printed = capsys.readouterr().out
+    rows = area_finding_rows(printed, "secrets")
+    assert [(location, row.event, HYBRID_AGE_RULE in row.fact) for location, row in rows] == [
+        ("keys.txt:1", FindingEvent.SECRET, True)
+    ]
+    assert_no_value(key, printed)
+
+
+@pytest.mark.scanner
+def test_a_hybrid_age_recipient_is_no_secret_finding(build_repo, installed_scanners):
+    """SECRET-40: the public recipient, which stands in `.sops.yaml` and in every encrypted file, is clean."""
+    repo = build_repo({".sops.yaml": f"creation_rules:\n  - age: {hybrid_age_recipient()}\n"})
+    assert secret_findings(repo) == []
 
 
 def test_a_default_rule_a_report_tags_tree_stays_judged_in_the_history(build_repo, served_scanners, edited_report):

@@ -10,6 +10,7 @@ from tests.support.door import check_door
 FAKE_KEY = "AKIA" + "QYLPMTYX3QZ5ABCD"  # assembled so quality's own scan stays green
 OTHER_KEY = "AKIA" + "QYLPMTYX3QZ5WXYZ"  # a second assembled key, to prove another value stays red
 PASSWORD_RULE = "password-literal"
+HYBRID_AGE_RULE = "age-hybrid-secret-key"
 WEAK_PASSWORD_PROBES = {
     "constant named for a database password": "DATABASE_PASSWORD = 'admin123'\n",
     "constant named for an admin password": "ADMIN_PASSWORD = 'sommer2026'\n",
@@ -63,6 +64,16 @@ def multi_line_key() -> str:
     """A PEM private key over eight lines, assembled so quality's own scan stays green."""
     body = ("MIIEowIBAAKCAQEA7bq3" + "x" * 44 + "\n") * 6
     return "-----BEGIN " + "RSA PRIVATE KEY-----\n" + body + "-----END " + "RSA PRIVATE KEY-----\n"
+
+
+def hybrid_age_key() -> str:
+    """A hybrid age private key in the form `age-keygen -pq` writes, assembled so quality's own scan stays green."""
+    return "AGE-SECRET-KEY-" + "PQ-1" + ("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L" * 2)[:58]
+
+
+def hybrid_age_recipient() -> str:
+    """The public side of a hybrid age key, 1959 characters as the real one."""
+    return "age1pq1" + ("qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 61)
 
 
 def assert_no_value(value: str, printed: str) -> None:

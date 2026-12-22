@@ -1694,6 +1694,8 @@ row: one change cannot tell a stale entry from one the history still needs.
   and the staged change; never history.
 - SECRET-35: The history run drops exactly the rule ids quality's own `gitleaks.toml` tags `tree`, read from that file
   and never from a report; every other rule keeps judging the whole history.
+- SECRET-40: The rule `age-hybrid-secret-key` finds a hybrid age private key, `AGE-SECRET-KEY-PQ-1` and 58 characters,
+  wherever the classic key is found; the rule reports no hybrid recipient (`age1pq1…`).
 - SECRET-36: A finding of a tree-tagged rule in a file `test-import` judges is dropped, in the tree and in the staged
   change; another rule's finding there stays red.
 - SECRET-37: One allowance split judges both passes, so an entry for a `password-literal` value is reported unused only

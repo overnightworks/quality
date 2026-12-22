@@ -36,3 +36,11 @@ regexes = [
 description = "a bare upper-case keyword name holding itself in lower case"
 regexTarget = "match"
 regexes = ['''^(?:PASSWORD(?:\s*:[^=]*)?\s*=\s*['"]password|SECRET(?:\s*:[^=]*)?\s*=\s*['"]secret|TOKEN(?:\s*:[^=]*)?\s*=\s*['"]token)['"]$''']
+
+# gitleaks' own age-secret-key reads only the classic form. When a pinned gitleaks finds the hybrid post-quantum form
+# itself, this rule goes.
+[[rules]]
+id = "age-hybrid-secret-key"
+description = "A hybrid post-quantum age private key"
+regex = '''AGE-SECRET-KEY-PQ-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'''
+keywords = ["age-secret-key-pq-1"]
