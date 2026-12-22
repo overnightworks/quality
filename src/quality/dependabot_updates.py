@@ -1,6 +1,6 @@
 """The `dependabot-updates` rule: a repository that calls quality's gate or install action pinned lets Dependabot move the
 pins. Its `github-actions` entry in `.github/dependabot.yml` updates every day of the week, holds every `overnightworks/quality*`
-dependency in one group, and keeps them out of any cooldown; the finding names what the entry lacks."""
+dependency in one group that no other group contains, and keeps them out of any cooldown; the finding names what the entry lacks."""
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,27 +19,23 @@ DEPENDENCIES = f"{checkout.GATE_REPOSITORY}*"
 DEPENDENCY_NAMES = tuple(
     f"{checkout.GATE_REPOSITORY}/{path}" for path in (gate_calls.GATE_PATH, gate_calls.INSTALL_PATH, gate_calls.CODEQL_PATH)
 )
-NOT_GROUPED = dependabot_entries.group_gap(f"has no one group of {DEPENDENCIES}", "quality", DEPENDENCIES)
-ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, NOT_GROUPED, dependabot_entries.cooldown_gap(DEPENDENCIES, False)))
+QUALITY_GROUP = dependabot_entries.WantedGroup("quality", DEPENDENCIES, f"has no one group of {DEPENDENCIES}")
+ENTRY = dependabot_entries.entry_lines(ECOSYSTEM, ("directory: /",), (dependabot_entries.NOT_EVERY_DAY, QUALITY_GROUP.gap, dependabot_entries.cooldown_gap(DEPENDENCIES, False)))
 
 
-def _in_one_group(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> bool:
-    """Whether one group, the first to claim each name of `DEPENDENCY_NAMES`, claims them all and takes every bump."""
-    listed = dependabot_entries.groups(document, name, entry)
-    first = {
-        next((index for index, group in enumerate(listed) if dependabot_entries.claims(group, dependency)), None) for dependency in DEPENDENCY_NAMES
-    }
-    (index,) = first if len(first) == 1 else (None,)
-    return index is not None and not listed[index].limits_bumps
+def _holds_every_name(group: dependabot_entries.Group) -> bool:
+    """Whether the group is the one that takes every name of `DEPENDENCY_NAMES` by its patterns, for every bump."""
+    return bool(group.patterns) and all(dependabot_entries.contains(group, dependency) for dependency in DEPENDENCY_NAMES) and not group.limits_bumps
 
 
 def _gaps(document: workflow_document.Document, name: str, entry: dict[str, Node]) -> list[Gap]:
     cooldown = dependabot_entries.cooldown_finding(document, name, entry, DEPENDENCY_NAMES, DEPENDENCIES)
+    grouping = dependabot_entries.group_finding(dependabot_entries.groups(document, name, entry), DEPENDENCY_NAMES, QUALITY_GROUP, _holds_every_name)
     return [
         gap
         for gap, lacking in (
             (dependabot_entries.NOT_EVERY_DAY, not dependabot_entries.runs_every_day(document, name, entry)),
-            (NOT_GROUPED, not _in_one_group(document, name, entry)),
+            (grouping, grouping is not None),
             (cooldown, cooldown is not None),
         )
         if lacking
