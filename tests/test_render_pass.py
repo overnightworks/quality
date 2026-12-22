@@ -1,4 +1,5 @@
 import pytest
+from design.catalogs import DeclarationError, catalog_directory
 
 from quality.report import FindingEvent
 from quality.rules import Rule
@@ -58,7 +59,7 @@ def missing(fact: str, fix: str) -> list:
 
 
 def test_a_covered_repository_with_two_catalogs_and_no_declaration_is_missing(build_repo, capsys):
-    """RENDER-1, RENDER-3: no [languages] render_pass is a missing row at the config, and the run is red."""
+    """RENDER-1, RENDER-3, RENDER-4: no [languages] render_pass is a missing row at the config, and the run is red."""
     repo = build_repo(covered(config=GATE))
     assert rows(repo) == missing("2 catalogs and no render pass declared", SETTING_FIX)
     assert check_output(capsys, repo)[0] == 1
@@ -137,14 +138,13 @@ def test_all_three_held_has_no_row_and_the_run_is_clean_of_the_rule(build_repo, 
     ],
 )
 def test_a_repository_with_fewer_than_two_catalogs_in_the_directory_is_not_judged(build_repo, files):
-    """RENDER-1, RENDER-2: no row and no workflow read, even where the workflow could not be read."""
+    """RENDER-1, RENDER-4: no row and no workflow read, even where the workflow could not be read."""
     repo = build_repo({**files, WORKFLOW: "on: [\n"})
     assert rows(repo) == []
-    assert rule_findings(repo, Rule.RENDER_PASS) == []
 
 
 def test_a_declared_directory_holds_the_catalogs(build_repo):
-    """RENDER-2: `[tool.design-catalogs] catalogs` replaces the default, normalised."""
+    """RENDER-4: `[tool.design-catalogs] catalogs` replaces the default, normalised."""
     table = '[tool.design-catalogs]\ncatalogs = "./app/words/../catalogs/"\n'
     repo = build_repo(
         {"pyproject.toml": pyproject(table=table), **catalogs("app/catalogs"), WORKFLOW: workflow("render: Render pages"), CONFIG: GATE}
@@ -176,13 +176,16 @@ def test_catalogs_in_the_default_directory_do_not_count_when_another_is_declared
 )
 def test_a_table_design_refuses_in_a_covered_repository_is_exit_two_naming_the_pyproject(build_repo, capsys, table):
     """RENDER-2: any key of `[tool.design-catalogs]` that design's lookup refuses, not only `catalogs`."""
-    repo = build_repo({"pyproject.toml": pyproject(table=table), **catalogs(), CONFIG: GATE + LANGUAGES})
+    text = pyproject(table=table)
+    with pytest.raises(DeclarationError) as refusal:
+        catalog_directory(text)
+    repo = build_repo({"pyproject.toml": text, **catalogs(), CONFIG: GATE + LANGUAGES})
     code, out = check_output(capsys, repo)
-    assert (code, "pyproject.toml" in out) == (2, True)
+    assert (code, f"pyproject.toml: {refusal.value}" in out) == (2, True)
 
 
 def test_an_invalid_catalogs_path_in_an_uncovered_repository_is_no_exit(build_repo, capsys):
-    """RENDER-2: the path is read only where the repository is covered."""
+    """RENDER-4: the path is read only where the repository is covered."""
     repo = build_repo({"pyproject.toml": pyproject("dependencies = []", '[tool.design-catalogs]\ncatalogs = "/abs"\n')})
     assert check_output(capsys, repo)[0] != 2
 

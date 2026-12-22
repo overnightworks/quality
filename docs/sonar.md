@@ -203,7 +203,8 @@ subkey; without it gpg exports every subkey of the key), and check the file with
 `SCANNER_SIGNER_FINGERPRINT` in the install step change together; the pinned action's constant still names the old
 fingerprint and so cannot confirm the new one. The new fingerprint must match SonarSource's own key file and a source
 that `binaries.sonarsource.com` does not serve, such as the constant in a newer `SonarSource/sonarqube-scan-action`
-release's `dist/index.js` on GitHub or the key as published on keys.openpgp.org.
+release's `dist/index.js` on GitHub or the key https://keys.openpgp.org/vks/v1/by-email/infra%40sonarsource.com serves,
+which that server does only for an address its owner has confirmed.
 
 - SONAR-97: The scanner's transport, verified at sonar-scanner-java-library 4.2.1.1698 (the library of sonar-scanner-cli
   8.3.1.16491, which `gate.yml` pins through `SCANNER_VERSION`):
@@ -220,8 +221,6 @@ release's `dist/index.js` on GitHub or the key as published on keys.openpgp.org.
     `sonar.scanner.httpExtraHeaders` are refused (SONAR-57). The last is new in this library version: its headers go on
     every request, and an `Authorization` header among them replaces the token.
   - Residual limit: a redirect issued by SonarCloud itself carries the token to the host it names.
-  - The engine is downloaded from SonarCloud and is not pinned by the CLI pin. SonarSource's server-side code is an
-    accepted trust boundary: the token's only purpose is to authenticate to SonarCloud.
   - Re-verify all of this on any bump of the scan action or `SCANNER_VERSION`, and check the scan's log for
     `Using cached Sonar Scanner CLI`.
   - Sources at 4.2.1.1698, the tag https://github.com/SonarSource/sonar-scanner-java-library/tree/4.2.1.1698,
@@ -236,6 +235,14 @@ release's `dist/index.js` on GitHub or the key as published on keys.openpgp.org.
     - `internal/facade/forked/ScannerEngineLauncherFactory.java` lines 99-106
     - `internal/facade/forked/ScannerEngineLauncherFactory.java` lines 123-130
     - `EnvironmentConfig.java` lines 50-76
+
+The engine and the Java runtime it runs on come from SonarCloud and are not pinned by the CLI pin. SonarCloud's metadata
+for either may name another download address, which the library fetches without the token, and both are checked against
+the SHA-256 that metadata states. SonarSource's server-side code is an accepted trust boundary: the token's only purpose
+is to authenticate to SonarCloud. Sources under the path above:
+`internal/facade/forked/ScannerEngineLauncherFactory.java` lines 87-88 and 124-129,
+`internal/facade/forked/JavaRunnerFactory.java` lines 146-147 and 254-259, `internal/http/ScannerHttpClient.java`
+lines 77-79.
 
 - SONAR-69: `quality sonar findings` is the SonarCloud zero-findings rule: every open finding counts. The
   scan itself excludes the rules of [quality's exclusions over every file](#qualitys-exclusions-over-every-file) and each
