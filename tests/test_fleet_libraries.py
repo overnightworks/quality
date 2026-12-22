@@ -236,6 +236,13 @@ def test_a_repository_that_cannot_be_judged_has_one_row_saying_why(tmp_path, fil
     assert reason in row[3]
 
 
+def test_a_repository_that_cannot_be_judged_still_counts_as_a_consumer(tmp_path):
+    """FLEET-167, FLEET-168: its production use drops the row and it counts as an importer."""
+    refused = {"quality/config.toml": declaring("gone"), "src/app.py": CALL}
+    rows = table(tmp_path, {"o/lib": library(), "o/app": refused})
+    assert [row for row in rows if row[0] == "o/lib"] == [empty_row("1")]
+
+
 @pytest.mark.parametrize(
     "files",
     [{"src/app.py": USED}, {"quality/config.toml": "[gate]\n", "src/broken.py": "def (:\n"}],
