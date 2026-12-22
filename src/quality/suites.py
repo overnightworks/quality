@@ -107,14 +107,36 @@ def _bare_names(tokens: list[Token], names: frozenset[str]) -> Iterator[int]:
     return (index for index, token in enumerate(tokens) if token.kind is Kind.IDENTIFIER and token.value in names and _value_at(tokens, index - 1) != ".")
 
 
+def _punctuates(token: Token, value: str) -> bool:
+    return token.kind is Kind.PUNCTUATION and token.value == value
+
+
+def _past_type_argument(tokens: list[Token], start: int) -> int:
+    """The index after the balanced `<...>` that opens at `start`, else `start`; the `>` of a `=>` closes nothing."""
+    if _value_at(tokens, start) != "<":
+        return start
+    depth = 0
+    for index in range(start, len(tokens)):
+        if _punctuates(tokens[index], "<"):
+            depth += 1
+        elif _punctuates(tokens[index], ">") and not _punctuates(tokens[index - 1], "="):
+            depth -= 1
+            if not depth:
+                return index + 1
+    return start
+
+
 def _chain(tokens: list[Token], start: int, paired: dict[int, int]) -> tuple[list[str], int] | None:
-    """The names of `a.b(c).d` read from `start` and the index of the `(` that calls them, None where no call follows."""
+    """The names of `a.b(c).d` read from `start` and the index of the `(` that calls them, None where no call follows; the
+    type argument of `each<T>(c)` is passed over."""
     names = [tokens[start].value]
     position = start + 1
     while _value_at(tokens, position) == "." and position + 1 < len(tokens) and tokens[position + 1].kind is Kind.IDENTIFIER:
         names.append(tokens[position + 1].value)
         position += 2
         if names[-1] in SCRIPT_CALLED_MODIFIERS:
+            if names[-1] == SCRIPT_EACH:
+                position = _past_type_argument(tokens, position)
             if position not in paired:
                 return None
             position = paired[position] + 1
