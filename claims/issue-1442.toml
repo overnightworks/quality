@@ -1,0 +1,8 @@
+claim_id = "5da6aa35c04e445abc38d556af362102"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "dbb58999d244e0f1df10a84efa209d82e711161d"
+branch = "claude/issue-1442-one-rename-listing"
+scope = ["docs/commands.md", "docs/rules.md", "src/quality/process.py", "src/quality/sides.py", "tests/test_verdict_renames.py"]
+opened_commit = "30534c110fb9ff2457536a1eb599f8d8dab1f19e"
+whole_reason = "One helper for the rename listing with its words, its two sentences and its tests; the parameter it frees goes with it."
