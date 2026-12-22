@@ -13,7 +13,7 @@ from quality import __version__, cli, verdict
 from quality.baseline_file import BASELINE_PATH
 from quality.config import LOOSENED_EXAMPLE, GateSettings, LegacyMode
 from quality.config_entries import CONFIG_PATH
-from quality.ratchet import NO_RENAMES
+from quality.ratchet import NO_RENAMES, UNKNOWN_TABLE_HINT
 from quality.report import CannotJudge, Instruction, printable
 from quality.sides import NO_BASE_SETTINGS, Side, read_base
 from quality.verdict import judge
@@ -276,7 +276,7 @@ UNKNOWN_TABLE_FACT = f"has an unknown table [future]; quality {__version__} know
     ids=["head", "base"],
 )
 def test_an_unknown_baseline_table_states_its_fact_and_advises_only_the_head(capsys, pull_request, base, head, advice):
-    """BASELINE-25, CEILING-3: the head is sent to the release its gate pins; the base gets no advice."""
+    """BASELINE-25, CEILING-3: the head is told to raise the gate pin or repair the baseline; the base gets no advice."""
     repo, commit_base = pull_request
     commit_base(base)
     put(repo / BASELINE_PATH, head)
@@ -284,7 +284,7 @@ def test_an_unknown_baseline_table_states_its_fact_and_advises_only_the_head(cap
     code, output = verdict_of(repo, capsys)
     assert code == 2
     assert UNKNOWN_TABLE_FACT in output
-    assert output.count("run the quality release your gate pins") == advice, output
+    assert output.count(UNKNOWN_TABLE_HINT) == advice, output
     assert f"restore {BASELINE_PATH}" not in output
 
 

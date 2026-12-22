@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.workflow_steps import (
+    WORKFLOWS,
     Answer,
     FakeGh,
     StepRun,
@@ -132,6 +133,18 @@ def test_no_tag_job_or_step_is_skippable(release_tag):
     assert "continue-on-error" not in job
     assert all("continue-on-error" not in candidate for candidate in job["steps"])
     assert [candidate["name"] for candidate in job["steps"] if "if" in candidate] == [FETCH_STEP]
+
+
+def test_only_the_release_run_starts_the_tag_job(release_tag):
+    """RELEASE-10."""
+    assert set(release_tag[True]) == {"workflow_call"}
+    callers = [
+        path.name
+        for path in sorted(WORKFLOWS.glob("*.y*ml"))
+        for job in workflow(path.name)["jobs"].values()
+        if job.get("uses", "").partition("@")[0].endswith("/release-tag.yml")
+    ]
+    assert callers == ["release.yml"]
 
 
 def test_only_contents_write_is_granted(release_tag):

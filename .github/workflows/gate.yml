@@ -20,8 +20,9 @@
 #    variables are listed in docs/gate.md.
 #  - Residual limit: ScannerHttpClient follows redirects by hand with the token attached, so a redirect issued by
 #    SonarCloud itself would carry the token to the host it names. SonarCloud already receives the token.
-#  - The scanner engine is downloaded from SonarCloud and is not pinned by the CLI pin. SonarSource's server-side
-#    code is an accepted trust boundary: the token's only purpose is to authenticate to SonarCloud.
+#  - The scanner engine and its Java runtime come from SonarCloud, or from a download address its metadata names,
+#    fetched without the token; neither is pinned by the CLI pin. SonarSource's server-side code is an accepted trust
+#    boundary: the token's only purpose is to authenticate to SonarCloud.
 #  - Re-verify all of this on any bump of the scan action or of SCANNER_VERSION; the scan's log must say
 #    `Using cached Sonar Scanner CLI`. Re-pinning and key rotation: docs/sonar.md, "Re-pinning the key". Sources at
 #    4.2.1.1698:
@@ -29,9 +30,13 @@
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/endpoint/ScannerEndpointResolver.java#L86-L104
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/endpoint/OfficialSonarQubeCloudInstance.java#L33-L34
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/http/HttpClientFactory.java#L72
+#      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/http/ScannerHttpClient.java#L77-L79
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/http/ScannerHttpClient.java#L162-L172
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/http/ScannerHttpClient.java#L227-L233
+#      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/JavaRunnerFactory.java#L146-L147
+#      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/JavaRunnerFactory.java#L254-L259
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/ScannerEngineLauncherFactory.java#L81-L82
+#      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/ScannerEngineLauncherFactory.java#L87-L88
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/ScannerEngineLauncherFactory.java#L99-L106
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/facade/forked/ScannerEngineLauncherFactory.java#L123-L130
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/EnvironmentConfig.java#L50-L76

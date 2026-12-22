@@ -177,7 +177,7 @@ def test_claude_md_without_agents_md_stays_the_claude_md_finding_alone(build_rep
 
 
 def test_no_finding_prints_the_title_or_a_heading(build_repo, capsys):
-    """AGENTS-6, AGENTS-12: the marker in the title and in headings stays out of everything printed."""
+    """AGENTS-6, AGENTS-12, AGENTS-21: the marker in the title and in headings stays out of everything printed."""
     marker = "zq7-marker"
     content = f"# {marker} title\n{marker} text\n## {marker} one\n## Rules\n## Commands\n## Rules\n# {marker} two\n"
     repo = with_github_remote(build_repo({"AGENTS.md": content + "x\n" * 100}))
@@ -381,7 +381,7 @@ def test_a_title_matching_neither_of_two_remotes_is_one_finding_naming_both(buil
     "content", ["## guidance\n", "guidance\n", "# \n", ""], ids=["level 2", "text", "blank title", "empty"]
 )
 def test_a_first_line_that_is_no_title_gets_no_name_finding(build_repo, content):
-    """AGENTS-12: only AGENTS-1's finding, with a remote present."""
+    """AGENTS-12, AGENTS-21: only AGENTS-1's finding, with a remote present, and its fix quotes the line to write."""
     repo = with_github_remote(build_repo({"AGENTS.md": content}), "acme/other")
     assert title_findings(repo) == [(TITLE, 1, NOT_A_TITLE, "make line 1 `# <repository name>`")]
 
