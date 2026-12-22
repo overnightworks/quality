@@ -16,7 +16,10 @@ Run in a quality checkout, in this order:
    ```sh
    since=$(gh issue list --repo overnightworks/quality --label audit-door-merges --state all --limit 1 \
      --json createdAt --jq '.[0].createdAt // "2000-01-01"')
+   echo "$since"
    ```
+
+   Step 3 takes this printed value. Never run step 1 again after step 2: it would return this run's own item.
 
 2. Open this run's distributor item, which follows the audit skill's
    [Standing audit](https://github.com/overnightworks/marketplace/blob/main/plugins/atelier/skills/audit/SKILL.md) rule:
@@ -31,12 +34,15 @@ Run in a quality checkout, in this order:
    only one that names a full head and a merge counts:
 
    ```sh
+   set -o pipefail
+   since='<the value step 1 printed>'
    gh search prs 'quality merge run by' --owner overnightworks --match comments --merged-at ">=$since" --limit 1000 \
      --json repository,number --jq '.[] | "\(.repository.nameWithOwner) \(.number)"' |
    while read -r repository number; do
      gh api --paginate "repos/$repository/issues/$number/comments" \
-       --jq ".[].body | select(test(\"^quality merge run by .*head [0-9a-f]{40}.*→ merge( state unknown)? →\"))
-         | \"$repository#$number \" + ."
+       --jq ".[] | select(.author_association == \"MEMBER\" or .author_association == \"OWNER\") | .body
+         | select(test(\"^quality merge run by .*head [0-9a-f]{40}.*→ merge( state unknown)? →\"))
+         | \"$repository#$number \" + ." || exit 1
    done
    ```
 
