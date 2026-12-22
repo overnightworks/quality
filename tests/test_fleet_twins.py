@@ -2,12 +2,13 @@
 
 import io
 import json
+import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
 
-from quality import checkout, fleet, fleet_twins, fleet_twins_index, fleet_twins_shapes, gh, output
+from quality import checkout, fleet, fleet_twins, fleet_twins_index, fleet_twins_shapes, gh, output, process
 from quality.fleet_twins import CachedBlob, LocalClone, SearchTarget, TwinsPorts
 from quality.fleet_twins_format import TwinsKind
 from quality.report import CannotJudge, Command
@@ -336,6 +337,63 @@ def test_online_scan_refuses_stale_and_missing_while_find_warns_and_continues(tm
     assert "not searched:" in text
     assert "behind:" in text
     assert "overnightworks/alpha" in text
+
+
+def paged_gh(with_next_page: str):
+    """A `gh` that says which organization has a next page only to a query that asks for `pageInfo`."""
+
+    def run(arguments: list[str], _stdin: str | None) -> str:
+        given = dict(argument.split("=", 1) for argument in arguments if "=" in argument)
+        data = {}
+        for name, organization in given.items():
+            if name.startswith("org"):
+                repositories: dict[str, object] = {"nodes": []}
+                if "pageInfo { hasNextPage }" in given["query"]:
+                    repositories["pageInfo"] = {"hasNextPage": organization == with_next_page}
+                data[name] = {"repositories": repositories}
+        return json.dumps({"data": data})
+
+    return run
+
+
+@pytest.mark.parametrize("subcommand", ["find", "diff", "scan"])
+@pytest.mark.parametrize(
+    "with_next_page",
+    [pytest.param("overnightworks", id="first organization"), pytest.param("second-org", id="second organization")],
+)
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_an_organization_with_a_next_page_refuses(tmp_path, subcommand, with_next_page, as_json):
+    spec = fleet.Fleet(("overnightworks", "second-org"), (), ())
+    ports = fake_ports(tmp_path, {}, {}, commits={(tmp_path, "origin/main"): "1" * 40}, fleet_spec=spec)
+    channels, out, err = channels_pair()
+    code = fleet_twins.run_twins(
+        subcommand,
+        words=["certificate"] if subcommand == "find" else (),
+        as_json=as_json,
+        gh_runner=paged_gh(with_next_page),
+        environment={},
+        channels=channels,
+        ports=ports,
+    )
+    fact = f"{with_next_page} has more than 100 public repositories · quality twins reads one page"
+    step = f"quality twins {subcommand} --offline"
+    assert code == 2
+    if as_json:
+        assert (json.loads(out.getvalue()), err.getvalue()) == ({"ok": False, "reason": fact, "next": [step]}, "")
+    else:
+        assert (out.getvalue(), err.getvalue()) == ("", f"error: {fact}\nnext: {step}\n")
+
+
+@pytest.mark.parametrize(
+    "record",
+    [pytest.param(b"100644 blob\ta.py", id="too few fields"), pytest.param(b"100644 blob " + b"a" * 40, id="no path")],
+)
+def test_a_malformed_ls_tree_record_refuses_the_listing(tmp_path, monkeypatch, record):
+    listing = subprocess.CompletedProcess([], 0, stdout=record + b"\0", stderr="")
+    monkeypatch.setattr(process, "run", lambda *_args, **_kwargs: listing)
+    with pytest.raises(CannotJudge) as refused:
+        fleet_twins.ls_tree_blobs(tmp_path / "beta", "1" * 40)
+    assert refused.value.reason.fact == "cannot list tracked files of beta at 1111111"
 
 
 def _offline_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, LocalClone], dict[Path, dict[str, bytes]], dict[tuple[Path, str], str]]:

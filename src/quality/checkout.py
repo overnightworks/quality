@@ -117,10 +117,16 @@ def index_modes(root: Path) -> dict[str, str]:
         raise CannotJudge(f"git ls-files -s printed an index record quality cannot read in {root}") from None
 
 
-def modes_of_listing(listing: bytes) -> dict[str, str]:
-    """Each path of a NUL-separated `ls-files -s` or `ls-tree` listing with its mode, which stands first in the three
-    fields before the tab; raises ValueError for a record that is no such line."""
-    modes: dict[str, str] = {}
+class ListingRecord(NamedTuple):
+    mode: str
+    third: str
+    path: str
+
+
+def listing_records(listing: bytes) -> list[ListingRecord]:
+    """The records of a NUL-separated `ls-files -s` or `ls-tree` listing: the mode, the third field (the object id in
+    `ls-tree`, the stage in `ls-files -s`) and the path; raises ValueError for a record that is no such line."""
+    records: list[ListingRecord] = []
     for record in listing.split(b"\0"):
         if not record:
             continue
@@ -128,8 +134,13 @@ def modes_of_listing(listing: bytes) -> dict[str, str]:
         parts = fields.split(" ")
         if not tab or len(parts) != 3 or not INDEX_MODE.fullmatch(parts[0]):
             raise ValueError("a listing record is not <mode> <field> <field> <tab> <path>")
-        modes[name] = parts[0]
-    return modes
+        records.append(ListingRecord(parts[0], parts[2], name))
+    return records
+
+
+def modes_of_listing(listing: bytes) -> dict[str, str]:
+    """Each path of such a listing with its mode."""
+    return {record.path: record.mode for record in listing_records(listing)}
 
 
 def blobs_of(root: Path, name: str) -> tuple[str, ...]:

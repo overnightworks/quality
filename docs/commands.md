@@ -870,8 +870,12 @@ Search, compare and cluster cross-repository twin functions and data shapes acro
 and deduplicated by `owner/repo`. The fleet comes from `quality/fleet.toml` when present, otherwise from the current
 repository's `origin` owner. Online (default), one `gh api graphql` call reads public, non-archived, non-fork
 repositories, their default branches and tip commits: `scan` refuses missing or behind local clones with exit `2` and
-fetch commands, while `find` and `diff` warn in the header or JSON and continue. `--offline` scans matching sibling
-checkouts locally using `refs/remotes/origin/HEAD` (falling back to `main`) and reports `checked: offline`.
+fetch commands, while `find` and `diff` warn in the header or JSON and continue. The call reads one page of 100
+repositories per organization: an organization with a next page refuses `find`, `diff` and `scan` with exit `2`,
+`<organization> has more than 100 public repositories · quality twins reads one page` and the command with `--offline`
+as `next:`. `--offline` scans matching sibling checkouts locally using `refs/remotes/origin/HEAD` (falling back to
+`main`) and reports `checked: offline`; it searches every clone of a fleet organization, so its output can name a
+private, archived or forked repository.
 
 **Extraction, cache and output.** Python functions are extracted through `clones.functions` after docstring stripping
 and script functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) through `ratchet_scripts.script_functions`, keeping
