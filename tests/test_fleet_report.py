@@ -161,7 +161,12 @@ def test_a_library_entry_that_cannot_be_read_is_a_cannot_judge_row_and_leaves_th
     """FLEET-171, FLEET-174: the row says why, and the report's exit and closing line stay."""
     library = public("lib", {"quality/config.toml": "[[dead.library]]\nmodule = 1\n"})
     printed = report_in(write_fleet(tmp_path / "fleet", [library]), capsys, monkeypatch, ticks(0, 1, 2, 3))
-    assert (printed.code, library_table(printed)[4].startswith(f"| {library} | — | — | cannot judge: ")) == (0, True)
+    lines = library_table(printed)
+    assert (printed.code, lines[0], lines[4].startswith(f"| {library} | — | — | cannot judge: ")) == (
+        0,
+        " · 0 names · 1 of 1 repository read**",
+        True,
+    )
 
 
 def test_a_repository_without_a_config_has_no_row_and_one_not_cloned_is_not_counted_as_read(capsys, monkeypatch, tmp_path, public, missing):
