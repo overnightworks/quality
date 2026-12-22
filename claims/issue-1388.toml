@@ -1,7 +1,0 @@
-claim_id = "cf9588dae7e84651b0ebd9d41a5e68fb"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "ae286a057d539e43cde0070e757f0a8a1651de84"
-branch = "claude/issue-1388-unpinned-names-rev"
-scope = ["docs/output.md", "src/quality/fleet_sources.py", "tests/test_fleet_sources.py"]
-opened_commit = "cc89b798e51d2ad4193269d20b3d8b832ef28ea2"
