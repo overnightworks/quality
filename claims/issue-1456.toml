@@ -1,0 +1,7 @@
+claim_id = "5b84a401cbf84e238971c454de38c542"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "d91906442d972eea5f0ab8fb2513b488c7e64371"
+branch = "claude/issue-1456-release-v0-38-0-the-ignored-adapter-edge"
+scope = [".github/actions/install/action.yml"]
+opened_commit = "a11471515ad0fd46d552464abae19cfa46fb0461"
