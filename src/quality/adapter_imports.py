@@ -4,7 +4,8 @@ The contract's `source_modules` are the core and its `forbidden_modules` the ada
 its name mirrors, never by what it imports; its own import statements and those of the support modules it imports are
 judged against the one import graph the imports area builds. A core test imports no adapter, and a module marked
 `imports_adapter` is the one exception, which the baseline's `[adapter_imports]` table holds per test directory. Any other
-test module that reaches an adapter carries the registered `integration` mark in its module `pytestmark`. One pass reads both."""
+test module that reaches an adapter carries the registered `integration` mark in its module `pytestmark`. One pass reads both.
+An edge the contract's `ignore_imports` matches carries no reach, and a core test imports what a line admits to its subject."""
 
 import ast
 from collections import Counter
@@ -15,6 +16,8 @@ from typing import NamedTuple
 
 import grimp
 from importlinter.domain.contract import Contract
+from importlinter.domain.helpers import pop_imports, resolve_import_expressions
+from importlinter.domain.imports import ImportExpression
 
 from quality import architecture, layout, pytest_fixtures, pytest_marks, python_imports
 from quality.baseline_file import BASELINE_PATH, FIX_COMMAND, adapter_directory
@@ -50,6 +53,16 @@ class Split:
     contract: str
     config: str
     carrier: Contract
+
+    @property
+    def ignores(self) -> Collection[ImportExpression]:
+        return self.carrier.ignore_imports or ()
+
+    def admits(self, importer: str, imported: str) -> bool:
+        """Whether an ignore line matches this import, which grimp decides in a graph that holds it alone."""
+        edge = grimp.ImportGraph()
+        edge.add_import(importer=importer, imported=imported)
+        return any(edge.find_matching_direct_imports(import_expression=str(line)) for line in self.ignores)
 
     def adapter_of(self, name: str) -> str | None:
         """The adapter `name` is or lies inside."""
@@ -103,7 +116,9 @@ type _RedAt = tuple[int | None, set[_Red]]
 
 def _reach(split: Split, graph: grimp.ImportGraph) -> dict[str, str]:
     """Each module that imports an adapter the graph holds, directly or not, with the first adapter it reaches; an
-    adapter nothing imports is no module of the graph and reaches nothing."""
+    adapter nothing imports is no module of the graph and reaches nothing. The edges the contract ignores are removed
+    from `graph` first; a line that matches none is `import-contract`'s finding."""
+    pop_imports(graph, resolve_import_expressions(graph, split.ignores)[0])
     reach: dict[str, str] = {}
     for adapter in split.adapters:
         if adapter in graph.modules:
@@ -161,6 +176,7 @@ def _ancestors(module: str) -> list[str]:
 class _Judgement:
     split: Split
     reach: Mapping[str, str]
+    modules: Collection[str]
     fixture_statements: dict[tuple[str, int, frozenset[str]], set[_Red]] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def red(self, name: str, through: str | None) -> _Red | None:
@@ -171,9 +187,27 @@ class _Judgement:
         reached = self.reach.get(name)
         return None if reached is None else _Red(reached, (name, *carried))
 
-    def reds(self, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]]) -> set[_Red]:
-        """What a statement imports that is red, and what the support modules it imports do."""
-        reds = {red for name in statement.names if (red := self.red(name, None))}
+    def _admitted(self, statement: layout.ModuleImport, subject: str) -> set[str]:
+        """The names of a statement that import a module an ignore line admits to `subject`. A name stands for the
+        longest module of the graph it names, as the contract's check holds it, and the module of a from-import is
+        admitted too where every name imported from it is."""
+        admitted = {name for name in statement.names if self._admits_module_of(name, subject)}
+        imported = [name for name in statement.names if name != statement.module]
+        if imported and admitted.issuperset(imported):
+            admitted.add(statement.module)
+        return admitted
+
+    def _admits_module_of(self, name: str, subject: str) -> bool:
+        module = next((prefix for prefix in (name, *reversed(_ancestors(name))) if prefix in self.modules), None)
+        return module is not None and self.split.admits(subject, module)
+
+    def reds(
+        self, statement: layout.ModuleImport, imports_of: Callable[[str], list[layout.ModuleImport]], subject: str | None = None,
+    ) -> set[_Red]:
+        """What a statement imports that is red, and what the support modules it imports do; `subject`, a core test's
+        own, is given for the test module's own statements, whose admitted names are not red."""
+        admitted = set() if subject is None else self._admitted(statement, subject)
+        reds = {red for name in statement.names if name not in admitted and (red := self.red(name, None))}
         for module in _support_modules(statement.modules, imports_of):
             reds |= {red for inner in imports_of(module) for name in inner.names if (red := self.red(name, module))}
         return reds
@@ -341,14 +375,14 @@ def measure_adapter_imports(
     `pytestmark`, script and workflow tests among them, which `adapter-import` judges none of. Findings are sorted by path
     and line, the extents are the core tests and the other test modules judged. `contents` holds the bytes of
     `candidates`. The repository's own findings, its unlisted modules and overlapping adapters, stand beside them."""
-    reach = _reach(split, architecture.refined_graph(split.carrier, read))
-    judgement = _Judgement(split, reach)
+    graph = architecture.refined_graph(split.carrier, read)
+    judgement = _Judgement(split, _reach(split, graph), graph.modules)
     imports = _Imports(layout.ImportTargets.support(modes), contents)
     subjects = layout.test_subjects(modes, allowances)
     present = {path: subject for path, subject in subjects.items() if path in contents}
     core = {path for path, subject in present.items() if split.is_core_test(subject)}
     outside_source = layout.outside_source_tests(modes) & contents.keys()
-    findings = [*_repository_findings(split, read, reach), *_unused_mark_findings(sorted(present.keys() - core), contents)]
+    findings = [*_repository_findings(split, read, judgement.reach), *_unused_mark_findings(sorted(present.keys() - core), contents)]
     unmarked: list[Finding] = []
     counts: Counter[str] = Counter()
     refusals: dict[Rule, Unparsable] = {}
@@ -356,7 +390,7 @@ def measure_adapter_imports(
         rule = Rule.ADAPTER_IMPORT if path in core else Rule.INTEGRATION_MARKER
         line = pytest_marks.imports_adapter_line(contents[path])
         try:
-            reds = _reds_of(path, imports, judgement)
+            reds = _reds_of(path, imports, judgement, present[path] if path in core else None)
         except layout.UnparsableTestModule as error:
             refusals.setdefault(rule, Unparsable(str(error)))
             continue
@@ -370,10 +404,10 @@ def measure_adapter_imports(
     return Measure(_sorted(findings), counts, len(core), integration, refusals)
 
 
-def _reds_of(path: str, imports: _Imports, judgement: _Judgement) -> list[_RedAt]:
+def _reds_of(path: str, imports: _Imports, judgement: _Judgement, subject: str | None) -> list[_RedAt]:
     """The red import statements of a test module and the red fixtures it uses, each at the line where the module has it; the fixtures
     named at one line, or with none, are one entry whatever the chains that reach them."""
-    reds: list[_RedAt] = [(statement.line, found) for statement in imports.of(path) if (found := judgement.reds(statement, imports.of))]
+    reds: list[_RedAt] = [(statement.line, found) for statement in imports.of(path) if (found := judgement.reds(statement, imports.of, subject))]
     named: dict[int | None, set[_Red]] = {}
     for usage in imports.fixtures(path):
         named.setdefault(usage.line, set()).update(judgement.fixture_reds(usage, imports.of))

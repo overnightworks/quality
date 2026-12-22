@@ -519,6 +519,14 @@ It applies these rules:
   - ADAPTERIMPORT-14: Reach is computed once per run on the contract's refined graph (IMPORT-30): the union of
     `find_downstream_modules(m, as_package=True)` over the forbidden modules `m` the graph holds; one nothing imports reaches nothing.
   - ADAPTERIMPORT-15: A name neither forbidden nor in the graph is clean.
+  - ADAPTERIMPORT-60: The reach leaves out each edge an `ignore_imports` line of this contract matches, as import-linter
+    matches it (`*` one segment, `**` any number); other contracts' lines and unmatched edges stay.
+  - ADAPTERIMPORT-61: A core test's own import of a module is clean where a line's imported side matches that module and
+    its importer side matches the test's subject; a test with no subject, and support modules and fixtures, get none.
+  - ADAPTERIMPORT-62: A from-import names admitted modules as import-linter holds them, so `from M import a` leaves `M`
+    clean where every name it imports is admitted.
+  - ADAPTERIMPORT-63: For `adapter-import`, `integration-marker` and ADAPTERIMPORT-32 an ignored edge is no reach, so a module
+    whose only way to an adapter is ignored is unlisted unless core, and its non-core test is not adapter-bound.
 
   - ADAPTERIMPORT-16: One finding per statement, at the core test's `path:line`, is an `adapter import` row whose fact names each
     forbidden module the statement is or reaches, with the modules and support
@@ -640,7 +648,7 @@ It applies these rules:
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime with no
   string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, fixtures defined inside a module-level block (`if`, `try`, `with` and the like) of a conftest or plugin module, a conftest's or plugin's hooks and load-time code,
   string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
-  of a forbidden module, the `ignore_imports` of the contract (the raw graph is asked), `allow_indirect_imports = true`
+  of a forbidden module, `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
   test-side fake, which is caught only through a forbidden module it imports; for the unlisted modules: the own code of a
   namespace's or a mixed package's `__init__`, a reach hidden by a string import (`importlib.import_module("aco.cli")` hides
