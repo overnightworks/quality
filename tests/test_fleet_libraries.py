@@ -72,18 +72,20 @@ def test_the_row_of_a_name_follows_who_uses_it(tmp_path, others, expected):
 
 
 @pytest.mark.parametrize(
-    ("statement", "importers"),
+    ("module", "statement", "importers"),
     [
-        ("import lib.sub", "1"),
-        ("from lib import sub", "1"),
-        ("from lib.sub import x", "1"),
-        ("import lib_extra", "0"),
-        ("from lib_extra import sub", "0"),
+        ("lib", "import lib.sub", "1"),
+        ("lib", "from lib import sub", "1"),
+        ("lib", "from lib.sub import x", "1"),
+        ("lib.sub", "from lib import sub", "1"),
+        ("lib", "import lib_extra", "0"),
+        ("lib", "from lib_extra import sub", "0"),
     ],
 )
-def test_importing_the_module_or_a_submodule_imports_the_library(tmp_path, statement, importers):
+def test_importing_the_module_or_a_submodule_imports_the_library(tmp_path, module, statement, importers):
     """FLEET-167, FLEET-169: the module or a submodule, never a name that only begins with it."""
-    rows = table(tmp_path, {"o/lib": library(), "o/app": {"src/app.py": f"{statement}\n"}})
+    declared = {"quality/config.toml": declaring(module), "src/lib/sub.py": ""}
+    rows = table(tmp_path, {"o/lib": library("", **declared), "o/app": {"src/app.py": f"{statement}\n"}})
     assert [row[2] for row in rows] == [importers]
 
 
