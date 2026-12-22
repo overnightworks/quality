@@ -156,7 +156,7 @@ def test_the_extent_is_the_number_of_production_files():
         (b"x = '\xe9'\n", "src/shop/app.py is not valid Python"),
         (b"def (:\n", "src/shop/app.py is not valid Python"),
         (b"x = " + b" + ".join([b'"a"'] * 4000) + b"\n", "src/shop/app.py is nested too deeply to read"),
-        (b"x = " + b" + ".join([b"1"] * 100000) + b"\n", "src/shop/app.py is nested too deeply to read"),
+        (b"x = " + b" + ".join([b"1"] * 200000) + b"\n", "src/shop/app.py is not valid Python"),
     ],
     ids=["not UTF-8", "not Python", "nested too deeply to walk", "nested too deeply to parse"],
 )

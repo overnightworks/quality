@@ -426,10 +426,7 @@ def _content_findings[T: list[Finding] | RuleResult | adapter_imports.Measure](
     def judge() -> T:
         indexed = _required(modes)
         contents = checkout.read_bytes_on_disk(root, candidates(indexed))
-        try:
-            return check(indexed, contents, _from_config(document, ConfigDocument.layout))
-        except layout.UnparsableTestModule as error:
-            raise Unparsable(str(error)) from error
+        return check(indexed, contents, _from_config(document, ConfigDocument.layout))
 
     return _attempt(judge)
 

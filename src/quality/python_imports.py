@@ -37,31 +37,21 @@ STAR = "*"
 def import_statements(path: str, content: bytes) -> list[Statement]:
     """Every `import` and `from ... import` statement of the module, in a function or under `if TYPE_CHECKING:` too.
 
-    A module Python cannot parse raises one of `ratchet.PARSE_ERRORS` as it came, for the caller to word."""
-    return tree_statements(parsed(path, content))
-
-
-def parsed(path: str, content: bytes) -> ast.Module:
-    """The module as Python's parser reads it, for a caller that reads more than the imports of one tree."""
-    return ast.parse(ratchet.python_text(content), filename=path)
+    A module Python cannot read is `Unparsable`."""
+    return tree_statements(readable(path, content))
 
 
 def readable(path: str, content: bytes) -> ast.Module:
-    """The module `parsed` makes; one Python cannot decode or parse, or one nested too deeply for the parser, is `Unparsable`."""
+    """The module as Python's parser reads it; one Python cannot decode or parse, or one nested too deeply for the parser,
+    is `Unparsable`."""
     try:
-        return parsed(path, content)
-    except RecursionError as error:
-        raise too_deep(path) from error
+        return ast.parse(ratchet.python_text(content), filename=path)
     except ratchet.PARSE_ERRORS as error:
         raise Unparsable(f"{path} is {ratchet.FunctionSource.PYTHON.value} ({error})") from error
 
 
-def too_deep(path: str) -> Unparsable:
-    return Unparsable(f"{path} is {ratchet.FunctionSource.SCRIPT_TOO_DEEP.value}")
-
-
 def tree_statements(tree: ast.Module) -> list[Statement]:
-    """The statements `import_statements` gives, of a tree `parsed` made."""
+    """The statements `import_statements` gives, of a tree `readable` made."""
     return [_statement(node) for node in ast.walk(tree) if isinstance(node, ast.Import | ast.ImportFrom)]
 
 

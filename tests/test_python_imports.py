@@ -26,7 +26,7 @@ def test_a_parenthesised_from_import_records_the_line_of_each_name():
 
 
 def test_the_statements_of_a_parsed_tree_include_those_inside_a_function():
-    tree = python_imports.parsed("m.py", b"import a\n\ndef f():\n    from b import c\n")
+    tree = python_imports.readable("m.py", b"import a\n\ndef f():\n    from b import c\n")
     assert python_imports.tree_statements(tree) == [Import(1, ("a",), (None,)), FromImport(4, 0, "b", ("c",), (None,), (4,))]
 
 
