@@ -780,7 +780,7 @@ def test_the_ref_gate_reads_the_dispatch_ref(gate):
     ],
     ids=["clean", "a finding", "no judgement", "any other exit"],
 )
-def test_a_commit_whose_dependencies_are_not_clean_today_or_cannot_be_judged_is_refused(
+def test_only_a_commit_whose_dependencies_are_clean_today_passes_the_advisories_step(
     gate, dispatch, tmp_path, status, refusal
 ):
     """GATE-11, GATE-29, GATE-32, GATE-33."""
