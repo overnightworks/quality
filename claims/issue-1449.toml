@@ -3,6 +3,6 @@ agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
 role = "builder"
 base = "3afbce2d00e4f40527cead2ead38a3f939e9e5c7"
 branch = "claude/issue-1449-refuse-external-wildcards"
-scope = ["docs/rules.md", "src/quality/architecture.py", "src/quality/external_imports.py", "tests/test_architecture_external_imports.py"]
+scope = ["docs/rules.md", "src/quality/architecture.py", "src/quality/external_imports.py", "tests/support/architecture.py", "tests/test_architecture_external_imports.py"]
 opened_commit = "9617e99d4316f31ce818c2edbd6351c6e4e5bfed"
 whole_reason = "One refusal of one check with its rule text."
