@@ -1,0 +1,8 @@
+claim_id = "a2527fd0843a4fa69b0cf9a9575c0709"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "ae286a057d539e43cde0070e757f0a8a1651de84"
+branch = "claude/issue-1419-one-alias-rule"
+scope = ["src/quality/dead_reach.py", "src/quality/pytest_fixtures.py", "src/quality/python_imports.py", "src/quality/python_scopes.py", "tests/test_python_imports.py", "tests/test_python_scopes.py"]
+opened_commit = "bab40d910d085485c634abd3fa3977f932d43146"
+whole_reason = "One rule, the local name an import binds, moves to one owner with its current readers and their tests."
