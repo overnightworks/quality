@@ -1,3 +1,4 @@
+import contextlib
 import http.server
 import json
 import os
@@ -16,7 +17,7 @@ from quality import fleet as fleet_module
 
 pytest.register_assert_rewrite("tests.support")  # before the first import of a support module, so its asserts are rewritten
 
-from tests.support.advisories import PublishedDatabases, advisory, zipped
+from tests.support.advisories import PublishedDatabases, SharedDatabaseServer, advisory, zipped
 from tests.support.door import check_door
 from tests.support.fleet import (
     GITHUB_BASE_VARIABLE,
@@ -85,6 +86,17 @@ def _record_starting_event(event: str, arguments: tuple) -> None:
 
 
 sys.addaudithook(_record_starting_event)
+
+
+@contextlib.contextmanager
+def _unrecorded() -> Iterator[None]:
+    """For a start that belongs to the worker, not to the test whose setup first needs it."""
+    global _recording
+    recording, _recording = _recording, None
+    try:
+        yield
+    finally:
+        _recording = recording
 
 
 def _describe_value(value: object) -> str:
@@ -323,6 +335,21 @@ def pull_request(monkeypatch, run_env):
     return repo, BaseCommitter(monkeypatch, repo)
 
 
+def _loopback_server(respond: Responder) -> tuple[http.server.ThreadingHTTPServer, str]:
+    """A server on a free loopback port that answers every GET with `respond`, and its origin."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            respond(self)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # a short poll keeps `shutdown` from waiting half a second
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
 @pytest.fixture
 def stub_server():
     """`serve(responder)` starts a loopback server and returns its origin and the headers of each request it got."""
@@ -331,23 +358,29 @@ def stub_server():
     def serve(responder: Responder) -> tuple[str, list[dict[str, str]]]:
         heard: list[dict[str, str]] = []
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                heard.append(dict(self.headers))
-                responder(self)
+        def respond(handler: http.server.BaseHTTPRequestHandler) -> None:
+            heard.append(dict(handler.headers))
+            responder(handler)
 
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # a short poll keeps `shutdown` from waiting half a second
+        server, origin = _loopback_server(respond)
         servers.append(server)
-        return f"http://127.0.0.1:{server.server_address[1]}", heard
+        return origin, heard
 
     yield serve
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+@pytest.fixture(scope="session")
+def database_server() -> Iterator[SharedDatabaseServer]:
+    """The one server of this worker for `published_databases`, so no test pays for a start and a shutdown of its own."""
+    databases = SharedDatabaseServer()
+    with _unrecorded():
+        server, databases.origin = _loopback_server(databases.respond)
+    yield databases
+    server.shutdown()
+    server.server_close()
 
 
 PublicRepo = Callable[..., str]
@@ -413,12 +446,13 @@ def missing(public) -> str:
 
 
 @pytest.fixture
-def published_databases(tmp_path_factory, monkeypatch, stub_server) -> PublishedDatabases:
+def published_databases(tmp_path_factory, monkeypatch, database_server) -> Iterator[PublishedDatabases]:
     """The advisory database root a loopback server gives the gate instead of the live one; nothing is published in
     it."""
     databases = PublishedDatabases(tmp_path_factory.mktemp("osv-database"))
-    monkeypatch.setattr(advisories, "DATABASE_ROOT", stub_server(databases.respond)[0])
-    return databases
+    with database_server.serving(databases) as origin:
+        monkeypatch.setattr(advisories, "DATABASE_ROOT", origin)
+        yield databases
 
 
 @pytest.fixture

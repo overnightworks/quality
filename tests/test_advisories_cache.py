@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from quality import advisories, deadline, process
-from tests.support.advisories import OSV, advisory, reporting, tracked_lock_repo, uv_lock, zipped
+from quality import advisories, deadline, process, web
+from tests.support.advisories import OSV, PublishedDatabases, advisory, reporting, tracked_lock_repo, uv_lock, zipped
 from tests.support.check import is_clean
 from tests.support.door import check_door
 from tests.support.scanners import OUTPUTS, fake_scanner
@@ -278,3 +278,20 @@ def test_reading_the_copy_does_not_spend_the_time_of_the_requests(
         cache=cache,
     )
     assert statuses(published_databases) == [304]
+
+
+def test_each_origin_of_the_shared_server_serves_and_records_only_its_own_databases(
+    database_server, published_databases, publish_database, database_root, tmp_path
+):
+    publish_database()
+    other = PublishedDatabases(tmp_path / "other")
+
+    def fetched(origin: str) -> bytes:
+        return web.fetch(f"{origin}/PyPI/all.zip", {}, lambda error: LookupError(str(error)))[0]
+
+    with database_server.serving(other) as origin:
+        with pytest.raises(LookupError, match="404"):
+            fetched(origin)
+        assert fetched(advisories.DATABASE_ROOT) == published_bytes(database_root)
+
+    assert (other.requested, published_databases.requested) == (["/PyPI/all.zip"], ["/PyPI/all.zip"])
