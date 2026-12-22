@@ -35,6 +35,7 @@ OTHER_ECOSYSTEM = "version: 2\nupdates:\n  - package-ecosystem: uv\n    director
 LATER_GROUP = "  later:\n    update-types: [minor]\n"
 CATCH_ALL_GROUP = '  actions:\n    patterns: ["*"]\n'
 QUALITY_ONLY = GROUPED.removeprefix("groups:\n")
+SECOND_QUALITY_GROUP = QUALITY_ONLY.replace("quality:", "zz:", 1)
 
 
 def calling(uses: str = PINNED_GATE) -> str:
@@ -263,6 +264,8 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
         pytest.param(HIDDEN_FIRST + LATER_GROUP, ("taking", "later"), id="a containing group before and one after"),
         pytest.param("groups:\n" + CATCH_ALL_GROUP + QUALITY_ONLY, ("actions",), id="the catch-all first"),
         pytest.param(GROUPED + CATCH_ALL_GROUP, ("actions",), id="the catch-all last"),
+        pytest.param(GROUPED + SECOND_QUALITY_GROUP, ("zz",), id="a second group of quality's names after"),
+        pytest.param("groups:\n" + SECOND_QUALITY_GROUP + QUALITY_ONLY, ("zz",), id="a second group of quality's names before"),
     ],
 )
 def test_each_other_group_that_contains_a_quality_name_is_named_and_given_the_exclude(build_repo, groups, others):
