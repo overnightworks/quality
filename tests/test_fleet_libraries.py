@@ -236,9 +236,14 @@ def test_a_repository_that_cannot_be_judged_has_one_row_saying_why(tmp_path, fil
     assert reason in row[3]
 
 
-def test_a_repository_that_cannot_be_judged_still_counts_as_a_consumer(tmp_path):
-    """FLEET-167, FLEET-168: its production use drops the row and it counts as an importer."""
-    refused = {"quality/config.toml": declaring("gone"), "src/app.py": CALL}
+@pytest.mark.parametrize(
+    "config",
+    [declaring("gone"), "[[dead.library]]\nmodule = 1\n"],
+    ids=["a declared module it lacks", "a malformed entry"],
+)
+def test_a_repository_that_cannot_be_judged_still_counts_as_a_consumer(tmp_path, config):
+    """FLEET-167, FLEET-168, FLEET-169: its production use drops the row and it counts as an importer."""
+    refused = {"quality/config.toml": config, "src/app.py": CALL}
     rows = table(tmp_path, {"o/lib": library(), "o/app": refused})
     assert [row for row in rows if row[0] == "o/lib"] == [empty_row("1")]
 
