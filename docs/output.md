@@ -276,6 +276,7 @@ the same fix), `✓ debt  rewritten  quality/baseline.toml` (entries equal, text
 nothing lowered` or `✗ debt  not fixed  <reason>`; under `--dry-run` it is `~ debt  N to lower` (`N to move`, `to
 record`, `to rewrite  text differs · quality/baseline.toml`; the first recording is `~ debt  to record  N entries, M clone pairs ·
 quality/baseline.toml would be new`) with a `~` row per entry.
+A count covers the entries its word names: where some fall and others move, the row counts the falls, and each move stands in its own row.
 
 - ROW-13: Without an import-linter config the imports row is `· imports  not set up  no import-linter config`.
 
@@ -288,7 +289,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (file rules, dependencies, secrets, python-security, python-print and dead-code), `open` (logging, test-twin),
+- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `open` (logging, test-twin),
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.

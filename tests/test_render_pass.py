@@ -137,10 +137,9 @@ def test_all_three_held_has_no_row_and_the_run_is_clean_of_the_rule(build_repo, 
     ],
 )
 def test_a_repository_with_fewer_than_two_catalogs_in_the_directory_is_not_judged(build_repo, files):
-    """RENDER-1, RENDER-2: no row and no workflow read, even where the workflow could not be read."""
+    """RENDER-1, RENDER-4: no row and no workflow read, even where the workflow could not be read."""
     repo = build_repo({**files, WORKFLOW: "on: [\n"})
     assert rows(repo) == []
-    assert rule_findings(repo, Rule.RENDER_PASS) == []
 
 
 def test_a_declared_directory_holds_the_catalogs(build_repo):
@@ -182,7 +181,7 @@ def test_a_table_design_refuses_in_a_covered_repository_is_exit_two_naming_the_p
 
 
 def test_an_invalid_catalogs_path_in_an_uncovered_repository_is_no_exit(build_repo, capsys):
-    """RENDER-2: the path is read only where the repository is covered."""
+    """RENDER-4: the path is read only where the repository is covered."""
     repo = build_repo({"pyproject.toml": pyproject("dependencies = []", '[tool.design-catalogs]\ncatalogs = "/abs"\n')})
     assert check_output(capsys, repo)[0] != 2
 

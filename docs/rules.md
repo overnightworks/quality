@@ -143,7 +143,7 @@ It applies these rules:
   - GENERATED-7: in `check` as the
     `debt` row `✗ not checked` with the [example under `next:`](output.md#refusals), in `quality check --fix` as the same
     row,
-  - GENERATED-8: and in the verdict and the door naming the side; [`check secrets --staged` reads only
+  - GENERATED-8: and in the verdict and the door, where the `next:` step, not the fact, tells which side to fix; [`check secrets --staged` reads only
     `[secrets]`](gate.md#declared-loosenings).
   - GENERATED-9: A declaration whose path holds no
     tracked file in a measured language is an `unused` row
@@ -733,7 +733,8 @@ It applies these rules:
   - AGENTS-5: No root `AGENTS.md` has no shape finding, and a tracked one missing from disk is skipped.
   - AGENTS-6: A finding names fixed words, line numbers, counts, for `missing` the path text of the span, for `title`
     the repository name a remote gives and, for `misplaced`, `misnamed` and `unused`, the path, never the title or a
-    heading, and its fix is prose with no command.
+    heading.
+  - AGENTS-21: Its fix is prose with no command, and a `title` fix also quotes in backticks the first line to write.
   - AGENTS-7: A link that leaves the repository, text that is not UTF-8 and a read the filesystem refuses make the
     `files` row `✗ not checked` with the reason (exit `2`).
   - AGENTS-8: In `## Documents`, the first backticked span of each line is that document's path; later spans, lines
@@ -2158,12 +2159,10 @@ of the pass (no key shown as text, `lang` equal to the language, no overflow) st
   repository that is not covered, or has fewer than two catalogs, sees no row and no exit `2` from this rule, and no
   workflow is read for it.
 - RENDER-2: **Where the catalogs lie.** The directory is design's `catalog_directory` over the text of the tracked root
-  `pyproject.toml` that quality has read: `[tool.design-catalogs] catalogs`, else `frontend/src/lib/catalogs`, the default
-  design owns. It is read only when the repository is covered. A table design refuses is exit `2` naming `pyproject.toml`
-  with design's sentence: a `catalogs` that is absolute, has no parts (`""` and `"."`), starts with `..` or is no string, a
-  `python`, `typescript` or `source` that is no string, an unknown key, and a `tool.design-catalogs` that is no table. The
-  app's own `design-catalogs --check` refuses the same table. A catalog is a tracked file `<directory>/<name>.po` directly in
-  that directory; a `.po` file elsewhere does not count.
+  `pyproject.toml` that quality has read. A table design refuses is exit `2` naming `pyproject.toml` with design's sentence.
+  - RENDER-4: The directory is `[tool.design-catalogs] catalogs`, else design's default `frontend/src/lib/catalogs`, and is
+    read only where the repository is covered. A catalog is a tracked `<directory>/<name>.po` directly in it; a `.po` file
+    elsewhere does not count.
 - RENDER-3: **The declaration.** `quality/config.toml` takes the optional table `[languages]` with the one key
   `render_pass`, the name of a job as `mandatory_jobs` names it (the job's `name:`, else its id; a `name:` that holds an
   expression is no name). Another key, or a value that is not a non-empty string, is exit `2`. A quality older than the
@@ -2711,7 +2710,7 @@ CITE-35's caught typo holds for undeclared prefixes only.
 - CITE-33: **Implemented entries.** For `implemented`: a missing or extra key, a `path` other than one `.md` file's exact path
   (no folder, pattern, `..` or absolute path), a malformed `item` or `date`, a multi-line `reason`, or two entries for one path.
 - CITE-34: **Where it shows.** Either key as anything but an array of tables is refused too; the refusal is the `debt` row `✗ not
-  checked` in `check` and `check --fix` and names the side in the verdict and the door.
+  checked` in `check` and `check --fix`, and in the verdict and the door `next:` tells the side.
 - CITE-17: **Unused foreign prefixes.** A foreign prefix that matches no citation of an ID the tree defines nowhere is `unused`
   at `quality/config.toml` (`[[spec_citations.foreign]] prefix LANG matches no citation`), fix `delete its
   [[spec_citations.foreign]] entry from quality/config.toml`.

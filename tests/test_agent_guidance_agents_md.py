@@ -177,7 +177,7 @@ def test_claude_md_without_agents_md_stays_the_claude_md_finding_alone(build_rep
 
 
 def test_no_finding_prints_the_title_or_a_heading(build_repo, capsys):
-    """AGENTS-6, AGENTS-12: the marker in the title and in headings stays out of everything printed."""
+    """AGENTS-6, AGENTS-12, AGENTS-21: the marker in the title and in headings stays out of everything printed."""
     marker = "zq7-marker"
     content = f"# {marker} title\n{marker} text\n## {marker} one\n## Rules\n## Commands\n## Rules\n# {marker} two\n"
     repo = with_github_remote(build_repo({"AGENTS.md": content + "x\n" * 100}))
