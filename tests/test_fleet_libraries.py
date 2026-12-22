@@ -146,6 +146,13 @@ def test_a_class_member_is_named_with_its_class(tmp_path):
     ]
 
 
+def test_a_class_member_is_used_by_its_last_part_alone(tmp_path):
+    """FLEET-167: naming the class does not use its member."""
+    library_files = library("class Box:\n    def open(self):\n        return 1\n")
+    rows = table(tmp_path, {"o/lib": library_files, "o/app": {"src/app.py": "from lib import Box\n\nBox()\n"}})
+    assert [(row[3], row[5]) for row in rows] == [("Box.open", "none")]
+
+
 @pytest.mark.parametrize(
     ("others", "importers"),
     [({}, "0"), ({"o/app": {"src/app.py": "import lib\n"}}, "1")],
