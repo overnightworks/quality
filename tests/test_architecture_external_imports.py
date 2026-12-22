@@ -1,4 +1,4 @@
-"""IMPORT-29 to IMPORT-37: a contract that names a submodule of an external package judges the package at the submodules
+"""IMPORT-29 to IMPORT-38: a contract that names a submodule of an external package judges the package at the submodules
 it names."""
 
 import pytest
@@ -6,14 +6,18 @@ import pytest
 from quality import architecture
 from quality.report import FindingEvent
 from tests.support.architecture import (
+    GUARDED_CHANGES,
     calling_and_member,
     core_keeps_to_two_of_agents,
     judged_core,
     judged_in,
+    loosened,
     one,
+    skat_configs,
     skat_core_path,
     skat_files,
 )
+from tests.support.check import check_output, refusal_row
 
 pytestmark = pytest.mark.integration
 
@@ -223,3 +227,46 @@ def test_a_protected_contract_with_as_packages_false_cannot_be_judged(tmp_path):
     contract = {**GUARDING_AGENT_FILE, "as_packages": False}
     with pytest.raises(architecture.ContractError, match="as_packages"):
         judged_in(tmp_path, skat_files(), one(contract))
+
+
+def forbidding(*modules: str) -> dict:
+    return {**FORBIDDING_AGENT_FILE, "source_modules": ["skat.table"], "forbidden_modules": list(modules)}
+
+
+@pytest.mark.parametrize(("contract", "wildcard"), [
+    (forbidding("agents.*"), "agents.*"),
+    (forbidding("agents.**"), "agents.**"),
+    (forbidding("*.calling"), "*.calling"),
+    ({**GUARDING_AGENT_FILE, "protected_modules": ["agents.*"]}, "agents.*"),
+    (forbidding("agents.turn", "agents.*"), "agents.*"),
+], ids=[
+    "the children of an external package", "everything below an external package", "a wildcard as the first segment",
+    "a protected module", "beside a plain submodule of the package",
+])
+def test_a_dotted_wildcard_that_starts_outside_the_root_packages_cannot_be_judged(tmp_path, contract, wildcard):
+    """IMPORT-38: the wildcard matches no submodule of the squashed package, so the contract would guard nothing."""
+    with pytest.raises(architecture.ContractError) as refused:
+        judged_core(tmp_path, "from agents import calling\n", contract)
+    assert [part in str(refused.value) for part in ("contract guarded", wildcard)] == [True, True]
+
+
+@pytest.mark.parametrize(("forbidden", "core"), [
+    ("*", "from agents import calling\n"), ("**", "from agents import calling\n"), ("skat.*", "import skat.helper\n"),
+], ids=["every top-level package", "every module", "a wildcard under a root package"])
+def test_a_bare_wildcard_and_one_under_a_root_package_are_judged(tmp_path, forbidden, core):
+    """IMPORT-38: `*` and `**` match the package itself, and a root package's submodules are all nodes."""
+    assert len(judged_core(tmp_path, core, forbidding(forbidden)).findings) == 1
+
+
+def test_a_base_that_holds_such_a_wildcard_is_compared_and_dropping_it_is_named():
+    """IMPORT-38, LOOSE-31: only the check refuses, so the wildcard can still be replaced."""
+    lines = loosened(skat_configs(one(forbidding("agents.*"))), skat_configs(one(forbidding("agents.calling"))))
+    assert lines == [f"{GUARDED_CHANGES}forbidden_modules"]
+
+
+def test_the_check_does_not_call_such_a_contract_kept(build_repo, capsys):
+    """IMPORT-38: the imports row is not checked and names the contract and the wildcard."""
+    repo = build_repo({**skat_files("from agents import calling\n"), **skat_configs(one(forbidding("agents.*")))})
+    code, printed = check_output(capsys, repo)
+    (row,) = [line for line in printed.splitlines() if line.startswith(refusal_row("imports"))]
+    assert (code, "contract guarded" in row, "agents.*" in row) == (2, True, True), printed

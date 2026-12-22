@@ -39,15 +39,30 @@ def named_submodules(contract: Contract, roots: Iterable[str]) -> dict[str, froz
     return {package: frozenset(names) for package, names in named.items()}
 
 
+def unjudgeable_wildcards(contract: Contract, roots: Iterable[str]) -> list[str]:
+    """The dotted wildcards of `forbidden_modules` and `protected_modules` whose first segment is no root package: grimp
+    holds an external package as one node, so such a wildcard matches none of its submodules."""
+    internal = frozenset(roots)
+    return sorted({name for name in _listed_expressions(contract)
+                   if "." in name and "*" in name and name.partition(".")[0] not in internal})
+
+
 def _named_expressions(contract: Contract) -> Iterator[str]:
+    if not isinstance(contract, ForbiddenContract | ProtectedContract):
+        return
+    for ignore in contract.ignore_imports or ():
+        yield ignore.imported.expression
+    yield from _listed_expressions(contract)
+
+
+def _listed_expressions(contract: Contract) -> Iterator[str]:
+    """The expressions of `forbidden_modules` or `protected_modules`; a contract of another type has neither."""
     if isinstance(contract, ForbiddenContract):
         modules = contract.forbidden_modules
     elif isinstance(contract, ProtectedContract):
         modules = contract.protected_modules
     else:
         return
-    for ignore in contract.ignore_imports or ():
-        yield ignore.imported.expression
     for module in modules:
         yield module.expression
 
