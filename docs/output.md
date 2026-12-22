@@ -276,7 +276,8 @@ the same fix), `✓ debt  rewritten  quality/baseline.toml` (entries equal, text
 nothing lowered` or `✗ debt  not fixed  <reason>`; under `--dry-run` it is `~ debt  N to lower` (`N to move`, `to
 record`, `to rewrite  text differs · quality/baseline.toml`; the first recording is `~ debt  to record  N entries, M clone pairs ·
 quality/baseline.toml would be new`) with a `~` row per entry.
-A count covers the entries its word names: where some fall and others move, the row counts the falls, and each move stands in its own row.
+A count covers the entries its word names: where some fall and others move, the row counts the falls,
+and each move stands in its own row.
 
 - ROW-13: Without an import-linter config the imports row is `· imports  not set up  no import-linter config`.
 

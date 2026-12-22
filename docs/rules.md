@@ -143,8 +143,8 @@ It applies these rules:
   - GENERATED-7: in `check` as the
     `debt` row `✗ not checked` with the [example under `next:`](output.md#refusals), in `quality check --fix` as the same
     row,
-  - GENERATED-8: and in the verdict and the door, where the `next:` step, not the fact, tells which side to fix; [`check secrets --staged` reads only
-    `[secrets]`](gate.md#declared-loosenings).
+  - GENERATED-8: and in the verdict and the door, where the `next:` step, not the fact, tells which side to fix;
+    [`check secrets --staged` reads only `[secrets]`](gate.md#declared-loosenings).
   - GENERATED-9: A declaration whose path holds no
     tracked file in a measured language is an `unused` row
     (`[[size.generated]] matches no tracked file in a measured language`) on that path, fixed by deleting the entry from
