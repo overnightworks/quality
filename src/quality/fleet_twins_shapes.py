@@ -417,14 +417,12 @@ def _parse_brace_members(tokens: Sequence[Token], open_brace: int) -> tuple[list
 
 
 def _skip_extends(tokens: Sequence[Token], cursor: int) -> int:
-    angle = 0
     while cursor < len(tokens):
         tok = tokens[cursor]
         if is_punct(tok, "<"):
-            angle += 1
-        elif is_punct(tok, ">") and not is_punct(tokens[cursor - 1], "="):
-            angle = max(0, angle - 1)
-        elif angle == 0 and tok.kind is Kind.PUNCTUATION and tok.value in {"{", ";"}:
+            cursor = skip_angles(tokens, cursor)
+            continue
+        if tok.kind is Kind.PUNCTUATION and tok.value in {"{", ";"}:
             return cursor
         cursor += 1
     return cursor
