@@ -897,8 +897,8 @@ QUERIES = {"src/shop/adapters/queries.py": ""}
         pytest.param(ADMITTING, SUBJECT_IMPORT, [], id="a subject reaching an adapter only by the ignored edge is clean"),
         pytest.param(adapter_contract(), SUBJECT_IMPORT, [f"{CORE_TEST}:1"], id="the same edge without the ignore line is red"),
         pytest.param(ADMITTING, "import shop.main\n", [f"{CORE_TEST}:1"], id="an edge to the adapter from another module stays red"),
-        pytest.param(adapter_contract(ignore_imports=["shop.** -> shop.adapters.db"]), "import shop.main\n", [], id="a ** line carries no reach from any importer"),
-        pytest.param(adapter_contract(ignore_imports=["shop.* -> shop.adapters.db"]), "import shop.main\n", [], id="a * line matches one segment"),
+        pytest.param(adapter_contract(ignore_imports=["shop.** -> shop.adapters.db"]), SUBJECT_IMPORT, [], id="a ** line matches any number of segments"),
+        pytest.param(adapter_contract(ignore_imports=["shop.* -> shop.adapters.db"]), SUBJECT_IMPORT, [f"{CORE_TEST}:1"], id="a * line does not match two segments"),
     ],
 )
 def test_an_ignored_edge_carries_no_reach(red, contract, content, expected):
