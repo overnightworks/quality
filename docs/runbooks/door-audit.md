@@ -45,13 +45,16 @@ Run in a quality checkout, in this order:
 A comment names each ruling as `N declared loosening(s) on <item> of <date>`, further ones as `N on <item> of <date>`;
 `#<n>` is an item of the merged repository. A merge with legacy findings alone declares nothing. For each ruling:
 
-1. Read the `[[gate.loosened]]` entries with that `item` and `date` at the logged head:
+1. Read every entry of `quality/config.toml` at the logged head that carries that `item` and `date`, the
+   `[[gate.loosened]]` entries and the entries that
+   [declare their own loosening](../gate.md#declared-loosenings):
 
    ```sh
    gh api "repos/<repository>/contents/quality/config.toml?ref=<head>" -H 'Accept: application/vnd.github.raw'
    ```
 
-   Where more entries match than the comment counts, the merge's are those `gh pr diff <number> --repo <repository>` adds.
+   Where more entries match than the comment counts, the merge's are those `gh pr diff <number> --repo <repository>`
+   adds or changes.
 2. Read the item: `gh issue view <n> --repo <item repository> --json body,comments`.
 3. It holds the ruling only if it holds the operator's ruling for exactly that loosening: a ruled line, his words quoted
    with their source, or a grant in the merged repository's `AGENTS.md`. Anything else is a finding.
