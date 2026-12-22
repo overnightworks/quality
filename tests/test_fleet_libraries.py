@@ -155,6 +155,12 @@ def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tm
     ]
 
 
+def test_rows_of_one_group_stand_by_path_and_line_not_by_name(tmp_path):
+    """FLEET-170: within a group the path and the line order the rows."""
+    api = "def zeta():\n    return 1\n\n\ndef alpha():\n    return 2\n"
+    assert names(table(tmp_path, {"o/lib": library(api)})) == ["zeta", "alpha"]
+
+
 BROKEN = "from lib.api import used\n\ndef (:\n"
 
 
