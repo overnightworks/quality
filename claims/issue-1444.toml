@@ -1,8 +1,0 @@
-claim_id = "936766ede55a4b43a4ff5850090048c6"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "de9433350f058f9cb11abb49a4fdec9041a795e4"
-branch = "claude/issue-1444-release-gate-judges-advisories"
-scope = [".github/workflows/release-gate.yml", "docs/ARCHITECTURE.md", "docs/gate.md", "docs/release.md", "tests/workflows/test_gate_install_action.py", "tests/workflows/test_gate_job_bounds.py", "tests/workflows/test_release_gate.py"]
-opened_commit = "3a4efe5e50b9a9b8cde6beb2c5e9894b0d037479"
-whole_reason = "One job in the release gate with its sentences and tests; without any of them the gate either judges nothing or says something untrue."
