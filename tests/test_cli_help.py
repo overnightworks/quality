@@ -163,7 +163,7 @@ def test_the_report_help_stands_in_its_frame(capsys):
         "\n"
         "Measure every fleet repository quality/fleet.toml selects: size, debt, the gate\n"
         "release it pins, whether main requires quality / verdict, the CI time of the\n"
-        "last 7 days. A row per repository goes to stderr, the five markdown tables to\n"
+        "last 7 days. A row per repository goes to stderr, the six markdown tables to\n"
         "stdout and to the step summary.\n"
         "\n"
         "Options:\n"

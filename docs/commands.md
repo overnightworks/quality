@@ -381,13 +381,15 @@ What the command does not do:
   `✗ release tags  not read <reason>` under the fleet line.
 - FLEET-39: The subjects share one column.
 - FLEET-40: On stdout
-  it prints the five markdown tables and nothing else, so `quality report > fleet.md` writes only them:
+  it prints the six markdown tables and nothing else, so `quality report > fleet.md` writes only them:
 - FLEET-41: the size
   of every repository under a heading with the date and the quality version,
 - FLEET-42: then the same rows as a repo × rule matrix,
 - FLEET-104: then under
   `CI time, last 7 days · N API calls` one row per repository: `Repo`, `Commits`, `Median`, `p90`, `Breach`, `Red`,
   `Red on main`, `Re-runs`, `Green on re-run`, `Jobs sampled`, `Chain`, `Waiting`, `Queue p90`, `Over 12 min` and the landing columns.
+- Then stand the clone pairs between repositories (FLEET-113), the library names (FLEET-164) and the tests per layer
+  (FLEET-119).
 
 A commit is the unit, except in `Re-runs` and `Green on re-run`, which count runs. One commit fans out into several
 runs: the runs created in the 7 days before the report's day over the events `pull_request` and `push`, grouped by head
@@ -601,6 +603,42 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-117: It raises no finding
   and changes no exit. Named limit: the detector reads Python, not workflow files, so the copied jobs of
   `ci.yml` are outside it; the CI standard's shared building blocks own them.
+- FLEET-164: Under `Library names no other repository's production uses · N names · M of K repositories read`, after
+  the clone pairs between repositories, stands one table: `Repo`, `Library`, `Imported by`, `Name`, `Place` and `Tests`.
+- FLEET-165: Its names are those of each `[[dead.library]]` module of a measured repository that only the declaration
+  clears: `dead-code` would report them without it, and no reach but DEAD-23 clears them.
+- FLEET-166: `Name` is the top-level name or `Class.member`, and `Place` its path and first line; several definitions of
+  one name in one file are one row, and an import that `__all__` lists has its own row.
+- FLEET-167: Another repository uses a name when one of its tracked `.py` files holds the name's last part as a Python
+  name token and imports the declared module or one of its submodules.
+- FLEET-168: A name that another repository's production half uses has no row; `Tests` lists the repositories whose test
+  half uses it, or reads `none`.
+- FLEET-169: `Imported by` counts the other measured repositories with a file, in either half, that imports the module or
+  a submodule; a library with no name to list has one row whose `Name` is `none`.
+- FLEET-170: Rows that cannot be judged stand first, then rows whose `Tests` is `none`, then the rest; each group is
+  sorted by repository, library, path and line.
+- FLEET-171: A repository whose `[dead]` table or production files cannot be read, or that lacks a declared module, has
+  one row: `Library` is `—` and `Name` reads `cannot judge: <reason>`.
+- FLEET-172: A repository without `quality/config.toml` or without a `[[dead.library]]` entry has no row.
+- FLEET-173: A repository not measured and a file Python cannot parse add no use, so rows can be too many; the heading
+  says how many repositories were read, and the size table's `Note` counts such files.
+- FLEET-174: The table is computed in the clones the size table measures, with no further GitHub call, raises no finding,
+  changes no exit and is not in `site/fleet-ci-time.json`.
+
+Who acts on the library table:
+
+- A test kit is a module or package of a declared library that its repository sets apart for other repositories' tests
+  and that no production module outside the repository's test kits imports. A module joins only by a pull request of its
+  repository that names it one.
+- A test kit's row needs action only when `Tests` is `none`. Any other row needs action as it stands.
+- The library repository's head triages each row that needs action, as quality#1203 line 1 rules. The name is deleted,
+  stops being exported, or stays with its consumer named: a file of another fleet repository the match missed, or an open
+  item that names the name as its caller.
+- A library whose `Imported by` is `0` loses its `[[dead.library]]` entry.
+- After each fleet run that read every repository, quality's head opens one item in each library repository that has a
+  row needing action and no open item naming it. The item has `[caller] kind = "ruling"`, cites quality#1203 line 1 and
+  quality#1264, and lists its rows inline.
+
 - FLEET-119: Under `Tests per layer`, last, stands one row per repository: `Repo`, `Unit`, `Integration`, `Flow`, `Live`,
   `Skipped`, `Fixme` and `Note`, numbers with thousands separators as the size table. It is counted in the clone the
   size table measures, with no further GitHub call or clone, runs no repository code, raises no finding, changes no exit

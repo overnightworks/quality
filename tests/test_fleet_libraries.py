@@ -1,0 +1,183 @@
+"""The fleet report's table of the library names no other repository's production uses, over repositories given as text."""
+
+from pathlib import Path
+
+import pytest
+
+from quality import fleet_libraries
+from tests.support.dead_code import REGULAR_FILE
+
+pytestmark = pytest.mark.integration
+
+API = "src/lib/api.py"
+USED = "def used():\n    return 1\n"
+
+
+def declaring(module: str = "lib") -> str:
+    return f'[[dead.library]]\nmodule = "{module}"\nreason = "others import it"\nitem = "overnightworks/shop#42"\ndate = 2026-12-07\n'
+
+
+def library(api: str = USED, **more: str) -> dict[str, str]:
+    """A repository that declares `lib` and holds `api` in `src/lib/api.py`, and the files of `more`."""
+    return {"quality/config.toml": declaring(), "pyproject.toml": "", "src/lib/__init__.py": "", API: api, **more}
+
+
+def table(tmp_path: Path, repositories: dict[str, dict[str, str]]) -> list[tuple[str, ...]]:
+    """The cells of each row over `repositories`, each written as a clone and read the way the report reads one."""
+    readings = {}
+    for name, files in repositories.items():
+        clone = tmp_path / name
+        for path, text in files.items():
+            (clone / path).parent.mkdir(parents=True, exist_ok=True)
+            (clone / path).write_text(text)
+        clone.mkdir(parents=True, exist_ok=True)
+        sources = {path: text.encode() for path, text in files.items() if path.endswith(".py")}
+        readings[name] = fleet_libraries.read_repository(clone, name, dict.fromkeys(files, REGULAR_FILE), sources)
+    return [row.cells for row in fleet_libraries.rows(readings)]
+
+
+def names(rows: list[tuple[str, ...]]) -> list[str]:
+    return [row[3] for row in rows]
+
+
+def used_row(tests: str, importers: str) -> tuple[str, ...]:
+    return ("o/lib", "lib", importers, "used", f"{API}:1", tests)
+
+
+def empty_row(importers: str) -> tuple[str, ...]:
+    return ("o/lib", "lib", importers, "none", "—", "—")
+
+
+CALL = "from lib.api import used\n\nused()\n"
+
+
+@pytest.mark.parametrize(
+    ("others", "expected"),
+    [
+        ({}, [used_row("none", "0")]),
+        ({"o/app": {"src/app.py": CALL}}, [empty_row("1")]),
+        ({"o/app": {"src/app.py": "import lib\n"}, "o/web": {"tests/test_web.py": CALL}}, [used_row("web", "2")]),
+        ({"o/app": {"src/app.py": "def run(thing):\n    return thing.used\n"}}, [used_row("none", "0")]),
+    ],
+    ids=[
+        "only its own repository's tests use it",
+        "another repository's production uses it",
+        "only another repository's tests use it",
+        "a file that holds the name and does not import the library",
+    ],
+)
+def test_the_row_of_a_name_follows_who_uses_it(tmp_path, others, expected):
+    """FLEET-167, FLEET-168: production use of another repository drops the row, test use names it, and no use without an import counts."""
+    assert table(tmp_path, {"o/lib": library(**{"tests/test_api.py": CALL}), **others}) == expected
+
+
+@pytest.mark.parametrize(
+    ("statement", "importers"),
+    [
+        ("import lib.sub", "1"),
+        ("from lib import sub", "1"),
+        ("from lib.sub import x", "1"),
+        ("import lib_extra", "0"),
+        ("from lib_extra import sub", "0"),
+    ],
+)
+def test_importing_the_module_or_a_submodule_imports_the_library(tmp_path, statement, importers):
+    """FLEET-167, FLEET-169: the module or a submodule, never a name that only begins with it."""
+    rows = table(tmp_path, {"o/lib": library(), "o/app": {"src/app.py": f"{statement}\n"}})
+    assert [row[2] for row in rows] == [importers]
+
+
+PORT = "from typing import Protocol\n\n\nclass Port(Protocol):\n    def send(self) -> None: ...\n\n\nclass Options:\n    retries: int = 0\n"
+ADAPTER = "from lib.api import Options, Port\n\n\nclass Wire(Port):\n    def send(self) -> None:\n        Options(retries=3)\n"
+
+
+def test_implementing_a_protocol_member_or_passing_a_keyword_uses_the_name(tmp_path):
+    """FLEET-167: any name token is a use, a `def` and a keyword argument included."""
+    assert table(tmp_path, {"o/lib": library(PORT), "o/app": {"src/app.py": ADAPTER}}) == [empty_row("1")]
+
+
+CLEARED_OTHERWISE = (
+    "import enum\n\n\nclass Colour(enum.Enum):\n    RED = 1\n\n\n"
+    "def helper():\n    return 1\n\n\ndef entry():\n    return helper()\n"
+)
+
+
+def test_only_names_that_the_declaration_alone_clears_are_listed(tmp_path):
+    """FLEET-165: an enum member and a name the library's production uses have no row."""
+    assert names(table(tmp_path, {"o/lib": library(CLEARED_OTHERWISE)})) == ["Colour", "entry"]
+
+
+OVERLOADS = (
+    "from typing import overload\n\n\n@overload\ndef parse(value: int) -> int: ...\n\n\n"
+    "@overload\ndef parse(value: str) -> str: ...\n\n\ndef parse(value):\n    return value\n"
+)
+FACADE = 'from lib.api import parse\n\n__all__ = ["parse"]\n'
+
+
+def test_definitions_of_one_name_in_a_file_are_one_row_and_a_listed_import_its_own(tmp_path):
+    """FLEET-166: overloads are one row at the first line, and a listed import is its own row."""
+    rows = table(tmp_path, {"o/lib": library(OVERLOADS, **{"src/lib/facade.py": FACADE})})
+    assert [row[3:5] for row in rows] == [("parse", f"{API}:4"), ("parse", "src/lib/facade.py:1")]
+
+
+@pytest.mark.parametrize(
+    ("others", "importers"),
+    [({}, "0"), ({"o/app": {"src/app.py": "import lib\n"}}, "1")],
+    ids=["nobody imports it", "one repository imports it"],
+)
+def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_path, others, importers):
+    """FLEET-169: such a library still has its row, with its importers."""
+    assert table(tmp_path, {"o/lib": library(""), **others}) == [empty_row(importers)]
+
+
+def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tmp_path):
+    """FLEET-170: cannot judge, then `none`, then the rest, whatever the repositories' names."""
+    repositories = {
+        "o/a": library(),
+        "o/b": library(""),
+        "o/c": library("def lonely():\n    return 1\n"),
+        "o/d": {"quality/config.toml": declaring("gone")},
+        "o/web": {"tests/test_web.py": "from lib.api import used\n\nused()\n"},
+    }
+    rows = table(tmp_path, repositories)
+    assert [(row[0], row[3].split(":")[0], row[5]) for row in rows] == [
+        ("o/d", "cannot judge", "—"),
+        ("o/c", "lonely", "none"),
+        ("o/a", "used", "web"),
+        ("o/b", "none", "—"),
+    ]
+
+
+BROKEN = "from lib.api import used\n\ndef (:\n"
+
+
+def test_an_unparsable_consumer_file_adds_no_use(tmp_path):
+    """FLEET-173: a file Python cannot parse adds no use and raises nothing."""
+    assert table(tmp_path, {"o/lib": library(), "o/app": {"src/app.py": BROKEN}}) == [used_row("none", "0")]
+
+
+@pytest.mark.parametrize(
+    ("files", "reason"),
+    [
+        (library(**{"src/lib/broken.py": "def (:\n"}), "src/lib/broken.py is not valid Python"),
+        ({"quality/config.toml": declaring("gone")}, 'names module = "gone", which is not a module of the repository'),
+        ({"quality/config.toml": "[[dead.library]]\nmodule = 1\n"}, "[[dead.library]]"),
+    ],
+    ids=["a production file Python cannot parse", "a declared module it lacks", "a malformed entry"],
+)
+def test_a_repository_that_cannot_be_judged_has_one_row_saying_why(tmp_path, files, reason):
+    """FLEET-171: the one row says why."""
+    [row] = table(tmp_path, {"o/lib": files})
+    assert row[:3] == ("o/lib", "—", "—")
+    assert row[3].startswith("cannot judge: ")
+    assert reason in row[3]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [{"src/app.py": USED}, {"quality/config.toml": "[gate]\n", "src/broken.py": "def (:\n"}],
+    ids=["no config", "no library declared"],
+)
+def test_a_repository_that_declares_no_library_has_no_row(tmp_path, files):
+    """FLEET-172: no config and no entry give no row."""
+    assert table(tmp_path, {"o/app": files}) == []

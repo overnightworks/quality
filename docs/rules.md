@@ -1394,7 +1394,7 @@ It applies these rules:
   Named gaps, waiting for usage evidence:
   - a serialiser at the call site (`asdict(x)` outside the class, pydantic `from_attributes`) is not followed, as it would need type inference; such fields are read by name in production code or declared under `[[dead.allow]]`, and a class that reflects itself is reached by DEAD-10;
   - `reached_by` is never re-checked: when a hidden reader goes, an entry keeps clearing the name that is now dead;
-  - a declared library's public name that no consumer uses passes the gate;
+  - a declared library's public name that no consumer uses passes the gate; the weekly report lists it (FLEET-164);
   - name matching is global: vulture matches names across the repository, so a dead name shared with another definition's use stays hidden;
   - enum members are reached (DEAD-7) even when only tests name them, and `obj.attr = ...` on the repository's own objects is reached (DEAD-15);
   - members under a framework base, fields and methods both, are reached (DEAD-8), a third-party enum-like base outside the `enum` module included, and a local decorator that wraps rather than registers hides its functions;

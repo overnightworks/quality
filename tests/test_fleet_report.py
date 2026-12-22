@@ -119,6 +119,63 @@ def test_the_tests_per_layer_table_stands_last_with_the_counts_of_each_cloned_ti
     ])
 
 
+LIBRARY_DECLARATION = (
+    '[[dead.library]]\nmodule = "lib"\nreason = "others import it"\nitem = "overnightworks/shop#42"\ndate = 2026-12-07\n'
+)
+LIBRARY = {
+    "quality/config.toml": LIBRARY_DECLARATION,
+    "pyproject.toml": "",
+    "src/lib/__init__.py": "def taken():\n    return 1\n\n\ndef tried():\n    return 2\n",
+}
+LIBRARY_HEADING = "**Library names no other repository's production uses"
+
+
+def library_table(printed: Printed) -> list[str]:
+    """The lines of the table of library names, from the rest of its heading, up to the next table."""
+    return printed.out.split(LIBRARY_HEADING)[1].split("**Tests per layer**")[0].rstrip().splitlines()
+
+
+def test_the_library_names_stand_between_the_pairs_and_the_tests_per_layer_and_leave_the_exit_as_it_is(
+    capsys, monkeypatch, tmp_path, public
+):
+    """FLEET-164, FLEET-168, FLEET-174: one table with its heading, a name another repository's tests use names it, and rows in it leave exit 0."""
+    library = public("lib", LIBRARY)
+    app = public("app", {"src/app.py": "from lib import taken\n\ntaken()\n"})
+    web = public("web", {"tests/test_web.py": "from lib import tried\n\ntried()\n"})
+    printed = report_in(write_fleet(tmp_path / "fleet", [library, app, web]), capsys, monkeypatch, ticks(*range(10)))
+    headings = [line for line in printed.out.splitlines() if line.startswith("**")]
+    assert (printed.code, [heading.split(" · ")[0].strip("*") for heading in headings[-3:]]) == (
+        0,
+        ["Clone pairs between repositories", "Library names no other repository's production uses", "Tests per layer"],
+    )
+    assert library_table(printed) == [
+        " · 1 name · 3 of 3 repositories read**",
+        "",
+        "| Repo | Library | Imported by | Name | Place | Tests |",
+        "|---|---|---|---|---|---|",
+        f"| {library} | lib | 2 | tried | src/lib/\\_\\_init\\_\\_.py:5 | web |",
+    ]
+
+
+def test_a_library_entry_that_cannot_be_read_is_a_cannot_judge_row_and_leaves_the_exit_as_it_is(capsys, monkeypatch, tmp_path, public):
+    """FLEET-171, FLEET-174: the row says why, and the report's exit and closing line stay."""
+    library = public("lib", {"quality/config.toml": "[[dead.library]]\nmodule = 1\n"})
+    printed = report_in(write_fleet(tmp_path / "fleet", [library]), capsys, monkeypatch, ticks(0, 1, 2, 3))
+    assert (printed.code, library_table(printed)[4].startswith(f"| {library} | — | — | cannot judge: ")) == (0, True)
+
+
+def test_a_repository_without_a_config_has_no_row_and_one_not_cloned_is_not_counted_as_read(capsys, monkeypatch, tmp_path, public, missing):
+    """FLEET-172, FLEET-173: no config is no row, and the heading counts the repositories read."""
+    plain = public("plain", {"src/plain/__init__.py": "def lonely():\n    return 1\n", "pyproject.toml": ""})
+    printed = report_in(write_fleet(tmp_path / "fleet", [plain, missing]), capsys, monkeypatch, ticks(0, 1, 2, 3, 4))
+    assert library_table(printed) == [
+        " · 0 names · 1 of 2 repositories read**",
+        "",
+        "| Repo | Library | Imported by | Name | Place | Tests |",
+        "|---|---|---|---|---|---|",
+    ]
+
+
 def test_a_repository_that_cannot_be_cloned_says_so_in_the_tests_per_layer_table_and_the_exit_is_unchanged(capsys, monkeypatch, tmp_path, public, missing):
     """FLEET-119, FLEET-124: an unmeasured repository reads cannot judge in the note, and the exit is the report's own."""
     alpha = public("alpha", {"a.py": "a = 1\n"})
@@ -471,7 +528,7 @@ def test_a_private_repository_is_in_no_row_of_the_document(capsys, monkeypatch, 
 
 def clone_pair_table(printed: Printed) -> list[str]:
     """The lines of the table under `Clone pairs between repositories`, from the rest of its heading, up to the next table."""
-    return printed.out.split("**Clone pairs between repositories")[1].split("**Tests per layer**")[0].rstrip().splitlines()
+    return printed.out.split("**Clone pairs between repositories")[1].split("**Library names")[0].rstrip().splitlines()
 
 
 LOOPING = (
