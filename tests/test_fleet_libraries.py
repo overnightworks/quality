@@ -68,6 +68,7 @@ CALL = "from lib.api import used\n\nused()\n"
             [used_row("none", "1")],
         ),
         ({"o/app": {"tests/test_app.py": CALL}, "o/web": {"tests/test_web.py": CALL}}, [used_row("app, web", "2")]),
+        ({"o/web": {"tests/test_a.py": CALL, "tests/test_b.py": CALL}}, [used_row("web", "1")]),
     ],
     ids=[
         "only its own repository's tests use it",
@@ -77,10 +78,12 @@ CALL = "from lib.api import used\n\nused()\n"
         "an importing file that holds the name only in a comment and a string",
         "the name and the import in two files of one repository",
         "the tests of two other repositories use it",
+        "one repository with two using files is listed and counted once",
     ],
 )
 def test_the_row_of_a_name_follows_who_uses_it(tmp_path, others, expected):
-    """FLEET-167, FLEET-168: production use of another repository drops the row, test use names it, and no use without an import counts."""
+    """FLEET-167, FLEET-168, FLEET-169: production use of another repository drops the row, test use names it, no use without
+    an import counts, and a repository stands once however many of its files use the name."""
     assert table(tmp_path, {"o/lib": library(**{"tests/test_api.py": CALL}), **others}) == expected
 
 
