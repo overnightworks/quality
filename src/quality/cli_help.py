@@ -134,7 +134,7 @@ usage: quality report [--ci-time-json] [-v]
 
 Measure every fleet repository {fleet.FLEET_PATH} selects: size, debt, the gate
 release it pins, whether {checkout.DEFAULT_BRANCH} requires {gate_calls.VERDICT_CHECK}, the CI time of the
-last {fleet_ci_time.WINDOW_DAYS} days. A row per repository goes to stderr, the five markdown tables to
+last {fleet_ci_time.WINDOW_DAYS} days. A row per repository goes to stderr, the six markdown tables to
 stdout and to the step summary.
 
 Options:

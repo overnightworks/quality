@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, auto
 from functools import cached_property, partial
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from quality import (
     adapter_imports,
@@ -75,38 +75,18 @@ from quality.rules import Area, Rule
 
 
 def _python_floor_result(root: Path, modes: dict[str, str] | CannotJudge, document: ConfigDocument | CannotJudge) -> python_floor.FloorResult:
-    return python_floor.check_python_floor(_pyproject_contents(root, _required(modes)), _from_config(document, ConfigDocument.python))
-
-
-def _pyproject_contents(root: Path, modes: dict[str, str], wanted: Callable[[str], bool] = lambda _: True) -> dict[str, bytes]:
-    """The content of the `pyproject.toml` of each project that the tree holds and `wanted` accepts; a gitlink is never entered."""
-    names = [_in(project.directory, layout.PROJECT_FILE) for project in layout.python_projects(modes)]
-    return _tracked_contents(root, modes, [name for name in names if wanted(name)])
-
-
-def _package_json_contents(root: Path, modes: dict[str, str], wanted: Callable[[str], bool] = lambda _: True) -> dict[str, bytes]:
-    """The content of each project's `package.json` that the tree holds and `wanted` accepts; a gitlink is never entered."""
-    names = [_in(directory, layout.PACKAGE_FILE) for directory in layout.frontend_projects(modes)]
-    return _tracked_contents(root, modes, [name for name in names if wanted(name)])
-
-
-def _in(directory: str, name: str) -> str:
-    return str(PurePosixPath(directory) / name)
+    return python_floor.check_python_floor(layout.pyproject_contents(root, _required(modes)), _from_config(document, ConfigDocument.python))
 
 
 def _naming_findings(root: Path, modes: dict[str, str] | CannotJudge) -> list[Finding]:
     modes = _required(modes)
     return naming.check_naming(
         modes,
-        _pyproject_contents(root, modes, naming.is_judged),
-        _package_json_contents(root, modes, naming.is_judged),
+        layout.pyproject_contents(root, modes, naming.is_judged),
+        layout.package_json_contents(root, modes, naming.is_judged),
         checkout.origin_repository(root),
         naming.packaged_deviations(),
     )
-
-
-def _tracked_contents(root: Path, modes: dict[str, str], names: list[str]) -> dict[str, bytes]:
-    return checkout.read_bytes_on_disk(root, [name for name in names if modes[name] != layout.GITLINK_MODE])
 
 
 def _read_document(root: Path) -> ConfigDocument:
@@ -531,7 +511,7 @@ class RunInputs:
     def program_owners(self) -> tuple[ProgramOwner, ...]:
         """The `[[program.owner]]` entries, each naming tracked files and a command of a tracked pyproject, once."""
         entries = _from_config(self.document, ConfigDocument.program)
-        return program_owners.require_resolvable(entries, self.modes, partial(_pyproject_contents, self.root))
+        return program_owners.require_resolvable(entries, self.modes, partial(layout.pyproject_contents, self.root))
 
     @cached_property
     def catalogs(self) -> catalog_rules.Catalogs | None | CannotJudge:
@@ -689,7 +669,7 @@ def _judge_workflows(inputs: RunInputs) -> AreaVerdict:
 
 def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | CannotJudge]:
     """The rules over the pyprojects' pytest tables, which are read once; each refuses with the reason they cannot be read."""
-    pyprojects = _attempt(lambda: _pyproject_contents(inputs.root, _required(inputs.modes)))
+    pyprojects = _attempt(lambda: layout.pyproject_contents(inputs.root, _required(inputs.modes)))
     checks = {
         Rule.PYTEST_RANDOM: pytest_random.check_pytest_random,
         Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations,
@@ -709,7 +689,7 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     )
     fleet_source = _attempt(lambda: fleet_sources.check_fleet_sources(inputs.root, inputs.tracked))
     vitest_random_result = _attempt(
-        lambda: vitest_random.check_vitest_random(inputs.root, inputs.tracked, _package_json_contents(inputs.root, _required(inputs.modes)))
+        lambda: vitest_random.check_vitest_random(inputs.root, inputs.tracked, layout.package_json_contents(inputs.root, _required(inputs.modes)))
     )
     node_test_random_result = _attempt(lambda: node_test_random.check_node_test_random(inputs.root, inputs.tracked))
     rules = {
@@ -737,7 +717,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         ),
         Rule.DEAD_CODE: _attempt(
             lambda: dead_code.check_dead_code(
-                _required(inputs.modes), _required(inputs.python_sources), _pyproject_contents(inputs.root, _required(inputs.modes)),
+                _required(inputs.modes), _required(inputs.python_sources), layout.pyproject_contents(inputs.root, _required(inputs.modes)),
                 _from_config(inputs.document, ConfigDocument.dead),
             )
         ),

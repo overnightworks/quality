@@ -34,6 +34,7 @@ from quality import (
     config_entries,
     fleet_ci_time,
     fleet_clones,
+    fleet_libraries,
     fleet_suites,
     gate_calls,
     layout,
@@ -171,6 +172,7 @@ class Measured:
     workflows: gate_calls.Workflows
     declared: Declared
     verdict: branch_rules.Requirement
+    libraries: fleet_libraries.Reading
 
 
 @dataclass(frozen=True)
@@ -362,18 +364,20 @@ def measure_repository(name: str, time_left: float, verdict: branch_rules.Requir
             return Unjudged(name, "holds no commit")
         try:
             tracked = checkout.tracked_files(clone)
+            modes = checkout.index_modes(clone)
             sources = ratchet.read_sources(clone, tracked)
         except report.CannotJudge as error:
             return Unjudged(name, f"cannot measure ({str(error).replace(str(clone), name)})")
         workflows = gate_calls.read_workflows(clone, tracked)
         declared = read_declared(clone, tracked)
+        libraries = fleet_libraries.read_repository(clone, modes, sources)
     tree = ratchet.measure(sources)
     units = clones.units_of(sources, name)
     pairs = clones.summarise_pairs(clones.file_pairs(units).pairs)
     counted = suites.count_suites(tracked, sources)
     commit = head[:gate_calls.SHORT_COMMIT]
     languages, areas = ratchet.language_lines(tree), ratchet.summarise(tree)
-    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict)
+    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict, libraries)
 
 
 def read_declared(clone: Path, tracked: list[str]) -> Declared:
@@ -436,9 +440,13 @@ def render(
     ci_table = table_lines(fleet_ci_time.COLUMNS, (fleet_ci_time.table_cells(name, ci_time) for name in ci_time.rows))
     between_table = table_lines(fleet_clones.COLUMNS, (pair.cells for pair in between))
     suites_table = table_lines(fleet_suites.COLUMNS, (suites_cells(row) for row in rows))
+    readings = {row.name: row.libraries for row in rows if isinstance(row, Measured)}
+    library_rows = fleet_libraries.rows(readings)
+    library_heading = fleet_libraries.heading(library_rows, len(readings), len(rows))
+    library_table = table_lines(fleet_libraries.COLUMNS, (row.cells for row in library_rows))
     return (
         heading, "", *table, "", matrix_heading, "", every_release, "", *matrix, "", ci_heading, "", *ci_table, "",
-        fleet_clones.heading(between), "", *between_table, "", fleet_suites.HEADING, "", *suites_table,
+        fleet_clones.heading(between), "", *between_table, "", library_heading, "", *library_table, "", fleet_suites.HEADING, "", *suites_table,
     )
 
 

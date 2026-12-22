@@ -488,7 +488,7 @@ Ruled by the operator:
 - stdout carries rows and the verdict (STREAM-1). stderr carries the live line and `error:`/`next:`
   (STREAM-2). So `quality check | less` shows every finding and an error stays visible.
 - `report`: rows (FLEET-33) and verdict (FLEET-45) on stderr; the tables are an artifact on stdout, so
-  `quality report > fleet.md` writes only the five tables (FLEET-40).
+  `quality report > fleet.md` writes only the six tables (FLEET-40).
 
 - STREAM-1: Rows and the verdict go to stdout;
 - STREAM-2: the live line and `error:`/`next:` go to stderr.
