@@ -4,6 +4,8 @@ from outside every scope around the load."""
 import ast
 from collections.abc import Iterable, Iterator, Sequence
 
+from quality import python_aliases
+
 type Frame = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef | ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp
 
 _DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
@@ -28,7 +30,7 @@ def bound_names(node: ast.AST) -> Iterator[str]:
     if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
         yield node.id
     elif isinstance(node, ast.alias):
-        yield (node.asname or node.name).partition(".")[0]
+        yield python_aliases.local_name(node.name, node.asname)
     elif isinstance(node, ast.MatchMapping) and node.rest is not None:
         yield node.rest
     elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name is not None:

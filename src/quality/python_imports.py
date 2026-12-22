@@ -4,7 +4,7 @@ import ast
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
-from quality import ratchet
+from quality import python_aliases, ratchet
 from quality.report import Unparsable
 
 
@@ -112,11 +112,11 @@ def bindings(statements: Sequence[Statement], package: list[str] | None) -> dict
 def _import_bound(statement: Import) -> Iterator[tuple[str, str, str]]:
     """Each name of an import with the local name it binds and what that stands for: the name when aliased, else its top package."""
     for name, alias in zip(statement.names, statement.aliases, strict=True):
-        top = name.partition(".")[0]
-        yield alias or top, name, name if alias else top
+        local = python_aliases.local_name(name, alias)
+        yield local, name, name if alias else local
 
 
 def _from_bound(statement: FromImport, module: str) -> Iterator[tuple[str, str, int]]:
     for name, alias, line in zip(statement.names, statement.aliases, statement.name_lines, strict=True):
         if name != STAR:
-            yield alias or name, f"{module}.{name}" if module else name, line
+            yield python_aliases.local_name(name, alias), f"{module}.{name}" if module else name, line

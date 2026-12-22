@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 from functools import cached_property
 
-from quality import layout, naming, python_imports, python_scopes
+from quality import layout, naming, python_aliases, python_imports, python_scopes
 
 SELF_NAMES = ("self", "cls")
 ALL_NAME = "__all__"
@@ -213,7 +213,7 @@ def _definitions(node: ast.AST, scope: _Scope, module: _Module) -> Iterator[Site
         yield Site(_Group.FUNCTION, node.name, first_line(node), node, scope, module, member)
     elif isinstance(node, ast.Import | ast.ImportFrom):
         for alias in node.names:
-            yield Site(_Group.IMPORT, (alias.asname or alias.name).partition(".")[0], node.lineno, node, scope, module, member)
+            yield Site(_Group.IMPORT, python_aliases.local_name(alias.name, alias.asname), node.lineno, node, scope, module, member)
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         yield Site(_Group.VARIABLE, node.id, node.lineno, node, scope, module, member)
     elif isinstance(node, ast.arg):
