@@ -229,7 +229,7 @@ It applies these rules:
   - CEILING-2: A `quality/baseline.toml` that is not UTF-8 is malformed like invalid
     TOML and says to restore it from git or repair it by hand.
   - CEILING-3: A table this quality does not know (`has an unknown table [future]; quality <version> knows ccn, …`) is not
-    told that: a newer quality may have written it, so the head is told to run its gate's pinned release.
+    told that: a newer quality may have written it, so the head is told to raise the pin or repair it.
   - CEILING-4: With `quality/baseline.toml`, the tree on disk must hold the baseline: a new violation, an entry that grew and an
     entry above its measured value are findings, each a row under the [debt row](output.md#area-rows): `new debt`,
   - CEILING-5: `grew`
@@ -1478,7 +1478,7 @@ It applies these rules:
   fact.
 
   - BASELINE-25: Only the head's malformed baseline adds `restore quality/baseline.toml from git, or repair it by hand`
-    (an unknown table adds `run the quality release your gate pins` instead): a pull request cannot rewrite its base.
+    (an unknown table adds CEILING-3's step instead): a pull request cannot rewrite its base.
   - BASELINE-26 (retired).
   - BASELINE-27: Without a pull request the verdict has no base,
   - BASELINE-28: so the base is never read and only `check` holds the tree.
