@@ -106,6 +106,11 @@ class Site:
     owner: ast.ClassDef | None = None
     function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | None = None
 
+    @property
+    def owned_name(self) -> str:
+        """`Class.member` for a member of `owner`, else `name`."""
+        return self.name if self.owner is None else f"{self.owner.name}.{self.name}"
+
 
 @dataclass(frozen=True)
 class _Module:
@@ -291,7 +296,7 @@ class Reach:
         site = self._site(path, kind, name, line)
         if site is None or [reaches for reaches in CASES.values() if reaches(site, self)] != [_library_name]:
             return None
-        return site.name if site.owner is None else f"{site.owner.name}.{site.name}"
+        return site.owned_name
 
     def allowable(self, path: str, kind: DeadKind, name: str, line: int) -> Allowable | None:
         """How an allowance names the definition vulture reports, None for a parameter, a local, a top-level class (an entry
@@ -300,12 +305,12 @@ class Reach:
         if site is None or site.function is not None:
             return None
         if site.owner is None:
-            return Allowable(site.name, frozenset()) if site.scope.level is _Level.MODULE and site.group is not _Group.CLASS else None
+            return Allowable(site.owned_name, frozenset()) if site.scope.level is _Level.MODULE and site.group is not _Group.CLASS else None
         if not self._is_top_level(site.owner):
             return None
         fields = site.group in (_Group.VARIABLE, _Group.ATTRIBUTE)
         classes = frozenset((self._holders[member].path, member.name) for member in self._lineage(site.owner) if self._is_top_level(member))
-        return Allowable(f"{site.owner.name}.{site.name}", classes if fields else frozenset())
+        return Allowable(site.owned_name, classes if fields else frozenset())
 
     def in_library(self, module: _Module) -> bool:
         return module.name is not None and any(within(module.name, library) for library in self._libraries)
