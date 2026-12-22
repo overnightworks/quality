@@ -1,7 +1,0 @@
-claim_id = "026d290b851640258545e9615125475d"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "5879b6bd228254d5906cfd46ec5555c0fd406a6e"
-branch = "claude/issue-1395-adapter-import-ignored-edges"
-scope = ["docs/rules.md", "src/quality/adapter_imports.py", "tests/test_adapter_imports.py"]
-opened_commit = "c197fcbb65a16f4c39ce5f956979af025f1da0e5"
