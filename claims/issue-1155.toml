@@ -1,0 +1,7 @@
+claim_id = "d3190b0584844b0f841d56a519f46a38"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "d91906442d972eea5f0ab8fb2513b488c7e64371"
+branch = "claude/issue-1155-door-audit"
+scope = [".aco/board.toml", "docs/ARCHITECTURE.md", "docs/runbooks/door-audit.md"]
+opened_commit = "9afe69cd6eb45afe630939f2bc84dcc21e16ebfe"
