@@ -130,12 +130,21 @@ OVERLOADS = (
     "@overload\ndef parse(value: str) -> str: ...\n\n\ndef parse(value):\n    return value\n"
 )
 FACADE = 'from lib.api import parse\n\n__all__ = ["parse"]\n'
+FALLBACK = 'try:\n    from fast import parse\nexcept ImportError:\n    def parse(value):\n        return value\n\n__all__ = ["parse"]\n'
 
 
-def test_definitions_of_one_name_in_a_file_are_one_row_and_a_listed_import_its_own(tmp_path):
-    """FLEET-166: overloads are one row at the first line, and a listed import is its own row."""
-    rows = table(tmp_path, {"o/lib": library(OVERLOADS, **{"src/lib/facade.py": FACADE})})
-    assert [row[3:5] for row in rows] == [("parse", f"{API}:4"), ("parse", "src/lib/facade.py:1")]
+@pytest.mark.parametrize(
+    ("files", "places"),
+    [
+        (library(OVERLOADS, **{"src/lib/facade.py": FACADE}), [f"{API}:4", "src/lib/facade.py:1"]),
+        (library(FALLBACK), [f"{API}:2", f"{API}:4"]),
+    ],
+    ids=["an import in another file", "an import beside the definition"],
+)
+def test_definitions_of_one_name_in_a_file_are_one_row_and_a_listed_import_its_own(tmp_path, files, places):
+    """FLEET-166: overloads are one row at the first line, and a listed import is its own row, in the same file too."""
+    rows = table(tmp_path, {"o/lib": files})
+    assert [row[3:5] for row in rows] == [("parse", place) for place in places]
 
 
 def test_a_class_member_is_named_with_its_class(tmp_path):
