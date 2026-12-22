@@ -630,7 +630,8 @@ Who acts on the library table:
 - A test kit is a module or package of a declared library that its repository sets apart for other repositories' tests
   and that no production module outside the repository's test kits imports. A module joins only by a pull request of its
   repository that names it one.
-- A test kit's row needs action only when `Tests` is `none`. Any other row needs action as it stands.
+- A test kit's row needs action only when `Tests` is `none`. A row whose `Name` is `none` needs action only when
+  `Imported by` is `0`. Any other row needs action as it stands.
 - The library repository's head triages each row that needs action, as quality#1203 line 1 rules. The name is deleted,
   stops being exported, or stays with its consumer named: a file of another fleet repository the match missed, or an open
   item that names the name as its caller.
