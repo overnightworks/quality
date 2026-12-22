@@ -99,9 +99,8 @@ def test_every_gate_job_installs_quality_through_the_install_action_of_the_commi
     steps = workflow(name)["jobs"][job]["steps"]
     calls = [candidate for candidate in steps if candidate.get("uses") == LOCAL_CALL]
     assert len(calls) == 1
-    source = calls[0]["with"]["from"]
-    assert "'checkout'" in source
-    assert "'release'" in source
+    chosen = f"github.repository == '{checkout.GATE_REPOSITORY}' && 'checkout' || 'release'"
+    assert calls[0]["with"]["from"] == "${{ " + chosen + " }}"
     assert not [candidate for candidate in steps if candidate.get("with", {}).get("repository") == checkout.GATE_REPOSITORY]
     assert "--project" not in str(steps)
 
