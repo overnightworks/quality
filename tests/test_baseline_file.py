@@ -8,6 +8,7 @@ import pytest
 from quality import __version__
 from quality.baseline_file import (
     BASELINE_HEADER,
+    BASELINE_PATH,
     JobKey,
     SizeError,
     TwinKey,
@@ -16,6 +17,7 @@ from quality.baseline_file import (
     render_baseline,
 )
 from quality.report import TwinKind
+from quality.rules import Area
 from tests.support.baselines import CONFLICT_MARKERS, ceiling
 
 SPELLINGS = [
@@ -267,3 +269,7 @@ def test_a_held_twin_table_renders_and_an_absent_one_does_not_and_the_rendering_
     """TWIN-10: an empty held table renders as its header alone, and a file that renders reads back to the same text."""
     rendered = render_baseline(load_baseline(text))
     assert (rendered.removeprefix(BASELINE_HEADER).strip(), render_baseline(load_baseline(rendered))) == (text.strip(), rendered)
+
+
+def test_the_debt_help_line_explains_the_ceiling_file():
+    assert f"debt ceiling ({BASELINE_PATH})" in Area.DEBT.help_line
