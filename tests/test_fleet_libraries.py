@@ -159,10 +159,10 @@ def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_pat
 
 
 def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tmp_path):
-    """FLEET-170: cannot judge, then `none`, then the rest, whatever the repositories' names."""
+    """FLEET-170: cannot judge, then `none`, then the rest; in a group the repository orders before the library."""
     repositories = {
         "o/a": library(),
-        "o/b": library(""),
+        "o/b": {"quality/config.toml": declaring("aaa"), "pyproject.toml": "", "src/aaa/__init__.py": ""},
         "o/c": library("def lonely():\n    return 1\n"),
         "o/d": {"quality/config.toml": declaring("gone")},
         "o/web": {"tests/test_web.py": "from lib.api import used\n\nused()\n"},
