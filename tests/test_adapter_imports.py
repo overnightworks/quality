@@ -13,6 +13,7 @@ from tests.support.architecture import (
     adapter_findings,
     adapter_refusal,
     adapter_split,
+    contracts_toml,
     imports_findings,
     pytest_markers,
     shop_with_adapters,
@@ -881,3 +882,123 @@ ROOT_CONFTEST = "conftest.py"
 def test_a_module_is_in_the_scope_of_the_conftests_in_its_directory_and_each_ancestor_up_to_the_root(red, conftest, expected):
     """ADAPTERIMPORT-40: the conftests that apply to a test module are those above it, wherever they lie."""
     assert red({CORE_TEST: STORE_TEST, conftest: ADAPTER_STORE}) == expected
+
+
+ADMITTED_EDGE = "shop.core.** -> shop.adapters.db"
+ADMITTING = adapter_contract(ignore_imports=[ADMITTED_EDGE])
+ADMITTED_CORE = {"src/shop/core/config.py": ADAPTER_IMPORT}
+SUBJECT_IMPORT = "import shop.core.config\n"
+QUERIES = {"src/shop/adapters/queries.py": ""}
+
+
+@pytest.mark.parametrize(
+    ("contract", "content", "expected"),
+    [
+        pytest.param(ADMITTING, SUBJECT_IMPORT, [], id="a subject reaching an adapter only by the ignored edge is clean"),
+        pytest.param(adapter_contract(), SUBJECT_IMPORT, [f"{CORE_TEST}:1"], id="the same edge without the ignore line is red"),
+        pytest.param(ADMITTING, "import shop.main\n", [f"{CORE_TEST}:1"], id="an edge to the adapter from another module stays red"),
+        pytest.param(adapter_contract(ignore_imports=["shop.** -> shop.adapters.db"]), SUBJECT_IMPORT, [], id="a ** line matches any number of segments"),
+        pytest.param(adapter_contract(ignore_imports=["shop.* -> shop.adapters.db"]), SUBJECT_IMPORT, [f"{CORE_TEST}:1"], id="a * line does not match two segments"),
+        pytest.param(adapter_contract(ignore_imports=["shop.* -> shop.adapters.db"]), "import shop.main\n", [], id="a * line matches one segment"),
+    ],
+)
+def test_an_ignored_edge_carries_no_reach(red, contract, content, expected):
+    """ADAPTERIMPORT-60: the reach leaves out an edge a line of the contract's ignore_imports matches."""
+    assert red({CORE_TEST: content}, contract, ADMITTED_CORE) == expected
+
+
+def test_a_second_edge_to_an_adapter_beside_the_ignored_one_stays_red(red):
+    """ADAPTERIMPORT-60: only the ignored edge is left out."""
+    core = {"src/shop/core/config.py": ADAPTER_IMPORT + "import shop.adapters.queries\n"}
+    assert red({CORE_TEST: SUBJECT_IMPORT}, ADMITTING, {**core, **QUERIES}) == [f"{CORE_TEST}:1"]
+
+
+def test_an_ignore_line_of_another_contract_changes_nothing(build_repo):
+    """ADAPTERIMPORT-60: only the lines of the contract with the id are read."""
+    contracts = {"guard": adapter_contract(), "other": adapter_split(ignore_imports=[ADMITTED_EDGE])}
+    files = {**shop_with_adapters({CORE_TEST: SUBJECT_IMPORT}), **ADMITTED_CORE, "pyproject.toml": contracts_toml(contracts)}
+    assert [finding.location for finding in adapter_findings(build_repo(files))] == [f"{CORE_TEST}:1"]
+
+
+@pytest.mark.parametrize(
+    ("line", "content", "expected"),
+    [
+        pytest.param(ADMITTED_EDGE, ADAPTER_IMPORT, [], id="the admitted module is clean"),
+        pytest.param(ADMITTED_EDGE, "from shop.adapters import db\n", [], id="a from-import of the admitted module is clean"),
+        pytest.param(ADMITTED_EDGE, "from shop.adapters.db import connect\n", [], id="a name of the admitted module is clean"),
+        pytest.param(ADMITTED_EDGE, "from shop.adapters import db, queries\n", [f"{CORE_TEST}:1"], id="an unadmitted module beside it stays red"),
+        pytest.param(ADMITTED_EDGE, "import shop.adapters.queries\n", [f"{CORE_TEST}:1"], id="another module stays red"),
+        pytest.param(ADMITTED_EDGE, "import shop.adapters\n", [f"{CORE_TEST}:1"], id="the package above the admitted module stays red"),
+        pytest.param("shop.core.config -> shop.adapters.*", "from shop.adapters import db, queries\n", [], id="a * on the imported side"),
+        pytest.param("shop.core.other -> shop.adapters.db", ADAPTER_IMPORT, [f"{CORE_TEST}:1"], id="an importer that does not match the subject stays red"),
+    ],
+)
+def test_a_core_test_imports_cleanly_what_a_line_admits_to_its_subject(red, line, content, expected):
+    """ADAPTERIMPORT-61, ADAPTERIMPORT-62: the line's importer matches the subject, its imported side the module, though the subject imports nothing."""
+    assert red({CORE_TEST: content}, adapter_contract(ignore_imports=[line]), QUERIES) == expected
+
+
+@pytest.mark.parametrize(
+    ("package", "admitted", "content"),
+    [
+        pytest.param("src/shop/ports/__init__.py", "shop.ports.store", "from shop.ports import store\n", id="a parent of the admitted module"),
+        pytest.param("src/shop/__init__.py", "shop.main", "from shop import main\n", id="a package above the adapters"),
+    ],
+)
+def test_a_from_import_stays_red_where_its_package_reaches_an_adapter_by_its_own_edge(red, package, admitted, content):
+    """ADAPTERIMPORT-12, ADAPTERIMPORT-62: a line admits the module it names, never what the package imported from imports."""
+    files = {"src/shop/ports/__init__.py": "", "src/shop/ports/store.py": "", package: "import shop.adapters.db\n"}
+    contract = adapter_contract(ignore_imports=[f"shop.core.config -> {admitted}"])
+    assert red({CORE_TEST: content}, contract, files) == [f"{CORE_TEST}:1"]
+
+
+def test_a_test_with_no_subject_is_admitted_nothing(red):
+    """ADAPTERIMPORT-61: without a subject no importer pattern matches."""
+    declared = {CONFIG: declaring("test-layout", "tests/core/test_other.py")}
+    assert red({"tests/core/test_other.py": ADAPTER_IMPORT}, adapter_contract(ignore_imports=["shop.** -> shop.adapters.db"]), declared) == ["tests/core/test_other.py:1"]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({CORE_TEST: "import tests.support.stores\n", SUPPORT: ADAPTER_IMPORT}, id="through a support module"),
+        pytest.param({CORE_TEST: STORE_TEST, CONFTEST: ADAPTER_STORE}, id="through a conftest fixture"),
+    ],
+)
+def test_only_the_test_modules_own_import_is_admitted(red, files):
+    """ADAPTERIMPORT-61: the admission covers the test module's own statements, not what carries an import to it."""
+    assert red(files, ADMITTING) == [f"{CORE_TEST}:1"]
+
+
+MEMBER_CONTRACT = adapter_contract(forbidden=("agents",), ignore_imports=["shop.core.** -> agents.member"])
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        pytest.param("from agents.member import Standing\n", [], id="a name of the admitted external submodule"),
+        pytest.param("from agents import member\n", [], id="a from-import of it"),
+        pytest.param("import shop.core.config\n", [], id="its subject, which imports it"),
+        pytest.param("from agents import turn\n", [f"{CORE_TEST}:1"], id="another submodule of the package"),
+        pytest.param("import agents\n", [f"{CORE_TEST}:1"], id="the package"),
+    ],
+)
+def test_an_admitted_external_submodule_is_held_as_the_contract_holds_it(red, content, expected):
+    """ADAPTERIMPORT-60, ADAPTERIMPORT-61, ADAPTERIMPORT-62: a forbidden external package keeps the submodule an ignore line names."""
+    core = {"src/shop/core/config.py": "import agents.member\n"}
+    assert red({CORE_TEST: content}, MEMBER_CONTRACT, core, include_external_packages=True) == expected
+
+
+def test_an_ignored_edge_is_left_out_for_all_three_judgements(build_repo):
+    """ADAPTERIMPORT-60, ADAPTERIMPORT-63, ADAPTERIMPORT-32, INTEGRATION-3: a module whose sole edge to an adapter is ignored reaches none,
+    so it is unlisted and its non-core test is not adapter-bound."""
+    contract = adapter_contract(ignore_imports=["shop.main -> shop.adapters.db"])
+    repo = build_repo(shop_with_adapters({"tests/test_main.py": "import shop.main\n"}, contract))
+    assert unlisted_files(repo) == ["src/shop/main.py"]
+    assert imports_findings(repo, Rule.INTEGRATION_MARKER) == []
+
+
+def test_a_non_core_tests_own_import_of_an_admitted_adapter_is_still_adapter_bound(build_repo):
+    """ADAPTERIMPORT-61: the admission is a core test's."""
+    repo = build_repo(shop_with_adapters({"tests/test_main.py": ADAPTER_IMPORT}, adapter_contract(ignore_imports=["shop.** -> shop.adapters.db"])))
+    assert [finding.location for finding in imports_findings(repo, Rule.INTEGRATION_MARKER)] == ["tests/test_main.py:1"]
