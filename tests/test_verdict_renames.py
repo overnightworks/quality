@@ -311,7 +311,8 @@ def test_a_rename_map_git_cannot_list_cannot_be_judged(capsys, pull_request, fak
     moved_in_head(pull_request, OLD_ENTRY, OLD_ENTRY.replace("old", "new"))
     fake_git('case "$*" in *" diff "*) echo boom >&2; exit 1;; esac')
     code, output = verdict_of(pull_request[0], capsys)
-    assert (code, "error: cannot list the files renamed between" in output, "Traceback" in output) == (2, True, False)
+    assert (code, "error: cannot list the files renamed between" in output, "boom" in output, "Traceback" in output) == (
+        2, True, False, False)
 
 
 MOVE = [("src/old.py", "src/new.py")]
