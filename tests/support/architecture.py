@@ -81,6 +81,11 @@ def skat_files(core: str = "", *, web: str = "", helper: str = "") -> dict[str, 
     }
 
 
+def skat_configs(contracts: dict[str, dict], **session) -> dict[str, str]:
+    """The config of the `skat` repository, which holds `contracts`, with `skat` the one root package and agents external."""
+    return {"pyproject.toml": contracts_toml(contracts, ("skat",), include_external_packages=True, **session)}
+
+
 def judged_in(
     root: Path, files: dict[str, str], contracts: dict[str, dict], untracked: tuple[str, ...] = (), tracked_absent: tuple[str, ...] = (), **session
 ) -> RuleResult:
@@ -89,8 +94,8 @@ def judged_in(
     for name, content in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(content, encoding="utf-8")
-    configs = {"pyproject.toml": contracts_toml(contracts, ("skat",), include_external_packages=True, **session)}
-    read = architecture.read_contracts(root, [*(name for name in files if name not in untracked), *tracked_absent], configs)
+    tracked = [*(name for name in files if name not in untracked), *tracked_absent]
+    read = architecture.read_contracts(root, tracked, skat_configs(contracts, **session))
     assert read is not None
     return architecture.check_contracts(read)
 
