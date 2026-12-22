@@ -2,13 +2,12 @@
 
 import io
 import json
-import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
 
-from quality import checkout, fleet, fleet_twins, fleet_twins_index, fleet_twins_shapes, gh, output, process
+from quality import checkout, fleet, fleet_twins, fleet_twins_index, fleet_twins_shapes, gh, output
 from quality.fleet_twins import CachedBlob, LocalClone, SearchTarget, TwinsPorts
 from quality.fleet_twins_format import TwinsKind
 from quality.report import CannotJudge, Command
@@ -386,11 +385,10 @@ def test_an_organization_with_a_next_page_refuses(tmp_path, subcommand, with_nex
 
 @pytest.mark.parametrize(
     "record",
-    [pytest.param(b"100644 blob\ta.py", id="too few fields"), pytest.param(b"100644 blob " + b"a" * 40, id="no path")],
+    [pytest.param(r"100644 blob\ta.py", id="too few fields"), pytest.param("100644 blob " + "a" * 40, id="no path")],
 )
-def test_a_malformed_ls_tree_record_refuses_the_listing(tmp_path, monkeypatch, record):
-    listing = subprocess.CompletedProcess([], 0, stdout=record + b"\0", stderr="")
-    monkeypatch.setattr(process, "run", lambda *_args, **_kwargs: listing)
+def test_a_malformed_ls_tree_record_refuses_the_listing(tmp_path, fake_git, record):
+    fake_git(rf"""case " $* " in *" ls-tree "*) printf '{record}\0'; exit 0;; esac""")
     with pytest.raises(CannotJudge) as refused:
         fleet_twins.ls_tree_blobs(tmp_path / "beta", "1" * 40)
     assert refused.value.reason.fact == "cannot list tracked files of beta at 1111111"
