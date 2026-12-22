@@ -524,7 +524,7 @@ It applies these rules:
   - ADAPTERIMPORT-61: A core test's own import of a module is clean where a line's imported side matches that module and
     its importer side matches the test's subject; a test with no subject, and support modules and fixtures, get none.
   - ADAPTERIMPORT-62: A from-import names admitted modules as import-linter holds them, so `from M import a` leaves `M`
-    clean where every name it imports is admitted.
+    clean where every name it imports is admitted and `M` itself reaches no forbidden module by an edge no line ignores.
   - ADAPTERIMPORT-63: For `adapter-import`, `integration-marker` and ADAPTERIMPORT-32 an ignored edge is no reach, so a module
     whose only way to an adapter is ignored is unlisted unless core, and its non-core test is not adapter-bound.
 

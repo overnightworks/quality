@@ -937,6 +937,20 @@ def test_a_core_test_imports_cleanly_what_a_line_admits_to_its_subject(red, line
     assert red({CORE_TEST: content}, adapter_contract(ignore_imports=[line]), QUERIES) == expected
 
 
+@pytest.mark.parametrize(
+    ("package", "admitted", "content"),
+    [
+        pytest.param("src/shop/ports/__init__.py", "shop.ports.store", "from shop.ports import store\n", id="a parent of the admitted module"),
+        pytest.param("src/shop/__init__.py", "shop.main", "from shop import main\n", id="a package above the adapters"),
+    ],
+)
+def test_a_from_import_stays_red_where_its_package_reaches_an_adapter_by_its_own_edge(red, package, admitted, content):
+    """ADAPTERIMPORT-12, ADAPTERIMPORT-62: a line admits the module it names, never what the package imported from imports."""
+    files = {"src/shop/ports/__init__.py": "", "src/shop/ports/store.py": "", package: "import shop.adapters.db\n"}
+    contract = adapter_contract(ignore_imports=[f"shop.core.config -> {admitted}"])
+    assert red({CORE_TEST: content}, contract, files) == [f"{CORE_TEST}:1"]
+
+
 def test_a_test_with_no_subject_is_admitted_nothing(red):
     """ADAPTERIMPORT-61: without a subject no importer pattern matches."""
     declared = {CONFIG: declaring("test-layout", "tests/core/test_other.py")}

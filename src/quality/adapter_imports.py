@@ -190,10 +190,10 @@ class _Judgement:
     def _admitted(self, statement: layout.ModuleImport, subject: str) -> set[str]:
         """The names of a statement that import a module an ignore line admits to `subject`. A name stands for the
         longest module of the graph it names, as the contract's check holds it, and the module of a from-import is
-        admitted too where every name imported from it is."""
+        admitted too where every name imported from it is and it reaches no adapter of its own."""
         admitted = {name for name in statement.names if self._admits_module_of(name, subject)}
         imported = [name for name in statement.names if name != statement.module]
-        if imported and admitted.issuperset(imported):
+        if imported and admitted.issuperset(imported) and statement.module not in self.reach:
             admitted.add(statement.module)
         return admitted
 
