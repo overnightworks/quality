@@ -1,7 +1,0 @@
-claim_id = "a064ca22405d4afabbd2e0f527cf1788"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "c700b041d8fef1b40d7937a05053732d4b9d020d"
-branch = "claude/issue-1280-cite-test-each-titles"
-scope = ["docs/rules.md", "src/quality/spec_citations.py", "tests/test_spec_citations.py"]
-opened_commit = "1a56579f4cd4d1bd606d4ce17781a4d54b3b0ffa"
