@@ -916,9 +916,8 @@ known residual risk.
   each of these git commands runs in its own process group, which is killed with it at that limit
 - MERGE-100: or when
   the command is interrupted. git's own output is never printed:
-- MERGE-101: a fetch, file listing or rename list
-  that fails, or a rename list that came with a warning, could not be checked, and its `✗ loosenings` row says so in
-  the door's words (exit `2`),
+- MERGE-101: a fetch, file listing or rename list that fails, or under LOOSE-24 a rename list that came with a
+  warning, could not be checked, and its `✗ loosenings` row says so in the door's words (exit `2`),
 - MERGE-102: never an empty file or rename list.
 - MERGE-104: **The head holds the base's tip** (exit `1`, nothing changed, no log comment): after the head row and before the
   checks
