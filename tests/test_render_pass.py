@@ -58,7 +58,7 @@ def missing(fact: str, fix: str) -> list:
 
 
 def test_a_covered_repository_with_two_catalogs_and_no_declaration_is_missing(build_repo, capsys):
-    """RENDER-1, RENDER-3: no [languages] render_pass is a missing row at the config, and the run is red."""
+    """RENDER-1, RENDER-3, RENDER-4: no [languages] render_pass is a missing row at the config, and the run is red."""
     repo = build_repo(covered(config=GATE))
     assert rows(repo) == missing("2 catalogs and no render pass declared", SETTING_FIX)
     assert check_output(capsys, repo)[0] == 1
@@ -143,7 +143,7 @@ def test_a_repository_with_fewer_than_two_catalogs_in_the_directory_is_not_judge
 
 
 def test_a_declared_directory_holds_the_catalogs(build_repo):
-    """RENDER-2: `[tool.design-catalogs] catalogs` replaces the default, normalised."""
+    """RENDER-4: `[tool.design-catalogs] catalogs` replaces the default, normalised."""
     table = '[tool.design-catalogs]\ncatalogs = "./app/words/../catalogs/"\n'
     repo = build_repo(
         {"pyproject.toml": pyproject(table=table), **catalogs("app/catalogs"), WORKFLOW: workflow("render: Render pages"), CONFIG: GATE}
