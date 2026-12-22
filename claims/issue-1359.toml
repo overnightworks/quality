@@ -1,0 +1,8 @@
+claim_id = "2ec50891b5e0441782cb49b57adf4b40"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "3afbce2d00e4f40527cead2ead38a3f939e9e5c7"
+branch = "claude/issue-1359-library-names-nobody-uses"
+scope = ["docs/ARCHITECTURE.md", "docs/commands.md", "docs/output.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/cli_help.py", "src/quality/dead_code.py", "src/quality/dead_reach.py", "src/quality/fleet.py", "src/quality/fleet_libraries.py", "src/quality/layout.py", "tests/test_cli_help.py", "tests/test_fleet_libraries.py", "tests/test_fleet_report.py"]
+opened_commit = "f91a586d415a5f7120cb3b5c2958dbf47826006b"
+whole_reason = "The shared reader of declared names, the fleet-wide uses and their table are one report section; none has a caller without the others."
