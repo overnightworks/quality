@@ -19,6 +19,8 @@ from tests.support.door import CHECK_WORD, MODULE_DOOR, door_environment
 from tests.support.python_lint import OWNER, PRINT
 from tests.support.terminal import SGR, Terminal, read_pseudo_terminal, run_on, screen, without_sgr
 
+pytestmark = pytest.mark.integration
+
 
 class Event(StrEnum):
     CLEAN = "clean"
@@ -423,7 +425,6 @@ def test_the_window_read_at_the_start_holds_for_every_row_after_a_resize(window)
     ]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "columns", "cuts", "code"),
     [
@@ -455,7 +456,6 @@ def test_a_run_cuts_exactly_the_descriptive_facts(build_repo, window, files, col
     assert screen(err.read()) == (refusal_pair(repo) if code == 2 else "")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("out_columns", "err_columns", "environment"),
     [(None, 30, {}), (30, 30, {"NO_COLOR": "1"}), (30, 30, {"TERM": "dumb"})],
@@ -474,7 +474,6 @@ def test_a_door_that_may_not_shorten_prints_the_whole_fact(build_repo, window, o
     assert ("…" in printed, screen(err.read()), code) == (False, "", 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("extra_environment", [{}, {"COLUMNS": "30"}], ids=["no COLUMNS", "COLUMNS exported"])
 def test_the_real_door_shortens_to_its_pseudo_terminals_window(build_repo, extra_environment):
     """LENGTH-2, LENGTH-11, LENGTH-13: the real door cuts to its pseudo-terminal's window, whatever COLUMNS says."""

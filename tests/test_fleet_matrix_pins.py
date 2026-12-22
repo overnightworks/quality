@@ -28,6 +28,8 @@ from tests.support.fleet import (
 )
 from tests.support.git_repositories import GIT_IDENTITY
 
+pytestmark = pytest.mark.integration
+
 
 def gate_call(ref: str | None) -> Call:
     """One job of `ci.yml` calling the gate at `ref`, or the repository's own file, its line naming no release."""
@@ -41,7 +43,6 @@ def test_the_repositorys_own_workflow_file_is_self_only_in_the_gates_repository(
     assert pin_cell(own, "no gate", False, RELEASES, {}) == "no gate"
 
 
-@pytest.mark.integration
 def test_a_pipe_in_a_label_is_escaped_and_the_row_keeps_its_columns(fleet_report, public, remotes):
     """FLEET-44, FLEET-95: a tracked file named `a|b.py` that cannot be read puts a `|` into a reason, which both tables
     show with the `|` escaped."""

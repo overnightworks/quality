@@ -13,6 +13,8 @@ from tests.support.verdict import (
     job,
 )
 
+pytestmark = pytest.mark.integration
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

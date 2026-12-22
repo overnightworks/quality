@@ -12,6 +12,8 @@ from tests.support.merge import (
     run,
 )
 
+pytestmark = pytest.mark.integration
+
 DRY_RUN = ["--dry-run"]
 OTHER_HEAD = "b" * 40
 SAME_START_HEAD = SHA[:7] + "c" * 33

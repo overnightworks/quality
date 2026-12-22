@@ -13,6 +13,8 @@ from tests.support.door import CHECK_WORD, DRY_RUN_WORDS, FIX_WORDS, MODULE_DOOR
 from tests.support.git_repositories import git
 from tests.support.terminal import Terminal, without_sgr
 
+pytestmark = pytest.mark.integration
+
 HEAD = "a" * 40
 HEAD_SHAPE = "--head reads a full commit sha, 40 hexadecimal digits in lower case"
 
@@ -412,7 +414,6 @@ def test_short_help_equals_long_help(capsys, words):
     assert (stopped.value.code, printed.out, printed.err) == (0, long, "")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("words", [["--help"], ["verdict", "--help"], ["sonar", "properties", "--help"]], ids=["--help", "verdict --help", "sonar properties --help"])
 def test_no_door_paints_its_help_where_python_would(tmp_path, words):
     """HELP-9: the help carries no escape sequence, whatever the colour variables say."""
@@ -421,7 +422,6 @@ def test_no_door_paints_its_help_where_python_would(tmp_path, words):
     assert (forced.stdout == refused.stdout, "\x1b" in forced.stdout, forced.returncode) == (True, False, 0)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("words", "columns"), [(["--help"], 40), (["verdict", "--help"], 200)], ids=["quality --help", "verdict --help"])
 def test_a_help_at_a_terminal_carries_no_escape_and_stands_whole(tmp_path, window, words, columns):
     """HELP-9, HELP-10: at a terminal the help carries no escape sequence and stands as it does in a pipe."""
@@ -435,7 +435,6 @@ def test_a_help_at_a_terminal_carries_no_escape_and_stands_whole(tmp_path, windo
         assert printed == run_door(words, tmp_path).stdout
 
 
-@pytest.mark.integration
 def test_a_reader_that_left_before_the_help_keeps_exit_0_and_stderr_empty(tmp_path):
     """HELP-8: a reader that left before the help keeps exit 0 and an empty stderr."""
     read_end, write_end = os.pipe()
@@ -447,7 +446,6 @@ def test_a_reader_that_left_before_the_help_keeps_exit_0_and_stderr_empty(tmp_pa
     assert (done.returncode, done.stderr) == (0, "")
 
 
-@pytest.mark.integration
 def test_a_closed_stdout_takes_no_help_and_exit_is_0(tmp_path):
     """HELP-8: a closed stdout takes no help, and the exit is 0 with an empty stderr."""
     done = subprocess.run(
@@ -627,7 +625,6 @@ def a_pin_without_its_release(build_repo, elsewhere: Path) -> Path:
     return build_repo(gate_workflow("5e" * 20, ""))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("arrange", "words"),
     [
@@ -646,7 +643,6 @@ def test_the_version_line_names_the_installed_version_and_what_the_gate_pins(bui
     assert (code, printed.out, printed.err) == (0, f"quality {quality.__version__} · {words}\n", "")
 
 
-@pytest.mark.integration
 def test_the_version_line_escapes_a_workflow_name(build_repo, monkeypatch, capsys):
     """HELP-5, HELP-6, MASK-7: an unreadable workflow's name stands escaped in the reason the pin is unknown."""
     monkeypatch.chdir(build_repo({f".github/workflows/ci{chr(0x202E)}.yml": "jobs: [\n"}))
@@ -668,7 +664,6 @@ def test_the_version_line_in_a_folder_that_was_removed_names_the_folder_git_cann
     assert (code, printed.out.startswith(prefix), printed.out.count("\n"), printed.err) == (0, True, 1, ""), printed.out
 
 
-@pytest.mark.integration
 def test_a_closed_stdout_takes_no_version_line_and_exit_is_0(tmp_path):
     """HELP-6: a closed stdout takes no version line, and the exit is 0 with an empty stderr."""
     done = subprocess.run(

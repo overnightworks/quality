@@ -15,6 +15,8 @@ from tests.support.door import CHECK_WORD, FIX_WORDS, check_door, door_in
 from tests.support.git_repositories import git, head_commit, make_repo, tag_release
 from tests.support.github_remote import with_github_remote
 
+pytestmark = pytest.mark.integration
+
 
 def bare_repository(build_repo, tmp_path):
     subprocess.run(["git", "init", "-q", "--bare", str(tmp_path / "bare.git")], check=True)
@@ -25,7 +27,6 @@ def git_directory(build_repo, tmp_path):
     return build_repo({}) / ".git"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "arrange",
     [
@@ -53,7 +54,6 @@ def test_a_working_directory_that_was_removed_is_cannot_judge_not_a_traceback(tm
     assert [(code, ". is not a readable git repository: the working directory cannot be read ([Errno 2]" in err, "Traceback" in err) for _, code, err in results] == [(2, True, False)] * 2, results
 
 
-@pytest.mark.integration
 def test_a_machine_without_git_is_cannot_judge_not_a_traceback(tmp_path, monkeypatch, capsys):
     """CLOSING-22, CLOSING-26: git missing from the PATH ends in exit 2 that names that git did not run, never a
     traceback."""
@@ -66,7 +66,6 @@ def test_a_machine_without_git_is_cannot_judge_not_a_traceback(tmp_path, monkeyp
     assert (code, ". is not a readable git repository: git did not run ([Errno 2]" in err, "Traceback" in err) == (2, True, False), err
 
 
-@pytest.mark.integration
 def test_a_git_that_refuses_the_index_listing_after_the_run_started_names_one_step_on_next(build_repo, tmp_path, monkeypatch, capsys):
     """The files and code rows carry the fact; the `git -C` command stands once, on `next:`."""
     repo = build_repo({"src/a.py": "use(1)\n"})
@@ -101,7 +100,6 @@ def make_linked_worktree_path(tmp_path: Path) -> tuple[Path, Path]:
     return main, linked
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("make", [make_submodule_path, make_linked_worktree_path], ids=["submodule", "linked worktree"])
 def test_a_path_in_a_submodule_or_linked_worktree_means_its_own_top(tmp_path, capsys, make):
     """CHECK-1, CHECK-2: the write lands in the work tree the PATH lies in, not in the superproject or main checkout."""
@@ -174,7 +172,6 @@ def the_root_commit_then_removed(repo: Path) -> None:
     committed(repo, "f.toml", None)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("arrange", "held"),
     [
@@ -195,13 +192,11 @@ def test_the_blobs_of_a_name_are_each_version_any_commit_head_reaches_recorded(t
     assert checkout.blobs_of(repo, "f.toml") == expected
 
 
-@pytest.mark.integration
 def test_a_blob_is_the_bytes_of_a_revision(build_repo):
     repo = build_repo({"f.toml": "one\n"})
     assert checkout.blob(repo, ":f.toml") == b"one\n"
 
 
-@pytest.mark.integration
 def test_a_shallow_clone_is_shallow_and_a_whole_one_is_not(build_repo, tmp_path):
     repo = build_repo({"f.toml": "one\n"})
     committed(repo, "f.toml", "two\n")
@@ -247,7 +242,6 @@ def under_log_follow(repo: Path) -> checkout.Change:
     return a_root_commit(repo)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "arrange",
     [a_root_commit, a_later_commit, a_merged_side_branch, no_commit, never_changed, under_log_follow],
@@ -259,7 +253,6 @@ def test_the_last_change_of_a_name_is_the_newest_commit_head_reaches_that_change
     assert checkout.last_change(repo, "f.toml") == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("move", "listed"),
     [
@@ -275,7 +268,6 @@ def test_the_renames_since_a_commit_are_what_the_index_would_record(build_repo, 
 
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("url", "repositories"),
     [
@@ -299,7 +291,6 @@ def test_a_remote_names_a_github_repository_in_git_s_three_url_forms(tmp_path, u
     assert checkout.github_repositories(repo) == repositories
 
 
-@pytest.mark.integration
 def test_every_configured_remote_names_its_repository_and_none_names_a_repository_without_remotes(tmp_path):
     """AGENTS-13: a fork beside its upstream, and a repository with no remote."""
     repo = make_repo(tmp_path, {})
@@ -309,7 +300,6 @@ def test_every_configured_remote_names_its_repository_and_none_names_a_repositor
     assert sorted(checkout.github_repositories(repo)) == ["acme/tool", "me/tool"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("remotes", "origin"),
     [
@@ -327,14 +317,12 @@ def test_origin_repository_is_the_github_repository_of_the_remote_called_origin_
     assert checkout.origin_repository(repo) == origin
 
 
-@pytest.mark.integration
 def test_origin_repository_is_none_for_an_origin_that_is_no_github_url(tmp_path):
     repo = make_repo(tmp_path, {})
     git(repo, "remote", "add", "origin", "/srv/git/acme/tool.git")
     assert checkout.origin_repository(repo) is None
 
 
-@pytest.mark.integration
 def test_release_tags_are_the_peeled_commits_of_annotated_and_lightweight_tags(gate_clone, remotes):
     """FLEET-1: `ls-remote` lists an annotated tag twice; the commit is the peeled line. A remote with no release tag
     has none."""
@@ -346,7 +334,6 @@ def test_release_tags_are_the_peeled_commits_of_annotated_and_lightweight_tags(g
     assert checkout.read_release_tags(process.Anonymous()) == {"v0.1.0": tip, "v0.2.0": tip}
 
 
-@pytest.mark.integration
 def test_release_dates_are_the_commit_times_of_annotated_and_lightweight_tags(gate_clone, remotes):
     """PINLAG-3: the date of a tag is its commit's committer time, whether the tag is annotated or not; no tag has none."""
     directory = remotes / gate_clone({"a": "1\n"})

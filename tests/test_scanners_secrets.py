@@ -60,6 +60,8 @@ from tests.support.secrets import (
     sha256_of,
 )
 
+pytestmark = pytest.mark.integration
+
 RECORDED_SECRET = "PLACEHOLDER-SECRET-VALUE"  # the Secret in the recorded gitleaks-finding.json
 RECORDED_RULE = "aws-access-token"
 RECORDED_FILE = "deploy/config.txt"
@@ -80,7 +82,6 @@ def allowed_locations(repo: Path) -> list[str]:
     return [note.location for note in rule_notes(repo, Rule.LEAK) if note.event is NoteEvent.ALLOWED]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("config_text", "code", "found", "allowed"),
     [
@@ -109,7 +110,6 @@ def test_a_secret_finding_is_allowed_only_by_rule_file_and_value(build_repo, ser
     assert RECORDED_SECRET not in heard(capsys)
 
 
-@pytest.mark.integration
 def test_a_recorded_leak_is_one_secret_finding_naming_its_rule_and_commit_and_never_its_value(build_repo, served_scanners):
     """ROW-24: the finding carries the secret event, a fact with the rule and the commit's first eight characters."""
     (finding,) = rule_findings(recorded_leak_repo(build_repo, served_scanners, None), Rule.LEAK)
@@ -119,7 +119,6 @@ def test_a_recorded_leak_is_one_secret_finding_naming_its_rule_and_commit_and_ne
     assert_finding_vocabulary(finding)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("start_line", "printed"), [(0, RECORDED_FILE), (3, RECORDED_LOCATION)], ids=["name-only-rule", "line-3"])
 def test_a_leak_prints_its_line_unless_the_line_is_0(build_repo, served_scanners, edited_report, start_line, printed):
     """SECRET-29: a leak whose line is 0, as a rule that reads only a file's name reports, has no line; any other line stays."""
@@ -129,7 +128,6 @@ def test_a_leak_prints_its_line_unless_the_line_is_0(build_repo, served_scanners
     assert finding.location == printed
 
 
-@pytest.mark.integration
 def test_the_entry_to_copy_is_lines_that_read_as_one_allowance_once_a_reason_is_added(build_repo, served_scanners):
     """LENGTH-15, ROW-26: the fix is an example, not a sentence; its lines are TOML that holds one secrets allowance."""
     (finding,) = rule_findings(recorded_leak_repo(build_repo, served_scanners, None), Rule.LEAK)
@@ -138,7 +136,6 @@ def test_the_entry_to_copy_is_lines_that_read_as_one_allowance_once_a_reason_is_
     assert len(entries) == 1
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_one_value_on_two_lines_is_two_rows_and_one_fix(build_repo, installed_scanners, capsys):
     """ROW-3: one value on two lines of one file is two rows under one `fix:` and one entry."""
@@ -152,7 +149,6 @@ def test_one_value_on_two_lines_is_two_rows_and_one_fix(build_repo, installed_sc
     assert sum(isinstance(line, CopyLine) for line in block) == len(findings[0].fix.lines)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "entry", ['""', "{ fingerprint = \"x\" }", '{ fingerprint = "x", reason = "reason" }', '"x"'],
     ids=["empty", "no-reason", "fingerprint-form", "bare-string"],
@@ -164,7 +160,6 @@ def test_an_invalid_allow_entry_is_exit_2(build_repo, capsys, entry):
     assert "[secrets] allow entry" in check_exit_2(build_repo({"quality/config.toml": config}), capsys)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "report",
     ['[{"File": "a", "StartLine": 1, "RuleID": "r", "Commit": "c"}]',
@@ -177,7 +172,6 @@ def test_a_report_entry_without_a_string_secret_is_exit_2(build_repo, served_sca
     check_exit_2(build_repo({}), capsys)
 
 
-@pytest.mark.integration
 def test_the_scan_passes_the_gates_own_config(build_repo, served_scanners):
     """SECRET-3: gitleaks is told to use quality's config, not the repository's."""
     fake_gitleaks(served_scanners, on_scan='echo "[]" > "$report"; exit 0')
@@ -187,7 +181,6 @@ def test_the_scan_passes_the_gates_own_config(build_repo, served_scanners):
     assert given[given.index("--config") + 1] == str(scanners.GITLEAKS_CONFIG)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_repository_config_and_ignore_file_do_not_silence_the_scan(build_repo, installed_scanners, capsys):
     """SECRET-3: a committed .gitleaks.toml, a .gitleaksignore holding the real fingerprint and gitleaks:allow have no
@@ -208,7 +201,6 @@ def allow_fake_key(repo: Path, file: str = "config.txt") -> None:
     commit(repo, "allow the fixture key")
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_an_allowed_value_stays_green_at_a_shifted_line_and_across_commits(build_repo, installed_scanners, capsys):
     """SECRET-8, SECRET-18, SECRET-26: an entry holding the hash of the key allows it at line 1, at a later line and in
@@ -226,7 +218,6 @@ def test_an_allowed_value_stays_green_at_a_shifted_line_and_across_commits(build
     assert extent_counts(area_fact(printed, "secrets"))[-1] == len(allowed)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize(
     ("write", "placed"),
@@ -247,7 +238,6 @@ def test_an_allowance_never_spreads_to_another_value_or_file(build_repo, install
     assert FAKE_KEY not in heard(capsys)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_key_on_an_allowance_line_of_the_config_stays_red(build_repo, installed_scanners, capsys):
     """A real key on the same line as an allowance in quality/config.toml is still found: that file has no exemption."""
@@ -258,7 +248,6 @@ def test_a_key_on_an_allowance_line_of_the_config_stays_red(build_repo, installe
     assert FAKE_KEY not in heard(capsys)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_repository_without_quality_config_is_scanned_and_its_key_is_red(build_repo, installed_scanners, capsys):
     """SECRET-4: no quality/config.toml means no allowances, and the scan still judges."""
@@ -296,7 +285,6 @@ def scratch_parent(tmp_path):
     return parent
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("words", SECRET_COMMANDS)
 @pytest.mark.parametrize("failure", ["none", *FAILING_REPORTS])
@@ -338,7 +326,6 @@ def scan_holding_report(repo, scanners, scratch_parent, words, launcher=()):
         scanner.communicate()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("words", SECRET_COMMANDS)
 @pytest.mark.parametrize("caught", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT], ids=lambda caught: caught.name)
 def test_a_catchable_termination_mid_scan_leaves_no_scratch_directory(keyed_repo, served_scanners, scratch_parent, words, caught):
@@ -355,7 +342,6 @@ def children_of(parent_pid: int) -> list[int]:
     return [int(pid) for pid in listed.stdout.split()]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("words", SECRET_COMMANDS)
 @pytest.mark.parametrize(
     ("first", "second"),
@@ -380,7 +366,6 @@ def test_two_catchable_terminations_in_a_burst_leave_no_scratch_directory_and_no
             os.killpg(group, 0)
 
 
-@pytest.mark.integration
 def test_a_hangup_ignored_at_start_does_not_end_the_scan(keyed_repo, served_scanners, scratch_parent):
     """SECRET-31: a scan started with SIGHUP ignored, as under `nohup`, outlives a hangup; its SIGTERM still unwinds."""
     with scan_holding_report(keyed_repo, served_scanners, scratch_parent, (CHECK_WORD,), launcher=["nohup"]) as scanner:
@@ -395,7 +380,6 @@ def test_a_hangup_ignored_at_start_does_not_end_the_scan(keyed_repo, served_scan
 STALE_FILE = "no\x1bthere.txt"
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_an_allowance_no_finding_used_is_one_unused_note_at_the_config(build_repo, installed_scanners, capsys):
     """SECRET-27: an entry that matches nothing is one unused row at the config, naming its rule and file."""
@@ -413,7 +397,6 @@ def test_an_allowance_no_finding_used_is_one_unused_note_at_the_config(build_rep
     assert_every_line_starts_with_the_door(printed.splitlines())
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("name", ["docs/config.txt", f"docs/{HOSTILE_FILE}"], ids=["plain-path", "esc-quote-and-bidi-path"])
 def test_the_printed_entry_with_a_reason_allows_exactly_that_finding(build_repo, installed_scanners, capsys, name):
@@ -433,7 +416,6 @@ def test_the_printed_entry_with_a_reason_allows_exactly_that_finding(build_repo,
     assert FAKE_KEY not in first.out + first.err + second.out + second.err
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_the_clean_secrets_row_counts_the_commits_the_scenario_made(build_repo, installed_scanners, capsys):
     """ROW-37: one commit reads as one."""
@@ -441,7 +423,6 @@ def test_the_clean_secrets_row_counts_the_commits_the_scenario_made(build_repo, 
     assert leading_count(area_fact(capsys.readouterr().out, "secrets")) == 1
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_the_clean_secrets_row_counts_every_commit_and_every_allowed_leak(build_repo, installed_scanners, capsys):
     """ROW-42, ROW-37: three commits with a key removed in the second; the clean row counts them and ends with the allowed
@@ -455,7 +436,6 @@ def test_the_clean_secrets_row_counts_every_commit_and_every_allowed_leak(build_
     assert (counts[0], counts[-1]) == (3, len(allowed_locations(repo)))
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_nothing_about_secrets_prints_before_the_area_rows(build_repo, installed_scanners, capsys):
     """ROW-42, SECRET-26, SECRET-27: an allowed row with its rule and reason, an unused row and a red key print as rows
@@ -479,7 +459,6 @@ def test_nothing_about_secrets_prints_before_the_area_rows(build_repo, installed
     assert_block_prints(area_block("\n".join(lines), "secrets"), found, notes)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer", ["echo 'fatal: refused' >&2; exit 1", "echo many; exit 0"], ids=["git-fails", "git-prints-no-number"]
 )
@@ -513,7 +492,6 @@ def leak_with_stderr(report: Path, *lines: str) -> str:
     return f"cp '{report}' \"$report\"; printf '%s\\n' {shlex.join(lines)} >&2; exit {scanners.GITLEAKS_LEAKS_FOUND}"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("id_", "allowed", "expected", "vetted"),
     [
@@ -555,7 +533,6 @@ def test_a_planted_value_reaches_no_stream_of_a_verbose_run(
     assert (served_scanners / "gitleaks.vetted").exists() == vetted
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("flags", [(), ("-v",)], ids=["plain", "-v"])
 @pytest.mark.parametrize(
     ("id_", "allowed", "code", "fragment"),
@@ -599,7 +576,6 @@ def test_a_planted_value_reaches_no_stream_of_the_staged_door(
         assert gitleaks_exit_rows(printed.out) == [(scanners.GITLEAKS, "7 · 2 stderr lines withheld · not cleared by gitleaks")]
 
 
-@pytest.mark.integration
 def test_a_value_in_a_file_name_stands_no_more_often_under_v(build_repo, served_scanners, edited_report, capsys):
     """A file's name in a finding's row is a route older than `-v`; a stderr line naming the file adds none."""
     name = f"docs/{FAKE_KEY}.txt"
@@ -612,7 +588,6 @@ def test_a_value_in_a_file_name_stands_no_more_often_under_v(build_repo, served_
     assert capsys.readouterr().out.count(FAKE_KEY) == plain.count(FAKE_KEY)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize(
     ("words", "files", "fact", "said"),
@@ -643,7 +618,6 @@ def secret_findings(repo: Path) -> list[tuple[str, str, str]]:
     return [(finding.allowance.rule, finding.location, finding.fact) for finding in rule_findings(repo, Rule.LEAK)]
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("source", WEAK_PASSWORD_PROBES.values(), ids=WEAK_PASSWORD_PROBES.keys())
 def test_a_weak_password_written_into_committed_python_is_a_secret_finding_without_a_commit(build_repo, installed_scanners, source):
@@ -653,7 +627,6 @@ def test_a_weak_password_written_into_committed_python_is_a_secret_finding_witho
     assert (rule, location, "commit" in fact) == (PASSWORD_RULE, "src/a.py:1", False)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("source", NAMES_NOT_PASSWORDS.values(), ids=NAMES_NOT_PASSWORDS.keys())
 def test_a_name_or_a_pattern_at_a_keyword_is_no_weak_password(build_repo, installed_scanners, source):
@@ -661,14 +634,12 @@ def test_a_name_or_a_pattern_at_a_keyword_is_no_weak_password(build_repo, instal
     assert secret_findings(build_repo({"src/a.py": source})) == []
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_weak_password_in_a_markdown_file_is_clean(build_repo, installed_scanners):
     """SECRET-32: the rule reads `.py` files alone."""
     assert secret_findings(build_repo({"docs/a.md": WEAK_PASSWORD_PROBES["constant named for an admin password"]})) == []
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize(
     ("path", "content", "found"),
@@ -685,7 +656,6 @@ def test_the_tests_exemption_is_test_imports_boundary_and_covers_the_tree_tagged
     assert [rule for rule, _, _ in secret_findings(repo)] == found
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_the_files_test_import_judges_are_those_of_the_scanned_tree_not_of_the_index(build_repo, installed_scanners):
     """SECRET-38: a project file staged and not committed makes no committed test file a project's, so the probe stays red."""
@@ -694,7 +664,6 @@ def test_the_files_test_import_judges_are_those_of_the_scanned_tree_not_of_the_i
     assert [rule for rule, _, _ in secret_findings(repo)] == [PASSWORD_RULE]
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_weak_password_removed_in_a_later_commit_is_clean_and_a_key_in_an_old_commit_stays_red(build_repo, installed_scanners):
     """SECRET-1, SECRET-34, SECRET-35: the weak-password rule judges HEAD's tree, never history; every other rule still judges the history."""
@@ -705,7 +674,6 @@ def test_a_weak_password_removed_in_a_later_commit_is_clean_and_a_key_in_an_old_
     assert [(rule, location) for rule, location, _ in secret_findings(repo)] == [("aws-access-token", "old.txt:1")]
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_reported_unused(build_repo, installed_scanners):
     """SECRET-37: one split over both passes, so an entry the tree needs prints one allowed row and no unused row."""
@@ -714,7 +682,6 @@ def test_an_allowance_for_a_weak_password_is_used_by_the_tree_pass_and_never_rep
     assert (secret_findings(repo), [(note.event, note.location) for note in rule_notes(repo, Rule.LEAK)]) == ([], [(NoteEvent.ALLOWED, "src/a.py:1")])
 
 
-@pytest.mark.integration
 def test_a_default_rule_a_report_tags_tree_stays_judged_in_the_history(build_repo, served_scanners, edited_report):
     """SECRET-35: the history run drops the rules quality's own config tags, never those a report's tags name."""
     leak = recorded_leak_with(edited_report, Tags=[scanners.TREE_TAG])

@@ -5,6 +5,8 @@ import pytest
 from quality import fleet_twins_index as idx
 from quality.fleet_twins_index import CodeUnit, ExtractedFile, ExtractedFunction, LanguageFamily, Scope
 
+pytestmark = pytest.mark.integration
+
 
 def py_certificate_source(func_name: str = "write_self_signed_certificate", *, doc: str = "", extra_var: str = "subject") -> bytes:
     docstring = f'    """{doc}"""\n' if doc else ""

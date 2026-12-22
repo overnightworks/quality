@@ -15,6 +15,8 @@ from tests.support.layout import declaring, root_declaring
 from tests.support.marker_allowances import marker_config
 from tests.support.verdict import declaration, gate_config, job
 
+pytestmark = pytest.mark.integration
+
 CHECKS = gate_config("checks")
 
 
@@ -86,7 +88,6 @@ BASES_READ_BY_IDENTITY = {
 
 
 @EACH_TABLE
-@pytest.mark.integration
 @pytest.mark.parametrize("base", BASES_READ_BY_IDENTITY.values(), ids=BASES_READ_BY_IDENTITY.keys())
 def test_the_base_commit_is_read_by_identity_only(table, base, build_repo):
     """VERDICT-79: the verdict's own base reader, `sides.read_base`, reads only each entry's identity, so a base this

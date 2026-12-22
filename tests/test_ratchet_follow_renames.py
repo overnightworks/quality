@@ -29,6 +29,8 @@ from tests.support.source_code import (
     typescript_file,
 )
 
+pytestmark = pytest.mark.integration
+
 QUOTED_PATH = 'src/straße "q".py'
 
 
@@ -192,7 +194,6 @@ def test_a_key_with_quotes_or_unicode_matches_itself_exactly():
     assert raised_entries(base, load_baseline(render_baseline(ceiling({key: 17}, None))).size) == [RaisedEntry(key, 16, 17)]
 
 
-@pytest.mark.integration
 def test_a_tree_with_typescript_holds_the_same_python_baseline(tmp_path):
     """SIZE-4: a file of another language adds no Python entry and moves none."""
     python_only = {"src/b.py": method(61), "src/a.py": branchy_function(17) + long_function(62)}

@@ -27,6 +27,8 @@ from tests.support.merge import (
     running_at,
 )
 
+pytestmark = pytest.mark.integration
+
 OTHER_COMMIT = "7f" * 20
 OWN_GATE = "$/.github/workflows/gate.yml"
 AGAIN = "next: fix what the error names, then run quality merge acme/widgets#7 again\n"
@@ -126,7 +128,6 @@ def gh_failing_with(tmp_path, monkeypatch):
     return install
 
 
-@pytest.mark.integration
 def test_a_gh_that_cannot_run_is_cannot_read_the_workflows(tmp_path, monkeypatch):
     """PIN-49: where `gh` cannot be run, the workflows cannot be read."""
     monkeypatch.setenv("PATH", str(tmp_path))
@@ -134,7 +135,6 @@ def test_a_gh_that_cannot_run_is_cannot_read_the_workflows(tmp_path, monkeypatch
         workflow_texts_at(run_gh, "acme/widgets", "d" * 40)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("repository", "sha"), [("acme/app404", "d" * 40), ("acme/widgets", "a404" + "d" * 36)], ids=["a name with 404", "a sha with 404"])
 def test_a_listing_failure_that_is_no_404_is_cannot_read_even_when_its_request_names_404(repository, sha, gh_failing_with):
     """PIN-49: a listing that fails for another reason than a missing directory is `cannot read the workflows`, even
@@ -144,7 +144,6 @@ def test_a_listing_failure_that_is_no_404_is_cannot_read_even_when_its_request_n
         workflow_texts_at(run_gh, repository, sha)
 
 
-@pytest.mark.integration
 def test_a_listing_that_gh_answers_with_404_is_no_workflow_directory(gh_failing_with):
     """PIN-45: a listing that gh answers with 404 is no workflow directory, so no workflow pins a gate."""
     gh_failing_with("gh: Not Found (HTTP 404)")

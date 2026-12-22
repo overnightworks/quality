@@ -2,6 +2,8 @@ import pytest
 
 from quality.literal_text import LiteralText, UnreadablePage, literal_texts
 
+pytestmark = pytest.mark.integration
+
 RAW_TEXT_ELEMENTS = ["script", "style", "textarea", "title", "iframe", "xmp", "noembed", "noframes"]
 COMPONENT_NAMES = ["title", "textarea", "iframe", "xmp", "noembed", "noframes"]
 

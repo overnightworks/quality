@@ -1,3 +1,4 @@
+import contextlib
 import http.server
 import json
 import os
@@ -16,7 +17,7 @@ from quality import fleet as fleet_module
 
 pytest.register_assert_rewrite("tests.support")  # before the first import of a support module, so its asserts are rewritten
 
-from tests.support.advisories import PublishedDatabases, advisory, zipped
+from tests.support.advisories import PublishedDatabases, SharedDatabaseServer, advisory, zipped
 from tests.support.door import check_door
 from tests.support.fleet import (
     GITHUB_BASE_VARIABLE,
@@ -42,7 +43,7 @@ MISE_DIRECTORIES = (
     ("MISE_STATE_DIR", "XDG_STATE_HOME", ".local/state"),
 )
 REAL_XDG_VARIABLES = {variable: os.environ.get(variable) for _, variable, _ in MISE_DIRECTORIES}
-# The one owner of the audit event names that define `integration`.
+# The one owner of the audit events a test without the `integration` mark may not raise.
 STARTING_EVENTS = frozenset(
     {
         "subprocess.Popen",
@@ -66,6 +67,9 @@ EVENT_DETAIL_ARGUMENTS = {
     "socket.bind": slice(1, 2),
 }
 
+# What an integration module gets without naming it, so no test of it reaches a real scanner or github.com by accident.
+STAND_INS = pytest.mark.usefixtures("served_scanners", "unserved_github")
+
 RepoBuilder = Callable[[dict[str, str]], Path]
 Responder = Callable[[http.server.BaseHTTPRequestHandler], None]
 
@@ -82,6 +86,17 @@ def _record_starting_event(event: str, arguments: tuple) -> None:
 
 
 sys.addaudithook(_record_starting_event)
+
+
+@contextlib.contextmanager
+def _unrecorded() -> Iterator[None]:
+    """For a start that belongs to the worker, not to the test whose setup first needs it."""
+    global _recording
+    recording, _recording = _recording, None
+    try:
+        yield
+    finally:
+        _recording = recording
 
 
 def _describe_value(value: object) -> str:
@@ -105,9 +120,16 @@ def _stop_recording_and_judge(item) -> None:
     if events and not item.get_closest_marker("integration"):
         pytest.fail(
             f"a test without the integration mark started a process or opened a socket: {_describe(*events[0])}. "
-            "Add @pytest.mark.integration to the test, its class or the module's pytestmark.",
+            "Move a core test to the adapter's test module; any other module declares pytestmark = pytest.mark.integration.",
             pytrace=False,
         )
+
+
+def pytest_pycollect_makeitem(collector):
+    """Ahead of the module's items, so a test's own fake on PATH wins when its fixture is a parameter of the test.
+    A fake from `usefixtures` or from an autouse fixture is set up before the stand-ins and loses."""
+    if isinstance(collector, pytest.Module) and collector.get_closest_marker("integration") and STAND_INS.mark not in collector.own_markers:
+        collector.add_marker(STAND_INS)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -231,11 +253,11 @@ def path_without_mise(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("PATH", str(directory))
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def served_scanners(tmp_path_factory, monkeypatch, publish_database) -> Path:
-    """The directory whose clean fake gitleaks, actionlint and osv-scanner a fake `mise` on PATH serves, so no test
-    reaches a real scanner or the network by accident; a valid advisory database for each ecosystem is published
-    locally for the same reason."""
+    """The directory whose clean fake gitleaks, actionlint and osv-scanner a fake `mise` on PATH serves, so no
+    integration test reaches a real scanner or the network by accident; a valid advisory database for each ecosystem is
+    published locally for the same reason."""
     toolchain = tmp_path_factory.mktemp("toolchain")
     directory = toolchain / "scanners"
     directory.mkdir()
@@ -313,6 +335,21 @@ def pull_request(monkeypatch, run_env):
     return repo, BaseCommitter(monkeypatch, repo)
 
 
+def _loopback_server(respond: Responder) -> tuple[http.server.ThreadingHTTPServer, str]:
+    """A server on a free loopback port that answers every GET with `respond`, and its origin."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            respond(self)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # a short poll keeps `shutdown` from waiting half a second
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
 @pytest.fixture
 def stub_server():
     """`serve(responder)` starts a loopback server and returns its origin and the headers of each request it got."""
@@ -321,23 +358,29 @@ def stub_server():
     def serve(responder: Responder) -> tuple[str, list[dict[str, str]]]:
         heard: list[dict[str, str]] = []
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                heard.append(dict(self.headers))
-                responder(self)
+        def respond(handler: http.server.BaseHTTPRequestHandler) -> None:
+            heard.append(dict(handler.headers))
+            responder(handler)
 
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # a short poll keeps `shutdown` from waiting half a second
+        server, origin = _loopback_server(respond)
         servers.append(server)
-        return f"http://127.0.0.1:{server.server_address[1]}", heard
+        return origin, heard
 
     yield serve
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+@pytest.fixture(scope="session")
+def database_server() -> Iterator[SharedDatabaseServer]:
+    """The one server of this worker for `published_databases`, so no test pays for a start and a shutdown of its own."""
+    databases = SharedDatabaseServer()
+    with _unrecorded():
+        server, databases.origin = _loopback_server(databases.respond)
+    yield databases
+    server.shutdown()
+    server.server_close()
 
 
 PublicRepo = Callable[..., str]
@@ -376,7 +419,7 @@ def github_base(remotes, monkeypatch) -> None:
     monkeypatch.setenv(GITHUB_BASE_VARIABLE, f"{remotes}/")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def unserved_github(fake_git, github_base) -> None:
     """Looks up below `remotes` every git call that names `https://github.com/`, where nothing is served unless a test
     serves it, so no such call reaches github.com by accident."""
@@ -403,14 +446,13 @@ def missing(public) -> str:
 
 
 @pytest.fixture
-def published_databases(request, tmp_path_factory, monkeypatch, stub_server) -> PublishedDatabases:
-    """The advisory database root the gate reads instead of the live one; nothing is published in it. A test with the
-    integration mark gets a loopback server for it, every other test a root no opener serves, whose download is
-    refused at once."""
+def published_databases(tmp_path_factory, monkeypatch, database_server) -> Iterator[PublishedDatabases]:
+    """The advisory database root a loopback server gives the gate instead of the live one; nothing is published in
+    it."""
     databases = PublishedDatabases(tmp_path_factory.mktemp("osv-database"))
-    origin = stub_server(databases.respond)[0] if request.node.get_closest_marker("integration") else databases.unserved_origin
-    monkeypatch.setattr(advisories, "DATABASE_ROOT", origin)
-    return databases
+    with database_server.serving(databases) as origin:
+        monkeypatch.setattr(advisories, "DATABASE_ROOT", origin)
+        yield databases
 
 
 @pytest.fixture

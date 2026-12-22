@@ -10,6 +10,8 @@ from tests.support.door import DRY_RUN_WORDS, STAGED_WORDS, door_in
 from tests.support.git_repositories import stage
 from tests.support.layout import UNCOVERED_FILES_RULE_COUNT
 
+pytestmark = pytest.mark.integration
+
 PINNED_ROW = "  · release       v0.34.0        pinned in .github/workflows/ci.yml"
 
 
@@ -30,7 +32,6 @@ def running(version: str, commit: str):
     return partial(pin.judging_release, running=RunningQuality(version, Path(pin.__file__).parent, VcsOrigin(commit)))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "version", "commit", "words", "expected"),
     [
@@ -106,7 +107,6 @@ def test_check_names_the_release_that_judges_first_or_refuses_with_its_pair(buil
     assert (code, printed.out.splitlines(), printed.err.splitlines()) == expected
 
 
-@pytest.mark.integration
 def test_outside_a_work_tree_the_check_prints_only_the_location_pair(elsewhere, capsys):
     """CLOSING-17, CLOSING-18, CLOSING-19: outside a work tree the check prints only the location pair, with no release
     row."""

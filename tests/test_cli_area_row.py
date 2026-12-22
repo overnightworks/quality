@@ -6,6 +6,8 @@ from quality.report import CannotJudge, Command, LockExtent, Note, NoteEvent
 from quality.rules import Area, Rule
 from tests.support.check import extent_counts, leading_count
 
+pytestmark = pytest.mark.integration
+
 
 def areas_refusing(*reasons_by_area: tuple[CannotJudge, ...]) -> tuple[check.AreaVerdict, ...]:
     rules = iter(Rule)

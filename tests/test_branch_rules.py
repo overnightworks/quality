@@ -7,6 +7,8 @@ from quality.deadline import RunDeadline
 from quality.gate_calls import VERDICT_CHECK
 from tests.support.fleet import Answer, Listing, rules_answer, status_checks_rule, ticks
 
+pytestmark = pytest.mark.integration
+
 BRANCH = "main"
 NAMES = ("o/alpha", "o/beta")
 NEVER = RunDeadline(float("inf"), lambda: 0.0)

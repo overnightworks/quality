@@ -1,5 +1,7 @@
 """Pure text and JSON formatting tests for `quality.fleet_twins_format`."""
 
+import pytest
+
 from quality import fleet_twins_format as fmt
 from quality.fleet_twins_format import BehindClone, DiffPayload, FleetSummary, NotSearched, TwinsKind
 from quality.fleet_twins_index import (
@@ -23,6 +25,8 @@ from quality.fleet_twins_shapes import (
     ShapeUnit,
     ShapeWordHit,
 )
+
+pytestmark = pytest.mark.integration
 
 
 def _sample_unit(repo: str = "org/alpha", symbol: str = "build_cert") -> CodeUnit:

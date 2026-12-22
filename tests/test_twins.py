@@ -10,6 +10,8 @@ from tests.support.baselines import DEBT_BASELINE_STATES
 from tests.support.check import check_output, check_result, note_rows, refusals, rule_notes, runs_apart_by_the_note
 from tests.support.twins import A, B, C, helper, joined, twin_test
 
+pytestmark = pytest.mark.integration
+
 BASELINE_PATH = "quality/baseline.toml"
 
 
@@ -145,7 +147,6 @@ def test_a_file_counts_each_copied_helper_group_it_stands_in_below_clones_floor(
     assert counts(files).helpers == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "note"),
     [
@@ -196,13 +197,11 @@ def test_the_debt_area_gets_one_open_note_at_the_repository(build_repo, capsys, 
     assert [(row.event, row.fact) for row in note_rows(output, ".")] == [("open", note)]
 
 
-@pytest.mark.integration
 def test_no_note_prints_when_both_counts_are_zero(build_repo):
     """TWIN-4."""
     assert rule_notes(build_repo({A: twin_test("test_one")}), Rule.TEST_TWIN) == []
 
 
-@pytest.mark.integration
 def test_the_rule_stands_in_the_debt_area_after_the_job_timeouts_and_only_reports(build_repo):
     """TWIN-9, TWIN-6: the rule's result holds no finding and is not measured only; its release switch is report-only."""
     result = check_result(build_repo({A: joined(twin_test("test_one"), twin_test("test_two"))}))
@@ -213,7 +212,6 @@ def test_the_rule_stands_in_the_debt_area_after_the_job_timeouts_and_only_report
     assert rules.index(Rule.TEST_TWIN) == rules.index(Rule.JOB_TIMEOUT) + 1
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("state", DEBT_BASELINE_STATES, ids=list(DEBT_BASELINE_STATES))
 def test_every_other_line_and_the_exit_stay_as_the_same_run_without_the_rule(tmp_path, capsys, state):
     """TWIN-9: the note is the only line the rule adds, in every state of the baseline. The second repository has the same
@@ -232,7 +230,6 @@ def test_every_other_line_and_the_exit_stay_as_the_same_run_without_the_rule(tmp
     assert with_rule == without_rule
 
 
-@pytest.mark.integration
 def test_a_baseline_that_cannot_be_read_refuses_size_and_clone_and_the_note_still_prints(build_repo):
     """TWIN-5, CLONE-9."""
     repo = build_repo({A: joined(twin_test("test_one"), twin_test("test_two")), BASELINE_PATH: "[size\n"})
@@ -240,7 +237,6 @@ def test_a_baseline_that_cannot_be_read_refuses_size_and_clone_and_the_note_stil
     assert len(rule_notes(repo, Rule.TEST_TWIN)) == 1
 
 
-@pytest.mark.integration
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def test_sources_that_cannot_be_read_refuse_the_area_and_print_no_note(build_repo):
     """TWIN-5."""

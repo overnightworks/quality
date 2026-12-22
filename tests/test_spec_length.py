@@ -13,6 +13,8 @@ from tests.support.door import CHECK_WORD, door_in
 from tests.support.git_repositories import git, put, shallow_clone
 from tests.support.specs import SPEC, spec_with
 
+pytestmark = pytest.mark.integration
+
 OVER = spec_length.WORD_LIMIT + 1
 AT = spec_length.WORD_LIMIT
 DEBT = [Area.DEBT]
@@ -89,7 +91,6 @@ def too_long(*rules: tuple[str, int], line: int = 2) -> list[tuple[str, int, str
     return [(SPEC, line + number, spec_length.too_long_fact(identifier, count)) for number, (identifier, count) in enumerate(rules)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("count", "red"), [(OVER, True), (AT, False)], ids=["over the limit", "at the limit"])
 def test_a_rule_a_change_adds_is_too_long_over_the_limit_and_clean_at_it(branched, capsys, count, red):
     """SPECLENGTH-1: a rule over the limit is a `too long` finding at its definition, one at the limit is none."""
@@ -104,7 +105,6 @@ def test_a_rule_a_change_adds_is_too_long_over_the_limit_and_clean_at_it(branche
         assert_row_prints_finding(finding_rows(printed, finding.location)[0], finding)
 
 
-@pytest.mark.integration
 def test_an_edited_rule_over_the_limit_is_a_finding_and_its_untouched_neighbour_is_none(branched, capsys):
     """SPECLENGTH-3: a rule whose text differs from the base's under its ID counts, a long one that no change touches does not."""
     base = spec_with(rule("X-1", OVER), "", rule("X-2", OVER))
@@ -113,7 +113,6 @@ def test_an_edited_rule_over_the_limit_is_a_finding_and_its_untouched_neighbour_
     assert (code, found) == (1, too_long(("X-1", OVER + 1)))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
@@ -142,7 +141,6 @@ def test_a_rule_counts_the_words_of_its_text_and_each_table_row_is_one_rule(bran
 LONG = rule("X-1", OVER)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("base", "head", "expected"),
     [
@@ -171,7 +169,6 @@ LOST_A_WORD = numbered(HELD).replace("w3 ", "", 1)
 SWAPPED_WORDS = numbered(HELD).replace("w3 w4", "w4 w3", 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("kept", "expected"),
     [
@@ -204,7 +201,6 @@ NEIGHBOUR_TEXT = numbered(HELD, first=HELD)
 SWAPPED_TEXT = " ".join([*HELD_TEXT.split()[1::-1], *HELD_TEXT.split()[2:]])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("form", UNREAD_FORM_LINES.values(), ids=list(UNREAD_FORM_LINES))
 @pytest.mark.parametrize(
     ("head", "expected"),
@@ -239,7 +235,6 @@ PLAIN_NEIGHBOURS = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("base", "with_neighbour"), PLAIN_NEIGHBOURS.values(), ids=list(PLAIN_NEIGHBOURS))
 @pytest.mark.parametrize("taken_in", [False, True], ids=["converted with its own words is untouched", "converted with a plain neighbour's words taken in is too long"])
 def test_an_unread_form_holds_only_its_own_text_not_that_of_a_plain_neighbour(branched, capsys, base, with_neighbour, taken_in):
@@ -250,7 +245,6 @@ def test_an_unread_form_holds_only_its_own_text_not_that_of_a_plain_neighbour(br
     assert [(path, fact) for path, _, fact in judged(repo, capsys)[2]] == ([too_long_in("docs/a.md", text)] if taken_in else [])
 
 
-@pytest.mark.integration
 def test_a_long_rule_over_an_unchanged_markdown_symlink_that_leaves_the_repository_is_judged_not_refused(build_repo, elsewhere, capsys):
     """SPECLENGTH-3: a tracked Markdown file the tree cannot read is named unread and holds no form, so the changed long rule is `too long`."""
     repo = build_repo(spec_with(SHORT))
@@ -263,7 +257,6 @@ def test_a_long_rule_over_an_unchanged_markdown_symlink_that_leaves_the_reposito
     assert judged(repo, capsys)[2] == too_long(("X-1", OVER), line=3)
 
 
-@pytest.mark.integration
 def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_place_is_new(branched, capsys):
     """SPECLENGTH-3: a base file that is not text holds no rule of the base's, so the head's long rule is added."""
     repo = branched({"README.md": "x\n"}, {"docs/a.md": b"\xff\xfe\n"})
@@ -272,7 +265,6 @@ def test_a_base_file_that_is_not_utf8_defines_no_rule_so_a_long_rule_in_its_plac
     assert judged(repo, capsys)[2] == [("docs/a.md", 1, spec_length.too_long_fact("X-1", OVER))]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("changes", "committed", "base", "expected"),
     [
@@ -286,7 +278,6 @@ def test_a_change_is_what_the_tree_holds_beyond_the_merge_base_with_origin_main_
     assert judged(branched(base, changes, committed), capsys)[2] == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("merged", [False, True], ids=["a local run on the branch", "the pull request's merge commit"])
 def test_what_main_changed_after_the_branch_point_is_not_counted_and_the_branchs_own_edit_is(build_repo, capsys, merged):
     """SPECLENGTH-2: the base is the merge base, which is main's tip in a merge commit, never origin/main's tip as a local run sees it."""
@@ -323,7 +314,6 @@ def a_shallow_clone_on_main_itself(build_repo, elsewhere) -> Path:
     return shallow_clone(origin, elsewhere)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("start", "step"),
     [
@@ -338,7 +328,6 @@ def test_a_long_rule_and_no_merge_base_with_origin_main_cannot_be_judged_and_nam
     assert (door_in(repo, CHECK_WORD, Area.DEBT.value), refusal.reason.fact, refusal.reason.next_steps) == (2, spec_length.NO_BASE_FACT, (step,))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "start",
     [
@@ -352,7 +341,6 @@ def test_a_tree_with_no_long_rule_or_on_main_itself_needs_no_fetch_and_is_clean(
     assert (door_in(repo, CHECK_WORD, Area.DEBT.value), rule_findings(repo, Rule.SPEC_LENGTH, DEBT)) == (0, [])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("baseline", [DEBT_BASELINE_STATES["a baseline held"], None, spec_table("Y-1")], ids=["a baseline held", "no baseline", "a spec table"])
 def test_the_rule_is_red_with_and_without_a_baseline_file_whatever_tables_it_holds(branched, capsys, baseline):
     """SPECLENGTH-10: it needs no baseline and no config, so it judges every repository the same."""

@@ -3,6 +3,8 @@ import pytest
 from quality import python_imports
 from quality.python_imports import FromImport, Import
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("source", "expected"),

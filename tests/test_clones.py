@@ -11,6 +11,8 @@ from tests.support.check import area_fact, check_result, extent_counts, refusal_
 from tests.support.check import check_output as run
 from tests.support.clones import function
 
+pytestmark = pytest.mark.integration
+
 QUALITY_ITSELF = Path(__file__).parents[1]
 
 
@@ -125,7 +127,6 @@ def test_methods_and_repeated_names_get_the_size_rules_symbols():
     assert {pair.first.symbol for pair in pairs} | {pair.second.symbol for pair in pairs} == {"Holder.method", "method", "method#2"}
 
 
-@pytest.mark.integration
 def test_a_file_python_cannot_parse_has_no_pair_and_leaves_the_clone_rule_clean_while_the_python_rules_exit_2(build_repo, capsys):
     """CLONE-5, SECURITY-18, PRIVATE-15: with no baseline the clone rule skips a file Python cannot parse and is not refused, while
     the `code` row refuses with `ruff cannot parse` and the private-name rule's parse reason and the run exits 2."""
@@ -138,7 +139,6 @@ def test_a_file_python_cannot_parse_has_no_pair_and_leaves_the_clone_rule_clean_
     assert [reason for reason in reasons if reason in output] == reasons, output
 
 
-@pytest.mark.integration
 def test_quality_holds_its_own_clone_table_and_its_clean_debt_row_counts_the_ceiling_file(capsys):
     """ROW-18 and TWIN-16: quality's own `[clones]` table is enforced, so its clean `debt` row counts the entries, pairs, test twins and copied test helpers its ceiling file holds."""
     code, output = run(capsys, QUALITY_ITSELF)

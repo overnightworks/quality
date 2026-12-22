@@ -31,6 +31,8 @@ from tests.support.check import (
 )
 from tests.support.terminal import Terminal, by_role, without_sgr
 
+pytestmark = pytest.mark.integration
+
 
 class Event(StrEnum):
     CLEAN = "clean"

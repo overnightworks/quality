@@ -35,6 +35,8 @@ from tests.support.sonar import (
     work_in_scratch_directory,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def pending(status: str) -> dict:
     return {"status": status}
@@ -595,7 +597,6 @@ def loopback():
     server.server_close()
 
 
-@pytest.mark.integration
 def test_the_real_transport_returns_json(loopback):
     """The real transport returns the JSON body."""
     responder, _, url = loopback
@@ -603,7 +604,6 @@ def test_the_real_transport_returns_json(loopback):
     assert sonar.fetch_json(url, "Basic x") == {"a": 1}
 
 
-@pytest.mark.integration
 def test_the_real_transport_sends_no_authorization_without_a_credential(loopback):
     """MERGE-79: an anonymous request carries no Authorization header at all, not even an empty Basic one."""
     responder, _, url = loopback
@@ -619,7 +619,6 @@ def test_the_real_transport_sends_no_authorization_without_a_credential(loopback
     assert received == [None, "Basic x"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("responder", "message"),
     [
@@ -639,7 +638,6 @@ def test_the_real_transport_refuses_what_it_cannot_trust(loopback, responder, me
         sonar.fetch_json(url, "Basic x")
 
 
-@pytest.mark.integration
 def test_the_real_transport_gives_up_on_a_server_that_never_answers(loopback):
     """SONAR-82: a server that never answers is cannot judge after the timeout"""
     responder, release, url = loopback
@@ -648,7 +646,6 @@ def test_the_real_transport_gives_up_on_a_server_that_never_answers(loopback):
         sonar.fetch_json(url, "Basic x", timeout=0.25)
 
 
-@pytest.mark.integration
 def test_the_real_transport_reports_an_unreachable_server():
     """SONAR-82: an unreachable server is cannot judge"""
     with pytest.raises(CannotJudge, match="could not be reached"):

@@ -9,6 +9,8 @@ import pytest
 from quality.dead_reach import DeadKind, Reach
 from tests.support.dead_code import APP, SHOP, in_app, places
 
+pytestmark = pytest.mark.integration
+
 
 def reach(spec: str, behaviour: str, text: str, used: tuple[str, ...], expected: list[tuple[int, str]]) -> pytest.ParameterSet:
     """One case of the table: `text` is `src/shop/app.py`, after which one call uses each name of `used`; `expected` is

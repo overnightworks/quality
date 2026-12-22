@@ -1,10 +1,12 @@
+import contextlib
 import datetime
 import io
 import json
+import secrets
 import shlex
 import subprocess
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
@@ -124,12 +126,9 @@ class Asked:
 
 class PublishedDatabases:
     """The advisory bucket: the files below `root` with their md5 as `ETag`, a 304 for an `If-None-Match` that names the
-    file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server; a test with no server
-    gets `unserved_origin`, which no opener serves.
+    file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server.
 
     `etag` and `not_modified` are what a test changes to play a server that contradicts itself."""
-
-    unserved_origin = "unserved://database"
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -165,3 +164,26 @@ class PublishedDatabases:
         handler.send_header("Content-Length", str(len(payload)))
         handler.end_headers()
         handler.wfile.write(payload)
+
+
+class SharedDatabaseServer:
+    """One loopback server's many database origins: `serving` gives a `PublishedDatabases` a path prefix of its own,
+    which `respond` strips before it answers."""
+
+    def __init__(self) -> None:
+        self.origin = ""  # of the server that calls `respond`, set once it listens
+        self._published: dict[str, PublishedDatabases] = {}
+
+    def respond(self, handler: BaseHTTPRequestHandler) -> None:
+        _, prefix, path = handler.path.split("/", 2)
+        handler.path = f"/{path}"
+        self._published[prefix].respond(handler)
+
+    @contextlib.contextmanager
+    def serving(self, databases: PublishedDatabases) -> Iterator[str]:
+        prefix = secrets.token_hex(16)
+        self._published[prefix] = databases
+        try:
+            yield f"{self.origin}/{prefix}"
+        finally:
+            del self._published[prefix]

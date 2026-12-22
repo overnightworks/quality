@@ -26,6 +26,8 @@ from quality.fleet_job_time import COMMITS_PER_REPOSITORY, JobsCut, JobsUnread, 
 from quality.report import CannotJudge
 from tests.support.clock import Clock
 
+pytestmark = pytest.mark.integration
+
 TODAY = date(2026, 11, 21)
 START = datetime(2026, 11, 20, 10, tzinfo=UTC)
 DEFAULT_BRANCH = "trunk"

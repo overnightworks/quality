@@ -22,6 +22,8 @@ from tests.support.processes import process_is_gone
 from tests.support.scanners import fake_scanner
 from tests.support.terminal import read_pseudo_terminal, without_sgr
 
+pytestmark = pytest.mark.integration
+
 
 def run_in_process(environment: dict[str, str], exit_code: int = 3) -> int:
     with pytest.raises(SystemExit) as exited:
@@ -115,7 +117,6 @@ def test_an_interrupt_in_the_door_ends_the_run_as_interrupted_through_the_inject
     assert (captured.out, captured.err) == ("", "")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("under_shell", [True, False], ids=["under a shell", "direct"])
 def test_ctrl_c_during_a_scan_ends_the_run_as_interrupted_without_a_traceback(clean_repo, served_scanners, tmp_path, under_shell):
     """CLOSING-31, CLOSING-32: an interrupt during a scan dies by SIGINT, which a shell reads as 130, prints no
@@ -141,7 +142,6 @@ def test_ctrl_c_during_a_scan_ends_the_run_as_interrupted_without_a_traceback(cl
     assert list(scratch_parent.iterdir()) == []
 
 
-@pytest.mark.integration
 def test_a_folder_outside_any_repository_prints_only_the_location_pair(tmp_path, capsys, own_home):
     """CLOSING-17, CLOSING-18, CLOSING-19, CLOSING-21: a folder outside any repository prints only the location pair and
     exits 2."""
@@ -149,7 +149,6 @@ def test_a_folder_outside_any_repository_prints_only_the_location_pair(tmp_path,
     assert (code, out, err) == (2, [], [f"error: not inside a git work tree · {tmp_path}", "next: run quality check inside a repository"])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("home_spelling", "folder_of", "tail_of"),
     [
@@ -172,7 +171,6 @@ def unknown_user(uid: int) -> NoReturn:
     raise KeyError(uid)
 
 
-@pytest.mark.integration
 def test_an_unknown_home_folder_speaks_the_absolute_folder_and_never_a_traceback(tmp_path, monkeypatch, capsys):
     """CLOSING-25, CLOSING-26: where no home folder is known the folder stands as its absolute path, and no traceback
     follows."""
@@ -182,7 +180,6 @@ def test_an_unknown_home_folder_speaks_the_absolute_folder_and_never_a_traceback
     assert (code, out, err) == (2, [], [f"error: not inside a git work tree · {tmp_path}", "next: run quality check inside a repository"])
 
 
-@pytest.mark.integration
 def test_a_folder_outside_any_repository_is_outside_in_every_locale(tmp_path, fake_git, monkeypatch, capsys, own_home):
     """CLOSING-20: git is asked in the C locale, whatever the machine speaks: the test's git words its refusal in German
     unless it is asked there, so the test needs no installed catalogue."""
@@ -195,7 +192,6 @@ def test_a_folder_outside_any_repository_is_outside_in_every_locale(tmp_path, fa
     assert (code, out, err[0]) == (2, [], f"error: not inside a git work tree · {tmp_path}")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("environment", "coloured"), [({"TERM": "xterm"}, True), ({"TERM": "xterm", "NO_COLOR": "1"}, False)], ids=["terminal", "NO_COLOR"])
 def test_the_real_door_colours_a_pseudo_terminal_only_without_no_color(clean_repo, environment, coloured):
     """COLOUR-1, COLOUR-6: the real door paints a pseudo-terminal, and prints it plain under `NO_COLOR`."""
@@ -206,7 +202,6 @@ def test_the_real_door_colours_a_pseudo_terminal_only_without_no_color(clean_rep
     assert (done.returncode, "\x1b[" in text, "✓" in text) == (0, coloured, True), text
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("environment", [{"TERM": "xterm"}, {"TERM": "xterm", "NO_COLOR": "1"}, {"TERM": "dumb"}, None], ids=["terminal", "NO_COLOR", "dumb", "pipe"])
 def test_the_real_door_paints_the_files_block_only_at_a_terminal_and_prints_the_same_words(build_repo, environment):
     """COLOUR-1, COLOUR-6: SGR only in the first form; stripped of it, the lines equal the piped ones."""
@@ -226,7 +221,6 @@ REFUSED_CONFIG = {"quality/config.toml": '[gate]\nmandatory_jobs = ["checks"]\n[
                   'item = "#1"\ndate = 2026-10-30\nreason = "r"\n'}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("environment", "coloured"),
     [({"TERM": "xterm"}, True), ({"TERM": "xterm", "NO_COLOR": "1"}, False), ({"TERM": "dumb"}, False), (None, False)],

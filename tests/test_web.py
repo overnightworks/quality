@@ -14,6 +14,8 @@ from quality import web
 from quality.deadline import Deadline
 from quality.report import CannotJudge
 
+pytestmark = pytest.mark.integration
+
 
 def within(seconds: float) -> Deadline:
     return Deadline(time.monotonic() + seconds, time.monotonic)
@@ -33,7 +35,6 @@ def test_recognises_which_transport_failures_ran_out_of_time(error, expected):
     assert web.timed_out(error) is expected
 
 
-@pytest.mark.integration
 def test_a_redirect_is_refused_and_its_target_hears_nothing(stub_server):
     """The credential `fetch` sends must never follow a redirect to another host."""
     target, target_heard = stub_server(lambda handler: (handler.send_response(200), handler.end_headers()))
@@ -77,7 +78,6 @@ def drips_the_headers(handler, release) -> None:
     handler.wfile.write(b"\r\n")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("respond", [drips_the_body, drips_the_headers], ids=["body", "headers"])
 def test_a_server_that_drips_ends_at_the_deadline_though_every_socket_operation_is_in_time(stub_server, respond):
     """SONAR-115: the deadline ends the read however the bytes arrive; the operation timeout is far longer than it"""
@@ -93,7 +93,6 @@ def test_a_server_that_drips_ends_at_the_deadline_though_every_socket_operation_
     assert time.monotonic() - started < DEADLINE_SECONDS + MARGIN_SECONDS
 
 
-@pytest.mark.integration
 def test_a_body_that_arrives_whole_within_the_deadline_is_returned_as_sent(stub_server):
     """SONAR-115: the body is returned as the server sent it"""
     body = b"abc" * (1 << 20)
@@ -108,7 +107,6 @@ def test_a_body_that_arrives_whole_within_the_deadline_is_returned_as_sent(stub_
     assert web.fetch_within(f"{origin}/zip", {}, within(30))[0] == body
 
 
-@pytest.mark.integration
 def test_an_error_answer_is_raised_as_its_status(stub_server):
     """SONAR-115: a failure of the request is raised to the caller, not an error of the thread that made it"""
     origin, _ = stub_server(lambda handler: (handler.send_response(HTTPStatus.NOT_FOUND), handler.end_headers()))
@@ -143,7 +141,6 @@ def drips_a_chunk_size(handler, release, client_gone) -> None:
         client_gone.set()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("respond", [drips_forever, drips_a_chunk_size], ids=["length", "chunked"])
 def test_the_thread_of_a_read_that_ran_past_the_deadline_closes_its_connection_by_itself(stub_server, respond):
     """SONAR-115: every read of the thread is bounded by the time left, so the abandoned thread ends without the caller's help"""
@@ -159,7 +156,6 @@ def test_the_thread_of_a_read_that_ran_past_the_deadline_closes_its_connection_b
     assert ended_by_itself
 
 
-@pytest.mark.integration
 def test_a_body_that_ends_short_of_its_length_is_refused(stub_server):
     """SONAR-115: a truncated body is raised, never a shorter body returned as whole"""
 
@@ -233,7 +229,6 @@ def test_a_url_but_an_http_or_https_url_with_a_host_fails_a_bounded_read_at_once
     assert web.is_transient(raised.value) is False
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("spelling", [str.upper, str.lower], ids=["upper case", "lower case"])
 def test_the_scheme_is_read_whatever_its_case(stub_server, spelling):
     """`HTTP://` is the scheme `http`: the page is read as sent."""

@@ -7,6 +7,8 @@ from quality.report import FindingEvent, RuleResult, Unparsable
 from quality.rules import Area, Rule
 from tests.support.check import area_finding_rows, check_streams, rule_verdict
 
+pytestmark = pytest.mark.integration
+
 APP = "src/shop/app.py"
 SHOP = {
     "pyproject.toml": "",
@@ -223,7 +225,6 @@ def test_a_file_that_does_not_parse_leaves_the_rule_unable_to_judge(source, reas
         judge({**SHOP, APP: source})
 
 
-@pytest.mark.integration
 def test_a_repository_with_a_malformed_configuration_still_gets_the_rule_judged(build_repo):
     """PRIVATE-17: no configuration, readable or not, takes part in the rule."""
     repo = build_repo({**SHOP, APP: "from shop.clients import _send\n", "quality/config.toml": "[secrets]\nignore = []\n"})
@@ -231,7 +232,6 @@ def test_a_repository_with_a_malformed_configuration_still_gets_the_rule_judged(
     assert (verdict.refusal, [finding.location for finding in verdict.findings]) == (None, [f"{APP}:1"])
 
 
-@pytest.mark.integration
 def test_the_code_row_stands_with_a_private_name_row_and_exits_one(build_repo, capsys):
     """PRIVATE-13: a reach stands as a `private name` row at its line under the `code` row."""
     code, out, err = check_streams(capsys, build_repo({**SHOP, APP: "from shop.clients import _send\n\nuse(_send)\n"}))

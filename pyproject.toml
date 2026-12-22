@@ -60,7 +60,7 @@ testpaths = ["tests"]
 pythonpath = [".", "scripts"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--durations=0", "--durations-min=1"]
 markers = [
-    "integration: starts a process or opens a socket in its setup or call (the audit events in STARTING_EVENTS, tests/conftest.py); a test without it is a unit test",
+    "integration: the module reaches an adapter and declares the mark in its pytestmark; a test without it fails when it starts a process or opens a socket in its setup or call (the audit events in STARTING_EVENTS, tests/conftest.py)",
     "scanner: runs a real scanner that mise installed from quality's manifest (CI installs them)",
 ]
 
@@ -199,4 +199,34 @@ ignore_imports = [
     "quality.* -> yaml.nodes",
     "quality.compose -> yaml",
     "quality.workflow_document -> yaml",
+]
+
+[[tool.importlinter.contracts]]
+id = "core-imports-no-adapter"
+name = "the core imports no adapter"
+type = "forbidden"
+source_modules = [
+    "quality.ci_time",
+    "quality.comments",
+    "quality.makefile",
+    "quality.markdown_fences",
+    "quality.marker_expression",
+    "quality.pip_requirements",
+    "quality.pytest_fixtures",
+    "quality.python_aliases",
+    "quality.python_scopes",
+    "quality.ratchet_scripts",
+    "quality.read_attributes",
+    "quality.rules",
+    "quality.run_script",
+    "quality.typescript_tokens",
+]
+forbidden_modules = [
+    "quality.installation",
+    "quality.process",
+    "quality.repository",
+    "quality.web",
+    "shutil",
+    "subprocess",
+    "tempfile",
 ]

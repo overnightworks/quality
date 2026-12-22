@@ -4,6 +4,8 @@ import pytest
 
 from quality.suites import Layer, Suites, count_suites
 
+pytestmark = pytest.mark.integration
+
 PYTHON_TEST = "def test_a():\n    pass\n"
 SCRIPT_TEST = "test('a', () => {});\n"
 UNIT, INTEGRATION, FLOW, LIVE = Layer.UNIT, Layer.INTEGRATION, Layer.FLOW, Layer.LIVE

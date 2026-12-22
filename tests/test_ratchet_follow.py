@@ -17,6 +17,8 @@ from quality.ratchet_follow import (
 from quality.report import CannotJudge, Note, NoteEvent
 from tests.support.baselines import ceiling
 
+pytestmark = pytest.mark.integration
+
 
 def sized(path, symbol="f"):
     return Key(Metric.CCN, path, symbol)

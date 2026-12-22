@@ -35,6 +35,8 @@ from tests.support.secrets import (
     multi_line_key,
 )
 
+pytestmark = pytest.mark.integration
+
 SECRETS_WORDS = ("secrets", "--files0-from", "-")
 FIX = "      fix: rotate it, then remove it from the file\n"
 REFUSED_NEXT = "next: fix what the ✗ rows name, then run quality secrets again\n"
@@ -132,7 +134,6 @@ def reporting(tmp_path_factory) -> Callable[..., str]:
     return write
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_the_keys_in_three_files_are_rows_by_position_and_the_value_stays_in_no_stream_or_file(tmp_path, home, installed_scanners, handing):
     """HANDED-1, HANDED-4, HANDED-5, HANDED-13, HANDED-18: the files named on stdin are scanned with the pinned gitleaks,
@@ -145,7 +146,6 @@ def test_the_keys_in_three_files_are_rows_by_position_and_the_value_stays_in_no_
         assert (FAKE_KEY.encode() in path.read_bytes(), b"PRIVATE KEY" in path.read_bytes()) == (False, False)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 @pytest.mark.parametrize("folder", ["src", "tests"])
 def test_a_handed_python_file_with_a_weak_password_is_red_whatever_folder_it_came_from(home, installed_scanners, handing, folder):
@@ -155,7 +155,6 @@ def test_a_handed_python_file_with_a_weak_password_is_red_whatever_folder_it_cam
     assert (code, out, err) == (1, found("1:1", PASSWORD_RULE) + FIX + "! 1 finding in 1 file · <1s\n", "")
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_hostile_file_name_never_reaches_a_stream(home, installed_scanners, handing):
     """HANDED-4: a name that holds the key, an escape, a quote and a bidi override, or a byte that is no UTF-8 and a line
@@ -169,7 +168,6 @@ def test_a_hostile_file_name_never_reaches_a_stream(home, installed_scanners, ha
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_nothing_a_handed_folder_or_the_working_directory_holds_changes_what_is_found(tmp_path, work, installed_scanners, handing):
     """HANDED-1, HANDED-10: a `.gitleaksignore` or `.gitleaks.toml` in the working directory or in a handed file's
@@ -183,7 +181,6 @@ def test_nothing_a_handed_folder_or_the_working_directory_holds_changes_what_is_
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 @pytest.mark.scanner
 def test_a_rule_that_reads_a_name_applies_and_a_rule_that_reads_a_folder_does_not(home, installed_scanners, handing):
     """HANDED-5, HANDED-9, HANDED-20: each copy keeps its file's own name, so a `.p12` is found without a line and a
@@ -205,7 +202,6 @@ def test_a_rule_that_reads_a_name_applies_and_a_rule_that_reads_a_folder_does_no
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 def test_a_file_quality_cannot_copy_is_a_row_with_its_reason_and_nothing_hangs(home, served_scanners, handing):
     """HANDED-6, HANDED-7, HANDED-8, HANDED-14, HANDED-15: a link is never followed, a folder, a named pipe and a missing
     name are not copied, the others are scanned; each is a `✗` row, the run exits 2 with the error and the next step, and
@@ -232,7 +228,6 @@ def test_a_file_quality_cannot_copy_is_a_row_with_its_reason_and_nothing_hangs(h
     assert run.files == {f"{handed_files.TREE}/5/clean.txt": len("nothing\n")}
 
 
-@pytest.mark.integration
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
 def test_an_unreadable_file_is_a_row_with_its_errno_and_never_its_name(home, served_scanners, handing):
     """HANDED-8: a file quality cannot read is `cannot be read` with its errno name, and its name stays out of the streams."""
@@ -245,7 +240,6 @@ def test_an_unreadable_file_is_a_row_with_its_errno_and_never_its_name(home, ser
     assert directory_runs(served_scanners) == []
 
 
-@pytest.mark.integration
 @pytest.mark.skipif(not Path("/proc/self/mem").exists(), reason="reading a file that opens and then fails needs procfs")
 def test_a_file_that_opens_and_then_fails_to_read_is_a_row_with_its_errno(home, served_scanners, handing):
     """HANDED-8: a regular file whose read fails after it opened is `cannot be read` with its errno name, and nothing is copied."""
@@ -255,7 +249,6 @@ def test_a_file_that_opens_and_then_fails_to_read_is_a_row_with_its_errno(home, 
     assert directory_runs(served_scanners) == []
 
 
-@pytest.mark.integration
 def test_the_copies_are_batched_by_blocks_and_each_batch_is_deleted_before_the_next(home, served_scanners, handing, monkeypatch):
     """HANDED-7, HANDED-8, HANDED-10, HANDED-21: a file over the cap is not copied, one at the cap fills a batch alone,
     a file counts at least one 4 KiB block, a file that states no size is read to its end, and each batch is judged
@@ -279,7 +272,6 @@ def test_the_cap_is_worded_in_the_unit_it_fills():
     assert handed_files.NotChecked(1, handed_files.Reason.TOO_LARGE).fact == "larger than 64 MiB"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "on_directory",
     [
@@ -315,7 +307,6 @@ def test_a_report_gitleaks_or_quality_cannot_trust_is_exit_2_with_the_pair_alone
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 def test_what_gitleaks_writes_to_its_streams_is_never_echoed_without_v(home, served_scanners, handing):
     """HANDED-18, HANDED-19: without `-v` neither stream of gitleaks reaches the output, and no vet starts."""
     fake_gitleaks(served_scanners, on_scan=vetting(flagging(FAKE_KEY), on_git=scanning_directory(f'echo {FAKE_KEY}; echo {FAKE_KEY} >&2; {CLEAN_REPORT}')))
@@ -326,7 +317,6 @@ def test_what_gitleaks_writes_to_its_streams_is_never_echoed_without_v(home, ser
     assert not (served_scanners / "gitleaks.vetted").exists()
 
 
-@pytest.mark.integration
 def test_a_value_in_the_report_beyond_the_three_fields_is_never_read_or_printed(home, served_scanners, handing, reporting):
     """HANDED-11, HANDED-18: with `Secret` and `Match` holding the key, the row prints from `File`, `StartLine` and
     `RuleID` alone."""
@@ -337,7 +327,6 @@ def test_a_value_in_the_report_beyond_the_three_fields_is_never_read_or_printed(
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("stderr_line", "leaks", "exit_row", "shown"),
     [
@@ -356,7 +345,6 @@ def test_verbose_shows_the_exit_and_the_stderr_gitleaks_cleared(home, served_sca
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("terminator", [signal.SIGTERM, signal.SIGINT], ids=["SIGTERM", "SIGINT"])
 def test_an_interrupt_while_gitleaks_stalls_ends_the_run_and_deletes_every_copy(home, served_scanners, scratch_parent, terminator):
     """HANDED-18: SIGTERM (143) and Ctrl-C (dies by SIGINT, which a shell reads as 130) end a run while gitleaks stalls,
@@ -380,7 +368,6 @@ def test_an_interrupt_while_gitleaks_stalls_ends_the_run_and_deletes_every_copy(
     assert_no_secret(out.decode(), err.decode())
 
 
-@pytest.mark.integration
 def test_a_scan_that_outlasts_the_runs_time_is_the_pair_alone(home, served_scanners, handing, monkeypatch):
     """HANDED-16: gitleaks still running when the run's time ends is stopped, and the run prints the pair alone."""
     monkeypatch.setattr(deadline, "RUN_DEADLINE_SECONDS", 1)
@@ -392,7 +379,6 @@ def test_a_scan_that_outlasts_the_runs_time_is_the_pair_alone(home, served_scann
     assert_no_secret(out, err)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("scanner", ["not installed", "another version"])
 def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(home, served_scanners, handing, use_mise, scanner):
     """HANDED-16: gitleaks missing or at another version is exit 2 with the pair alone, naming the command that installs it."""
@@ -403,7 +389,6 @@ def test_a_gitleaks_that_cannot_be_located_is_the_pair_with_the_install_command(
     assert_install_command_pair(home, handing)
 
 
-@pytest.mark.integration
 def test_a_machine_without_mise_is_the_pair_with_the_install_command(home, handing, path_without_mise):
     """HANDED-16: a machine without mise is exit 2 with the pair alone, naming mise's page and the command that installs it."""
     assert scanners.MISE_INSTALLATION_PAGE in assert_install_command_pair(home, handing)
@@ -419,14 +404,12 @@ def assert_install_command_pair(home, handing):
     return err
 
 
-@pytest.mark.integration
 def test_no_name_on_the_input_is_clean_and_asks_for_no_scanner(handing, use_mise):
     """HANDED-17: an empty input prints `✓ clean · 0 files` and locates no scanner."""
     use_mise(NOT_INSTALLED)
     assert handing(b"") == (0, "✓ clean · 0 files · <1s\n", "")
 
 
-@pytest.mark.integration
 def test_the_last_name_may_end_without_a_nul_and_each_file_is_a_position(work, served_scanners, handing):
     """HANDED-2, HANDED-3, HANDED-13: names with no final NUL are read, relative ones from the working directory."""
     fake_gitleaks(served_scanners, on_scan=scanning_directory())
@@ -435,7 +418,6 @@ def test_the_last_name_may_end_without_a_nul_and_each_file_is_a_position(work, s
     assert sorted(directory_runs(served_scanners)[0].files) == [f"{handed_files.TREE}/1/a", f"{handed_files.TREE}/2/b"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("names", "fact"),
     [
@@ -453,7 +435,6 @@ def test_an_empty_name_is_a_wrong_invocation_that_scans_nothing(work, served_sca
     assert directory_runs(served_scanners) == []
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("folder", ["repository", "elsewhere"])
 def test_a_run_needs_no_repository_and_no_release(served_scanners, handing, build_repo, elsewhere, folder):
     """HANDED-3: any folder serves, inside a repository or not; the installed release judges and no release row stands."""
@@ -466,7 +447,6 @@ def test_a_run_needs_no_repository_and_no_release(served_scanners, handing, buil
     assert [run.cwd.parent for run in directory_runs(served_scanners)] == [Path(os.environ["TMPDIR"]).resolve()]
 
 
-@pytest.mark.integration
 def test_findings_stand_first_by_position_line_and_rule_and_the_unchecked_files_after(home, served_scanners, handing, reporting):
     """HANDED-6, HANDED-14: the findings stand in the order of positions, a file's by line and then rule, each leak a row
     with no line where the rule reads only the name; the `✗` rows follow, and the error counts the findings of the others."""
@@ -496,7 +476,6 @@ def test_findings_stand_first_by_position_line_and_rule_and_the_unchecked_files_
     assert (code, err) == (2, f"error: 1 of 4 files could not be checked · 6 findings in the others\n{REFUSED_NEXT}")
 
 
-@pytest.mark.integration
 def test_gitleaks_judges_one_folder_of_copies_as_the_scratch_directory_with_no_value_in_the_report(home, served_scanners, scratch_parent, handing):
     """HANDED-10, HANDED-11, HANDED-23: gitleaks runs `dir` under quality's config with `--redact`, never trusting a
     `gitleaks:allow`, standing in the scratch directory under `$TMPDIR`, which is also its ignore path, with the folder of
@@ -520,7 +499,6 @@ def test_gitleaks_judges_one_folder_of_copies_as_the_scratch_directory_with_no_v
     assert given[-2:] == ["--", handed_files.TREE]
 
 
-@pytest.mark.integration
 def test_a_batch_that_fails_after_a_batch_that_found_something_prints_no_row(home, served_scanners, handing, monkeypatch):
     """HANDED-16, HANDED-22: rows print only once the last batch is judged; a second batch that writes no report leaves
     stdout empty and the pair alone on stderr, whatever the first found."""
@@ -540,7 +518,6 @@ def test_a_batch_that_fails_after_a_batch_that_found_something_prints_no_row(hom
     assert len(directory_runs(served_scanners)) == 2
 
 
-@pytest.mark.integration
 def test_a_copy_that_cannot_be_written_is_a_row_and_leaves_no_partial_file(tmp_path, home, served_scanners, scratch_parent):
     """HANDED-8, HANDED-10, HANDED-18: a write that fails (a file size limit) is `cannot be copied` with its errno name, and
     the partial copy is removed, so the batch of the next file holds that copy alone."""

@@ -14,6 +14,8 @@ from tests.support.check import refusal_row
 from tests.support.door import CHECK_WORD, door_in
 from tests.support.verdict import set_gate_variables
 
+pytestmark = pytest.mark.integration
+
 NAME = "quality/config.toml"
 VALID_CONFIG = '[gate]\nmandatory_jobs = ["checks"]\n'
 NEEDS_PERMISSIONS = pytest.mark.skipif(
@@ -367,7 +369,6 @@ def test_a_write_syncs_the_whole_content_before_it_replaces(repo, monkeypatch):
     assert events == [("fsync", len(text)), ("replace", None)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("moment", "bytes_left", "siblings_left"),
     [("before", b"old\n", 1), ("after", b"new\n", 0)],
@@ -436,7 +437,6 @@ PREFIXES = {
 }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("command", list(PREFIXES))
 @pytest.mark.parametrize(("arrange", "reason"), UNUSABLE_CONFIGS)
 def test_an_unusable_config_is_exit_2_with_one_reason_in_every_command(
@@ -453,7 +453,6 @@ def test_an_unusable_config_is_exit_2_with_one_reason_in_every_command(
     assert "Traceback" not in output
 
 
-@pytest.mark.integration
 @NEEDS_PERMISSIONS
 @pytest.mark.parametrize(
     ("command", "refusal"),
@@ -485,7 +484,6 @@ def point_git_dir_at_a_file(repo: Path, monkeypatch) -> None:
     monkeypatch.setenv("GIT_DIR", str(repo / "README.md"))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "git_refusal",
     [assume_a_foreign_owner, point_git_dir_at_a_file],

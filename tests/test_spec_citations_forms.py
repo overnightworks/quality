@@ -4,6 +4,8 @@ from quality.rules import Rule
 from tests.support.check import check_output, rule_findings
 from tests.support.specs import SPEC, found, spec_with
 
+pytestmark = pytest.mark.integration
+
 DEFINING = ["- X-1: a rule.", "- X-3: another rule."]
 CITING = {"tests/test_a.py": 'def test_it():\n    """X-1, X-3: it."""\n'}
 FIRST_LINE = 4
@@ -14,7 +16,6 @@ def judged(build_repo, *lines: str):
     return build_repo({**spec_with(*DEFINING, *lines), **CITING})
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("line", "token"),
     [
@@ -44,7 +45,6 @@ def test_an_id_in_a_form_no_rule_reads_is_an_unread_form_at_its_line_and_the_run
     assert check_output(capsys, repo)[0] == 1
 
 
-@pytest.mark.integration
 def test_each_line_with_a_form_is_its_own_finding(build_repo):
     """CITE-37."""
     assert found(judged(build_repo, "- **LB1** a", "", "### REQ-A-01: b", "c. (GH-1)")) == [
@@ -52,7 +52,6 @@ def test_each_line_with_a_form_is_its_own_finding(build_repo):
     ]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "lines",
     [

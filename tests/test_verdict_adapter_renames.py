@@ -14,6 +14,8 @@ from tests.support.merge import GATE_CONFIG, drive
 from tests.support.verdict import verdict_of
 from tests.support.verdict_renames import commit_all, moved_in_head, moves_in_head, pulled
 
+pytestmark = pytest.mark.integration
+
 OLD, NEW = "tests/core/test_config.py", "tests/test_config.py"
 MARK = "pytestmark = pytest.mark.imports_adapter\n"
 MODULE = "".join(f"value_{number} = {number}\n" for number in range(30))
@@ -38,7 +40,6 @@ def moved(counts: dict[str, int], pyproject: str) -> tuple[str, str, dict[str, s
     return adapter_table({"tests/core": 1}), adapter_table(counts), {"pyproject.toml": pyproject}
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("contracts", [{}, STRIKES_A_MODULE], ids=["the baselines are compared", "a contract module is struck too"])
 @pytest.mark.parametrize(("counts", "pyproject", "code", "line"), [
     pytest.param({"tests": 1}, REGISTERED, 0, None, id="the count moves with the module"),
@@ -61,7 +62,6 @@ def test_the_verdict_carries_a_count_with_a_renamed_module_that_holds_the_regist
 MEMBER_OLD, MEMBER_NEW = "packages/client/tests/core/test_config.py", "packages/client/tests/test_config.py"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("member_config", "code", "line"), [
     pytest.param({}, 0, None, id="a member without a table uses the root's registration"),
     pytest.param({"packages/client/pyproject.toml": UNREGISTERED}, 1, "adapter import baseline adds packages/client/tests 1",
@@ -78,7 +78,6 @@ def test_the_verdict_reads_the_registration_from_the_pytest_config_of_a_moved_me
     assert (actual, line is None or line in output) == (code, True)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("counts", "pyproject", "code", "line"), [
     pytest.param({"tests": 1}, REGISTERED, 0, None, id="the count moves with the module"),
     pytest.param({"tests": 2}, REGISTERED, 1, "adapter import baseline raises tests 1 -> 2", id="a raise beyond the carried count"),
@@ -113,7 +112,6 @@ def moved_unreadable(pull_request, base, head, unreadable):
     commit_base.merge()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("unreadable", ["a symlink", "bytes that are no UTF-8 text"])
 @pytest.mark.parametrize(("base", "code", "line"), [
     pytest.param(render_baseline(ceiling({}, None)), 0, None, id="a base without the table judges as it did before the contract"),
@@ -127,7 +125,6 @@ def test_a_moved_module_the_verdict_cannot_read_is_never_refused_for_it(capsys, 
     assert (actual, line is None or line in output, "cannot read" in output) == (code, True, False)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("moves", "base_count", "code", "line"), [
     pytest.param(
         [("tests/core/test_a.py", "tests/test_a.py"), ("tests/core/test_b.py", "tests/test_b.py")], 2, 0, None,

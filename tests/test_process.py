@@ -13,21 +13,20 @@ from quality import process
 from quality.process import ProcessError
 from tests.support.processes import process_is_gone
 
+pytestmark = pytest.mark.integration
 
-@pytest.mark.integration
+
 def test_git_keeps_bytes_when_asked_and_reads_as_text_otherwise():
     assert process.git(["--version"], "no git", encoding=None).startswith(b"git version")
     assert process.git(["--version"], "no git").startswith("git version")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("encoding", ["utf-8", None])
 def test_a_failing_git_is_a_process_error_of_the_failure_and_its_own_words(tmp_path, encoding):
     with pytest.raises(ProcessError, match=r"^cannot read: .*not a git repository"):
         process.git(["-C", str(tmp_path), "rev-parse", "HEAD"], "cannot read", {"PATH": os.environ["PATH"]}, encoding=encoding)
 
 
-@pytest.mark.integration
 def test_a_bounded_command_that_runs_out_of_time_takes_its_children_with_it(tmp_path):
     child = tmp_path / "child-pid"
     with pytest.raises(ProcessError, match="sh did not finish within 0.5 seconds"):
@@ -35,7 +34,6 @@ def test_a_bounded_command_that_runs_out_of_time_takes_its_children_with_it(tmp_
     assert process_is_gone(int(child.read_text()))
 
 
-@pytest.mark.integration
 def test_a_bounded_command_returns_at_its_bound_though_a_descendant_left_the_group(tmp_path):
     escaped = tmp_path / "escaped-pid"
     started = time.monotonic()
@@ -51,7 +49,6 @@ def test_a_bounded_command_returns_at_its_bound_though_a_descendant_left_the_gro
             assert process_is_gone(escaped_pid)
 
 
-@pytest.mark.integration
 def test_a_bounded_command_that_runs_out_of_time_while_the_seconds_are_reported_ends_at_its_bound():
     seconds = []
     with process.scratch_directory(), pytest.raises(ProcessError, match="sleep did not finish within 1.5 seconds"):
@@ -59,13 +56,11 @@ def test_a_bounded_command_that_runs_out_of_time_while_the_seconds_are_reported_
     assert seconds == [1]
 
 
-@pytest.mark.integration
 def test_a_bound_that_cuts_a_utf8_character_reports_the_timeout():
     with pytest.raises(ProcessError, match="did not finish within 0.5 seconds"):
         process.run_bounded_in_own_group(["sh", "-c", r"printf '\303'; sleep 30"], 0.5)
 
 
-@pytest.mark.integration
 def test_a_bounded_command_keeps_bytes_when_asked():
     done = process.run_bounded_in_own_group(["printf", "caf\\351"], 5, encoding=None)
     assert done.stdout == b"caf\xe9"
@@ -78,7 +73,6 @@ process.run(["sh", "-c", f'sleep 300 & echo $! > "{sys.argv[1]}"; wait'])
 """
 
 
-@pytest.mark.integration
 def test_a_sigterm_to_the_process_group_leaves_no_scanner_running(tmp_path):
     """A caller outside a scratch directory has no SIGTERM handler: its scanner stays in the group the signal reaches."""
     child = tmp_path / "child-pid"
@@ -128,7 +122,6 @@ def test_no_network_git_ever_prompts_and_only_anonymous_git_drops_the_job_token(
     assert (process.JOB_TOKEN_VARIABLE in network.environment, network.environment["GIT_TERMINAL_PROMPT"]) == (keeps_token, "0")
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("access", "helpers"),
     [
@@ -178,14 +171,12 @@ def test_the_git_version_is_the_first_dotted_number_in_the_output(version_output
     assert process.parse_git_version(version_output) == expected
 
 
-@pytest.mark.integration
 def test_output_that_is_not_utf8_is_named_without_the_decoders_words():
     with pytest.raises(ProcessError) as raised:
         process.run(["sh", "-c", "printf '\\377'"])
     assert str(raised.value) == "sh printed output that is not UTF-8"
 
 
-@pytest.mark.integration
 def test_replace_process_becomes_the_command():
     program = (
         "import os, sys; from pathlib import Path; from quality import process; print(os.getpid(), flush=True); "
@@ -196,13 +187,11 @@ def test_replace_process_becomes_the_command():
     assert after == f"{before} bar"
 
 
-@pytest.mark.integration
 def test_a_command_that_cannot_start_is_a_process_error(tmp_path):
     with pytest.raises(ProcessError):
         process.replace_process(tmp_path / "missing", [], {})
 
 
-@pytest.mark.integration
 def test_the_bounded_run_reports_each_second(tmp_path):
     fifo = tmp_path / "go"
     os.mkfifo(fifo)
@@ -249,7 +238,6 @@ except SystemExit:
 """
 
 
-@pytest.mark.integration
 def test_nested_scratch_directories_survive_a_second_unwound_signal_and_give_the_handlers_back(tmp_path):
     """SECRET-30: a nested scratch directory that unwound leaves the enclosing one's removal safe from a second unwound
     signal, and every outermost one gives the original handlers back, one that unwound included."""
@@ -284,7 +272,6 @@ def test_a_scratch_directory_under_a_given_parent_is_made_there_and_goes_on_ever
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.integration
 def test_a_scratch_directory_under_a_given_parent_goes_on_an_unwound_signal(tmp_path):
     """SECRET-30: a SIGTERM that unwinds the context removes the directory under the parent with what it holds."""
     ended = subprocess.run(
@@ -302,7 +289,6 @@ with process.held_signals() as hold:
 """
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("command", "held"),
     [("kill -s TERM $PPID; echo finished", "SIGTERM"), ("kill -s INT -- -$PPID; echo finished", "SIGINT")],

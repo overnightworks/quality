@@ -4,6 +4,8 @@ from quality import layout, program_owners
 from quality.report import CannotJudge, Unparsable
 from tests.support.python_lint import program_owner
 
+pytestmark = pytest.mark.integration
+
 GUARDED = 'def main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n'
 PROJECT = {"pyproject.toml": "[project]\nname = 'p'\n"}
 

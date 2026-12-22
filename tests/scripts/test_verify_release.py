@@ -17,6 +17,8 @@ from verify_release import (
 from quality.rules import RuleRelease, Switch, SwitchChange
 from tests.support.git_repositories import git, make_repo
 
+pytestmark = pytest.mark.integration
+
 SCRIPT = Path(__file__).parents[2] / "scripts" / "verify_release.py"
 RELEASE = ReleaseFacts(
     release_tags_at_head=("v1.2.3",),
@@ -103,7 +105,6 @@ def tag_head(repo: Path, *tags: str) -> None:
         git(repo, "tag", tag)
 
 
-@pytest.mark.integration
 def test_the_script_names_the_release_tag_it_judges(release_checkout):
     """RELEASE-13."""
     tag_head(release_checkout, "v0.0.1")
@@ -113,7 +114,6 @@ def test_the_script_names_the_release_tag_it_judges(release_checkout):
     assert "ok   one release tag at HEAD (found: v0.0.1)" in done.stdout
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("tag", "verdict"), [("v0.0.1", "ok  "), ("v0.0.2", "FAIL")], ids=["the line is the tag", "the line is another release"])
 def test_the_script_holds_the_install_actions_release_line_to_the_tag(release_checkout, tag, verdict):
     """RELEASE-15, INSTALL-7."""
@@ -122,7 +122,6 @@ def test_the_script_holds_the_install_actions_release_line_to_the_tag(release_ch
     assert f"{verdict} install action release" in done.stdout
 
 
-@pytest.mark.integration
 def test_the_script_ignores_a_tag_that_is_not_of_the_release_form(release_checkout):
     """RELEASE-13."""
     tag_head(release_checkout, "v0.0.1", "v0.0.2-rc1", "latest")
@@ -130,7 +129,6 @@ def test_the_script_ignores_a_tag_that_is_not_of_the_release_form(release_checko
     assert "ok   one release tag at HEAD (found: v0.0.1)" in done.stdout
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("tags", "found"),
     [(("latest",), "none"), (("v0.0.1", "v0.0.2"), "v0.0.1, v0.0.2")],
@@ -144,7 +142,6 @@ def test_the_script_refuses_a_head_without_exactly_one_release_tag(release_check
     assert f"FAIL one release tag at HEAD (found: {found})" in done.stdout
 
 
-@pytest.mark.integration
 def test_the_script_exits_2_for_an_unexpected_command_line_argument(release_checkout):
     done = run_script(release_checkout, "v0.0.1")
     assert done.returncode == 2

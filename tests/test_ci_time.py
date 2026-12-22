@@ -1,12 +1,24 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import pytest
 
 from quality.ci_time import CiTime, measure, nearest_rank, parsed_moment
-from quality.verdict import Job
 
 START = datetime.fromisoformat("2026-11-21T10:00:00+00:00")
+
+
+@dataclass(frozen=True)
+class Job:
+    """A run's job as `ci_time.TimedJob` asks for it."""
+
+    name: str
+    run_attempt: int
+    status: str
+    conclusion: str | None
+    created_at: datetime | None
+    started_at: datetime | None
+    completed_at: datetime | None
 
 
 def timed(name, attempt=1, created=0, started=0, completed=None, conclusion="success"):
@@ -16,7 +28,7 @@ def timed(name, attempt=1, created=0, started=0, completed=None, conclusion="suc
         return None if seconds is None else START + timedelta(seconds=seconds)
 
     status = "in_progress" if completed is None else "completed"
-    return Job(name, attempt, status, None if completed is None else conclusion, 1, moment(created), moment(started), moment(completed))
+    return Job(name, attempt, status, None if completed is None else conclusion, moment(created), moment(started), moment(completed))
 
 
 def seconds(time: CiTime) -> tuple[float, str, float, float]:

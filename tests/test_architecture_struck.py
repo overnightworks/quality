@@ -5,6 +5,8 @@ from quality.architecture import PullTree
 from quality.ratchet import Renames
 from tests.support.architecture import GUARDED_CHANGES, contracts_ini, contracts_toml, loosened, toml
 
+pytestmark = pytest.mark.integration
+
 PYPROJECT = "pyproject.toml"
 SHOP_FILES = ("__init__.py", "web.py", "api.py", "db.py")
 BASE_PATHS = frozenset({f"src/shop/{name}" for name in (*SHOP_FILES, "dead.py")})

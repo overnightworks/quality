@@ -21,6 +21,8 @@ from tests.support.merge import (
     run,
 )
 
+pytestmark = pytest.mark.integration
+
 DRY_RUN_LINE = "~ dry run · would switch quality_gate off, merge #7, switch it on · nothing changed\n"
 
 

@@ -30,6 +30,8 @@ from tests.support.python_lint import program_config
 from tests.support.verdict import declaration, gate_config, job, verdict_of
 from tests.support.verdict_renames import moved_in_head
 
+pytestmark = pytest.mark.integration
+
 CHECKS = gate_config("checks")
 GUARDED = contracts_ini({"guarded": FORBIDDEN})
 QWEN = "GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock"
@@ -612,7 +614,6 @@ def test_a_test_twin_table_loosens_only_by_a_raised_or_added_count_or_its_remova
     assert printed(judged(CHECKS, CHECKS, baselines, (None, None))) == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("head", "code", "expected"),
     [

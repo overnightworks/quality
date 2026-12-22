@@ -4,6 +4,8 @@ import pytest
 
 from tests.support.architecture import GUARDED_CHANGES, contracts_toml, loosened, one
 
+pytestmark = pytest.mark.integration
+
 
 def exhaustive(*layers: str, **options) -> dict:
     return {"type": "layers", "layers": list(layers), "containers": ["shop"], "exhaustive": True, **options}

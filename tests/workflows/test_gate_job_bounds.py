@@ -5,6 +5,8 @@ import pytest
 from quality import deadline, gate_calls, scanners, sides, sonar, sonar_scanner, verdict, web
 from tests.support.workflow_steps import workflow
 
+pytestmark = pytest.mark.integration
+
 INSTALL_ACTION_CALL = f"$/{gate_calls.INSTALL_PATH}"
 SCAN_STEP = "Scan"
 SONAR_INSTALL_STEP = sonar_scanner.INSTALL_STEP

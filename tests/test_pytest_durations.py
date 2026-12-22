@@ -10,6 +10,8 @@ from quality.rules import Rule
 from tests.support.check import check_result, refusals, rule_findings
 from tests.support.workflow_scripts import WORKFLOW, block_run
 
+pytestmark = pytest.mark.integration
+
 RULE = Rule.PYTEST_DURATIONS
 LIMIT = pytest_durations.UNIT_LIMIT_SECONDS
 ADDOPTS_LINE = 5
@@ -59,7 +61,6 @@ def missing(fact: str, line: int | None = ADDOPTS_LINE, path: str = ONE_FILE):
     return [(FindingEvent.MISSING, path, line, fact)]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("table", [INI_TABLE, NATIVE_TABLE], ids=["ini_options table", "native table"])
 @pytest.mark.parametrize(
     "quoting",
@@ -85,7 +86,6 @@ def test_addopts_that_list_every_phase_above_the_unit_limit_are_clean(build_repo
     assert (list(verdict.findings), verdict.extent) == ([], 1)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("table", [INI_TABLE, NATIVE_TABLE])
 @pytest.mark.parametrize(
     ("flags", "fact"),
@@ -124,7 +124,6 @@ def test_addopts_that_do_not_list_every_phase_are_missing_at_the_key_with_the_fi
     assert facts(judged(build_repo, {ONE_FILE: pyproject(json.dumps(flags), table)})) == expected
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("table", "heading"),
     [(INI_TABLE, "[tool.pytest.ini_options]"), (NATIVE_TABLE, "[tool.pytest]")],
@@ -136,7 +135,6 @@ def test_the_fix_names_the_two_flags_and_the_table_found(build_repo, table, head
     assert finding.fix == f"add {LISTING} to addopts in {heading}"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("text", "line"),
     [
@@ -151,7 +149,6 @@ def test_a_pytest_table_without_a_readable_addopts_line_is_judged_at_the_table(b
     assert facts(judged(build_repo, {ONE_FILE: text})) == missing(NO_DURATIONS, line)
 
 
-@pytest.mark.integration
 def test_a_locked_pytest_without_a_pytest_table_is_judged_at_the_file_and_the_fix_names_ini_options(build_repo):
     """DURATIONS-1, DURATIONS-3: a pyproject beside a uv.lock that locks pytest is judged though it holds no table."""
     repo = build_repo({"uv.lock": lock("pytest"), ONE_FILE: '[project]\nname = "x"\n'})
@@ -162,7 +159,6 @@ def test_a_locked_pytest_without_a_pytest_table_is_judged_at_the_file_and_the_fi
     assert verdict.extent == 1
 
 
-@pytest.mark.integration
 def test_a_pyproject_without_a_table_beside_a_lock_without_pytest_is_not_judged(build_repo):
     """DURATIONS-1: a project that does not lock pytest and holds no pytest table is clean at extent 0."""
     repo = build_repo({"uv.lock": lock("pytest-cov"), ONE_FILE: '[project]\nname = "x"\n'})
@@ -170,7 +166,6 @@ def test_a_pyproject_without_a_table_beside_a_lock_without_pytest_is_not_judged(
     assert (list(verdict.findings), verdict.extent) == ([], 0)
 
 
-@pytest.mark.integration
 def test_a_workspace_root_that_locks_pytest_is_judged_beside_the_member_that_holds_the_table(build_repo):
     """DURATIONS-1: the root's lock makes the root's pyproject a judged file; the member with a good table is clean; the extent is 2."""
     repo = build_repo(
@@ -184,7 +179,6 @@ def test_a_workspace_root_that_locks_pytest_is_judged_beside_the_member_that_hol
     assert (facts(verdict.findings), verdict.extent) == (missing(NO_DURATIONS, None), 2)
 
 
-@pytest.mark.integration
 def test_a_pyproject_that_holds_a_table_and_sits_beside_a_pytest_lock_is_judged_once(build_repo):
     """DURATIONS-1: the table and the lock name one file, which counts once."""
     repo = build_repo({"uv.lock": lock("pytest"), ONE_FILE: pyproject('"-q"')})
@@ -192,7 +186,6 @@ def test_a_pyproject_that_holds_a_table_and_sits_beside_a_pytest_lock_is_judged_
     assert (len(verdict.findings), verdict.extent) == (1, 1)
 
 
-@pytest.mark.integration
 def test_a_fixture_project_below_tests_is_not_judged(build_repo):
     """DURATIONS-1: the pyproject set is the python-floor rule's, so a fixture project under `tests/` stays out."""
     files = {
@@ -203,7 +196,6 @@ def test_a_fixture_project_below_tests_is_not_judged(build_repo):
     assert [finding.path for finding in judged(build_repo, files)] == ["svc/pyproject.toml"]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("files", "reason"),
     [
@@ -219,7 +211,6 @@ def test_a_file_the_rule_cannot_read_refuses_it_naming_the_file(build_repo, file
     assert reason in refusals(build_repo(files))[RULE]
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "build",
     [

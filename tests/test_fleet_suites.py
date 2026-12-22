@@ -1,5 +1,9 @@
+import pytest
+
 from quality.fleet_suites import cells
 from quality.suites import Layer, Suites
+
+pytestmark = pytest.mark.integration
 
 
 def test_a_measured_repository_reads_its_counts_with_thousands_separators_and_its_unread_files():

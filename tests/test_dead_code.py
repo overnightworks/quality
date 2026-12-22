@@ -12,6 +12,8 @@ from quality.rules import Area, Rule, Switch
 from tests.support.check import area_fact, area_finding_rows, check_streams, extent_counts, rule_findings, rule_verdict
 from tests.support.dead_code import APP, NO_ENTRIES, SHOP, allowance, in_app, judge, library, places
 
+pytestmark = pytest.mark.integration
+
 INCIDENT = "def call_offer_of():\n    return 1\n"
 CALLED_BY_TESTS = "from shop.app import call_offer_of\n\n\ndef test_it():\n    assert call_offer_of()\n"
 
@@ -169,7 +171,6 @@ def test_the_rule_has_no_switch():
     assert Rule.DEAD_CODE.release.switch is Switch.ALWAYS
 
 
-@pytest.mark.integration
 def test_the_code_row_stands_with_a_dead_row_and_exits_one_and_a_clean_row_counts_the_rule(build_repo, capsys):
     """DEAD-18, DEAD-19: a finding stands as a `dead` row at its line under the `code` row, and a clean `code` row counts the
     rule among its rules, in a repository checked out under a path pytest names `test_...`."""
@@ -378,7 +379,6 @@ def test_an_entry_naming_what_the_repository_lacks_cannot_be_judged_and_names_it
         judge({**SHOP, APP: "x = 1\n", "tests/test_app.py": "y = 1\n"}, table)
 
 
-@pytest.mark.integration
 def test_a_refused_dead_table_refuses_only_dead_code(build_repo):
     """DEAD-31: `quality check` reads `[dead]` as its own table, so a malformed entry refuses dead-code while python-security,
     which reads the config's marker table, and private-name still judge."""
@@ -406,7 +406,6 @@ date = 2026-12-07
 """
 
 
-@pytest.mark.integration
 def test_the_door_prints_what_the_dead_table_clears_as_allowed_rows_and_exits_zero(build_repo, capsys):
     """DEAD-26, DEAD-29: through `quality check`, a declared library and an allowance with as many findings as its count clear
     the run and stand as `allowed` rows."""

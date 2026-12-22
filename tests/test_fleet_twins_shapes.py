@@ -6,6 +6,8 @@ from quality import fleet_twins_shapes as shp
 from quality.fleet_twins_index import LanguageFamily, Scope
 from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes, ShapeKind, ShapeUnit
 
+pytestmark = pytest.mark.integration
+
 PY_ACCOUNT = (
     b"from dataclasses import dataclass\n"
     b"from typing import ClassVar\n\n"
