@@ -95,8 +95,7 @@ jobs:
           name: ${{ inputs.coverage-artifact }}
 
       - name: Install quality and the pinned scanners
-        # the job's 15 minutes leave this step no more than one
-        timeout-minutes: 1
+        timeout-minutes: 2
         uses: $/.github/actions/install
         with:
           from: ${{ github.repository == 'overnightworks/quality' && 'checkout' || 'release' }}
@@ -116,7 +115,7 @@ jobs:
         run: quality sonar scanner
 
       - name: Scan
-        timeout-minutes: 3
+        timeout-minutes: 6
         if: steps.preflight.outputs.sonar != 'off'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
