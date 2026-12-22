@@ -58,12 +58,14 @@ CALL = "from lib.api import used\n\nused()\n"
         ({"o/app": {"src/app.py": CALL}}, [empty_row("1")]),
         ({"o/app": {"src/app.py": "import lib\n"}, "o/web": {"tests/test_web.py": CALL}}, [used_row("web", "2")]),
         ({"o/app": {"src/app.py": "def run(thing):\n    return thing.used\n"}}, [used_row("none", "0")]),
+        ({"o/app": {"src/app.py": 'import lib\n\n# used\nWORD = "used"\n'}}, [used_row("none", "1")]),
     ],
     ids=[
         "only its own repository's tests use it",
         "another repository's production uses it",
         "only another repository's tests use it",
         "a file that holds the name and does not import the library",
+        "an importing file that holds the name only in a comment and a string",
     ],
 )
 def test_the_row_of_a_name_follows_who_uses_it(tmp_path, others, expected):
