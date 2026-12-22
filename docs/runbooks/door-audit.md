@@ -15,8 +15,8 @@ Run in a quality checkout, in this order:
 
    ```sh
    since=$(gh issue list --repo overnightworks/quality --label audit-door-merges --state all --limit 1 \
-     --json createdAt --jq '.[0].createdAt // "2000-01-01"')
-   echo "$since"
+     --json createdAt --jq '.[0].createdAt // "2000-01-01"') &&
+     echo "$since"
    ```
 
    Step 3 takes this printed value. Never run step 1 again after step 2: it would return this run's own item.
