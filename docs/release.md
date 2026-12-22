@@ -98,8 +98,8 @@ Each line has a reason:
 
 - RELEASE-1: `permissions: {}` on the workflow
 - RELEASE-2: and one block per job: a job holds only what it reads. The gate reads CI's run
-  (`actions`), the merged pull request's check runs (`checks`), the head and tags (`contents`) and which pull request
-  merged the commit (`pull-requests`); a call that grants less fails.
+  (`actions`), the merged pull request (`pull-requests`) and its check runs (`checks`), the head, tags and commit
+  (`contents`); a call that grants less fails.
 - RELEASE-3: `version` is the only input
 - RELEASE-4: and reaches a step only through `env`, never inside a `run` script.
 - RELEASE-5: `needs: gate` makes the build wait for the gate; without it the build runs even when the gate refuses.
@@ -260,6 +260,8 @@ The secret's name is illustrative.
 | GATE-22 | `Refused: the quality / verdict of CI's push run <id> is <conclusion>.` | The gate's verdict job did not succeed; fix it on main. |
 | GATE-23 | `Refused: no single pull request merged <sha> into main.` | Every main commit comes from exactly one merged pull request; release a commit that does. |
 | GATE-24 | `Refused: pull request #<n> merged with quality / verdict <conclusion>; release the next commit merged with a green verdict.` | The commit was merged past a red or missing verdict (a merge through the door). Only that commit is refused; its content ships with the next commit merged green. |
+| GATE-32 | `Refused: the dependencies of <sha> are not clean today; the rows above name each finding and its fix.` | Land the fix on main and release that commit. An allowance's own commit is refused (GATE-24); release the next one merged green. |
+| GATE-33 | `Refused: the dependencies of <sha> cannot be judged; the lines above name the cause.` | Follow the `next:` line; if the database did not answer, dispatch again. `uv is not installed` means `ci.yml` and `release.yml` pin different releases: pin one. |
 
 - GATE-25: A later re-run does not lift this: only check runs finished by the merge count.
 
@@ -271,6 +273,18 @@ The secret's name is illustrative.
 
 - GATE-28: While CI's newest push run is open, the gate polls it at 60 seconds or slower until its step's limit, which the
   job's timeout exceeds, then judges it per GATE-21 and GATE-22; a run open at the limit is GATE-20.
+
+- GATE-29: Once the other refusals have passed, the gate's `advisories` job runs `quality check dependencies` on the
+  gated commit, so an advisory published or an allowance run out since CI's push run refuses the release.
+
+- GATE-30: That job installs quality through `$/.github/actions/install`, so the quality that judges is the release of
+  the commit the caller pins; quality's own release installs its checkout (INSTALL-5).
+
+- GATE-31: The job checks out the commit the gate judged, persists no credentials, holds `contents: read` alone, takes
+  no secret and runs nothing from a caller's checkout.
+
+- GATE-34: The job's limit covers its checkout, the install step's limit, the run's deadline and a margin, so quality's
+  own `cannot judge` shows before GitHub cancels the job.
 
 - TAG-8: These refusals stop the attempt before publishing; none creates or changes a tag or release:
 
@@ -297,6 +311,9 @@ The secret's name is illustrative.
 
 The gate is no boundary. A `v*` tag can still be created without it: the organisation ruleset restricts deletion and update
 of tags, not creation.
+
+An advisory published after the gate's scan, or not yet in the archive it downloaded, does not stop that release.
+Re-running failed jobs keeps the old scan's answer; while no tag exists, dispatch again instead.
 
 An app's tag job waits for its image jobs, so a failed tag job leaves a pushed image in GHCR without a tag or release.
 quality builds no guard for this: platform's CI is the one guard, and merges a version bump only with the app's
