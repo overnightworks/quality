@@ -67,7 +67,7 @@ $ quality sonar findings        # a pull request
   ! new           2 findings
     ! src/a1.py:1  open  python:S1: m
     ! src/a2.py:2  open  python:S1: m
-      fix: fix it in the code; an accepted or false-positive mark in SonarCloud still counts
+      fix: fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts
   · legacy        17 open        on main
   ! quality gate  failed         1 condition
     ! new_coverage is 70.0, the gate needs at least 80

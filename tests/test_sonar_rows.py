@@ -326,7 +326,7 @@ def test_new_findings_stand_under_the_new_row_with_one_fix(capsys, findings_chec
         "  ! new           2 findings\n"
         "    ! src/a1.py:1  open  python:S1: m\n"
         "    ! src/a2.py:2  open  python:S1: m\n"
-        "      fix: fix it in the code; an accepted or false-positive mark in SonarCloud still counts\n"
+        "      fix: fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts\n"
         "  · legacy        0 open         on main\n"
         "  ✓ quality gate  passed\n"
         "! red · new 2 · legacy 0 · <1s\n"),
@@ -436,7 +436,7 @@ def test_legacy_that_fails_the_run_is_its_needs_you_row(capsys, findings_checkou
             issues_page(1, 1), 1,
             "  ! open          1 finding\n"
             "    ! src/a1.py:1  open  python:S1: m\n"
-            "      fix: fix it in the code; an accepted or false-positive mark in SonarCloud still counts\n",
+            "      fix: fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts\n",
             "! red · 1 open on main · <1s\n",
             id="findings",
         ),

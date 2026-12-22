@@ -30,7 +30,7 @@ from tests.support.sonar import (
 )
 
 MESSAGE = "Use either the version tag or the digest for the image instead of both"
-FIX = "fix it in the code; an accepted or false-positive mark in SonarCloud still counts"
+FIX = "fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts"
 
 
 def counted_line(rule: str) -> str:

@@ -57,7 +57,7 @@ def test_known_fail_fixture_lists_every_open_finding_and_exits_one(monkeypatch, 
     code, out, err, _ = run_cli(monkeypatch, capsys, sonar_answering(issues=issues_page(2, 1, 2)))
     assert code == 1
     assert "    ! src/a1.py:1  open  python:S1: m\n    ! src/a2.py:2  open  python:S1: m\n" in out
-    assert (err, "      fix: fix it in the code; an accepted or false-positive mark in SonarCloud still counts\n" in out) == ("", True)
+    assert (err, "      fix: fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts\n" in out) == ("", True)
     assert out.endswith("\n! red · new 2 · legacy 0 · <1s\n")
 
 

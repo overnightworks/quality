@@ -644,6 +644,6 @@ def finding_from_issue(issue: dict) -> Finding:
         path=file_path,
         line=issue.get("line"),
         fact=f"{issue['rule']}: {issue['message']}",
-        fix="fix it in the code; an accepted or false-positive mark in SonarCloud still counts",
+        fix="fix it in the code, or exclude it by a ruled [[sonar.allow]] entry; an accepted or false-positive mark in SonarCloud still counts",
         event=FindingEvent.OPEN,
     )
