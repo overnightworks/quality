@@ -1,8 +1,0 @@
-claim_id = "6e734c3a99c44422aff98e90368b8a0f"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "de9433350f058f9cb11abb49a4fdec9041a795e4"
-branch = "claude/issue-844-twelve-small-follow-ups"
-scope = [".github/workflows/gate.yml", "docs/gate.md", "docs/output.md", "docs/rules.md", "docs/sonar.md", "src/quality/ratchet.py", "tests/test_agent_guidance_agents_md.py", "tests/test_cli_fix.py", "tests/test_compose.py", "tests/test_ratchet.py", "tests/test_render_pass.py", "tests/test_verdict.py", "tests/workflows/test_release_tag.py"]
-opened_commit = "f7b04a674bae58f71a62999054f0ad846a37b8c9"
-whole_reason = "Small follow-ups from closed review streams, too small to land one by one."
