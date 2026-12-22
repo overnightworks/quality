@@ -790,8 +790,9 @@ def test_only_a_commit_whose_dependencies_are_clean_today_passes_the_advisories_
     environment = step_environment(gate, "advisories", ADVISORIES_STEP, COMMIT=dispatch.commit)
     result = run_step(step_script(gate, "advisories", ADVISORIES_STEP), tmp_path, environment, tools)
     assert result.calls == [["check", "dependencies"]]
-    expected = (1, refused(refusal.format(commit=dispatch.commit))) if refusal else (0, "")
-    assert (result.returncode, result.stderr) == expected
+    returncode, stderr = (1, refused(refusal.format(commit=dispatch.commit))) if refusal else (0, "")
+    assert result.returncode == returncode
+    assert result.stderr == stderr
     assert result.stdout == "a row of quality\n"
 
 
