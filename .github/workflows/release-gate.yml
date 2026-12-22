@@ -149,3 +149,41 @@ jobs:
             exit 1
           fi
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+
+  advisories:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # the checkout, the install step's limit, the run's deadline and a margin
+    permissions:
+      contents: read # the gated commit's files
+    steps:
+      - name: Check out the commit the gate judged
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # quality's own version comes from its tags
+          persist-credentials: false
+
+      - name: Install quality and the pinned scanners
+        timeout-minutes: 2
+        uses: $/.github/actions/install
+        with:
+          from: ${{ github.repository == 'overnightworks/quality' && 'checkout' || 'release' }}
+
+      - name: Refuse a commit whose dependencies are not clean today
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          status=0
+          quality check dependencies || status=$?
+          case "$status" in
+            0) ;;
+            1)
+              echo "Refused: the dependencies of $COMMIT are not clean today; the rows above name each finding and its fix." >&2
+              exit 1
+              ;;
+            *)
+              echo "Refused: the dependencies of $COMMIT cannot be judged; the lines above name the cause." >&2
+              exit 1
+              ;;
+          esac

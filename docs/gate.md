@@ -404,8 +404,8 @@ The reason and the residual risk stand in [ARCHITECTURE](ARCHITECTURE.md), secti
 ## The install action
 
 `.github/actions/install` is a composite action for GitHub-hosted ubuntu x64 runners (the mise lock is linux-x64 only).
-`gate.yml` calls it as `$/.github/actions/install`; a repository whose own job needs quality and the scanners calls it
-pinned as it pins the gate:
+`gate.yml` and `release-gate.yml` call it as `$/.github/actions/install`; a repository whose own job needs quality and
+the scanners calls it pinned as it pins the gate:
 
 ```yaml
       - uses: overnightworks/quality/.github/actions/install@<commit sha> # v<tag>
@@ -417,7 +417,7 @@ It has one input, `from`, and no outputs.
 - INSTALL-2: It installs only the wheels that release's `requirements.txt` names, each checked against its hash there, with `uv pip install --no-deps --no-build --require-hashes`, so no build code runs in the caller's job.
 - INSTALL-3: In release mode the uv setup and every uv call work outside the workspace, and mise reads only the installed manifest's directory, so no file of the caller's checkout or artifact is read as configuration or run.
 - INSTALL-4: For later steps it adds only mise's directory, which also holds a link to `quality`, to `PATH`; its uv stays off it. It changes no variable the caller set; those it adds are no `SONAR_` name and not `UV_PYTHON`.
-- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate and CI; that checkout needs its tags, since quality's version comes from them.
+- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate, release gate and CI; that checkout needs its tags, since quality's version comes from them.
 - INSTALL-6: Any other `from` is refused before anything is installed: `Refused: from is <value>, not release or checkout.`
 - INSTALL-7: The action names its release in one line, which the release pull request moves to the tag being cut.
 
@@ -428,6 +428,8 @@ Release mode works in the runner's temp directory with `uv --no-config`, so a ca
 `quality` finds uv on `PATH` as on any machine and needs it only to prepare another release than the one running; a job that
 installs through the action at its gate's release never does, since the rule below refuses differing pins and `$/` gives
 the gate the same commit. A step that deliberately checks against another pin uses the caller's own uv.
+`release-gate.yml` installs at its own pin; where that differs from the gate's, quality finds no uv and the release is
+refused (GATE-33).
 
 - INSTALL-8: Where a repository's workflows pin the action and the gate at different releases, `check` and the door refuse with `pin one release in every workflow`, as for two gate pins.
 - INSTALL-9: A repository that pins the action but calls no gate has no gate pin (PIN-8); a `$/` call of the action, as in quality's own gate, is no pin.

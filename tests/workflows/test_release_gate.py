@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pytest
 import yaml
 
+from quality import gate_calls
 from tests.support.workflow_steps import (
     FORMAT_STEP,
     WORKFLOWS,
@@ -22,6 +23,7 @@ from tests.support.workflow_steps import (
     step_script,
     workflow,
     write_executable,
+    write_recording_tool,
 )
 
 pytestmark = pytest.mark.integration
@@ -48,6 +50,7 @@ if plan.exists():
     (home / "answers.json").write_text(json.dumps(answers))
 """
 MERGED_STEP = "Refuse a commit its pull request merged without a green quality verdict"
+ADVISORIES_STEP = "Refuse a commit whose dependencies are not clean today"
 
 
 def around_the_merge(minutes: int = 0) -> str:
@@ -219,10 +222,8 @@ def outcome(result: StepRun) -> tuple[int, str, str]:
 
 def test_no_gate_job_or_step_is_skippable(gate):
     """GATE-3."""
-    assert "if" not in gate["jobs"]["gate"]
-    assert all(
-        "if" not in candidate and "continue-on-error" not in candidate for candidate in gate["jobs"]["gate"]["steps"]
-    )
+    parts = [part for job in gate["jobs"].values() for part in (job, *job["steps"])]
+    assert not [part for part in parts if "if" in part or "continue-on-error" in part]
 
 
 def refused(line: str) -> str:
@@ -729,11 +730,10 @@ def test_the_gate_asks_for_the_check_the_gate_s_caller_contract_names(gate, disp
 
 def test_the_gate_hands_on_the_commit_its_last_step_wrote(gate):
     """GATE-2."""
-    [job_id] = gate["jobs"]
-    job = gate["jobs"][job_id]
+    job = gate["jobs"]["gate"]
     last = job["steps"][-1]["id"]
     for name, output in gate[True]["workflow_call"]["outputs"].items():
-        assert output["value"] == f"${{{{ jobs.{job_id}.outputs.{name} }}}}"
+        assert output["value"] == f"${{{{ jobs.gate.outputs.{name} }}}}"
         assert job["outputs"][name] == f"${{{{ steps.{last}.outputs.{name} }}}}"
 
 
@@ -768,6 +768,48 @@ def test_the_version_grammar_holds_no_range_whose_meaning_follows_the_locale(gat
 def test_the_ref_gate_reads_the_dispatch_ref(gate):
     """GATE-4."""
     assert step(gate, "gate", REF_STEP)["env"] == {"DISPATCH_REF": "${{ github.ref }}"}
+
+
+@pytest.mark.parametrize(
+    ("status", "refusal"),
+    [
+        (0, None),
+        (1, "the dependencies of {commit} are not clean today; the rows above name each finding and its fix."),
+        (2, "the dependencies of {commit} cannot be judged; the lines above name the cause."),
+        (130, "the dependencies of {commit} cannot be judged; the lines above name the cause."),
+    ],
+    ids=["clean", "a finding", "no judgement", "any other exit"],
+)
+def test_a_commit_whose_dependencies_are_not_clean_today_or_cannot_be_judged_is_refused(
+    gate, dispatch, tmp_path, status, refusal
+):
+    """GATE-11, GATE-29, GATE-32, GATE-33."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    write_recording_tool(tools / "quality", then=f'print("a row of quality")\nsys.exit({status})\n')
+    environment = step_environment(gate, "advisories", ADVISORIES_STEP, COMMIT=dispatch.commit)
+    result = run_step(step_script(gate, "advisories", ADVISORIES_STEP), tmp_path, environment, tools)
+    assert result.calls == [["check", "dependencies"]]
+    expected = (1, refused(refusal.format(commit=dispatch.commit))) if refusal else (0, "")
+    assert (result.returncode, result.stderr) == expected
+    assert result.stdout == "a row of quality\n"
+
+
+def test_the_advisories_job_judges_the_gated_commit_once_the_gate_passed(gate):
+    """GATE-29, GATE-31."""
+    job = gate["jobs"]["advisories"]
+    assert job["needs"] == "gate"
+    assert job["permissions"] == {"contents": "read"}
+    checkout, install, judge = job["steps"]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert install["uses"] == f"$/{gate_calls.INSTALL_PATH}"
+    assert judge["name"] == ADVISORIES_STEP
+    dispatched = gate["jobs"]["gate"]["env"]["COMMIT"]
+    assert checkout["with"]["ref"] == dispatched
+    assert checkout["with"]["persist-credentials"] is False
+    assert "repository" not in checkout["with"]
+    assert judge["env"] == {"COMMIT": dispatched}
+    assert not re.search(r"secrets\.|github\.token", json.dumps(job))
 
 
 def test_the_gate_holds_only_read_permissions(gate):
