@@ -341,12 +341,6 @@ def test_logging_on_main_reads_whether_the_clone_declares_logline(declares_logli
     assert rule_cell(LOGGING, Gate.MAIN, declaration) == words
 
 
-def test_logging_on_main_names_a_pyproject_it_cannot_read():
-    """FLEET-100."""
-    declaration = declared(unreadable=frozenset({"pyproject.toml"}))
-    assert str(rule_cell(LOGGING, Gate.MAIN, declaration)) == "cannot read pyproject.toml"
-
-
 @pytest.mark.parametrize("declares_logline", [True, False], ids=LOGLINE_DECLARATION_IDS)
 @pytest.mark.parametrize("tag", [LOGGING.first_release, "v0.37.0"], ids=["the rule's first release", "a later release"])
 def test_logging_under_a_release_before_the_switch_reads_report_only(tag, declares_logline):

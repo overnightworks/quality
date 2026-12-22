@@ -18,6 +18,7 @@ from tests.support.check import (
     rule_findings,
 )
 from tests.support.door import CHECK_WORD, door_in
+from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
 from tests.support.marker_allowances import marker_config
 
 pytestmark = pytest.mark.integration
@@ -49,9 +50,6 @@ def covered(broken):
         }
 
     return build
-
-
-CODE_RULES = [rule for rule in Rule if rule.area is Area.CODE]
 
 
 def logging_verdicts(repo):
@@ -99,7 +97,7 @@ def test_a_repository_that_does_not_declare_logline_gets_no_row_and_no_file_is_j
     repo = build_repo(covered(declaration=declaration))
     code, printed = check_code(repo, capsys)
     assert (code, finding_rows(printed, f"{broken.path}:{broken.line}"), extent_counts(area_fact(printed, Area.CODE))[0]) == (
-        0, [], len(CODE_RULES) - 1,
+        0, [], UNCOVERED_CODE_RULE_COUNT,
     )
     assert logging_verdicts(repo) == []
 
@@ -175,7 +173,7 @@ def test_a_covered_repository_without_a_broken_call_is_clean_and_counts_the_logg
     """LOGGING-3: a covered repository without a finding is green, and the rule counts among the code area's rules."""
     repo = build_repo(covered(broken.source.replace("loggedIn", "session.started")))
     code, printed = check_code(repo, capsys)
-    assert (code, extent_counts(area_fact(printed, Area.CODE))[0]) == (0, len(CODE_RULES))
+    assert (code, extent_counts(area_fact(printed, Area.CODE))[0]) == (0, UNCOVERED_CODE_RULE_COUNT + 1)
     (verdict,) = logging_verdicts(repo)
     assert (verdict.notes, verdict.findings, verdict.refusal, verdict.measured_only) == ((), (), None, False)
 
