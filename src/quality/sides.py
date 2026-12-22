@@ -153,22 +153,24 @@ def read_renames(
     """The files git renamed between two commits, with the test modules that carry the registered mark at the head when
     `marks`; the verdict and the door read the same pair.
 
+    A warned list is judged, unlike in `read_pull_tree`: a pair git skipped reads as a new file, which can turn a head
+    green only in rare cases that a file under 50 % similar reaches without any warning.
+
     A `bound` in seconds runs git in its own process group, for the door inside its scratch directory."""
-    try:
-        listed = process.git(
-            ["-C", str(repo.resolve()), "diff", *checkout.RENAME_LISTING, "--end-of-options", base, head, "--"],
-            words.unrenamed.format(base=base, head=head),
-            env,
-            bound,
-            encoding=None,
-        )
-    except process.ProcessError as error:
-        raise CannotJudge(str(error)) from error
-    renames = renames_of(listed)
+    in_repository = ["git", "-C", str(repo.resolve())]
+    renames = renames_of(_listed_renames(in_repository, base, head, env, bound, words).stdout)
     if not marks:
         return renames
-    head_paths, _ = _tracked_at(["git", "-C", str(repo.resolve())], head, env, bound, words)
+    head_paths, _ = _tracked_at(in_repository, head, env, bound, words)
     return _marked_at(renames, repo, head, env, head_paths)
+
+
+def _listed_renames(
+    in_repository: list[str], base: str, head: str, env: dict[str, str] | None, bound: float | None, words: TreeWords
+) -> subprocess.CompletedProcess:
+    """The finished run of the rename list between two commits, its standard error kept for the caller to judge."""
+    return _run_git([*in_repository, "diff", *checkout.RENAME_LISTING, "--end-of-options", base, head, "--"], env, bound,
+                    words.unrenamed.format(base=base, head=head))
 
 
 def _marked_at(renames: Renames, repo: Path, commit: str, env: dict[str, str] | None, tracked: Iterable[str]) -> Renames:
@@ -195,11 +197,9 @@ def read_pull_tree(
     in_repository = ["git", "-C", str(repo.resolve())]
     base_paths, _ = _tracked_at(in_repository, base, env, bound, words)
     head_paths, head_empty = _tracked_at(in_repository, head, env, bound, words)
-    words_of = {"base": base, "head": head}
-    listed = _run_git([*in_repository, "diff", *checkout.RENAME_LISTING, "--end-of-options", base, head, "--"], env, bound,
-                      words.unrenamed.format(**words_of))
+    listed = _listed_renames(in_repository, base, head, env, bound, words)
     if listed.stderr:
-        raise CannotJudge(words.warned.format(**words_of))
+        raise CannotJudge(words.warned.format(base=base, head=head))
     renames = renames_of(listed.stdout)
     return architecture.PullTree(base_paths, head_paths, head_empty, _marked_at(renames, repo, head, env, head_paths) if marks else renames)
 
@@ -263,10 +263,7 @@ def read_renames_of_pull(
 ) -> Renames:
     """The renames the verdict reads at the checkout, from the pull request's two commits fetched into a bare repository."""
     with _fetched_pull(remote, base_sha, merge_sha, access) as (repository, isolated):
-        try:
-            return read_renames(repository, base_sha, merge_sha, isolated, bound=FETCH_TIMEOUT_SECONDS, marks=marks, words=DOOR_WORDS)
-        except CannotJudge:
-            raise CannotJudge(DOOR_WORDS.unrenamed) from None
+        return read_renames(repository, base_sha, merge_sha, isolated, bound=FETCH_TIMEOUT_SECONDS, marks=marks, words=DOOR_WORDS)
 
 
 def read_pull_tree_of_pull(

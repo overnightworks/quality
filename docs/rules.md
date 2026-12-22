@@ -1433,7 +1433,8 @@ It applies these rules:
   its numbers do not rise (BASELINE-12).
 
   - BASELINE-11: The verdict reads the renames between the base and the head commit with `git diff -M50% -l1000`, git's
-    default similarity, whatever the repository's git configuration says;
+    default similarity, whatever the repository's git configuration says; a file whose search git skips past that limit
+    is not paired;
   - BASELINE-12: a file git does not pair is new as before. The base's entries and clone sides under the old path then
     move to the new path, so the head is compared with the entries its predecessor held and a raise or an added symbol
     still names the head's path;

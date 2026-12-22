@@ -257,24 +257,17 @@ def unborn_aware_head_commit(repository: Path, git_environment: dict[str, str]) 
 
 @overload
 def git(
-    arguments: list[str], failure: str, env: dict[str, str] | None = ..., bound: float | None = ...,
-    encoding: str = ...,
+    arguments: list[str], failure: str, env: dict[str, str] | None = ..., encoding: str = ...,
 ) -> str: ...
 @overload
 def git(
-    arguments: list[str], failure: str, env: dict[str, str] | None = ..., bound: float | None = ..., *,
-    encoding: None,
+    arguments: list[str], failure: str, env: dict[str, str] | None = ..., *, encoding: None,
 ) -> bytes: ...
 def git(
-    arguments: list[str], failure: str, env: dict[str, str] | None = None, bound: float | None = None,
-    encoding: str | None = "utf-8",
+    arguments: list[str], failure: str, env: dict[str, str] | None = None, encoding: str | None = "utf-8",
 ) -> str | bytes:
-    """git's output, bytes for `encoding=None`; a git that fails is a ProcessError of `failure` and git's own words.
-
-    A `bound` in seconds runs git in its own process group (see `run_bounded_in_own_group`).
-    """
-    command = ["git", *arguments]
-    done = run(command, env=env, encoding=encoding) if bound is None else run_bounded_in_own_group(command, bound, env, encoding)
+    """git's output, bytes for `encoding=None`; a git that fails is a ProcessError of `failure` and git's own words."""
+    done = run(["git", *arguments], env=env, encoding=encoding)
     if done.returncode != 0:
         stderr = done.stderr if isinstance(done.stderr, str) else done.stderr.decode("utf-8", "replace")
         raise ProcessError(f"{failure}{stderr_tail(stderr)}")

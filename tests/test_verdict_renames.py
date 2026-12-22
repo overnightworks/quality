@@ -14,7 +14,7 @@ from quality.config_entries import CONFIG_PATH
 from quality.ratchet import Renames, renames_of
 from quality.report import CannotJudge
 from tests.support.allowances import EACH_TABLE
-from tests.support.baselines import ceiling
+from tests.support.baselines import adapter_table, ceiling
 from tests.support.door import RELEASE_ROW
 from tests.support.git_repositories import head_commit, put
 from tests.support.merge import (
@@ -237,7 +237,8 @@ STRIP_THE_LIMIT = (
 def test_a_user_git_config_does_not_change_the_rename_map(
     capsys, pull_request, monkeypatch, fake_git, setting, limit_flag_kept, code
 ):
-    """BASELINE-11: the explicit flags give git's default map; the control shows the config would otherwise bite."""
+    """BASELINE-11: the explicit flags give git's default map; the control shows the config would otherwise bite, and
+    there the real git warns of the skipped search and the verdict still judges."""
     key, value = setting.split("=")
     for name, text in {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"diff.{key}", "GIT_CONFIG_VALUE_0": value}.items():
         monkeypatch.setenv(name, text)
@@ -310,7 +311,8 @@ def test_a_rename_map_git_cannot_list_cannot_be_judged(capsys, pull_request, fak
     moved_in_head(pull_request, OLD_ENTRY, OLD_ENTRY.replace("old", "new"))
     fake_git('case "$*" in *" diff "*) echo boom >&2; exit 1;; esac')
     code, output = verdict_of(pull_request[0], capsys)
-    assert (code, "error: cannot list the files renamed between" in output, "Traceback" in output) == (2, True, False)
+    assert (code, "error: cannot list the files renamed between" in output, "boom" in output, "Traceback" in output) == (
+        2, True, False, False)
 
 
 MOVE = [("src/old.py", "src/new.py")]
@@ -602,13 +604,29 @@ def test_a_rename_list_git_did_not_finish_is_exit_two_at_the_verdict(capsys, pul
 @pytest.mark.parametrize(("printed", "cause"), UNFINISHED_LISTS, ids=["cut off", "a source renamed twice"])
 def test_a_rename_list_git_did_not_finish_cannot_be_judged_at_the_door(capsys, tmp_path, fake_git, printed, cause):
     """MERGE-101, MERGE-102: a rename list git did not finish is not judged and never replaced by an empty map: exit 2,
-    the door's own words, nothing changed."""
+    quality's own words, nothing changed."""
     gh = pulled(tmp_path, OLD_ENTRY, NEW_ENTRY, MOVE)
     fake_git(listing_script(printed))
     code = drive(gh)
     streams = capsys.readouterr()
     assert (code, streams.out, streams.err) == (
-        2, loosenings_not_judged("cannot list the files git renamed between the pull request's commits", gh.base_sha), not_judged_pair(),
+        2, loosenings_not_judged(cause, gh.base_sha), not_judged_pair(),
+    )
+    changed_nothing(gh)
+
+
+@pytest.mark.integration
+def test_a_file_listing_git_cannot_give_is_named_as_that_at_the_door(capsys, tmp_path, fake_git):
+    """MERGE-101: the door names the step that failed: the head's file listing, read for the marks of a base that holds
+    `[adapter_imports]`, is not the rename list."""
+    gh = pulled(tmp_path, OLD_ENTRY + adapter_table({"tests/core": 1}), NEW_ENTRY, MOVE)
+    fake_git('case "$*" in *" ls-tree -r "*) exit 1;; esac')
+    code = drive(gh)
+    streams = capsys.readouterr()
+    assert (code, streams.out, streams.err) == (
+        2,
+        loosenings_not_judged("cannot list the files git holds at the pull request's commits", gh.base_sha),
+        not_judged_pair(),
     )
     changed_nothing(gh)
 
