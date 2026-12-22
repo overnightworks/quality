@@ -171,6 +171,18 @@ def test_rows_of_one_group_stand_by_path_and_line_not_by_name(tmp_path):
     assert names(table(tmp_path, {"o/lib": library(api)})) == ["zeta", "alpha"]
 
 
+def test_the_rows_of_one_repository_stand_by_library_before_path(tmp_path):
+    """FLEET-170: a repository's libraries order its rows, whatever their paths."""
+    two_libraries = {
+        "quality/config.toml": declaring("aaa") + declaring("bbb"),
+        "pyproject.toml": "",
+        "src/aaa/__init__.py": USED,
+        "src/bbb/__init__.py": "",
+    }
+    web = {"tests/test_web.py": "from aaa import used\n\nused()\n"}
+    assert [row[1] for row in table(tmp_path, {"o/lib": two_libraries, "o/web": web})] == ["aaa", "bbb"]
+
+
 BROKEN = "from lib.api import used\n\ndef (:\n"
 
 
