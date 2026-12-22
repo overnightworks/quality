@@ -45,7 +45,7 @@ from importlinter.domain.imports import ImportExpression, Module, ModuleExpressi
 
 from quality import contract_results, external_imports, python_imports, ratchet
 from quality import repository as checkout_files
-from quality.report import Note, NoteEvent, RuleResult
+from quality.report import Note, NoteEvent, RuleResult, Unparsable
 
 CONFIG_FILES = (".importlinter", "setup.cfg", "pyproject.toml")
 ADAPTER_CONTRACT_ID = "core-imports-no-adapter"
@@ -807,8 +807,8 @@ def _statements_of(read: ContractsRead, module: str) -> list[python_imports.Stat
         raise ContractError(f"module {module} cannot be examined: the checkout holds nothing at {path}")
     try:
         return python_imports.import_statements(path, content)
-    except ratchet.PARSE_ERRORS as error:
-        raise UnparsableModule(_cut(f"{path} is not valid Python ({error})")) from error
+    except Unparsable as error:
+        raise UnparsableModule(_cut(str(error))) from error
 
 
 def _check(contract: Contract, read: ContractsRead, repository: str) -> RuleResult:

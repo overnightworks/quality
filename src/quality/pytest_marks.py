@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import PurePosixPath
 
-from quality import clones, repository
+from quality import clones, ratchet, repository
 from quality.python_scopes import assignments, bound_names, dotted_name, scope_nodes
 
 IMPORTS_ADAPTER = "imports_adapter"
@@ -142,5 +142,5 @@ def imports_adapter_line(source: str | bytes) -> int | None:
         return None
     try:
         return module_marks(ast.parse(source)).get(IMPORTS_ADAPTER)
-    except (SyntaxError, ValueError):
+    except ratchet.PARSE_ERRORS:
         return None

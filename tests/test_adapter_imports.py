@@ -513,6 +513,11 @@ def test_two_contracts_carrying_the_id_cannot_be_judged(build_repo):
         pytest.param(CORE_TEST, "def broken(:\n", id="a core test"),
         pytest.param("tests/support/stores.py", "def broken(:\n", id="a support module a core test imports"),
         pytest.param("tests/support/__init__.py", "def broken(:\n", id="a support package initializer"),
+        pytest.param(
+            CORE_TEST,
+            "import pytest\n\npytestmark = pytest.mark.imports_adapter\nx = " + " + ".join(["1"] * 200_000) + "\n",
+            id="a marked core test nested too deeply to parse",
+        ),
     ],
 )
 def test_a_module_that_does_not_parse_makes_the_imports_row_not_checked(build_repo, capsys, path, content):

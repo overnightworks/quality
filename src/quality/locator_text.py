@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 from design.catalogs import CatalogEntry, CatalogFileError, parse_catalog
 
-from quality import catalog_rules, checkout, repository
+from quality import catalog_rules, checkout, python_imports, repository
 from quality.catalog_rules import Catalogs
 from quality.python_scopes import bound_names, scope_nodes
 from quality.read_attributes import READ_ATTRIBUTES
@@ -188,10 +188,7 @@ def _python_literal(value: Value, constants: dict[str, str]) -> str | None:
 
 
 def _python_readings(name: str, content: bytes) -> list[Reading]:
-    try:
-        tree = ast.parse(content, name)
-    except (SyntaxError, ValueError, RecursionError) as error:
-        raise Unparsable(f"{name} cannot be read as Python ({error})") from error
+    tree = python_imports.readable(name, content)
     constants = _module_constants(tree)
     return [Reading(value.lineno, _python_literal(value, constants), in_regex) for value, in_regex in _sites(tree)]
 

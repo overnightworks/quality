@@ -24,7 +24,7 @@ from quality.config_allowances import (
 from quality.config_entries import CONFIG_PATH, delete_entry_fix, entry_name, toml_string
 from quality.dead_reach import DeadKind
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult
+from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult, Unparsable
 from quality.rules import Rule
 
 FIX = "delete it or use it from production code"
@@ -247,5 +247,5 @@ def _unused(trees: Mapping[str, ast.Module]) -> list[_Unused]:
         try:
             vulture.visit(tree)
         except RecursionError as error:
-            raise python_imports.too_deep(path) from error
+            raise Unparsable(f"{path} is {ratchet.FunctionSource.SCRIPT_TOO_DEEP.value}") from error
     return [_Unused(paths[item.filename], item.first_lineno, item.name, DeadKind(item.typ)) for item in vulture.get_unused_code()]

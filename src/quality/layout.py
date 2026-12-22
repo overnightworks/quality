@@ -597,10 +597,6 @@ def outside_source_tests(modes: Mapping[str, str]) -> set[str]:
     return {str(file) for file, _, folders in _judged_paths(modes) if _is_test_module(file) and folders and folders[0] in OUTSIDE_SOURCE_FOLDERS}
 
 
-class UnparsableTestModule(Exception):
-    """A test importer Python cannot decode or parse."""
-
-
 def test_import_candidates(modes: Mapping[str, str]) -> list[str]:
     """The tracked paths whose imports are judged: every `.py` that is no link under a Python project's `tests/`,
     except inside a `fixtures/` folder. The project need not have a package."""
@@ -724,10 +720,7 @@ class ModuleImport:
 
 def module_imports(path: str, content: bytes, targets: ImportTargets) -> list[ModuleImport]:
     """Every `import` and `from ... import` statement of the module, in a function or under `if TYPE_CHECKING:` too."""
-    try:
-        statements = python_imports.import_statements(path, content)
-    except ratchet.PARSE_ERRORS as error:
-        raise UnparsableTestModule(f"{path} is not valid Python ({error})") from error
+    statements = python_imports.import_statements(path, content)
     folder = PurePosixPath(path).parent
     imports = []
     for statement in statements:

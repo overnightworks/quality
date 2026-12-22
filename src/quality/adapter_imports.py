@@ -6,7 +6,6 @@ judged against the one import graph the imports area builds. A core test imports
 `imports_adapter` is the one exception, which the baseline's `[adapter_imports]` table holds per test directory. Any other
 test module that reaches an adapter carries the registered `integration` mark in its module `pytestmark`. One pass reads both."""
 
-import ast
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -20,7 +19,7 @@ from quality import architecture, layout, pytest_fixtures, pytest_marks, python_
 from quality.baseline_file import BASELINE_PATH, FIX_COMMAND, adapter_directory
 from quality.config_allowances import LayoutAllowance
 from quality.output import SEPARATOR, counted
-from quality.ratchet import Renames, python_text
+from quality.ratchet import Renames
 from quality.report import Finding, FindingEvent, RuleResult, Unparsable
 from quality.rules import Rule
 
@@ -300,9 +299,7 @@ class _Imports:
         return self.trees[path]
 
     def _read(self, path: str) -> pytest_fixtures.Source:
-        """`of` refuses a file Python cannot parse, so the parse after it holds."""
-        self.of(path)
-        return pytest_fixtures.Source(path, python_imports.parsed(path, self.contents[path]))
+        return pytest_fixtures.Source(path, python_imports.readable(path, self.contents[path]))
 
     def fixtures(self, path: str) -> list[pytest_fixtures.Usage]:
         """The fixtures a test module uses that its conftests and plugins define; the module's own tree is not kept."""
@@ -321,7 +318,7 @@ def _unmarked_findings(path: str, content: bytes, reds: list[_RedAt], registered
     """The finding of an adapter-bound test module whose one direct module-level `pytestmark` binding does not carry the
     registered `integration` mark, at its first red statement or used fixture, with no line where only autouse fixtures are
     red. A module with none is not adapter-bound."""
-    if not reds or (registered and pytest_marks.INTEGRATION in pytest_marks.module_marks(ast.parse(python_text(content)))):
+    if not reds or (registered and pytest_marks.INTEGRATION in pytest_marks.module_marks(python_imports.readable(path, content))):
         return []
     tail, fix = (UNMARKED_FACT, INTEGRATION_FIX) if registered else (UNREGISTERED_FACT, INTEGRATION_REGISTRATION_FIX)
     fact = SEPARATOR.join((f"imports {_words(set().union(*(found for _, found in reds)))}", tail))
@@ -357,8 +354,8 @@ def measure_adapter_imports(
         line = pytest_marks.imports_adapter_line(contents[path])
         try:
             reds = _reds_of(path, imports, judgement)
-        except layout.UnparsableTestModule as error:
-            refusals.setdefault(rule, Unparsable(str(error)))
+        except Unparsable as error:
+            refusals.setdefault(rule, error)
             continue
         if path not in core:
             unmarked.extend(_unmarked_findings(path, contents[path], reds, _registers(contents, path, pytest_marks.INTEGRATION)))

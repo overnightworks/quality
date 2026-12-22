@@ -334,11 +334,13 @@ def test_a_catalog_symlinked_out_of_the_repository_is_exit_two_and_never_read(bu
 
 @pytest.mark.parametrize("content", [b"def broken(:\n", b"x = '\xff'\n"], ids=["a syntax error", "not UTF-8"])
 def test_a_test_file_python_cannot_read_is_exit_two_naming_it(build_repo, scenario, capsys, content):
-    """LOCATOR-10."""
+    """LOCATOR-10, REFUSAL-4: every rule of the run words the one fault the same way."""
     repo = build_repo(scenario.only_test("x = 1\n"))
     (repo / scenario.test_file).write_bytes(content)
     code, _ = files_run(capsys, repo)
-    assert (code, scenario.test_file in refusals(repo)[Rule.LOCATOR_TEXT]) == (2, True)
+    reasons = refusals(repo)
+    assert (code, scenario.test_file in reasons[Rule.LOCATOR_TEXT]) == (2, True)
+    assert reasons[Rule.LOCATOR_TEXT] == reasons[Rule.TEST_IMPORT]
 
 
 def test_a_very_long_operator_chain_is_read_and_the_sites_after_it_are_found(build_repo, scenario, capsys):

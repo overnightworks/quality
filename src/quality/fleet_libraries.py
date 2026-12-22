@@ -14,7 +14,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from quality import config, config_entries, dead_code, layout, output, python_imports, python_lint, ratchet
-from quality.report import CannotJudge
+from quality.report import CannotJudge, Unparsable
 
 COLUMNS = ("Repo", "Library", "Imported by", "Name", "Place", "Tests")
 DASH = "—"
@@ -87,7 +87,7 @@ def _file_uses(path: str, content: bytes) -> FileUses | None:
         statements = python_imports.import_statements(path, content)
         tokens = tokenize.generate_tokens(io.StringIO(ratchet.python_text(content)).readline)
         names = frozenset(sys.intern(token.string) for token in tokens if token.type == tokenize.NAME)
-    except (*ratchet.PARSE_ERRORS, tokenize.TokenError):
+    except (Unparsable, tokenize.TokenError):
         return None
     imports = frozenset(sys.intern(dotted) for statement in statements for dotted in python_imports.imported_names(statement))
     return FileUses(ratchet.area_of(path), imports, names)

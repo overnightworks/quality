@@ -10,7 +10,7 @@ from quality import layout, naming, python_imports
 from quality.config_allowances import PROCESS_OWNER_CODES, PROGRAM_OWNER_HEADING, ProgramOwner
 from quality.config_entries import CONFIG_PATH, entry_name, toml_string
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, Unparsable
+from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent
 from quality.rules import Rule
 
 ONE_FILE_FACT = "one-file program"
@@ -65,10 +65,7 @@ def _has_main_guard(path: str, text: str) -> bool:
 
 
 def _imported_modules(importer: str, text: str, targets: layout.ImportTargets) -> frozenset[str]:
-    try:
-        return frozenset().union(*(statement.modules for statement in layout.module_imports(importer, text.encode(), targets)))
-    except layout.UnparsableTestModule as error:
-        raise Unparsable(str(error)) from error
+    return frozenset().union(*(statement.modules for statement in layout.module_imports(importer, text.encode(), targets)))
 
 
 def require_resolvable(
