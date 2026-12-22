@@ -114,8 +114,8 @@ def _stop_recording_and_judge(item) -> None:
 
 
 def pytest_pycollect_makeitem(collector):
-    """Ahead of the module's items, so pytest sets the stand-ins up before every fixture a test names and a test's own
-    fake on PATH wins."""
+    """Ahead of the module's items, so a test's own fake on PATH wins when its fixture is a parameter of the test.
+    A fake from `usefixtures` or from an autouse fixture is set up before the stand-ins and loses."""
     if isinstance(collector, pytest.Module) and collector.get_closest_marker("integration") and STAND_INS.mark not in collector.own_markers:
         collector.add_marker(STAND_INS)
 
