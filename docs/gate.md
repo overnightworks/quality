@@ -215,10 +215,10 @@ answers late per job; a job still listed as running after the last read is exit 
   only after a 403 or 404.
 
 The optional `[languages]` table beside `[gate]` holds one key, `render_pass`, a non-empty job name as `mandatory_jobs` names
-it. It is read by the `render-pass` rule under `quality check` ([rules](rules.md)), not by the verdict: the verdict does not
-load it, so removing the declaration or pointing it at a job that is not mandatory turns the head red through that rule, and
-no loosening event exists for it. Any other key, or a value that is not a non-empty string, is exit `2` in the door
-(RENDER-3).
+it. Only the `render-pass` rule under `quality check` ([rules](rules.md)) judges the declaration, not the verdict, so
+removing it or pointing it at a job that is not mandatory turns the head red through that rule, and no loosening event
+exists for it. Any other key, or a value that is not a non-empty string, is exit `2` (RENDER-3): in `quality check` where
+`render-pass` reads the table, and in the verdict and the door always, since both validate the whole config.
 
 **[Gate currency](https://github.com/overnightworks/marketplace/blob/main/docs/standards.md#standards):** "every caller keeps its gate pin within 3 days of each quality release". `pin-lag` ([rules](rules.md))
 checks it; the standard's trigger is the first release that carries the rule, which each caller pins within 3 days.
@@ -345,12 +345,12 @@ entries, which are read by identity only.
   `reason`, `item` or `date` loosen nothing.
 - VERDICT-70: A `[[gate.loosened]]` entry whose `what` is such a text
   matches nothing and is red. A [malformed `[size]` entry](rules.md) is exit `2` in the verdict and the
-  door, naming the side.
+  door, whose `next:` step tells the side.
 - An implemented-document declaration (`[[spec_citations.implemented]]`, see the `spec-citation` rule under `quality check`)
   declares its own loosening the same way: a head `path` the base does not declare prints
   `spec citation leaves <path> to its implementers · <item> of <date>`, after the generated-file lines, and every other case
   of the bullet above holds for it (CITE-18). A [malformed `[spec_citations]` entry](rules.md) is exit `2` in the verdict and
-  the door, naming the side. An implementer's `[[spec_citations.foreign]]` entry is no loosening.
+  the door, whose `next:` step tells the side. An implementer's `[[spec_citations.foreign]]` entry is no loosening.
 - VERDICT-76: A root or layout entry (`[[root.allow]]` and `[[layout.allow]]`, see the `root-layout` rule and the layout rules
   under `quality check`) is a loosening of its own when it is added: a head `entry` the base lacks prints
   `root allowance adds <entry> until <ends>`, a head `rule` and `path` the base lacks prints

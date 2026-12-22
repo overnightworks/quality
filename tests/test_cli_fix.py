@@ -8,6 +8,7 @@ import pytest
 from quality import report
 from quality.baseline_file import BASELINE_PATH, Key, Metric, load_baseline
 from quality.config_entries import CONFIG_PATH
+from quality.ratchet import UNKNOWN_TABLE_HINT
 from tests.support.architecture import FORBIDDEN, SHOP, contracts_ini
 from tests.support.baselines import rendered
 from tests.support.check import copy_block, refusal_row
@@ -510,7 +511,7 @@ def a_path_that_is_no_utf8(build_repo, elsewhere) -> Path:
         pytest.param(a_ceiling_with(b"[ccn\n"), refused_pair(restore_step()), id="no TOML"),
         pytest.param(a_ceiling_with(b"\xff\xfe"), refused_pair(restore_step()), id="not UTF-8"),
         pytest.param(a_ceiling_with(b'[ccn."src/a.py"]\nbranchy = "many"\n'), refused_pair(restore_step()), id="not a count"),
-        pytest.param(a_ceiling_with(b"[future]\n"), refused_pair("run the quality release your gate pins"), id="an unknown table"),
+        pytest.param(a_ceiling_with(b"[future]\n"), refused_pair(UNKNOWN_TABLE_HINT), id="an unknown table"),
         pytest.param(a_link_out, refused_pair(fix_rows_step()), id="a link out"),
         pytest.param(a_directory, refused_pair(fix_rows_step()), id="a directory"),
         pytest.param(a_file_that_does_not_parse, refused_pair(fix_rows_step()), id="a file that does not parse"),

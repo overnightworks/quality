@@ -110,20 +110,27 @@ def test_quoted_tagged_port_is_read_as_the_string_it_wraps(build_repo, capsys):
 
 
 @pytest.mark.parametrize(
-    ("port_line", "described"),
+    ("files", "described"),
     [
-        ("- 22:22", "22:22"),
-        ("- 2222:22", "2222:22"),
-        ("- !override 22:22", "22:22"),
-        ("- 22", "22"),
-        ("- 22:22.5", "22:22.5"),
-        ('- "8080:80"', "8080:80"),
+        (compose("- 22:22"), "22:22"),
+        (compose("- 2222:22"), "2222:22"),
+        (compose("- !override 22:22"), "22:22"),
+        (compose("- 22"), "22"),
+        (compose("- 22:22.5"), "22:22.5"),
+        (compose('- "8080:80"'), "8080:80"),
+        (
+            {
+                "compose.yaml": 'x-open: &open\n  ports: ["8080:80"]\nx-local: &local\n  ports: ["127.0.0.1:8080:80"]\n'
+                "services:\n  web:\n    <<: [*open, *local]\n    image: x\n"
+            },
+            "8080:80",
+        ),
     ],
-    ids=["pair read as text", "plain pair", "pair under override", "bare port", "base-60 float", "quoted pair"],
+    ids=["pair read as text", "plain pair", "pair under override", "bare port", "base-60 float", "quoted pair", "first mapping of a merge list wins"],
 )
-def test_a_port_is_described_as_compose_reads_it(build_repo, capsys, port_line, described):
-    """COMPOSE-7: `22:22` is text, not the base-60 number 1342."""
-    repo = build_repo(compose(port_line))
+def test_a_port_is_described_as_compose_reads_it(build_repo, capsys, files, described):
+    """COMPOSE-7: `22:22` is text, not the base-60 number 1342, and the first mapping of a `<<` list wins."""
+    repo = build_repo(files)
     code, output = run(capsys, repo)
     (finding,) = rule_findings(repo, Rule.COMPOSE_PORT)
     (row,) = finding_rows(output, finding.location)

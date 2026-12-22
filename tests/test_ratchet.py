@@ -15,6 +15,7 @@ from quality.baseline_file import (
     load_baseline,
 )
 from quality.ratchet import (
+    UNKNOWN_TABLE_HINT,
     debt_from,
 )
 from quality.report import FindingEvent, NoteEvent
@@ -421,14 +422,14 @@ def test_an_unreadable_baseline_cannot_be_judged(build_repo, capsys, baseline):
     assert "next: restore quality/baseline.toml from git, or repair it by hand" in output.splitlines()
 
 
-def test_an_unknown_baseline_table_states_the_fact_and_sends_the_head_to_its_pinned_release(build_repo, capsys):
+def test_an_unknown_baseline_table_states_the_fact_and_tells_the_head_to_raise_the_pin(build_repo, capsys):
     """CEILING-3, TIMEOUT-15: an unknown table is refused with the fact and the tables this quality knows, and the head
-    is sent to the release its gate pins."""
+    is told to raise the gate pin or repair the baseline."""
     repo = build_repo({"src/a.py": "use(1)\n", BASELINE_PATH: "[future]\n"})
     code, output = run(capsys, repo)
     assert (code, list(refusals(repo))) == (2, [Rule.SIZE, Rule.CLONE, Rule.JOB_TIMEOUT])
     assert f"{BASELINE_PATH} has an unknown table [future]; quality {__version__} knows ccn, function_lines, clones" in output
-    assert output.count("run the quality release your gate pins") == 1, output
+    assert output.count(UNKNOWN_TABLE_HINT) == 1, output
     assert "rewrite it" not in output
 
 
