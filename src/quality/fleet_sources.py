@@ -98,12 +98,13 @@ def locked_versions(lock: dict) -> dict[str, str]:
 
 
 def _unpinned(query: dict[str, list[str]]) -> str | None:
-    """What a git source's query pins when it is neither a tag nor a commit, in words: a revision, a branch or no ref."""
+    """How a git source's query is locked when at neither a tag nor a commit, in words: by a revision, at a branch or at no ref."""
     if "tag" in query or any(checkout.COMMIT_SHA.fullmatch(revision) for revision in query.get("rev", [])):
         return None
     if "rev" in query:
-        return f"revision {query['rev'][0]}"
-    return f"branch {query['branch'][0]}" if "branch" in query else "no ref"
+        return f"by rev {query['rev'][0]}, which uv keeps as a revision; the sources table's tag key pins a tag"
+    ref = f"branch {query['branch'][0]}" if "branch" in query else "no ref"
+    return f"at {ref}, not at a tag or a commit"
 
 
 def _source(name: str, package_name: str, package: dict) -> dict:
@@ -118,10 +119,10 @@ def _source(name: str, package_name: str, package: dict) -> dict:
 
 def _unpinned_finding(name: str, package_name: str, version: str, query: dict[str, list[str]]) -> Finding | None:
     """The finding for a git package locked at neither a tag nor a commit, none for one that is."""
-    ref = _unpinned(query)
-    if ref is None:
+    locked = _unpinned(query)
+    if locked is None:
         return None
-    fact = f"{package_name} {version} is locked at {ref}, not at a tag or a commit"
+    fact = f"{package_name} {version} is locked {locked}"
     return Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.UNPINNED)
 
 
