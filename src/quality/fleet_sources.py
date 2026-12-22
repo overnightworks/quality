@@ -214,7 +214,7 @@ def _is_fleet_group(names: tuple[str, ...]) -> Callable[[dependabot_entries.Grou
     def holds_the_fleet(group: dependabot_entries.Group) -> bool:
         return (
             FLEET_PATTERN in group.patterns
-            and all(pattern.startswith(FLEET_PREFIX) for pattern in group.patterns)
+            and dependabot_entries.patterns_within(group, FLEET_PATTERN)
             and all(dependabot_entries.contains(group, name) for name in names)
             and not group.limits_bumps
             and not group.limits_dependencies

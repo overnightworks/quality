@@ -133,7 +133,7 @@ def groups(document: workflow_document.Document, name: str, entry: dict[str, Nod
     return [_group(document, name, group_name, node) for group_name, node in nodes.items()]
 
 
-def _patterns_within(group: Group, pattern: str) -> bool:
+def patterns_within(group: Group, pattern: str) -> bool:
     """Whether every pattern of the group takes only names that `pattern` takes."""
     return all(matches(pattern, own) for own in group.patterns)
 
@@ -144,7 +144,7 @@ def group_finding(listed: list[Group], names: tuple[str, ...], wanted: WantedGro
     named one and no other contains a name. Of several groups that could be the named one, one whose patterns lie within the
     wanted pattern comes before a wider one, whatever their order."""
     candidates = [group for group in listed if is_named(group)]
-    named = min(candidates, key=lambda group: (not _patterns_within(group, wanted.pattern), group.name), default=None)
+    named = min(candidates, key=lambda group: (not patterns_within(group, wanted.pattern), group.name), default=None)
     kept = wanted.name if named is None else named.name
     others = [group.name for group in listed if group.name != kept and any(contains(group, name) for name in names)]
     if not others:
