@@ -1,8 +1,0 @@
-claim_id = "a7750d94af0846fa82bcc6217078653c"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "46f4bed9bd30aaad83ce94993379a8285b60bd45"
-branch = "claude/issue-1454-secret-scan-hybrid-age-key"
-scope = ["docs/rules.md", "src/quality/gitleaks.toml", "tests/support/secrets.py", "tests/test_scanners_secrets.py"]
-opened_commit = "c7812b4a10c7cc411d5c1327cf3c26f937dcc2a5"
-whole_reason = "One rule, its sentence and its test."
