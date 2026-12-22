@@ -59,6 +59,10 @@ CALL = "from lib.api import used\n\nused()\n"
         ({"o/app": {"src/app.py": "import lib\n"}, "o/web": {"tests/test_web.py": CALL}}, [used_row("web", "2")]),
         ({"o/app": {"src/app.py": "def run(thing):\n    return thing.used\n"}}, [used_row("none", "0")]),
         ({"o/app": {"src/app.py": 'import lib\n\n# used\nWORD = "used"\n'}}, [used_row("none", "1")]),
+        (
+            {"o/app": {"src/app.py": "import lib\n", "src/other.py": "def run(thing):\n    return thing.used\n"}},
+            [used_row("none", "1")],
+        ),
     ],
     ids=[
         "only its own repository's tests use it",
@@ -66,6 +70,7 @@ CALL = "from lib.api import used\n\nused()\n"
         "only another repository's tests use it",
         "a file that holds the name and does not import the library",
         "an importing file that holds the name only in a comment and a string",
+        "the name and the import in two files of one repository",
     ],
 )
 def test_the_row_of_a_name_follows_who_uses_it(tmp_path, others, expected):
@@ -126,7 +131,10 @@ def test_definitions_of_one_name_in_a_file_are_one_row_and_a_listed_import_its_o
 
 def test_a_class_member_is_named_with_its_class(tmp_path):
     """FLEET-166: the name of a member is `Class.member`."""
-    assert names(table(tmp_path, {"o/lib": library("class Box:\n    def open(self):\n        return 1\n")})) == ["Box", "Box.open"]
+    assert names(table(tmp_path, {"o/lib": library("class Box:\n    def open(self):\n        return 1\n")})) == [
+        "Box",
+        "Box.open",
+    ]
 
 
 @pytest.mark.parametrize(
