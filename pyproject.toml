@@ -62,6 +62,7 @@ external = ["S", "T20"]
 testpaths = ["tests"]
 pythonpath = [".", "scripts"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--durations=0", "--durations-min=1"]
+filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 markers = [
     "integration: the module reaches an adapter and declares the mark in its pytestmark; a test without it fails when it starts a process or opens a socket in its setup or call (the audit events in STARTING_EVENTS, tests/conftest.py)",
     "scanner: runs a real scanner that mise installed from quality's manifest (CI installs them)",

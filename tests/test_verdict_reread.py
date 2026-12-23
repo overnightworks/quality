@@ -14,6 +14,7 @@ from quality.sides import Side
 from quality.verdict import judge
 from tests.support.architecture import FORBIDDEN, adapter_contract, contracts_ini, contracts_toml, ini_section
 from tests.support.git_repositories import put
+from tests.support.http_errors import raised_status
 from tests.support.sonar import reply
 from tests.support.verdict import (
     GREEN_GATE,
@@ -55,10 +56,6 @@ def bad_gateway():
     return verdict.GitHubServerError(502, "Bad Gateway", "u")
 
 
-def http_error(status, reason):
-    return urllib.error.HTTPError("u", status, reason, {}, None)
-
-
 RERUN = Instruction("re-run this run's failed jobs")
 GRANT_READ = Instruction("grant actions: read in the caller job's permissions")
 NEXT_LINES = {
@@ -72,17 +69,17 @@ STALE_STEPS = ["next:", "    re-run this run's failed jobs", "    a mandatory jo
 def failed_reads():
     """Each way a jobs read can fail, the type it becomes, its fact and its steps."""
     return [
-        pytest.param(http_error(502, "Bad Gateway"), verdict.GitHubServerError,
+        pytest.param(raised_status(502, "Bad Gateway"), verdict.GitHubServerError,
                      "GitHub answered HTTP 502 Bad Gateway for u", (), id="502"),
-        pytest.param(http_error(500, "Internal Server Error"), verdict.GitHubServerError,
+        pytest.param(raised_status(500, "Internal Server Error"), verdict.GitHubServerError,
                      "GitHub answered HTTP 500 Internal Server Error for u", (), id="500"),
-        pytest.param(http_error(403, "Forbidden"), CannotJudge,
+        pytest.param(raised_status(403, "Forbidden"), CannotJudge,
                      "cannot read u: HTTP Error 403: Forbidden", (GRANT_READ, RERUN), id="403"),
-        pytest.param(http_error(404, "Not Found"), CannotJudge,
+        pytest.param(raised_status(404, "Not Found"), CannotJudge,
                      "cannot read u: HTTP Error 404: Not Found", (GRANT_READ, RERUN), id="404"),
-        pytest.param(http_error(401, "Unauthorized"), CannotJudge,
+        pytest.param(raised_status(401, "Unauthorized"), CannotJudge,
                      "cannot read u: HTTP Error 401: Unauthorized", (), id="401"),
-        pytest.param(http_error(302, "Found"), CannotJudge, "cannot read u: HTTP Error 302: Found", (), id="302"),
+        pytest.param(raised_status(302, "Found"), CannotJudge, "cannot read u: HTTP Error 302: Found", (), id="302"),
         pytest.param(http.client.IncompleteRead(b"abcd", 96), CannotJudge,
                      "cannot read u: IncompleteRead(4 bytes read, 96 more expected)", (), id="truncated"),
         pytest.param(TimeoutError(), CannotJudge,

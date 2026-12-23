@@ -2,7 +2,6 @@
 tables alone on stdout and in the step summary."""
 
 import urllib.error
-from email.message import Message
 
 import pytest
 
@@ -16,12 +15,13 @@ from tests.support.fleet import (
     ticks,
     write_organizations,
 )
+from tests.support.http_errors import raised_status
 
 pytestmark = pytest.mark.integration
 
 
 def http_error(status: int) -> Answer:
-    return Answer(failure=urllib.error.HTTPError("https://api.github.com", status, "", Message(), None))
+    return Answer(failure=raised_status(status, "", "https://api.github.com"))
 
 
 SHAPE_NEXT = 'next: write it in quality/fleet.toml like this:\n    organizations = ["overnightworks"]\n'

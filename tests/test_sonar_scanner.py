@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from quality import output, process, sonar_scanner, web
+from tests.support.http_errors import raised_status
 
 pytestmark = pytest.mark.integration
 
@@ -364,7 +365,7 @@ def test_a_download_that_fails_once_is_retried_and_installs(scene, zip_url, driv
 @pytest.mark.parametrize("code", [301, 302, 403, 404])
 def test_an_answer_that_a_retry_cannot_change_ends_the_download_at_once_naming_its_status(scene, zip_url, drive, code):
     """SONAR-115: a 4xx other than 429 or a redirect is named with its status and not retried until the deadline"""
-    scene.downloads[zip_url] = urllib.error.HTTPError(zip_url, code, "refused", {}, None)
+    scene.downloads[zip_url] = raised_status(code, "refused", zip_url)
     code_exit, out, err = drive()
     assert (code_exit, out) == (2, "")
     assert (f"HTTP Error {code}" in err, "no answer in time" in err, len(err.strip().splitlines())) == (True, False, 2)
@@ -375,8 +376,8 @@ def test_an_answer_that_a_retry_cannot_change_ends_the_download_at_once_naming_i
 @pytest.mark.parametrize(
     "failure_of",
     [
-        pytest.param(lambda url: urllib.error.HTTPError(url, 429, "busy", {}, None), id="429"),
-        pytest.param(lambda url: urllib.error.HTTPError(url, 503, "busy", {}, None), id="503"),
+        pytest.param(lambda url: raised_status(429, "busy", url), id="429"),
+        pytest.param(lambda url: raised_status(503, "busy", url), id="503"),
         pytest.param(
             lambda _: urllib.error.URLError(ssl.SSLCertVerificationError("certificate verify failed")),
             id="certificate failure",

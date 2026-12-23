@@ -13,6 +13,7 @@ import pytest
 from quality import web
 from quality.deadline import Deadline
 from quality.report import CannotJudge
+from tests.support.http_errors import raised_status
 
 pytestmark = pytest.mark.integration
 
@@ -257,7 +258,7 @@ def test_the_scheme_is_read_whatever_its_case(stub_server, spelling):
 
 
 def status(code: int, expected: bool, label: str):
-    return pytest.param(urllib.error.HTTPError("u", code, label, {}, None), expected, id=f"{code} {label}")
+    return pytest.param(raised_status(code, label), expected, id=f"{code} {label}")
 
 
 @pytest.mark.parametrize(
