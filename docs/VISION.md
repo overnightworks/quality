@@ -15,11 +15,17 @@ quality owns and judges the fleet's shared proof and CI-time standard, written i
 
 quality also owns the one value boundary around its pinned secret scanner for a fleet tool that hands it files.
 
+quality also finds functions and data shapes that do the same job in several repositories, so that a fleet reuses code
+instead of writing it again. It is a lookup: it reports, judges nothing and turns no gate red. It is no scanner of a
+specialist field: no tool the fleet runs compares the job of code across repositories.
+
 ## Who uses it today
 
 - Engineers, who check their repository before they push.
 - The operator, who decides the rare exceptions.
 - Every repository of the fleet, whose changes and releases it judges.
+- overnightworks/marketplace's reviewers, planners, builders and audits, who run `quality twins` as text, so a change to
+  its commands or its text is asked of marketplace before it lands.
 - overnightworks/marketplace, which agreed the row form of `quality secrets` for its `/pc-security` skill: a row names a file
   by its position, so a change to that form is asked of marketplace before it lands.
 - overnightworks/marketplace's lane relay, which matches the verdict's closing line by `only declared loosenings`

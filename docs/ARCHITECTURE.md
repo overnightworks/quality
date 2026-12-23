@@ -137,8 +137,15 @@ directory.
 input: output masks them and stops workflow commands ([output](output.md#masking)). Reads stay inside the
 repository (`repository.py`): design's catalog functions get only text
 that `repository.py` has read, never a path, so no symlink is followed out of the repository and no untracked file is read.
-The one exception is the files `quality secrets` is handed: `handed_files.py` opens each itself without following a link at the
-last step of its name and copies it into the scratch directory before gitleaks reads it. The secret scan reads a mirror clone's history and, for the rules its config tags `tree`, HEAD's tree in a scratch repository that borrows the clone's objects, so it reads no checkout file. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
+The first exception is the files `quality secrets` is handed: `handed_files.py` opens each itself without following a link at the
+last step of its name and copies it into the scratch directory before gitleaks reads it. The second exception is `quality twins`. It reads the `origin` URL
+of each git checkout beside the repository's main checkout. In the fleet's clones (its organizations and the `repositories`
+list of `quality/fleet.toml`, without its `exclude` entries) it reads the tracked files as git objects of the commit the
+clone's `origin/<default branch>` points to, never a checkout file. It also reads the one file a person names with
+`--like` and its own cache in the user's cache directory. Online, `gh` asks GitHub under the caller's login for the
+organizations' public repositories and for each repository in that `repositories` list. It
+writes only its cache, but in a partial clone git also fetches a missing file into that clone, offline too. It runs none
+of the code it reads. Its offline output can name a private repository ([commands](commands.md#quality-twins)). The secret scan reads a mirror clone's history and, for the rules its config tags `tree`, HEAD's tree in a scratch repository that borrows the clone's objects, so it reads no checkout file. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
 redirect. The fleet report's listing is public repositories only (a private one an operator's token can list is dropped
 before any line, so no file names one either), and its token, which also reads each repository's branch rules (a read it cannot make fails closed), goes to `api.github.com` only: `process.network_git` withholds it from anonymous git, which the report's clones and tag read use, and no git ever prompts on the terminal. The door's fetch asks gh's helper alone, with an empty home; the pin's tag read runs in the operator's own git configuration. `check`'s `workflows` area reads quality's release tags and their commits' dates anonymously from github.com (`pin-lag`), and a run fails closed, exit `2`, when it cannot. The weekly CI-time file is
 public by design: repository names and numbers, no commit author and no run text; the deploy job runs no repository code and holds
