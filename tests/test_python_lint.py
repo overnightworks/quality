@@ -496,7 +496,7 @@ def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build
     assert code == 2
     assert f"{refusal_row('code')}2 reasons" in output
     assert "✗ ruff cannot parse src/p/bad.py" in output
-    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.KIT_IMPORT, Rule.DEAD_CODE]
+    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
     assert env_row_stands(output)
 
 
@@ -569,7 +569,7 @@ def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_
     binary = fake_ruff(elsewhere, f"cat {elsewhere / 'report.json'}")
     code, output = run(capsys, repo, lambda: str(binary))
     assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read the comments of src/p/a.py" in output) == (2, True, True), output
-    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.KIT_IMPORT, Rule.DEAD_CODE], output
+    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE], output
 
 
 def test_a_finding_in_a_file_nested_past_the_tokenizers_limit_cannot_be_judged(build_repo):

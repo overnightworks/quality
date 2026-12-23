@@ -230,7 +230,7 @@ def test_a_clean_code_row_counts_its_rules_and_every_python_file_ruff_judged(dri
     run = drive_code(files)
     row = area_row(run.out, Area.CODE)
     assert (row.glyph, row.event, extent_counts(row.fact), run.err) == (Glyph.CLEAN, cli.AreaEvent.CLEAN, [UNCOVERED_CODE_RULE_COUNT, python_files], "")
-    assert [verdict.extent for verdict in run.area.verdicts if verdict.rule is not Rule.DEAD_CODE] == [python_files] * 3
+    assert [verdict.extent for verdict in run.area.verdicts if verdict.rule not in (Rule.KIT_IMPORT, Rule.DEAD_CODE)] == [python_files] * 3
 
 
 @pytest.mark.parametrize(

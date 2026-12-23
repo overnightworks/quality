@@ -1351,6 +1351,18 @@ It applies these rules:
   `importlib` and `__import__`; a star import of a name listed in `__all__`; bindings are file-wide, not per scope, so a
   module name rebound locally can give a false alarm; a single module directly under `src/` is no package; owners outside
   packages (`tests/support/`, `scripts/`) are judged as importers, never as owners.
+- `kit-import` judges the shipped modules that import a fleet package's test kit, its `testing` module:
+  - KITIMPORT-1: **What is judged.** Every tracked regular `.py` file that is a module of a package of a Python project (PRIVATE-3) and no test file (SIZE-3).
+  - KITIMPORT-2: **Not judged.** The `testing` module or package directly inside a top package, such as `src/webauth/testing/`, and every file outside a package, `scripts/` included.
+  - KITIMPORT-3: **The kits.** For each `overnightworks-*` package a tracked `uv.lock` resolves, the repository's own included, the kit is `<import name>.testing` with everything inside it.
+  - KITIMPORT-4: **The import name.** It is the distribution name without `overnightworks-`, each `-` written `_`. No rule holds a library to that pair; the kit of a library that breaks it is not judged.
+  - KITIMPORT-5: **What counts.** Every import statement that names a kit or anything inside it, absolute or relative, in a function or under `if TYPE_CHECKING:` too.
+  - KITIMPORT-6: **Its words.** One `test kit` finding per imported name and line, its fact `<imported name> of <distribution>`; the fix is `use the package's production API, or move the code that needs the kit under tests/`.
+  - KITIMPORT-7: **Refusals and switches.** A `uv.lock` that `fleet-source` cannot read makes `kit-import` `cannot judge`, a file Python cannot parse makes it `unparsable`; no `noqa`, table or configuration clears a finding or switches the rule off.
+
+  A finding reads `! src/shop/sign_in.py:12  test kit  webauth.testing.FakeIssuer of overnightworks-webauth`. Named gaps:
+  a string import, an attribute chain without an import, a script an image copies, a package outside `src/`, a shipped
+  module with a test file's name.
 - `dead-code` judges:
   - DEAD-1: `dead-code`, in the `code` area, reads every tracked regular `.py` file of the production half, a file's half being SIZE-3's; only a use in such a file counts, so a name only tests use is dead.
   - DEAD-2: quality runs the vulture its `pyproject.toml` pins in its own process, over the trees quality parsed; the repository's `[tool.vulture]` table, vulture's command line and vulture's packaged whitelists take no part.

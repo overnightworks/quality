@@ -65,7 +65,7 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
   ! dependencies  1 finding
     ! uv.lock  affected  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6
       fix: uv lock --upgrade-package jinja2
-  ✓ code          clean          4 rules · 41 Python files
+  ✓ code          clean          5 rules · 41 Python files
 ! 5 findings in 3 areas · 4 areas clean · 14s
 ```
 
@@ -193,7 +193,8 @@ rows, by area:
   not shuffle both orders under its root `test.sequence` or fixes its seed, and at its `package.json` where it has no config; its fix
   names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)). A `coverage-floor` finding is `no floor` at a coverage configuration (`coverage sets no fail_under`, `fail_under is not a number above zero`) or at a workflow's first measuring call (`no pyproject.toml or named file configures coverage`), `floor flag` at a call or at `addopts` (`coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line`, `addopts passes --cov-fail-under`), or `invalid` (`command cannot be read to its end`, `command is built at run time, coverage cannot be read`, `coverage configuration <name> is not tracked`); its fix names `fail_under` and no marker ([rules](rules.md)).
 - `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, a private name of another module is a
-  `private name` (`_send from shop.clients`), a production name no production line uses is `dead` (`function call_offer_of`),
+  `private name` (`_send from shop.clients`), a shipped module's import of a fleet package's test kit is a `test kit`
+  (`webauth.testing.FakeIssuer of overnightworks-webauth`), a production name no production line uses is `dead` (`function call_offer_of`),
   and an owner that names no code found in its file is `unused`
   ([rules](rules.md)). A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml` in the same two forms
   (`Order in src/shop/orders.py allows 3 and has 2`, `Order in src/shop/orders.py matches no finding`), and a name it or a
@@ -257,7 +258,7 @@ The extent of a clean row is:
 - ROW-38: `workflows`: `N workflows · offline audits only`, the workflow files the tree holds, said in the row and in no note
   of its own.
 - ROW-39: `dependencies`: `N lockfiles · M packages`, `0 lockfiles · 0 packages` with none.
-- ROW-12: `code`: `4 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `5 rules`
+- ROW-12: `code`: `5 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `6 rules`
   where the repository declares logline (LOGGING-1).
 
 With ` · K allowed` appended where files were allowed, leaks were allowed (secrets), advisories were allowed
@@ -299,7 +300,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
 ```text
   ✓ dependencies  clean          1 lockfile · 63 packages · 1 allowed
     · uv.lock  allowed  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6 · until 2027-01-31 (#412) · no template input
-  ✓ code          clean          4 rules · 41 Python files · 5 allowed
+  ✓ code          clean          5 rules · 41 Python files · 5 allowed
     · src/shop/cli.py:3  allowed  output owner · the command line owns its output
     · src/shop/door.py  allowed  output owner of shop · the door prints every answer
     · src/shop/process.py  allowed  process owner of shop · every process of the command starts here
