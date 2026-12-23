@@ -64,7 +64,7 @@ from tests.support.config_refusals import (
 )
 from tests.support.door import check_door, nothing_installed
 from tests.support.generated_files import generated_config
-from tests.support.processes import process_is_gone
+from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded
 from tests.support.python_lint import fake_ruff
 from tests.support.scanners import (
     CLEAN_SCANS,
@@ -665,6 +665,7 @@ def test_a_scanner_still_running_when_the_time_ends_is_stopped_and_its_rule_cann
     )
     monkeypatch.setattr(deadline, "RUN_DEADLINE_SECONDS", 2)
     repo = build_repo(DEADLINE_FILES)
+    start_limits_once_the_child_is_recorded(monkeypatch, child)
     started = time.monotonic()
     result = check.judge_repository(
         repo,
