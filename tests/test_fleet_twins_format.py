@@ -5,25 +5,17 @@ import pytest
 from quality import fleet_twins_format as fmt
 from quality.fleet_twins_format import BehindClone, DiffPayload, FleetSummary, NotSearched, TwinsKind
 from quality.fleet_twins_index import (
+    Cluster,
     CodeUnit,
     DiffMatch,
     EditedTwinNotice,
     FileRollup,
+    Hit,
     LanguageFamily,
-    PairHit,
     Scope,
-    TwinCluster,
-    WordHit,
-)
-from quality.fleet_twins_shapes import (
-    ShapeCluster,
-    ShapeDiffMatch,
-    ShapeEditedTwinNotice,
-    ShapeFileRollup,
     ShapeKind,
-    ShapePairHit,
     ShapeUnit,
-    ShapeWordHit,
+    cluster_order,
 )
 
 pytestmark = pytest.mark.integration
@@ -55,8 +47,8 @@ def _summary(*, kind: TwinsKind = TwinsKind.ALL, behind: tuple[BehindClone, ...]
 
 def test_find_text_and_json_cover_functions_shapes_for_symbol_and_empty():
     summary = _summary(behind=(BehindClone("org/beta", "git -C /beta fetch origin main"),))
-    fn_hit = WordHit(_sample_unit(), 0.85, ("cert",))
-    shape_hit = ShapeWordHit(_sample_shape(), 0.92, ("account", "username"))
+    fn_hit = Hit(_sample_unit(), 0.85, ("cert",))
+    shape_hit = Hit(_sample_shape(), 0.92, ("account", "username"))
 
     empty_text = fmt.format_find_text(summary, [])
     assert empty_text[-1] == "no matches"
@@ -82,9 +74,9 @@ def test_find_text_and_json_cover_functions_shapes_for_symbol_and_empty():
 def test_diff_text_and_json_cover_both_function_and_shape_matches_and_notices():
     summary = _summary(kind=TwinsKind.SHAPES)
     fn = _sample_unit()
-    fn_sib = PairHit(_sample_unit("org/beta", "make_cert"), 0.88, 0.9, 0.8, ("cert",))
+    fn_sib = Hit(_sample_unit("org/beta", "make_cert"), 0.88, ("cert",))
     shape = _sample_shape("org/alpha", "Account")
-    shape_sib = ShapePairHit(_sample_shape("org/beta", "AccountRecord"), 1.0, ("id", "kind", "role", "username"))
+    shape_sib = Hit(_sample_shape("org/beta", "AccountRecord"), 1.0, ("id", "kind", "role", "username"))
 
     empty_diff = DiffPayload("origin/main", 0, 0, (), ())
     assert fmt.format_diff_text(summary, empty_diff)[-1] == "no matches"
@@ -93,14 +85,14 @@ def test_diff_text_and_json_cover_both_function_and_shape_matches_and_notices():
         base="origin/main",
         changed_functions=1,
         changed_shapes=1,
-        matches=(DiffMatch(fn, (fn_sib,)), ShapeDiffMatch(shape, (shape_sib,))),
-        edited_twins=(EditedTwinNotice(fn, (fn_sib,)), ShapeEditedTwinNotice(shape, (shape_sib,))),
+        matches=(DiffMatch(fn, (fn_sib,)), DiffMatch(shape, (shape_sib,))),
+        edited_twins=(EditedTwinNotice(fn, (fn_sib,)), EditedTwinNotice(shape, (shape_sib,))),
     )
     text = "\n".join(fmt.format_diff_text(summary, populated))
     assert "Account  (dataclass)" in text
     assert "edited twins:" in text
 
-    no_notices = DiffPayload("origin/main", 0, 1, (ShapeDiffMatch(shape, (shape_sib,)),), ())
+    no_notices = DiffPayload("origin/main", 0, 1, (DiffMatch(shape, (shape_sib,)),), ())
     assert "edited twins:" not in "\n".join(fmt.format_diff_text(summary, no_notices))
 
     payload = fmt.diff_json(summary, populated)
@@ -115,16 +107,16 @@ def test_scan_text_and_json_cover_function_clusters_shape_clusters_sorting_and_e
     summary = _summary()
     assert fmt.format_scan_text(summary, [])[-1] == "no clusters"
 
-    fn_cluster = TwinCluster(
+    fn_cluster = Cluster(
         "aaaa11112222", Scope.PROD, LanguageFamily.PYTHON, ("org/alpha", "org/beta"),
         (FileRollup("org/alpha", "app", "src/tls.py", 1),), (_sample_unit(),), 0.91, 0.91, ("cert",),
     )
-    shape_cluster = ShapeCluster(
+    shape_cluster = Cluster(
         "bbbb33334444", Scope.PROD, "py+ts", ("org/alpha", "org/beta", "org/gamma"),
-        (ShapeFileRollup("org/beta", "overnightworks-beta", "src/account.py", 1),),
+        (FileRollup("org/beta", "overnightworks-beta", "src/account.py", 1),),
         (_sample_shape(),), 1.0, 0.75, ("id", "kind", "role", "username"),
     )
-    ordered = sorted([fn_cluster, shape_cluster], key=fmt.cluster_sort_key)
+    ordered = sorted([fn_cluster, shape_cluster], key=cluster_order)
     assert ordered == [shape_cluster, fn_cluster]
 
     text = "\n".join(fmt.format_scan_text(summary, ordered))

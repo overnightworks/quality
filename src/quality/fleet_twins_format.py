@@ -3,29 +3,22 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TypeIs
 
 from quality.fleet_twins_index import (
+    Cluster,
     CodeUnit,
     DiffMatch,
     EditedTwinNotice,
-    PairHit,
-    TwinCluster,
-    WordHit,
-)
-from quality.fleet_twins_shapes import (
-    ShapeCluster,
-    ShapeDiffMatch,
-    ShapeEditedTwinNotice,
-    ShapePairHit,
+    Hit,
     ShapeUnit,
-    ShapeWordHit,
 )
 from quality.output import SEPARATOR, counted
 
-type AnyHit = WordHit | PairHit | ShapeWordHit | ShapePairHit
-type AnyDiffMatch = DiffMatch | ShapeDiffMatch
-type AnyEditedNotice = EditedTwinNotice | ShapeEditedTwinNotice
-type AnyCluster = TwinCluster | ShapeCluster
+type AnyHit = Hit[CodeUnit] | Hit[ShapeUnit]
+type AnyDiffMatch = DiffMatch[CodeUnit] | DiffMatch[ShapeUnit]
+type AnyEditedNotice = EditedTwinNotice[CodeUnit] | EditedTwinNotice[ShapeUnit]
+type AnyCluster = Cluster[CodeUnit] | Cluster[ShapeUnit]
 
 
 class TwinsKind(StrEnum):
@@ -86,23 +79,6 @@ class DiffPayload:
     edited_twins: tuple[AnyEditedNotice, ...]
 
 
-def hit_item(hit: AnyHit) -> CodeUnit | ShapeUnit:
-    """Return the underlying `CodeUnit` or `ShapeUnit` for any hit."""
-    return hit.shape if isinstance(hit, ShapeWordHit | ShapePairHit) else hit.unit
-
-
-def hit_sort_key(hit: AnyHit) -> tuple[float, str, str, int, str]:
-    """Deterministic descending-score sort key shared across function and shape hits."""
-    item = hit_item(hit)
-    return (-hit.score, item.repo, item.path, item.start_line, item.symbol)
-
-
-def cluster_sort_key(cluster: AnyCluster) -> tuple[int, int, float, str]:
-    """Deterministic sort key shared across function and shape clusters."""
-    size = len(cluster.shapes) if isinstance(cluster, ShapeCluster) else len(cluster.units)
-    return (-len(cluster.repos), -size, -cluster.closest, cluster.id)
-
-
 def header_lines(summary: FleetSummary) -> list[str]:
     """Build the `checked:`, `not searched:`, `unread:` and optional `behind:` header lines."""
     not_searched = ", ".join(f"{item.repo} ({item.reason})" for item in summary.not_searched) or "none"
@@ -124,7 +100,7 @@ def header_lines(summary: FleetSummary) -> list[str]:
 
 
 def _format_hit(hit: AnyHit, *, prefix: str = "") -> list[str]:
-    item = hit_item(hit)
+    item = hit.unit
     tag = f"{item.scope}, {item.shape_kind}" if isinstance(item, ShapeUnit) else str(item.scope)
     return [
         f"{prefix}{hit.score:.3f}  {item.repo}  [{item.package}]  {item.path}:{item.start_line}  {item.symbol}  ({tag})",
@@ -166,7 +142,7 @@ def format_diff_text(summary: FleetSummary, diff: DiffPayload) -> list[str]:
     return lines
 
 
-def _format_function_cluster(cluster: TwinCluster) -> list[str]:
+def _format_function_cluster(cluster: Cluster[CodeUnit]) -> list[str]:
     summary = SEPARATOR.join(
         (
             counted(len(cluster.repos), "repo"),
@@ -176,18 +152,18 @@ def _format_function_cluster(cluster: TwinCluster) -> list[str]:
         )
     )
     lines = [f"[{cluster.id}]  {cluster.scope}  {summary}", f"  shared: {', '.join(cluster.shared)}", "  files:"]
-    lines.extend(f"    {f.repo}  [{f.package}]  {f.path}  ({counted(f.functions, 'function')})" for f in cluster.files)
+    lines.extend(f"    {f.repo}  [{f.package}]  {f.path}  ({counted(f.units, 'function')})" for f in cluster.files)
     lines.append("  functions:")
     lines.extend(f"    {u.repo}  [{u.package}]  {u.path}:{u.start_line}  {u.symbol}" for u in cluster.units)
     return lines
 
 
-def _format_shape_cluster(cluster: ShapeCluster) -> list[str]:
+def _format_shape_cluster(cluster: Cluster[ShapeUnit]) -> list[str]:
     summary = SEPARATOR.join(
         (
             counted(len(cluster.repos), "repo"),
             counted(len(cluster.files), "file"),
-            counted(len(cluster.shapes), "shape"),
+            counted(len(cluster.units), "shape"),
             f"{cluster.loosest:.3f}..{cluster.closest:.3f}",
         )
     )
@@ -196,12 +172,16 @@ def _format_shape_cluster(cluster: ShapeCluster) -> list[str]:
         f"  shared: {', '.join(cluster.shared)}",
         "  files:",
     ]
-    lines.extend(f"    {f.repo}  [{f.package}]  {f.path}  ({counted(f.shapes, 'shape')})" for f in cluster.files)
+    lines.extend(f"    {f.repo}  [{f.package}]  {f.path}  ({counted(f.units, 'shape')})" for f in cluster.files)
     lines.append("  shapes:")
     lines.extend(
-        f"    {s.repo}  [{s.package}]  {s.path}:{s.start_line}  {s.symbol}  ({s.shape_kind})" for s in cluster.shapes
+        f"    {s.repo}  [{s.package}]  {s.path}:{s.start_line}  {s.symbol}  ({s.shape_kind})" for s in cluster.units
     )
     return lines
+
+
+def _is_shape_cluster(cluster: AnyCluster) -> TypeIs[Cluster[ShapeUnit]]:
+    return isinstance(cluster.units[0], ShapeUnit)
 
 
 def format_scan_text(summary: FleetSummary, clusters: Sequence[AnyCluster]) -> list[str]:
@@ -210,7 +190,7 @@ def format_scan_text(summary: FleetSummary, clusters: Sequence[AnyCluster]) -> l
     if not clusters:
         return [*lines, "no clusters"]
     for cluster in clusters:
-        if isinstance(cluster, ShapeCluster):
+        if _is_shape_cluster(cluster):
             lines.extend(_format_shape_cluster(cluster))
         else:
             lines.extend(_format_function_cluster(cluster))
@@ -235,7 +215,7 @@ def json_envelope(command: str, summary: FleetSummary) -> dict[str, object]:
 
 def hit_to_json(hit: AnyHit, for_symbol: str | None = None) -> dict[str, object]:
     """Serialize any function or shape hit to JSON-compatible primitives."""
-    item = hit_item(hit)
+    item = hit.unit
     if isinstance(item, ShapeUnit):
         base: dict[str, object] = {
             "kind": "shape",
@@ -285,14 +265,14 @@ def ref_to_json(item: CodeUnit | ShapeUnit) -> dict[str, object]:
 
 def cluster_to_json(cluster: AnyCluster) -> dict[str, object]:
     """Serialize a function or shape cluster to JSON-compatible primitives."""
-    if isinstance(cluster, ShapeCluster):
+    if _is_shape_cluster(cluster):
         return {
             "id": cluster.id,
             "kind": "shape",
             "scope": str(cluster.scope),
             "lang": cluster.lang,
             "repos": list(cluster.repos),
-            "files": [{"repo": f.repo, "package": f.package, "path": f.path, "shapes": f.shapes} for f in cluster.files],
+            "files": [{"repo": f.repo, "package": f.package, "path": f.path, "shapes": f.units} for f in cluster.files],
             "shapes": [
                 {
                     "repo": s.repo,
@@ -304,7 +284,7 @@ def cluster_to_json(cluster: AnyCluster) -> dict[str, object]:
                     "shape_kind": str(s.shape_kind),
                     "members": list(s.members),
                 }
-                for s in cluster.shapes
+                for s in cluster.units
             ],
             "closest": cluster.closest,
             "loosest": cluster.loosest,
@@ -314,9 +294,9 @@ def cluster_to_json(cluster: AnyCluster) -> dict[str, object]:
         "id": cluster.id,
         "kind": "function",
         "scope": str(cluster.scope),
-        "lang": str(cluster.lang),
+        "lang": cluster.lang,
         "repos": list(cluster.repos),
-        "files": [{"repo": f.repo, "package": f.package, "path": f.path, "functions": f.functions} for f in cluster.files],
+        "files": [{"repo": f.repo, "package": f.package, "path": f.path, "functions": f.units} for f in cluster.files],
         "functions": [
             {
                 "repo": u.repo,
