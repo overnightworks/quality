@@ -34,7 +34,8 @@ Run in a quality checkout, in this order:
    ```
 
 3. Read the log comment of every door merge since then. The search also finds comments that only quote the command;
-   only one that names a full head and a merge counts:
+   only one that names a full head and a merge counts. A comment without a head is out of scope, because the operator
+   typed that merge's yes himself:
 
    ```sh
    set -o pipefail
@@ -66,24 +67,28 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
    adds or changes.
 2. Read the item: `gh issue view <n> --repo <item repository> --json body,comments`.
 3. It holds the ruling only if it holds the operator's ruling for exactly that loosening: a ruled line, his words quoted
-   with their source, or a grant in the merged repository's `AGENTS.md`. Anything else is a finding.
+   with their source, his answered card in the item's block, which counts as a ruled line, or a grant in the merged
+   repository's `AGENTS.md`. Anything else is a finding. A ruling that can be read two ways is a finding too, written
+   with the reading of that repository's head beside it; quality's head settles it.
+4. For each finding, check whether the entry still exempts anything at the merged repository's default branch today, and
+   say so in the finding.
 
 ## Report
 
 1. Write into the run's item:
    - each finding: repository, pull request, head, declaration, item. Of a private repository
      (`gh repo view <repository> --json visibility`) write only pointers: repository, pull request, head and item.
-   - in every run, one with no finding included, as the Standing audit rule step 2 links asks: the largest entry of
-     `quality/baseline.toml` (the most debt) and its owner, or that there is no baseline; and each older item still open
-     with the label, by number.
+   - in every run, one with no finding included, as the Standing audit rule that Check's step 2 links asks: the largest
+     entry of `quality/baseline.toml` (the most debt) and its owner, or that there is no baseline; and each older item
+     still open with the label, by number.
 
    To write, take `body` and `body_hash` from `aco item show <n> --json`, add the text above the aco block, keep the
-   `audited through` line and the block, and give the whole new body on stdin to
-   `aco item edit <n> --base <body_hash>`.
+   `audited through` line and the block, rewrite the block's `now` and `next` to what the run found, and give the whole
+   new body on stdin to `aco item edit <n> --base <body_hash>`.
 2. With no finding and every merge read, close the item at once: `gh issue close <n> --repo overnightworks/quality`.
    Once this run's item is closed, an older open one can be closed too: this run judged its window again.
-3. Report the findings to quality's head, who tells the head of each repository with a finding; that head reverts the
-   merge or brings the ruling as a card.
+3. Report the findings to quality's head, who tells the head of each repository with a finding; that head deletes the
+   entry where it exempts nothing, else reverts the merge or brings the ruling as a card.
 
 ## Escalate
 
