@@ -1,8 +1,0 @@
-claim_id = "8bfb26eed32d4376b205e4806df7a606"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "06d91466f439850cb84f2b057c5d47e2a2d505a5"
-branch = "claude/issue-1398-kit-imports"
-scope = ["docs", "pyproject.toml", "src/quality/check.py", "src/quality/kit_imports.py", "src/quality/report.py", "src/quality/rules.py", "tests"]
-opened_commit = "d49a75788049055f45c4889f66b4b9ff2dd130df"
-whole_reason = "One new rule with its wiring, its words and its tests; many tests pin the list of rules."
