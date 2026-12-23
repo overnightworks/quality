@@ -15,6 +15,7 @@ ROOT = Path(__file__).parents[2]
 GATE_FILE = Path(GATE_PATH).name
 SCANNER_VERSION_EXPRESSION = f"${{{{ env.{sonar_scanner.VERSION_VARIABLE} }}}}"
 TOKEN_REFERENCE = "${{ secrets.SONAR_TOKEN }}"
+AUTOMATIC_CONFIGURATION_OFF = "-Dsonar.scanner.autoconfig.enabled=false"
 
 
 @pytest.fixture(scope="module")
@@ -61,11 +62,17 @@ def test_the_scan_takes_the_scanner_version_the_install_step_installs_and_the_so
     assert sonar_scanner.VERSION_VARIABLE not in step_named(sonar_steps, sonar_scanner.INSTALL_STEP).get("env", {})
     preflight_id = step_named(sonar_steps, "Refuse a token")["id"]
     arguments = f"${{{{ steps.{preflight_id}.outputs.{output.SCANNER_ARGUMENTS_OUTPUT} }}}}"
-    assert options["args"].split(" ", 2) == [
+    assert options["args"].split(" ", 3) == [
         f"-Dsonar.host.url={sonar.SONAR_ORIGIN}",
         "-Dsonar.qualitygate.wait=false",
+        AUTOMATIC_CONFIGURATION_OFF,
         arguments,
     ]
+
+
+def test_the_scan_turns_sonarclouds_automatic_configuration_off(sonar_steps):
+    """SONAR-150: the scan passes it as false, so SonarCloud analyses the scope the repository declares even where the project has it on"""
+    assert AUTOMATIC_CONFIGURATION_OFF in step_named(sonar_steps, "Scan")["with"]["args"].split()
 
 
 def test_the_token_reaches_only_properties_scan_and_findings(gate):

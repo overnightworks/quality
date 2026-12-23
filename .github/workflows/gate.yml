@@ -128,7 +128,7 @@ jobs:
         with:
           scannerVersion: ${{ env.SCANNER_VERSION }}
           scannerBinariesUrl: https://scanner-binaries.invalid
-          args: -Dsonar.host.url=https://sonarcloud.io -Dsonar.qualitygate.wait=false ${{ steps.preflight.outputs.scanner-arguments }}
+          args: -Dsonar.host.url=https://sonarcloud.io -Dsonar.qualitygate.wait=false -Dsonar.scanner.autoconfig.enabled=false ${{ steps.preflight.outputs.scanner-arguments }}
 
       - name: Findings of this run's own analysis
         if: steps.preflight.outputs.sonar != 'off'
