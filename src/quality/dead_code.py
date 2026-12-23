@@ -34,6 +34,7 @@ from quality.report import (
     RuleResult,
     Unparsable,
     allowance_entry_finding,
+    allowance_remaining_fix,
 )
 from quality.rules import Rule
 
@@ -200,10 +201,7 @@ class _Allowed:
         """The way out of a finding that stands: the count that bounds it where an entry covers it, else the allowance that could."""
         for cover in self._covers:
             if item in cover.items:
-                return (
-                    f"remove the cause so that at most {cover.allowance.count} remain, the count of its "
-                    f"{DEAD_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
-                )
+                return allowance_remaining_fix(DEAD_ALLOWANCE_HEADING, cover.allowance.count)
         return ALLOWABLE_FIX if self._reach.allowable(item.path, item.kind, item.name, item.line) is not None else FIX
 
     def notes(self) -> list[Note]:

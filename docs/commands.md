@@ -863,11 +863,13 @@ Search, compare and cluster cross-repository twin functions and data shapes acro
 - `quality twins scan [--kind KIND] [--json] [--offline]` clusters cross-repository twin functions and data shapes into
   connected components with deterministic short SHA-256 cluster IDs, file roll-ups, score ranges and top shared terms.
   Production (`prod`) and test-support (`support`: files under `support/` or `conftest.py`) pools are never mixed.
-  From 8 units of a language on, a term that stands in more than a quarter of them does not count in the word score; so in
-  a fleet with fewer than four times as many functions as one function has places, `find` and `diff` can name no twin of
-  it, while `scan`, which counts production and test support apart, may still cluster it.
 - `--kind KIND` selects `all` (default), `functions` or `shapes`; any other word refuses with exit `2`
   (`no kind <word> · kinds: all, functions, shapes`) and names that subcommand's `--help`.
+
+**Very small fleets.** `find --like`, `diff` and `scan` count per language: from 8 units of a language on, a term that
+stands in more than a quarter of them does not count in the word score. So in a language with at least 8 units but fewer
+than four times as many functions as one function has places, `find --like` and `diff` can name no twin of it, while
+`scan`, which counts production and test support apart, may still cluster it.
 
 **Discovery and freshness.** Sibling clones are discovered in the directory holding the repository's main checkout
 (`.parent.parent` of `git rev-parse --git-common-dir`), working identically from main checkouts and linked worktrees,

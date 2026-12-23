@@ -25,7 +25,16 @@ from quality.config_allowances import (
 from quality.config_entries import CONFIG_PATH
 from quality.deadline import RunDeadline
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult, allowance_entry_finding
+from quality.report import (
+    CannotJudge,
+    Finding,
+    FindingEvent,
+    Note,
+    NoteEvent,
+    RuleResult,
+    allowance_entry_finding,
+    allowance_remaining_fix,
+)
 from quality.rules import Rule
 
 SECURITY_FAMILY = "S"
@@ -326,7 +335,7 @@ def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -
             fact = SEPARATOR.join((fact, f"exception ran out on {allowance.until} ({allowance.item})"))
             fix = f"remove the cause, or write the operator's ruling for a later until on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
         else:
-            fix = f"remove the cause so that at most {allowance.count} remain, the count of its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
+            fix = allowance_remaining_fix(MARKER_ALLOWANCE_HEADING, allowance.count)
     return Finding(Rule.PYTHON_SECURITY, record.path, record.line, fact, fix, event=FindingEvent.INSECURE)
 
 
