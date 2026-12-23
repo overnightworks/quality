@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TypeIs
 
 from quality.fleet_twins_index import (
     Cluster,
@@ -179,13 +180,17 @@ def _format_shape_cluster(cluster: Cluster[ShapeUnit]) -> list[str]:
     return lines
 
 
+def _is_shape_cluster(cluster: AnyCluster) -> TypeIs[Cluster[ShapeUnit]]:
+    return isinstance(cluster.units[0], ShapeUnit)
+
+
 def format_scan_text(summary: FleetSummary, clusters: Sequence[AnyCluster]) -> list[str]:
     """Format `quality twins scan` clusters for human output."""
     lines = header_lines(summary)
     if not clusters:
         return [*lines, "no clusters"]
     for cluster in clusters:
-        if isinstance(cluster.units[0], ShapeUnit):
+        if _is_shape_cluster(cluster):
             lines.extend(_format_shape_cluster(cluster))
         else:
             lines.extend(_format_function_cluster(cluster))
@@ -260,7 +265,7 @@ def ref_to_json(item: CodeUnit | ShapeUnit) -> dict[str, object]:
 
 def cluster_to_json(cluster: AnyCluster) -> dict[str, object]:
     """Serialize a function or shape cluster to JSON-compatible primitives."""
-    if isinstance(cluster.units[0], ShapeUnit):
+    if _is_shape_cluster(cluster):
         return {
             "id": cluster.id,
             "kind": "shape",
