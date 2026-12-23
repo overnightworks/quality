@@ -1,0 +1,8 @@
+claim_id = "0b31e2bb4dfa4e1299175dd22fcdc29e"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "9d133ce7068d2f68b5f62a3266c040447d0de2f0"
+branch = "claude/issue-1505-a-test-of-one-area-runs-that-area"
+scope = ["tests/support/layout.py", "tests/support/scanners.py", "tests/test_architecture.py", "tests/test_architecture_loosening.py", "tests/test_architecture_output.py", "tests/test_catalog_rules.py", "tests/test_clones.py", "tests/test_fleet_sources.py", "tests/test_live_layer.py", "tests/test_logging_rule.py", "tests/test_pr_workflows.py", "tests/test_pytest_durations.py", "tests/test_pytest_random.py", "tests/test_scanners.py", "tests/test_scanners_local_actions.py", "tests/test_scanners_secrets.py"]
+opened_commit = "4782a20de4e5824c438264acce61555b4861a154"
+whole_reason = "One question per test, which area it asks, answered the same way in every file that asks for more than it reads; each file changes by a few lines."
