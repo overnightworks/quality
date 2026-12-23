@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from html.parser import HTMLParser
 
-from quality import ratchet, typescript_tokens
+from quality import clones, ratchet, typescript_tokens
 from quality.fleet_twins_index import (
     CAMEL_ACRONYM_RE,
     CAMEL_LOWER_RE,
@@ -273,10 +273,7 @@ def _py_raw_members(node: ast.ClassDef, kind: ShapeKind) -> list[str]:
 
 
 def _extract_python_shapes(path: str, source: bytes) -> ExtractedShapes:
-    try:
-        text = ratchet.python_text(source)
-        tree = ast.parse(text, filename=path)
-    except ratchet.PARSE_ERRORS:
+    if (tree := clones.parsed(path, source)) is None:
         return ExtractedShapes((), unread=True)
     symbols = ratchet.qualified_symbols(tree)
     occurrences: Counter[str] = Counter()

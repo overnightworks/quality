@@ -52,6 +52,7 @@ EXIT_REFUSED = 2
 CACHE_SUBDIR = "twins"
 APP_LABEL = "app"
 ARCHIVE_CHUNK_SIZE = 500
+REPOSITORIES_PER_PAGE = 100
 FIND_COMMAND = "quality twins find"
 DIFF_COMMAND = "quality twins diff"
 SCAN_COMMAND = "quality twins scan"
@@ -169,17 +170,14 @@ def resolve_commit(clone: Path, revision: str) -> str | None:
 def ls_tree_blobs(clone: Path, commit: str) -> dict[str, str]:
     """Every regular tracked file's `(path -> blob_sha)` in `clone` at `commit`."""
     done = process.run(["git", "-C", str(clone.absolute()), "ls-tree", "-r", "-z", commit], env=_git_env(), encoding=None)
+    refusal = f"cannot list tracked files of {clone.name} at {commit[:7]}"
     if done.returncode != 0:
-        raise CannotJudge(f"cannot list tracked files of {clone.name} at {commit[:7]}")
-    blobs: dict[str, str] = {}
-    for record in done.stdout.split(b"\0"):
-        if not record:
-            continue
-        meta, _, name = os.fsdecode(record).partition("\t")
-        parts = meta.split(" ")
-        if parts[0] in process.REGULAR_FILE_MODES:
-            blobs[name] = parts[2]
-    return blobs
+        raise CannotJudge(refusal)
+    try:
+        records = checkout.listing_records(done.stdout)
+    except ValueError:
+        raise CannotJudge(refusal) from None
+    return {record.path: record.third for record in records if record.mode in process.REGULAR_FILE_MODES}
 
 
 def read_archive_blobs(clone: Path, commit: str, paths: Sequence[str]) -> dict[str, bytes]:
@@ -250,7 +248,7 @@ def _build_graphql_query(fleet_spec: fleet.Fleet) -> tuple[str, list[str]]:
     variables: list[str] = []
     for index, org in enumerate(fleet_spec.organizations):
         declarations.append(f"$org{index}: String!")
-        selections.append(f"org{index}: organization(login: $org{index}) {{ repositories(first: 100, privacy: PUBLIC, isFork: false) {{ nodes {{ {fields} }} }} }}")
+        selections.append(f"org{index}: organization(login: $org{index}) {{ repositories(first: {REPOSITORIES_PER_PAGE}, privacy: PUBLIC, isFork: false) {{ pageInfo {{ hasNextPage }} nodes {{ {fields} }} }} }}")
         variables.extend(["-f", f"org{index}={org}"])
     for index, repo in enumerate(fleet_spec.repositories):
         owner, _, name = repo.partition("/")
@@ -274,13 +272,16 @@ def _parse_remote_node(node: object, *, allow_fork: bool) -> RemoteRepo | None:
     return RemoteRepo(name, branch, oid) if isinstance(branch, str) and isinstance(oid, str) else None
 
 
+def _organization_repositories(data: Mapping[str, object], index: int) -> Mapping[str, object]:
+    org_data = data.get(f"org{index}")
+    return org_data.get("repositories", {}) if isinstance(org_data, dict) else {}
+
+
 def _collect_remote_repos(data: Mapping[str, object], fleet_spec: fleet.Fleet) -> list[RemoteRepo]:
     excluded = {entry.lower() for entry in fleet_spec.exclude}
     found: dict[str, RemoteRepo] = {}
     for index in range(len(fleet_spec.organizations)):
-        org_data = data.get(f"org{index}")
-        nodes = org_data.get("repositories", {}).get("nodes", []) if isinstance(org_data, dict) else []
-        for node in nodes:
+        for node in _organization_repositories(data, index).get("nodes", []):
             if (parsed := _parse_remote_node(node, allow_fork=False)) is not None and parsed.name.lower() not in excluded:
                 found[parsed.name.lower()] = parsed
     for index in range(len(fleet_spec.repositories)):
@@ -302,6 +303,10 @@ def fetch_remote_fleet(fleet_spec: fleet.Fleet, gh_runner: gh.GhRunner, offline_
         raise CannotJudge("GitHub GraphQL returned invalid JSON", (offline_step,)) from error
     if not isinstance(payload, dict) or payload.get("errors") or not isinstance(data := payload.get("data"), dict):
         raise CannotJudge("GitHub GraphQL query returned an error", (offline_step,))
+    for index, organization in enumerate(fleet_spec.organizations):
+        if _organization_repositories(data, index).get("pageInfo", {}).get("hasNextPage"):
+            fact = f"{organization} has more than {REPOSITORIES_PER_PAGE} public repositories{SEPARATOR}quality twins reads one page"
+            raise CannotJudge(fact, (offline_step,))
     return _collect_remote_repos(data, fleet_spec)
 
 

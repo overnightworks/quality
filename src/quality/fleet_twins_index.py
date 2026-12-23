@@ -318,12 +318,9 @@ def _py_struct_tokens(function: clones.FUNCTION_NODES, body: Sequence[ast.stmt])
 
 
 def _extract_python(path: str, source: bytes) -> ExtractedFile:
-    try:
-        text = ratchet.python_text(source)
-        tree = ast.parse(text, filename=path)
-    except ratchet.PARSE_ERRORS:
+    if (tree := clones.parsed(path, source)) is None:
         return ExtractedFile((), unread=True)
-    lines = text.splitlines()
+    lines = ratchet.python_text(source).splitlines()
     extracted: list[ExtractedFunction] = []
     for place, node in clones.functions(path, tree):
         docstring = _docstring_node(node.body)
