@@ -77,6 +77,7 @@ RELEASE_0_31 = "v0.31.0"
 RELEASE_0_34 = "v0.34.0"
 RELEASE_0_37 = "v0.37.0"
 RELEASE_0_39 = "v0.39.0"
+RELEASE_0_40 = "v0.40.0"
 
 
 class Area(StrEnum):
@@ -139,7 +140,7 @@ class Rule(StrEnum):
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_39, Switch.LOGLINE_DECLARATION)
     PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
-    KIT_IMPORT = "kit-import", Area.CODE, None, Switch.ALWAYS
+    KIT_IMPORT = "kit-import", Area.CODE, RELEASE_0_40, Switch.ALWAYS
     DEAD_CODE = "dead-code", Area.CODE, RELEASE_0_37, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_LINT = "workflow-lint", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS
