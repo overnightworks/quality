@@ -1,7 +1,0 @@
-claim_id = "1753fd8be790423dbca34193e8a85463"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "9c71560c42dc8696115c4e07065c37ec15329c99"
-branch = "claude/issue-1475-lockless-host-form"
-scope = ["docs/release.md"]
-opened_commit = "fc9ac330282c56f1c41923f3759f80386e4a7801"
