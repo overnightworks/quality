@@ -81,7 +81,7 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
    To write, take `body` and `body_hash` from `aco item show <n> --json`, add the text above the aco block, keep the
    `audited through` line and the block, and give the whole new body on stdin to
    `aco item edit <n> --base <body_hash>`.
-2. With no finding and no open row, close the item at once: `aco item close <n>`.
+2. With no finding and no open row, close the item at once: `gh issue close <n> --repo overnightworks/quality`.
 3. Report the findings to quality's head, who tells the head of each repository with a finding; that head reverts the
    merge or brings the ruling as a card.
 
