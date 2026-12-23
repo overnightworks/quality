@@ -10,8 +10,9 @@ dependencies = [
     # grimp 3.21: architecture.py implements its internal package-finder port, so an upgrade is a reviewed bump
     "grimp==3.21",
     "lizard==1.26.1",
-    "overnightworks-design[po]",
-    "overnightworks-logline",
+    # the git address keeps an install that reads no [tool.uv.sources] from asking an index for the name; uv takes the tag there
+    "overnightworks-design[po] @ git+https://github.com/overnightworks/design",
+    "overnightworks-logline @ git+https://github.com/overnightworks/logline",
     "packaging>=24",
     "ruff==0.17.7",
     # vulture 2.16: dead_code.py drives its visitor over trees quality parsed and reads `Vulture()`, `noqa_lines`, `filename`, `visit`, `visit_Assign`, `get_unused_code` and the fields of `Item`, so an upgrade is a reviewed bump
@@ -41,6 +42,9 @@ cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true 
 [tool.uv.sources]
 overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.51.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.version]
 source = "vcs"
