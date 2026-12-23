@@ -70,10 +70,18 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
 
 ## Report
 
-1. Write each finding into the run's item (`aco item edit`): repository, pull request, head, declaration, item. Of a
-   private repository (`gh repo view <repository> --json visibility`) write only pointers: repository, pull request, head
-   and item.
-2. With no finding, close the item at once: `aco item close <n>`.
+1. Write into the run's item:
+   - each finding: repository, pull request, head, declaration, item. Of a private repository
+     (`gh repo view <repository> --json visibility`) write only pointers: repository, pull request, head and item.
+   - in every run, one with no finding included, as the Standing audit rule step 2 links asks: the largest entry of
+     `quality/baseline.toml` (the most debt) and its owner, or that there is no baseline; and the previous item's
+     still-open rows, or its number. That item, if any, is the second one of
+     `gh issue list --repo overnightworks/quality --label audit-door-merges --state all --limit 2`.
+
+   To write, take `body` and `body_hash` from `aco item show <n> --json`, add the text above the aco block, keep the
+   `audited through` line and the block, and give the whole new body on stdin to
+   `aco item edit <n> --base <body_hash>`.
+2. With no finding and no open row, close the item at once: `aco item close <n>`.
 3. Report the findings to quality's head, who tells the head of each repository with a finding; that head reverts the
    merge or brings the ruling as a card.
 
