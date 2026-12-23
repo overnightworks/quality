@@ -27,6 +27,7 @@ from tests.support.check import (
     leading_count,
     refusal_row,
     refusals,
+    rule_findings,
 )
 from tests.support.door import CHECK_WORD, STAGED_WORDS, check_door, door_in
 from tests.support.scanners import (
@@ -389,6 +390,13 @@ def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, w
     """WORKFLOW-1, RUNTIME-14: the real scanners fail a known bad workflow at file:line, as a row of its kind and the audit that reports it."""
     assert scan(workflow_repo(workflow)) == 1
     assert any(found == location and kind is FindingEvent[event] and reported.startswith(audit) for found, kind, reported in workflow_rows(capsys))
+
+
+@pytest.mark.scanner
+def test_the_workflow_security_findings_of_a_rule_case_come_from_the_installed_zizmor(workflow_repo):
+    """WORKFLOW-1: a case that asks `workflow-security` for its findings judges with the real zizmor."""
+    findings = rule_findings(workflow_repo(UNPINNED_WITHOUT_PERMISSIONS), Rule.WORKFLOW_SECURITY)
+    assert (FindingEvent.INSECURE, 6) in [(finding.event, finding.line) for finding in findings]
 
 
 @pytest.mark.scanner

@@ -69,7 +69,7 @@ def released(gate_clone, remotes):
 
 
 def findings_of(repo) -> list[Finding]:
-    return rule_findings(repo, Rule.PIN_LAG, named=[Area.WORKFLOWS])
+    return rule_findings(repo, Rule.PIN_LAG)
 
 
 @pytest.mark.parametrize(

@@ -25,10 +25,11 @@ from tests.support.check import (
     refusal_row,
     refusals,
 )
+from tests.support.door import nothing_installed
 from tests.support.layout import in_index
 from tests.support.marker_allowances import MARKER, TODAY, marker_allowance
 from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, program_owner, ruff_entry
-from tests.support.scanners import never_located, nothing_installed
+from tests.support.scanners import never_located
 
 pytestmark = pytest.mark.integration
 

@@ -82,7 +82,7 @@ def branched(build_repo):
 def judged(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str, list[tuple[str, int | None, str]]]:
     """The exit and output of `quality check debt` over `repo` and the length findings it holds as (path, line, fact)."""
     code = door_in(repo, CHECK_WORD, Area.DEBT.value)
-    findings = rule_findings(repo, Rule.SPEC_LENGTH, DEBT)
+    findings = rule_findings(repo, Rule.SPEC_LENGTH)
     return code, capsys.readouterr().out, [(finding.path, finding.line, finding.fact) for finding in findings]
 
 
@@ -100,7 +100,7 @@ def test_a_rule_a_change_adds_is_too_long_over_the_limit_and_clean_at_it(branche
     actual = (code, found)
     assert actual == expected
     if red:
-        finding = rule_findings(repo, Rule.SPEC_LENGTH, DEBT)[0]
+        finding = rule_findings(repo, Rule.SPEC_LENGTH)[0]
         assert (finding.event, finding.fix) == (FindingEvent.TOO_LONG, spec_length.FIX)
         assert_row_prints_finding(finding_rows(printed, finding.location)[0], finding)
 
@@ -338,7 +338,7 @@ def test_a_long_rule_and_no_merge_base_with_origin_main_cannot_be_judged_and_nam
 def test_a_tree_with_no_long_rule_or_on_main_itself_needs_no_fetch_and_is_clean(build_repo, elsewhere, start):
     """SPECLENGTH-9: the base is asked only where a live rule is over the limit, and on main's own commit it is HEAD."""
     repo = start(build_repo, elsewhere)
-    assert (door_in(repo, CHECK_WORD, Area.DEBT.value), rule_findings(repo, Rule.SPEC_LENGTH, DEBT)) == (0, [])
+    assert (door_in(repo, CHECK_WORD, Area.DEBT.value), rule_findings(repo, Rule.SPEC_LENGTH)) == (0, [])
 
 
 @pytest.mark.parametrize("baseline", [DEBT_BASELINE_STATES["a baseline held"], None, spec_table("Y-1")], ids=["a baseline held", "no baseline", "a spec table"])
