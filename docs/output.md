@@ -200,7 +200,7 @@ rows, by area:
   `[[dead.library]]` entry clears stands as an `allowed` note (DEAD-26 to DEAD-29). A `[[marker.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
   clears fewer findings than its `count` (`S324 in src/shop/hash.py allows 3 and has 2`), `unused` where it clears none
   (`S324 in src/shop/hash.py matches no finding`); a finding after its `until` ends in `exception ran out on <until> (<item>)`
-  (MARKERALLOW-8 to MARKERALLOW-13). A `logging` finding is no finding row but an `open` note at the
+  (MARKERALLOW-8 to MARKERALLOW-13). A `logging` finding is a `log rule` at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
 - `debt`: without a `[test_twins]` table the `test-twin` rule is no finding row but one `open` note at `.`, its fact the test twins and
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
@@ -290,7 +290,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `open` (logging, test-twin),
+- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `open` (test-twin),
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.

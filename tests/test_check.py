@@ -718,8 +718,6 @@ def test_a_locate_or_version_call_still_running_when_the_time_ends_is_stopped_an
     [
         ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.TEST_TWIN)), check.Measurement.MEASURED_ONLY),
         ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.TEST_TWIN)), check.Measurement.ENFORCED),
-        ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.LOGGING)), check.Measurement.MEASURED_ONLY),
-        ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.LOGGING, measured_only=True)), check.Measurement.ENFORCED),
         ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.CLONE)), check.Measurement.PARTLY_MEASURED_ONLY),
         ((check.RuleVerdict(Rule.SIZE, measured_only=True), check.RuleVerdict(Rule.SPEC_CITATION)), check.Measurement.MEASURED_ONLY),
         ((check.RuleVerdict(Rule.SIZE), check.RuleVerdict(Rule.TEST_TWIN, measured_only=True)), check.Measurement.ENFORCED),
@@ -727,8 +725,6 @@ def test_a_locate_or_version_call_still_running_when_the_time_ends_is_stopped_an
     ids=[
         "a report-only rule beside a measured one",
         "a report-only rule beside an enforced one",
-        "another report-only rule beside a measured one",
-        "another measured report-only rule beside an enforced one",
         "a rule with a switch change counts",
         "an always-on rule beside a measured one",
         "a measured rule that stands as a note without its table beside an enforced one",

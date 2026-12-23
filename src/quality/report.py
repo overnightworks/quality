@@ -229,6 +229,7 @@ class FindingEvent(StrEnum):
     UNSEEDED = "unseeded"
     SECRET = "secret"
     PRINT_CALL = "print call"
+    LOG_RULE = "log rule"
     PRIVATE_NAME = "private name"
     DEAD = "dead"
     OPEN = "open"

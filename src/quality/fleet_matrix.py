@@ -19,6 +19,7 @@ NO_CONFIG = "no config"
 NO_JUDGED_PROJECT = "no judged project"
 NO_ADAPTER_CONTRACT = "no adapter contract"
 NO_CATALOGS_DECLARATION = "no catalogs declaration"
+NO_LOGLINE_DECLARATION = "no logline declaration"
 RELEASE_UNKNOWN = "release unknown"
 NOT_RELEASED = "not released"
 IMPORT_LINTER_CONFIG = "import-linter config"
@@ -39,8 +40,8 @@ TABLE_OF_SWITCH = {
 @dataclass(frozen=True)
 class Declared:
     """What a clone's own files switch on: the gate settings, a size baseline and the tables it holds, an import-linter
-    config and in it the adapter contract, a project whose tests the layout rules judge, a catalogs declaration, and
-    the files among them that could not be read."""
+    config and in it the adapter contract, a project whose tests the layout rules judge, a catalogs declaration, a
+    logline declaration, and the files among them that could not be read."""
 
     settings: config.GateSettings | None
     has_baseline: bool
@@ -49,6 +50,7 @@ class Declared:
     has_adapter_contract: bool
     has_judged_project: bool
     declares_catalogs: bool
+    declares_logline: bool
     unreadable: frozenset[str]
 
     @property
@@ -152,11 +154,9 @@ def switch_words(switch: Switch, declared: Declared) -> Cell:
         return REPORT_ONLY
     if switch is Switch.JUDGED_PROJECT:
         return ENFORCED if declared.has_judged_project else NO_JUDGED_PROJECT
-    if switch is Switch.CATALOG_DECLARATION:
-        if catalog_rules.PYPROJECT in declared.unreadable:
-            return CannotRead((catalog_rules.PYPROJECT,))
-        return ENFORCED if declared.declares_catalogs else NO_CATALOGS_DECLARATION
     file, present, absent = {
+        Switch.CATALOG_DECLARATION: (catalog_rules.PYPROJECT, declared.declares_catalogs, NO_CATALOGS_DECLARATION),
+        Switch.LOGLINE_DECLARATION: (catalog_rules.PYPROJECT, declared.declares_logline, NO_LOGLINE_DECLARATION),
         Switch.SIZE_BASELINE: (baseline_file.BASELINE_PATH, declared.has_baseline, REPORT_ONLY),
         **{switch: (baseline_file.BASELINE_PATH, table in declared.tables, REPORT_ONLY) for switch, table in TABLE_OF_SWITCH.items()},
         Switch.IMPORT_LINTER_CONFIG: (IMPORT_LINTER_CONFIG, declared.has_import_config, REPORT_ONLY),

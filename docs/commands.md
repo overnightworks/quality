@@ -721,7 +721,7 @@ The tests-per-layer table follows:
 - FLEET-133: `test-twin` from v0.23.0 until v0.30.0 and, from v0.30.0 on, without a `[test_twins]` table in `quality/baseline.toml` (TWIN-6, TWIN-25),
 - FLEET-134: `spec-citation` under a tag from v0.25.0 until v0.31.0, without a `[spec_citations]` table in `quality/baseline.toml` (CITE-6, FLEET-118; never on main, FLEET-144),
 - FLEET-135: `literal-text` under a tag below v0.16.0, which only measures, and from v0.16.0 until the release that names the catalogs declaration without a `[literal_text]` table (FLEET-101, FLEET-102; `SwitchChange` in `src/quality/rules.py`),
-- FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` on every release that has it, which reports notes only (LOGGING-6)), `not in <tag>` when the pinned release predates the rule,
+- FLEET-18: `catalog-check` under a tag, which only reports it (FLEET-98), `logging` under a tag from v0.23.0 until the release that names the logline declaration (LOGGING-6), `not in <tag>` when the pinned release predates the rule,
 - FLEET-136: `no adapter contract` (`adapter-import` and `integration-marker`, when the clone's import-linter config holds no `forbidden` contract with the id `core-imports-no-adapter`) (ADAPTERIMPORT-21, INTEGRATION-11),
 - FLEET-19: `not released` when only main has the rule,
 - FLEET-20: `no catalogs declaration` (`catalog-check` on main, `literal-text` on main and from the release that names the catalogs declaration as its switch, `locator-text` on main and from v0.21.0 on, `render-pass` on main and from v0.17.0 on, in the gate's own
@@ -729,6 +729,7 @@ The tests-per-layer table follows:
   (FLEET-99), `no judged project` (`test-layout`, from v0.7.0 on, when the
   clone has no Python project with a package under `src/` and no frontend project (a `package.json` outside every
   project's `tests/`)),
+- FLEET-175: `no logline declaration` (`logging` on main and from the release that names the logline declaration as its switch, when the clone's `pyproject.toml` does not declare `overnightworks-logline`; `enforced` when it does) (LOGGING-6),
 - FLEET-21: and `—` without a gate.
 - FLEET-22: Two pins give the oldest release; a pin that is
   no release (a commit without a tag, a branch or tag name, or unreadable release tags) gives `release unknown`. The table of first releases lives in `rules.py`.
