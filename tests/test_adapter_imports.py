@@ -663,22 +663,31 @@ COUNTS = [
 
 @pytest.mark.parametrize(("tests", "held", "expected"), COUNTS)
 def test_the_marked_count_of_a_directory_is_held_by_the_baseline(build_repo, tests, held, expected):
-    """ADAPTERIMPORT-26: above the held count `grew`, with no entry `new debt`, below it `can fall`; a missing table or entry holds 0."""
+    """ADAPTERIMPORT-26, ADAPTERIMPORT-64, ADAPTERIMPORT-67: above the held count `grew`, with no entry `new debt`, below it `can fall`; a missing table or entry holds 0."""
     findings = adapter_findings(build_repo({**shop_with_adapters(tests, markers=REGISTERED), **held}))
     assert [(finding.location, finding.event, finding.fact) for finding in findings] == expected
+    assert all(finding.fix == "quality check --fix" for finding in findings if finding.event is FindingEvent.CAN_FALL)
+
+
+NO_TABLE_FIX = "quality check --fix, or restore quality/baseline.toml from git where git holds the table"
+HELD_TABLE_FIX = ("import no adapter in one of them, or move it into the integration suite, "
+                  "or run quality check --fix where a staged move carried the count")
 
 
 @pytest.mark.parametrize(
-    ("held", "fix"),
+    ("tests", "held", "fix"),
     [
-        pytest.param({}, "quality check --fix", id="while the file has no table"),
-        pytest.param({BASELINE_PATH: adapter_table({"tests/other": 1})}, "import no adapter in one of them, or move it into the integration suite", id="with a table"),
+        pytest.param({CORE_TEST: MARKED}, {}, NO_TABLE_FIX, id="new debt without a baseline file"),
+        pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[clones]\n"}, NO_TABLE_FIX, id="new debt while the baseline file has no table"),
+        pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[adapter_imports]\n"}, HELD_TABLE_FIX, id="new debt with an empty table"),
+        pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: adapter_table({"tests/other": 1})}, HELD_TABLE_FIX, id="new debt with a table"),
+        pytest.param({CORE_TEST: MARKED, "tests/core/test_config_stores.py": MARKED}, FEW_HELD, HELD_TABLE_FIX, id="grew"),
     ],
 )
-def test_new_debt_names_the_fix_that_fits_whether_the_file_holds_a_table(build_repo, held, fix):
-    """ADAPTERIMPORT-26."""
-    findings = adapter_findings(build_repo({**shop_with_adapters({CORE_TEST: MARKED}, markers=REGISTERED), **held}))
-    assert [finding.fix for finding in findings if finding.event is FindingEvent.NEW_DEBT] == [fix]
+def test_new_debt_and_grew_name_the_fix_that_fits_whether_the_file_holds_a_table(build_repo, tests, held, fix):
+    """ADAPTERIMPORT-65, ADAPTERIMPORT-66."""
+    findings = adapter_findings(build_repo({**shop_with_adapters(tests, markers=REGISTERED), **held}))
+    assert [finding.fix for finding in findings if finding.event in (FindingEvent.NEW_DEBT, FindingEvent.GREW)] == [fix]
 
 
 def test_without_the_contract_the_table_is_neither_judged_nor_changed(red):
@@ -688,7 +697,7 @@ def test_without_the_contract_the_table_is_neither_judged_nor_changed(red):
 
 
 def test_a_baseline_that_cannot_be_read_refuses_the_rule_while_the_contract_carries_the_id(build_repo):
-    """ADAPTERIMPORT-26: the rule judges the held count, so it cannot judge without it."""
+    """ADAPTERIMPORT-68: the rule judges the held count, so it cannot judge without it."""
     repo = build_repo({**shop_with_adapters({CORE_TEST: MARKED}, markers=REGISTERED), BASELINE_PATH: "[adapter_imports\n"})
     assert BASELINE_PATH in str(adapter_refusal(repo))
 

@@ -39,7 +39,9 @@ UNLISTED_FACT = "{module} reaches no adapter and is neither core nor an adapter"
 UNLISTED_FIX = 'list {module} in source_modules of "{contract}" in {config}, or in forbidden_modules where the core must not import it'
 OVERLAP_FACT = "{adapter} overlaps the core module {core}"
 OVERLAP_FIX = "remove {adapter} from forbidden_modules, since a module leaves the core only through source_modules"
-COUNT_FIX = "import no adapter in one of them, or move it into the integration suite"
+NO_TABLE_FIX = f"{FIX_COMMAND}, or restore {BASELINE_PATH} from git where git holds the table"
+COUNT_FIX = ("import no adapter in one of them, or move it into the integration suite, "
+             f"or run {FIX_COMMAND} where a staged move carried the count")
 
 
 @dataclass(frozen=True)
@@ -434,7 +436,7 @@ def judge_counts(measure: Measure, held: Mapping[str, int] | None) -> RuleResult
         count, ceiling = measure.counts[directory], entries.get(directory, 0)
         if count > ceiling:
             event = FindingEvent.GREW if directory in entries else FindingEvent.NEW_DEBT
-            fix = FIX_COMMAND if held is None else COUNT_FIX
+            fix = NO_TABLE_FIX if held is None else COUNT_FIX
             findings.append(Finding(Rule.ADAPTER_IMPORT, directory, None, SEPARATOR.join((_count_fact(count), f"ceiling {ceiling}")), fix, event=event))
     for directory in sorted(entries):
         count = measure.counts.get(directory, 0)
