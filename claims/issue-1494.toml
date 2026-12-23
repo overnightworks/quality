@@ -1,8 +1,0 @@
-claim_id = "f13d1814282a45d696f3d9a358e5b41f"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "5c1c9b28e35cf105af43a0decad8f0cab2d6f06e"
-branch = "claude/issue-1494-sonar-task-reason"
-scope = ["docs/sonar.md", "src/quality/sonar.py", "tests/test_sonar.py", "tests/test_sonar_rows.py"]
-opened_commit = "f42951ab550e5eb93f279084049cb818e63a708a"
-whole_reason = "One refusal, its sentence and the two modules that test it change together."
