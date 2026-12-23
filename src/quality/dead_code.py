@@ -21,10 +21,21 @@ from quality.config_allowances import (
     DeadLibrary,
     DeadTable,
 )
-from quality.config_entries import CONFIG_PATH, delete_entry_fix, entry_name, toml_string
+from quality.config_entries import CONFIG_PATH, entry_name, toml_string
 from quality.dead_reach import DeadKind
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Instruction, Note, NoteEvent, RuleResult, Unparsable
+from quality.report import (
+    CannotJudge,
+    Finding,
+    FindingEvent,
+    Instruction,
+    Note,
+    NoteEvent,
+    RuleResult,
+    Unparsable,
+    allowance_entry_finding,
+    allowance_remaining_fix,
+)
 from quality.rules import Rule
 
 FIX = "delete it or use it from production code"
@@ -190,10 +201,7 @@ class _Allowed:
         """The way out of a finding that stands: the count that bounds it where an entry covers it, else the allowance that could."""
         for cover in self._covers:
             if item in cover.items:
-                return (
-                    f"remove the cause so that at most {cover.allowance.count} remain, the count of its "
-                    f"{DEAD_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
-                )
+                return allowance_remaining_fix(DEAD_ALLOWANCE_HEADING, cover.allowance.count)
         return ALLOWABLE_FIX if self._reach.allowable(item.path, item.kind, item.name, item.line) is not None else FIX
 
     def notes(self) -> list[Note]:
@@ -212,16 +220,10 @@ class _Allowed:
 
 
 def _entry_finding(cover: _Cover) -> Finding | None:
-    allowance, found = cover.allowance, len(cover.items)
-    where = f"{allowance.name} in {allowance.path}"
-    if not found:
-        return Finding(Rule.DEAD_CODE, CONFIG_PATH, None, f"{where} matches no finding", delete_entry_fix(DEAD_ALLOWANCE_HEADING), event=FindingEvent.UNUSED)
-    if cover.clears and found < allowance.count:
-        return Finding(
-            Rule.DEAD_CODE, CONFIG_PATH, None, f"{where} allows {allowance.count} and has {found}",
-            f"lower count to {found} on its {DEAD_ALLOWANCE_HEADING} entry in {CONFIG_PATH}", event=FindingEvent.CAN_FALL,
-        )
-    return None
+    allowance = cover.allowance
+    return allowance_entry_finding(
+        Rule.DEAD_CODE, f"{allowance.name} in {allowance.path}", DEAD_ALLOWANCE_HEADING, allowance.count, len(cover.items), cover.clears,
+    )
 
 
 def _script_targets(pyprojects: Mapping[str, bytes]) -> Collection[naming.Target]:

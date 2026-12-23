@@ -22,10 +22,19 @@ from quality.config_allowances import (
     MarkerTool,
     ProgramOwner,
 )
-from quality.config_entries import CONFIG_PATH, delete_entry_fix
+from quality.config_entries import CONFIG_PATH
 from quality.deadline import RunDeadline
 from quality.output import SEPARATOR
-from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
+from quality.report import (
+    CannotJudge,
+    Finding,
+    FindingEvent,
+    Note,
+    NoteEvent,
+    RuleResult,
+    allowance_entry_finding,
+    allowance_remaining_fix,
+)
 from quality.rules import Rule
 
 SECURITY_FAMILY = "S"
@@ -326,25 +335,16 @@ def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -
             fact = SEPARATOR.join((fact, f"exception ran out on {allowance.until} ({allowance.item})"))
             fix = f"remove the cause, or write the operator's ruling for a later until on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
         else:
-            fix = f"remove the cause so that at most {allowance.count} remain, the count of its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
+            fix = allowance_remaining_fix(MARKER_ALLOWANCE_HEADING, allowance.count)
     return Finding(Rule.PYTHON_SECURITY, record.path, record.line, fact, fix, event=FindingEvent.INSECURE)
 
 
 def _entry_finding(entry: Counted, today: date) -> Finding | None:
-    """The finding about the allowance itself: unused when it counts nothing, can fall when it clears fewer than its count."""
-    allowance, found = entry.allowance, len(entry.records)
-    where = f"{allowance.rule} in {allowance.path}"
-    if not found:
-        return Finding(
-            Rule.PYTHON_SECURITY, CONFIG_PATH, None, f"{where} matches no finding", delete_entry_fix(MARKER_ALLOWANCE_HEADING),
-            event=FindingEvent.UNUSED,
-        )
-    if entry.clears(today) and found < allowance.count:
-        return Finding(
-            Rule.PYTHON_SECURITY, CONFIG_PATH, None, f"{where} allows {allowance.count} and has {found}",
-            f"lower count to {found} on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}", event=FindingEvent.CAN_FALL,
-        )
-    return None
+    allowance = entry.allowance
+    return allowance_entry_finding(
+        Rule.PYTHON_SECURITY, f"{allowance.rule} in {allowance.path}", MARKER_ALLOWANCE_HEADING, allowance.count,
+        len(entry.records), entry.clears(today),
+    )
 
 
 def _print_finding(record: RuffFinding) -> Finding:

@@ -866,6 +866,11 @@ Search, compare and cluster cross-repository twin functions and data shapes acro
 - `--kind KIND` selects `all` (default), `functions` or `shapes`; any other word refuses with exit `2`
   (`no kind <word> · kinds: all, functions, shapes`) and names that subcommand's `--help`.
 
+**Very small fleets.** `find --like`, `diff` and `scan` count per language: from 8 units of a language on, a term that
+stands in more than a quarter of them does not count in the word score. So in a language with at least 8 units but fewer
+than four times as many functions as one function has places, `find --like` and `diff` can name no twin of it, while
+`scan`, which counts production and test support apart, may still cluster it.
+
 **Discovery and freshness.** Sibling clones are discovered in the directory holding the repository's main checkout
 (`.parent.parent` of `git rev-parse --git-common-dir`), working identically from main checkouts and linked worktrees,
 and deduplicated by `owner/repo`. The fleet comes from `quality/fleet.toml` when present, otherwise from the current
