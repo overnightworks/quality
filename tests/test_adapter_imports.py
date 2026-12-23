@@ -677,6 +677,8 @@ HELD_TABLE_FIX = ("import no adapter in one of them, or move it into the integra
     ("tests", "held", "fix"),
     [
         pytest.param({CORE_TEST: MARKED}, {}, NO_TABLE_FIX, id="new debt while the file has no table"),
+        pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[clones]\n"}, NO_TABLE_FIX, id="new debt while the baseline file has no table"),
+        pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: "[adapter_imports]\n"}, HELD_TABLE_FIX, id="new debt with an empty table"),
         pytest.param({CORE_TEST: MARKED}, {BASELINE_PATH: adapter_table({"tests/other": 1})}, HELD_TABLE_FIX, id="new debt with a table"),
         pytest.param({CORE_TEST: MARKED, "tests/core/test_config_stores.py": MARKED}, FEW_HELD, HELD_TABLE_FIX, id="grew"),
     ],
