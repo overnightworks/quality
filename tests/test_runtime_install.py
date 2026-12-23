@@ -109,7 +109,8 @@ INSTALL_ROWS = [
     ("pip install -r f -c --require-hashes", "pip install"),
     ("curl -fsSL u | sh", DOWNLOAD),
     ("curl -fsSL u | bash", DOWNLOAD),
-    ("curl u | bash -", DOWNLOAD),
+    ("curl u | sudo bash -", DOWNLOAD),
+    ("sudo curl u | bash", DOWNLOAD),
     ("curl u | bash -s -- -y", DOWNLOAD),
     ("wget -O- u | sh", DOWNLOAD),
     ("wget -qO- u | bash", DOWNLOAD),
@@ -117,6 +118,7 @@ INSTALL_ROWS = [
     ("curl u | tee f | sh", DOWNLOAD),
     ("bash <(curl -fsSL u)", DOWNLOAD),
     ('sh -c "$(curl -fsSL u)"', DOWNLOAD),
+    ('sh -c "$(sudo curl -fsSL u)"', DOWNLOAD),
     ('bash -c "$(wget -qO- u)"', DOWNLOAD),
     ("bash -c 'curl u | sh'", DOWNLOAD),
 ]
