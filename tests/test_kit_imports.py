@@ -76,11 +76,15 @@ def test_a_test_file_and_a_file_outside_a_package_may_import_a_kit(build_repo, p
     assert findings(build_repo, {**LOCKED_SHOP, path: IMPORT_ISSUER}) == []
 
 
-@pytest.mark.parametrize("path", ["src/webauth/testing.py", "src/webauth/testing/issuer.py"], ids=["a module", "a package"])
-def test_a_librarys_kit_may_import_itself_and_another_kit(build_repo, path):
-    """KITIMPORT-2: the `testing` module or package of a top package is not judged."""
+@pytest.mark.parametrize(
+    ("base", "path"),
+    [(LIBRARY, "src/webauth/testing.py"), (LIBRARY, "src/webauth/testing/issuer.py"), (SHOP, "src/shop/testing.py")],
+    ids=["a library's module", "a library's package", "a host's module"],
+)
+def test_the_testing_module_of_a_top_package_may_import_a_kit(build_repo, base, path):
+    """KITIMPORT-2: the `testing` module or package of a top package is not judged, whether or not it is itself a kit."""
     files = {
-        **LIBRARY,
+        **base,
         "uv.lock": lock_of(dict.fromkeys(["overnightworks-webauth", "overnightworks-tandem"], TAGGED)),
         path: "from webauth.testing.tokens import mint\nimport tandem.testing\n",
     }
