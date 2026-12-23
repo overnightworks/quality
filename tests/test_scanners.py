@@ -2,10 +2,11 @@ import copy
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
+import yaml
 
 from quality import check, cli, layout, process, scanners
 from quality.report import FindingEvent, printable
@@ -411,6 +412,47 @@ def test_a_runner_label_github_hosts_passes_and_a_misspelt_one_stays_a_finding(w
     """WORKFLOW-3: ubuntu-26.04 and ubuntu-26.04-arm pass, unknown to actionlint; a misspelt label stays `invalid`."""
     assert scan(workflow_repo(runs_on(label))) == exit_code
     assert ((".github/workflows/w.yml:5", FindingEvent.INVALID) in [(found, kind) for found, kind, _ in workflow_rows(capsys)]) == bool(exit_code)
+
+
+EVERY_EXCEPTED_FORM = (
+    "on: push\npermissions: {}\njobs:\n"
+    "  x64:\n    runs-on: ubuntu-26.04\n    steps:\n      - uses: $/.github/actions/a\n"
+    "  arm:\n    runs-on: ubuntu-26.04-arm\n    steps:\n      - run: 'true'\n"
+    "  call:\n    uses: $/.github/workflows/w.yml\n"
+)
+
+
+def shipped_actionlint_config() -> dict:
+    return yaml.safe_load(scanners.ACTIONLINT_CONFIG.read_text(encoding="utf-8"))
+
+
+def exception_lists(config: dict) -> list[list[str]]:
+    """The lists of an actionlint configuration whose every entry silences something: the labels and each path's ignores."""
+    return [config["self-hosted-runner"]["labels"], *(path["ignore"] for path in config["paths"].values())]
+
+
+def lint_findings(repo: Path) -> list:
+    return scanners.scan_workflows(repo, Rule.WORKFLOW_LINT, [".github/workflows/w.yml"], cli.INSTALLED_ZIZMOR, run_deadline())
+
+
+@pytest.mark.scanner
+@pytest.mark.parametrize("entry", [entry for entries in exception_lists(shipped_actionlint_config()) for entry in entries])
+def test_an_actionlint_exception_stands_only_while_actionlint_reports_what_it_silences(
+    workflow_repo, installed_scanners, tmp_path, monkeypatch, entry
+):
+    """WORKFLOW-9: the pinned actionlint passes the probe with the shipped configuration and not without `entry`."""
+    repo = workflow_repo(EVERY_EXCEPTED_FORM)
+    assert lint_findings(repo) == []
+    config = shipped_actionlint_config()
+    for entries in exception_lists(config):
+        if entry in entries:
+            entries.remove(entry)
+    lacking_entry = tmp_path / "actionlint.yaml"
+    lacking_entry.write_text(yaml.safe_dump(config), encoding="utf-8")
+    lint = scanners.WORKFLOW_SCANNERS[Rule.WORKFLOW_LINT]
+    arguments = tuple(str(lacking_entry) if argument == str(scanners.ACTIONLINT_CONFIG) else argument for argument in lint.arguments)
+    monkeypatch.setitem(scanners.WORKFLOW_SCANNERS, Rule.WORKFLOW_LINT, replace(lint, arguments=arguments))
+    assert lint_findings(repo), f"actionlint.yaml: nothing reports what {entry!r} silences; remove the entry, or use its form in the probe"
 
 
 ONLY_AN_ONLINE_AUDIT_FLAGS_THIS = (
