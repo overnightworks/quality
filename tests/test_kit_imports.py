@@ -92,9 +92,14 @@ def test_a_librarys_kit_may_import_itself_and_another_kit(build_repo, path):
     assert findings(build_repo, files) == []
 
 
-def test_a_librarys_production_module_importing_its_own_kit_is_a_finding(build_repo):
-    """KITIMPORT-3: the repository's own package is a fleet package too."""
-    path = "src/webauth/app.py"
+@pytest.mark.parametrize(
+    "path",
+    ["src/webauth/app.py", "src/webauth/flows/testing.py", "src/webauth/flows/testing/issuer.py"],
+    ids=["a module", "a testing module deeper down", "a module under a testing package deeper down"],
+)
+def test_a_librarys_production_module_importing_its_own_kit_is_a_finding(build_repo, path):
+    """KITIMPORT-2, KITIMPORT-3: the repository's own package is a fleet package too, and only the `testing` directly in a top
+    package is its kit."""
     assert findings(build_repo, {**LIBRARY, path: IMPORT_ISSUER}) == [(f"{path}:1", ISSUER)]
 
 
