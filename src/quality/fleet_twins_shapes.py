@@ -10,25 +10,32 @@ import ast
 import hashlib
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from html.parser import HTMLParser
 
 from quality import clones, ratchet, typescript_tokens
 from quality.fleet_twins_index import (
     CAMEL_ACRONYM_RE,
     CAMEL_LOWER_RE,
-    CLUSTER_ID_LENGTH,
     DEFAULT_LIMIT,
     TOP_SHARED_TERMS,
+    Cluster,
+    DiffResult,
     Edge,
+    Hit,
     LanguageFamily,
     Scope,
-    TermBag,
+    ShapeKind,
+    ShapeUnit,
     UnitIdentity,
     bag_with_bigrams,
+    build_cluster,
+    cluster_order,
+    collect_diff,
     connected_components,
+    cross_repo_pairs,
+    hit_order,
     rank_word_bags,
     subtokens,
 )
@@ -50,16 +57,6 @@ CONTINUATION_PUNCT = frozenset({":", "|", "&", "?", "=", "<", "+", "-"})
 CONTINUATION_KEYWORDS = frozenset({"extends"})
 
 
-class ShapeKind(StrEnum):
-    """The five data-shape categories indexed across Python and TypeScript."""
-
-    DATACLASS = "dataclass"
-    RECORD = "record"
-    ENUM = "enum"
-    INTERFACE = "interface"
-    UNION = "union"
-
-
 @dataclass(frozen=True)
 class ExtractedShape:
     """Path-independent features of one extracted data shape, safe to cache per `(suffix, blob_sha)`."""
@@ -79,94 +76,6 @@ class ExtractedShapes:
 
     shapes: tuple[ExtractedShape, ...]
     unread: bool = False
-
-
-@dataclass(frozen=True)
-class ShapeUnit:
-    """One indexed data shape tied to its repository, package label, file path, scope and lexical search bag."""
-
-    repo: str
-    package: str
-    path: str
-    symbol: str
-    start_line: int
-    end_line: int
-    lang: LanguageFamily
-    scope: Scope
-    shape_kind: ShapeKind
-    members: tuple[str, ...]
-    lex: TermBag
-
-    @property
-    def identity(self) -> UnitIdentity:
-        return (self.repo.lower(), self.path, self.symbol)
-
-
-@dataclass(frozen=True)
-class ShapeWordHit:
-    """A ranked data-shape hit returned by `find_shape_words`."""
-
-    shape: ShapeUnit
-    score: float
-    shared: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class ShapePairHit:
-    """A ranked data-shape twin match returned by `find_like_shape` or `diff_shapes`."""
-
-    shape: ShapeUnit
-    score: float
-    shared: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class ShapeDiffMatch:
-    """One changed data shape and the fleet shapes that match it."""
-
-    changed: ShapeUnit
-    hits: tuple[ShapePairHit, ...]
-
-
-@dataclass(frozen=True)
-class ShapeEditedTwinNotice:
-    """An edited data shape that already has sibling twins in other repositories."""
-
-    changed: ShapeUnit
-    siblings: tuple[ShapePairHit, ...]
-
-
-@dataclass(frozen=True)
-class ShapeDiffResult:
-    """The combined output of `diff_shapes`: matches for changed shapes and notices for edited twins."""
-
-    matches: tuple[ShapeDiffMatch, ...]
-    edited_twins: tuple[ShapeEditedTwinNotice, ...]
-
-
-@dataclass(frozen=True)
-class ShapeFileRollup:
-    """File-level summary inside a data-shape twin cluster."""
-
-    repo: str
-    package: str
-    path: str
-    shapes: int
-
-
-@dataclass(frozen=True)
-class ShapeCluster:
-    """One connected component of cross-repo twin data shapes within a single `Scope` pool."""
-
-    id: str
-    scope: Scope
-    lang: str
-    repos: tuple[str, ...]
-    files: tuple[ShapeFileRollup, ...]
-    shapes: tuple[ShapeUnit, ...]
-    closest: float
-    loosest: float
-    shared: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -541,7 +450,7 @@ def extract_shapes(path: str, source: bytes) -> ExtractedShapes:
             return ExtractedShapes(())
 
 
-def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> ShapePairHit | None:
+def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> Hit[ShapeUnit] | None:
     left_set = frozenset(left.members)
     right_set = frozenset(right.members)
     shared = left_set & right_set
@@ -550,22 +459,22 @@ def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> ShapePairHit | None:
     score = len(shared) / len(left_set | right_set)
     if score < SHAPE_PAIR_THRESHOLD:
         return None
-    return ShapePairHit(right, round(score, 3), tuple(sorted(shared))[:TOP_SHARED_TERMS])
+    return Hit(right, round(score, 3), tuple(sorted(shared))[:TOP_SHARED_TERMS])
 
 
-def find_shape_words(shapes: Sequence[ShapeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[ShapeWordHit]:
+def find_shape_words(shapes: Sequence[ShapeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[Hit[ShapeUnit]]:
     """Rank data shapes matching `words` via shared lexical TF-IDF with >= 4-char common-prefix matching."""
-    return rank_word_bags(shapes, words, ShapeWordHit, limit=limit)
+    return rank_word_bags(shapes, words, limit=limit)
 
 
-def find_like_shape(shapes: Sequence[ShapeUnit], target: ShapeUnit, *, limit: int = DEFAULT_LIMIT) -> list[ShapePairHit]:
+def find_like_shape(shapes: Sequence[ShapeUnit], target: ShapeUnit, *, limit: int = DEFAULT_LIMIT) -> list[Hit[ShapeUnit]]:
     """Find fleet data shapes similar to `target` across both Python and TypeScript."""
     hits = [
         hit
         for candidate in shapes
         if candidate.identity != target.identity and (hit := _score_shape_pair(target, candidate)) is not None
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.shape.repo, hit.shape.path, hit.shape.start_line, hit.shape.symbol))
+    hits.sort(key=hit_order)
     return hits[:limit]
 
 
@@ -575,26 +484,14 @@ def diff_shapes(
     *,
     edited_identities: Collection[UnitIdentity] = (),
     limit: int = DEFAULT_LIMIT,
-) -> ShapeDiffResult:
+) -> DiffResult[ShapeUnit]:
     """Match `changed_shapes` against the fleet (excluding each shape's own earlier version) and flag edited twins."""
-    if not changed_shapes:
-        return ShapeDiffResult((), ())
-    changed_ids = {shape.identity for shape in changed_shapes}
-    edited_set = set(edited_identities) | (changed_ids & {shape.identity for shape in fleet_shapes})
-    remaining = [shape for shape in fleet_shapes if shape.identity not in changed_ids]
-    matches: list[ShapeDiffMatch] = []
-    notices: list[ShapeEditedTwinNotice] = []
-    for changed in changed_shapes:
-        hits = [hit for candidate in remaining if (hit := _score_shape_pair(changed, candidate)) is not None]
-        hits.sort(key=lambda hit: (-hit.score, hit.shape.repo, hit.shape.path, hit.shape.start_line, hit.shape.symbol))
-        if hits:
-            matches.append(ShapeDiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.shape.repo.lower() != changed.repo.lower())[:limit]
-            if changed.identity in edited_set and siblings:
-                notices.append(ShapeEditedTwinNotice(changed, siblings))
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    return ShapeDiffResult(tuple(matches), tuple(notices))
+
+    def scored(remaining: Sequence[ShapeUnit]) -> Iterator[tuple[ShapeUnit, list[Hit[ShapeUnit]]]]:
+        for changed in changed_shapes:
+            yield changed, [hit for candidate in remaining if (hit := _score_shape_pair(changed, candidate)) is not None]
+
+    return collect_diff(fleet_shapes, changed_shapes, scored, edited_identities=edited_identities, limit=limit)
 
 
 def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, int]]:
@@ -602,35 +499,10 @@ def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, in
     for index, shape in enumerate(shapes):
         for member in shape.members:
             postings[member].append(index)
-    counts: Counter[tuple[int, int]] = Counter()
-    for ids in postings.values():
-        for pos, left in enumerate(ids):
-            left_repo = shapes[left].repo.lower()
-            for right in ids[pos + 1 :]:
-                if shapes[right].repo.lower() != left_repo:
-                    counts[(left, right)] += 1
-    return counts
+    return cross_repo_pairs(shapes, postings.values())
 
 
-def _build_shape_cluster(shapes: Sequence[ShapeUnit], node_ids: Sequence[int], edges: Sequence[Edge], scope: Scope) -> ShapeCluster:
-    members = tuple(sorted((shapes[index] for index in node_ids), key=lambda s: (s.repo, s.path, s.start_line, s.symbol)))
-    repos = tuple(sorted({shape.repo for shape in members}))
-    langs = {shape.lang for shape in members}
-    cluster_lang = "py+ts" if len(langs) > 1 else str(next(iter(langs)))
-    file_counts: Counter[tuple[str, str, str]] = Counter((shape.repo, shape.package, shape.path) for shape in members)
-    files = tuple(
-        ShapeFileRollup(repo, package, path, count)
-        for (repo, package, path), count in sorted(file_counts.items(), key=lambda item: (item[0][0], item[0][2]))
-    )
-    term_counts: Counter[str] = Counter(term for edge in edges for term in edge.shared)
-    shared = tuple(sorted(term_counts, key=lambda term: (-term_counts[term], term))[:TOP_SHARED_TERMS])
-    canonical = "shape\n" + "\n".join(f"{shape.repo}:{shape.path}:{shape.symbol}" for shape in members)
-    cluster_id = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:CLUSTER_ID_LENGTH]
-    scores = [edge.score for edge in edges]
-    return ShapeCluster(cluster_id, scope, cluster_lang, repos, files, members, max(scores), min(scores), shared)
-
-
-def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[ShapeCluster]:
+def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[Cluster[ShapeUnit]]:
     if len(shapes) < 2:
         return []
     edges: list[Edge] = []
@@ -642,18 +514,23 @@ def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[Shape
         if score >= SHAPE_PAIR_THRESHOLD:
             shared = tuple(sorted(set(shapes[left].members) & set(shapes[right].members)))[:TOP_SHARED_TERMS]
             edges.append(Edge(left, right, round(score, 3), shared))
-    return [_build_shape_cluster(shapes, nodes, component_edges, scope) for nodes, component_edges in connected_components(edges)]
+    clusters: list[Cluster[ShapeUnit]] = []
+    for nodes, component_edges in connected_components(edges):
+        langs = {shapes[index].lang for index in nodes}
+        lang = "py+ts" if len(langs) > 1 else str(next(iter(langs)))
+        clusters.append(build_cluster(shapes, nodes, component_edges, scope, lang=lang, id_prefix="shape\n"))
+    return clusters
 
 
-def scan_shape_clusters(shapes: Sequence[ShapeUnit]) -> list[ShapeCluster]:
+def scan_shape_clusters(shapes: Sequence[ShapeUnit]) -> list[Cluster[ShapeUnit]]:
     """Build cross-repo twin data-shape clusters across Python and TypeScript, keeping `prod` and `support` separate."""
     pools: dict[Scope, list[ShapeUnit]] = defaultdict(list)
     for shape in shapes:
         pools[shape.scope].append(shape)
-    clusters: list[ShapeCluster] = []
+    clusters: list[Cluster[ShapeUnit]] = []
     for scope in Scope:
         clusters.extend(_cluster_shape_pool(pools.get(scope, ()), scope))
-    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.shapes), -cluster.closest, cluster.id))
+    clusters.sort(key=cluster_order)
     return clusters
 
 

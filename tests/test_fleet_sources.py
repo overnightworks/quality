@@ -22,7 +22,6 @@ REPOSITORY = "https://github.com/overnightworks/logline"
 TAG = f'git = "{REPOSITORY}?tag=v0.2.1#{COMMIT}"'
 DEPENDABOT = checkout.DEPENDABOT_CONFIG
 SOURCES = {
-    "git": f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"',
     "url": f'url = "{WHEEL_URL}"',
     "editable": 'editable = "."',
     "virtual": 'virtual = "."',
@@ -50,9 +49,12 @@ def test_a_fleet_package_resolved_from_an_index_is_a_finding_at_its_lock(build_r
 
 
 def assert_the_sources_form(fix: object) -> None:
-    """The fix is the host's `[tool.uv.sources]` table with a git tag, and names the standard."""
+    """The fix names a host's dependency by name and a lockless tool's by git address without a ref, is the
+    `[tool.uv.sources]` table with a git tag, and names the standard."""
     assert isinstance(fix, Example)
     assert "Depending on a fleet package" in fix.label
+    assert "by name" in fix.label
+    assert "git+https://github.com/overnightworks/<repository> with no ref" in fix.label
     assert fix.lines[0] == "[tool.uv.sources]"
     assert 'git = "https://github.com/overnightworks/' in fix.lines[1]
     assert 'tag = "v' in fix.lines[1]
@@ -66,7 +68,7 @@ def test_a_nested_lock_names_its_tracked_path(build_repo):
 
 @pytest.mark.parametrize("kind", SOURCES)
 def test_a_fleet_package_from_any_source_but_an_index_is_clean(build_repo, kind):
-    """SOURCE-2: a git source at a commit, a url, editable, virtual, directory or path source is allowed."""
+    """SOURCE-2: a url, editable, virtual, directory or path source is allowed."""
     assert findings_of({"uv.lock": lock("overnightworks-design", SOURCES[kind])}, build_repo) == []
 
 
@@ -164,14 +166,13 @@ def test_the_advisory_rule_judges_when_the_rule_cannot(build_repo):
     ("source", "fact"),
     [
         pytest.param(f'git = "{REPOSITORY}?rev=v1.2.3#{COMMIT}"', "by rev v1.2.3, which uv keeps as a revision; the sources table's tag key pins a tag", id="an inline pin by a tag, which the lock records as a revision"),
-        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT[:39]}#{COMMIT}"', f"by rev {COMMIT[:39]}, which uv keeps as a revision; the sources table's tag key pins a tag", id="a revision one character short of a commit"),
-        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT.upper()}#{COMMIT}"', f"by rev {COMMIT.upper()}, which uv keeps as a revision; the sources table's tag key pins a tag", id="a revision of 40 uppercase hex characters"),
-        pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "at branch main, not at a tag or a commit", id="a branch"),
-        pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "at no ref, not at a tag or a commit", id="no ref"),
+        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"', f"by rev {COMMIT}, which uv keeps as a revision; the sources table's tag key pins a tag", id="a full commit"),
+        pytest.param(f'git = "{REPOSITORY}?branch=main#{COMMIT}"', "at branch main, not at a tag", id="a branch"),
+        pytest.param(f'git = "{REPOSITORY}#{COMMIT}"', "at no ref, not at a tag", id="no ref"),
     ],
 )
-def test_a_fleet_git_source_that_is_neither_a_tag_nor_a_commit_is_an_unpinned_finding_at_its_lock(build_repo, source, fact):
-    """SOURCE-10: any `rev` that is not 40 hex, a `branch` and no ref are `unpinned`, once per package and lock, the fix the sources form."""
+def test_a_fleet_git_source_at_no_tag_is_an_unpinned_finding_at_its_lock(build_repo, source, fact):
+    """SOURCE-10: a `rev`, a `branch` and no ref are `unpinned`, once per package and lock, the fix the sources form."""
     (finding,) = findings_of({"uv.lock": lock("overnightworks-logline", source)}, build_repo)
     assert (finding.path, finding.line, finding.event) == ("uv.lock", None, FindingEvent.UNPINNED)
     assert finding.fact == f"overnightworks-logline 0.2.1 is locked {fact}"
@@ -184,11 +185,10 @@ def test_a_fleet_git_source_that_is_neither_a_tag_nor_a_commit_is_an_unpinned_fi
     [
         pytest.param(TAG, id="a tag"),
         pytest.param(f'git = "{REPOSITORY}?subdirectory=packages/x&tag=v0.2.1#{COMMIT}"', id="a tag of a package outside the root"),
-        pytest.param(f'git = "{REPOSITORY}?rev={COMMIT}#{COMMIT}"', id="a commit of 40 hex characters"),
     ],
 )
-def test_a_fleet_git_source_at_a_tag_or_a_commit_has_no_form_finding(build_repo, source):
-    """SOURCE-9: a `?tag=` source and a `?rev=` of a 40-character commit pass the form."""
+def test_a_fleet_git_source_at_a_tag_has_no_form_finding(build_repo, source):
+    """SOURCE-2, SOURCE-9: a `?tag=` source passes the form, also behind `subdirectory`."""
     repo = build_repo({"uv.lock": lock("overnightworks-logline", source)})
     assert [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.event is FindingEvent.UNPINNED] == []
 

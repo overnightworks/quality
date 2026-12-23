@@ -631,13 +631,16 @@ It applies these rules:
 
   - ADAPTERIMPORT-26: `[adapter_imports]` of `quality/baseline.toml` holds a positive count per test directory; a missing table or entry holds
     0.
-    The rule judges the count: above the held one is `grew` at the directory (`3 marked modules import an adapter ·
-    ceiling 2`), a directory with no entry is `new debt` (`… · ceiling 0`) with the fix `quality check --fix` while the file
-    has no table and `import no adapter in one of them, or move it into the integration suite` otherwise, and below it is
-    `can fall` at `quality/baseline.toml` with the fix `quality check --fix`.
-  - ADAPTERIMPORT-27: Without the contract that
-    carries the id the table is neither judged nor changed; with it, a baseline that cannot be read
-    refuses the rule.
+  - ADAPTERIMPORT-64: The rule judges the count: above the held one is `grew` at the directory (`3 marked modules import
+    an adapter · ceiling 2`), and a directory with no entry is `new debt` (`… · ceiling 0`).
+  - ADAPTERIMPORT-65: While the file has no table, the fix of `new debt` is
+    `quality check --fix, or restore quality/baseline.toml from git where git holds the table`.
+  - ADAPTERIMPORT-66: Otherwise the fix of `new debt` and `grew` is
+    `import no adapter in one of them, or move it into the integration suite, or run quality check --fix where a staged move carried the count`.
+  - ADAPTERIMPORT-67: Below the held count is `can fall` at `quality/baseline.toml` with the fix `quality check --fix`.
+  - ADAPTERIMPORT-27: Without the contract that carries the id, `check` does not judge the table and `--fix` does not
+    change it; the verdict and the door still hold it against the base's (ADAPTERIMPORT-30).
+  - ADAPTERIMPORT-68: With that contract, a baseline that cannot be read refuses the rule.
 
   Under `--fix --dry-run` the rule judges the table the fix would write. `quality check debt --fix` lowers or drops
   entries and never raises or adds one, except a carried move, which it writes under the new directory and reports as
@@ -655,13 +658,16 @@ It applies these rules:
 
   Named gaps, waiting for usage evidence: fixtures from installed `pytest11` or `-p` plugins, fixture names built at runtime with no
   string constant in the module, fixtures a base class imported from another file defines, a `pytest_plugins` name the support follow cannot resolve, a `pytest_plugins` declared inside a plugin module, test functions and classes named through the `python_functions` or `python_classes` settings, fixtures a hook adds, fixtures defined inside a module-level block (`if`, `try`, `with` and the like) of a conftest or plugin module, a conftest's or plugin's hooks and load-time code,
-  string imports (`importlib.import_module`, `pytest.importorskip`), the `__init__` of an ancestor
-  of a forbidden module, `allow_indirect_imports = true`
+  string imports (`importlib.import_module`, `pytest.importorskip`), `allow_indirect_imports = true`
   (a core module that reaches an adapter is in the reach set, so its own test is red for importing its subject), and a
   test-side fake, which is caught only through a forbidden module it imports; for the unlisted modules: the own code of a
   namespace's or a mixed package's `__init__`, a reach hidden by a string import (`importlib.import_module("aco.cli")` hides
   `aco.__main__`'s), and, under `allow_indirect_imports = true`, a module that reaches an adapter only indirectly, which
   could be core but is not named.
+
+  Decided limit: the `__init__` of an ancestor of an imported module is not in the reach, although Python runs it. A
+  library's top-level `__init__` offers its public interface, so every core test of any of its modules would be red
+  without calling an adapter.
 - `integration-marker`: a test module outside the core and outside `tests/e2e/` that reaches an adapter carries the
   `integration` mark in its module `pytestmark`.
   - INTEGRATION-1: It judges where `adapter-import` judges, from the same contract read, and without the contract that
@@ -3023,7 +3029,7 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 - SOURCE-1: A `[[package]]` canonically named `overnightworks-*` whose `source` is `registry` is a `from index` finding at
   the lock's tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form
   ([the standard](release.md#depending-on-a-fleet-package)).
-- SOURCE-2: A `git` source at a tag or a commit (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
+- SOURCE-2: A `git` source at a tag (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
   is allowed,
 - SOURCE-3: and a package outside the prefix is not read further.
 - SOURCE-4: A lock that is not UTF-8 TOML or whose packages are not a list of tables, a fleet package without a `source` and
@@ -3035,23 +3041,22 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
   every repository, and the lock's content decides whether it judges anything.
 
 The form and the entry below are enforced with no report-only stage, and nothing silences them. The rule does not check the
-host of a `url` source, a library's declared range, a source's dev-group scope or the shape of a host's inline table (a
-sub-table `[tool.uv.sources.<name>]` passes, and a commit pin passes in a host that is installed without a lock): the lock
-pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a host ignores by
-name are named in [the standard](release.md#depending-on-a-fleet-package).
+host of a `url` source, a library's declared range, a source's dev-group scope, the shape of a host's inline table (a
+sub-table `[tool.uv.sources.<name>]` passes) or the git address by which a tool installed without a lock names a fleet
+package: the lock pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a
+host ignores by name are named in [the standard](release.md#depending-on-a-fleet-package).
 
 - SOURCE-8: It judges independently of `advisory`, so neither refuses the other.
-- SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=` or a `?rev=` of a 40-character lowercase hex
-  commit; uv records `?rev=` for an inline `@ref` and for `rev =`.
-- SOURCE-10: Any other `?rev=`, a `?branch=` and no ref are an `unpinned` finding at the lock's tracked path, one per package
-  and lock, its fix the sources form.
+- SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=`.
+- SOURCE-10: A `?rev=`, which uv records for an inline `@ref` and for `rev =`, a `?branch=` and no ref are an `unpinned`
+  finding at the lock's tracked path, one per package and lock, its fix the sources form.
 - SOURCE-11: **The entry.** A lock with a fleet package from a `?tag=` source needs one Dependabot `uv` entry in
   `.github/dependabot.yml` whose `directory` or `directories` cover the lock's directory (`/`, `*` for one folder name,
   `**` for any folders).
 - SOURCE-12: Without the file, or with no entry for a lock, one `missing` finding at the file with no line names the
   directories, its fix the entry or the file.
 - SOURCE-13: An entry that covers such a lock is judged: one `missing` finding at its line, one clause per breach, naming
-  the standard. A lock with commit pins only, and an entry whose locks hold no `?tag=` source, are not judged.
+  the standard. An entry whose locks hold no `?tag=` source is not judged.
 - SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
 - SOURCE-15: One group holds `overnightworks-*` and no other name. It has no `update-types`, `dependency-type` or
   `applies-to` that limits the bump, and no `exclude-patterns` that leave a fleet name of its locks out.
@@ -3272,8 +3277,8 @@ rule's wording and its gaps.
   named with the file. Any other exception of the check is not caught. The check runs in quality's process without a time
   limit.
 - LOGGING-5 (retired).
-- LOGGING-6: **Switch.** The logline declaration switches the rule on. From v0.23.0 until the release `SwitchChange` names
-  in `src/quality/rules.py` a gate only reports it (FLEET-18).
+- LOGGING-6: **Switch.** The logline declaration switches the rule on. From v0.23.0 until v0.39.0 a gate only reports
+  it (FLEET-18).
 - LOGGING-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off.
 
 Not judged: the standard's "a released logline tag" (`fleet-source` tells a tag from a branch, not a released tag from another, SOURCE-9).

@@ -108,6 +108,24 @@ def _unneeded_declaration(path: str, rule: str) -> Finding:
     )
 
 
+def allowance_entry_finding(rule: str, where: str, heading: str, count: int, found: int, clears: bool) -> Finding | None:
+    """The finding about a counted allowance's own entry: `unused` when it counts nothing, `can fall` when it clears and
+    has fewer than its count. `where` names what the entry allows; what counts as cleared is the caller's."""
+    if not found:
+        return Finding(rule, CONFIG_PATH, None, f"{where} matches no finding", delete_entry_fix(heading), event=FindingEvent.UNUSED)
+    if clears and found < count:
+        return Finding(
+            rule, CONFIG_PATH, None, f"{where} allows {count} and has {found}",
+            f"lower count to {found} on its {heading} entry in {CONFIG_PATH}", event=FindingEvent.CAN_FALL,
+        )
+    return None
+
+
+def allowance_remaining_fix(heading: str, count: int) -> str:
+    """The fix of a standing finding that a counted allowance under `heading` covers with more than its `count`."""
+    return f"remove the cause so that at most {count} remain, the count of its {heading} entry in {CONFIG_PATH}"
+
+
 def apply_declarations(rule: str, findings: Iterable[Finding], declared: set[str], tracked: Collection[str]) -> list[Finding]:
     """The one owner of how `[[layout.allow]]` entries meet a rule's findings: `findings` are what the rule finds at every
     path, a declared one included. A finding at a declared path is stopped; a declared tracked path with no such finding is

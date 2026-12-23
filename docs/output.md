@@ -110,7 +110,7 @@ rows, by area:
   module names a fixture whose reach is red as in `imports shop.adapters (through fixture scene_stores in
   tests/api/conftest.py)`, without a line for an autouse fixture (ADAPTERIMPORT-50), a marked module that imports
   none is `unused` at its `pytestmark` line, and the held counts of marked modules are `grew`, `new debt` or `can
-  fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-26); a non-core test module that reaches an adapter without the `integration`
+  fall` (ADAPTERIMPORT-25, ADAPTERIMPORT-64, ADAPTERIMPORT-67); a non-core test module that reaches an adapter without the `integration`
   mark is an `unmarked` finding at its first red statement or used fixture, as in `imports shop.adapters · module not marked
   integration` (INTEGRATION-6); a module of the repository that reaches no adapter and is neither core nor an adapter is an
   `unlisted` finding at its file (ADAPTERIMPORT-32), and a forbidden module that overlaps the core a `conflict` finding at
@@ -171,8 +171,8 @@ rows, by area:
     `unused` finding there.
 
   A fleet package a `uv.lock` resolves from an index is a `from index` finding at the lock, its fact the package, its
-  version and the index, and one locked at a `git` ref that is neither a tag nor a 40-character commit is an `unpinned` finding
-  at the lock (`<package> <version> is locked at branch main, not at a tag or a commit`, with `no ref` in place of
+  version and the index, and one locked at a `git` ref that is no tag is an `unpinned` finding
+  at the lock (`<package> <version> is locked at branch main, not at a tag`, with `no ref` in place of
   `branch main`; for a `rev`, `<package> <version> is locked by rev <ref>, which uv keeps as a revision; the sources table's
   tag key pins a tag`),
   both with the host's `[tool.uv.sources]` lines as the fix. A lock that holds a fleet package from a tag and no Dependabot
