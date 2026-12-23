@@ -14,7 +14,6 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from operator import attrgetter
 from pathlib import PurePosixPath
 
 from quality import clones, layout, ratchet, ratchet_scripts
@@ -500,27 +499,25 @@ def rank_word_bags[U: (CodeUnit, ShapeUnit)](
     items: Sequence[U],
     words: Sequence[str],
     *,
-    bag_of: Callable[[U], TermBag] = attrgetter("lex"),
-    tie_key: Callable[[U], tuple[str, str, int, str]] = attrgetter("repo", "path", "start_line", "symbol"),
     limit: int = DEFAULT_LIMIT,
 ) -> list[Hit[U]]:
     """Score, rank and limit `items` matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
     query_tokens = subtokens(" ".join(words))
     if not query_tokens or not items:
         return []
-    lex_vecs, idf = _build_tfidf([bag_of(item) for item in items], MAX_DF_FRACTION, min_df=1)
+    lex_vecs, idf = _build_tfidf([item.lex for item in items], MAX_DF_FRACTION, min_df=1)
     groups = _query_candidates(query_tokens, idf, _prefix_index(idf))
     if not groups:
         return []
     wanted_terms = {term for _, matched in groups for term in matched}
     query_norm = math.sqrt(sum(max(matched.values()) ** 2 for _, matched in groups))
-    ranked = [
-        (items[index], round(score, 3), shared)
+    hits = [
+        Hit(items[index], round(score, 3), shared)
         for index in _matching_candidate_ids(lex_vecs, wanted_terms)
         for score, shared in (_score_word_candidate(lex_vecs[index], groups, query_norm),)
     ]
-    ranked.sort(key=lambda entry: (-entry[1], *tie_key(entry[0])))
-    return [Hit(item, score, shared) for item, score, shared in ranked[:limit]]
+    hits.sort(key=hit_order)
+    return hits[:limit]
 
 
 def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[Hit[CodeUnit]]:
