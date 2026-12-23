@@ -262,7 +262,7 @@ wheels = [
 [[package]]
 name = "overnightworks-design"
 version = "0.51.0"
-source = { git = "https://github.com/overnightworks/design?rev=946ca09139ddf4234795925a11688b85db52deeb#946ca09139ddf4234795925a11688b85db52deeb" }
+source = { git = "https://github.com/overnightworks/design?tag=v0.51.0#946ca09139ddf4234795925a11688b85db52deeb" }
 
 [package.optional-dependencies]
 po = [
@@ -271,8 +271,8 @@ po = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.13.0"
-source = { git = "https://github.com/overnightworks/logline?rev=4121b57c138942ba02d1ea3959a4260ac428d777#4121b57c138942ba02d1ea3959a4260ac428d777" }
+version = "1.24.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.24.0#259568d31b027db9be5c5a74c6e63178696478c0" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -315,8 +315,8 @@ requires-dist = [
     { name = "grimp", specifier = "==3.21" },
     { name = "import-linter", specifier = "==2.17" },
     { name = "lizard", specifier = "==1.26.1" },
-    { name = "overnightworks-design", extras = ["po"], git = "https://github.com/overnightworks/design?rev=946ca09139ddf4234795925a11688b85db52deeb" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=4121b57c138942ba02d1ea3959a4260ac428d777" },
+    { name = "overnightworks-design", extras = ["po"], git = "https://github.com/overnightworks/design?tag=v0.51.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "packaging", specifier = ">=24" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = "==0.17.7" },
