@@ -33,12 +33,9 @@ XARGS_VALUE_FLAGS = frozenset(
         "-L",
         "-s",
         "-a",
-        "--replace",
         "--max-args",
         "--max-procs",
         "--delimiter",
-        "--eof",
-        "--max-lines",
         "--max-chars",
         "--arg-file",
     }
