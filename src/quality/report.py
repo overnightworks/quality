@@ -249,6 +249,7 @@ class FindingEvent(StrEnum):
     PRINT_CALL = "print call"
     LOG_RULE = "log rule"
     PRIVATE_NAME = "private name"
+    TEST_KIT = "test kit"
     DEAD = "dead"
     OPEN = "open"
     BEHIND = "behind"

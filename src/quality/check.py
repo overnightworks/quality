@@ -26,6 +26,7 @@ from quality import (
     env_file,
     fleet_sources,
     job_timeout,
+    kit_imports,
     layout,
     literal_text,
     live_layer,
@@ -697,6 +698,10 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     return _area_verdict(Area.DEPENDENCIES, rules, runs)
 
 
+def _locks(root: Path, tracked: Sequence[str]) -> list[dict]:
+    return [fleet_sources.read_lock(root, name) for name in fleet_sources.locks_by_file(root, tracked).values()]
+
+
 def _judge_code(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     lint = _scanned(
@@ -712,6 +717,11 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
         Rule.PRIVATE_NAME: _attempt(
             lambda: private_names.check_private_names(_required(inputs.modes), _required(inputs.python_sources))
+        ),
+        Rule.KIT_IMPORT: _attempt(
+            lambda: kit_imports.check_kit_imports(
+                _required(inputs.modes), _required(inputs.python_sources), _locks(inputs.root, inputs.tracked)
+            )
         ),
         Rule.DEAD_CODE: _attempt(
             lambda: dead_code.check_dead_code(
