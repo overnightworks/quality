@@ -1,7 +1,0 @@
-claim_id = "f0d83a1f328c4bd089855cd64491ea3e"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "f1bb33e84ccd18269272c76b476bb6656837197a"
-branch = "claude/issue-1478-address-beside-tag"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "1951874204e8263ac701a200e5ab6da1aa93bf2e"
