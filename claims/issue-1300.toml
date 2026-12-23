@@ -1,0 +1,7 @@
+claim_id = "de4dfbbec89e48478c843b6a4e7c785a"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "97d5a914e0a72fd530f037c772ad47f6b612da35"
+branch = "claude/issue-1300-door-unknown-table"
+scope = ["docs/runbooks/merge.md"]
+opened_commit = "312e95a8e5542da1d471ef9a2df76d06360148b4"
