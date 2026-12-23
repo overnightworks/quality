@@ -3,13 +3,20 @@ dependency_paths = ["uv.lock", "pyproject.toml", ".github/workflows/", ".github/
 [[audit]]
 name = "tests-and-ownership"
 label = "audit-tests-ownership"
-landings = 50
-days = 7
+landings = 100
+days = 30
 run = "Run the atelier audit skill with the tests and ownership lenses."
 
 [[audit]]
 name = "architecture"
 label = "audit-architecture"
-landings = 100
-days = 7
+landings = 200
+days = 30
 run = "Run the atelier audit skill with the architecture check goal."
+
+[[audit]]
+name = "door-merges"
+label = "audit-door-merges"
+landings = 100
+days = 30
+run = "Judge every quality merge door merge in overnightworks since the newest closed audit-door-merges item, as docs/runbooks/door-audit.md says."

@@ -236,6 +236,6 @@ cannot judge.
 
 - Agents share the operator's `gh` login, so the door is the agreed path, not a lock.
 - A SIGKILL, the out-of-memory kill among them, between the door's switch-off request and the switch-on's answer leaves the gate off without a row, a pair or a log comment, and a `gh` call in flight outlives the killed door until GitHub answers; `quality restore-gate` switches the gate on again. The window closes only with a door under an identity agents trigger but do not hold.
-- No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds no ruling for it is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell.
+- No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds no ruling for it is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell; the [door audit](runbooks/door-audit.md) finds it afterwards.
 - Each repository is judged by the release it pins, so a fix reaches it only with its next pin move, and a defect stays until then.
 - SonarCloud's engine is downloaded unpinned, an accepted trust boundary ([sonar](sonar.md#quality-sonar-findings)).
