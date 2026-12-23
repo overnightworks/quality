@@ -471,6 +471,11 @@ def a_warning_gate() -> FakeSonar:
             id="an abandoned task with SonarCloud's reason",
         ),
         pytest.param(
+            partial(abandoned_task, status="CANCELED", errorMessage="superseded"),
+            "SonarCloud analysis task ended CANCELED: superseded",
+            id="a cancelled task with SonarCloud's reason",
+        ),
+        pytest.param(
             partial(abandoned_task, errorMessage="first\nsecond\r\n\x1b[31mthird\u2028end"),
             "SonarCloud analysis task ended FAILED: first\\x0asecond\\x0d\\x0a\\x1b[31mthird\\u2028end",
             id="a reason over several lines prints escaped on one",
