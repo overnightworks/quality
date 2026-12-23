@@ -666,6 +666,7 @@ def test_the_marked_count_of_a_directory_is_held_by_the_baseline(build_repo, tes
     """ADAPTERIMPORT-26, ADAPTERIMPORT-64, ADAPTERIMPORT-67: above the held count `grew`, with no entry `new debt`, below it `can fall`; a missing table or entry holds 0."""
     findings = adapter_findings(build_repo({**shop_with_adapters(tests, markers=REGISTERED), **held}))
     assert [(finding.location, finding.event, finding.fact) for finding in findings] == expected
+    assert all(finding.fix == "quality check --fix" for finding in findings if finding.event is FindingEvent.CAN_FALL)
 
 
 NO_TABLE_FIX = "quality check --fix, or restore quality/baseline.toml from git where git holds the table"
