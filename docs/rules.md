@@ -159,6 +159,11 @@ It applies these rules:
   Only the `size`
   rule leaves the file out: `clone` and the report still read it. quality cannot see what the declared job runs.
 
+  Decided by the head:
+  - GENERATED-12: A declaration whose file holds no debt (SIZE-3) is an `unused` row
+    (`[[size.generated]] leaves out no debt`) on that path, fixed by deleting the entry; a file whose functions cannot be
+    read is not judged so.
+
   Review practice, not ruled: the pull request's review reads what the declared job runs where it judges the declaration
   against its item.
 
