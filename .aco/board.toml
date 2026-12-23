@@ -19,4 +19,4 @@ name = "door-merges"
 label = "audit-door-merges"
 landings = 100
 days = 30
-run = "Judge every quality merge door merge in overnightworks since the newest audit-door-merges item, as docs/runbooks/door-audit.md says."
+run = "Judge every quality merge door merge in overnightworks since the newest closed audit-door-merges item, as docs/runbooks/door-audit.md says."
