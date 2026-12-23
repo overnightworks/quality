@@ -69,7 +69,9 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
 3. It holds the ruling only if it holds the operator's ruling for exactly that loosening: a ruled line, his words quoted
    with their source, his answered card in the item's block, which counts as a ruled line, or a grant in the merged
    repository's `AGENTS.md`. Anything else is a finding. A ruling that can be read two ways is a finding too, written
-   with the reading of that repository's head beside it; quality's head settles it.
+   with the reading of that repository's head beside it; quality's head settles it. Take that reading from the item or
+   the pull request (`gh pr view <number> --repo <repository> --json body,comments`, the merge log comment included);
+   where neither records one, write `no reading recorded`.
 4. For each finding, check whether the entry still exempts anything at the merged repository's default branch today, and
    say so in the finding.
 
