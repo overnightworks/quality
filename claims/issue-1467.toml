@@ -1,0 +1,7 @@
+claim_id = "e413d938474b420383f029dc4be2eca1"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "332dae13031843349ef86eba419320c1be551126"
+branch = "claude/issue-1467-vision-names-twins"
+scope = ["docs/ARCHITECTURE.md", "docs/VISION.md"]
+opened_commit = "3842a5bc30323c675f5920a9e992411c01736059"
