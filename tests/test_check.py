@@ -62,7 +62,7 @@ from tests.support.config_refusals import (
     all_refusals,
     check_refusals,
 )
-from tests.support.door import check_door
+from tests.support.door import check_door, nothing_installed
 from tests.support.generated_files import generated_config
 from tests.support.processes import process_is_gone
 from tests.support.python_lint import fake_ruff
@@ -73,7 +73,6 @@ from tests.support.scanners import (
     fake_zizmor,
     lacking,
     never_located,
-    nothing_installed,
     serving,
 )
 

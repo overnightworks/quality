@@ -7,6 +7,7 @@ import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import NoReturn
 
 from quality import cli
 from quality.baseline_file import BASELINE_PATH
@@ -63,6 +64,11 @@ def door_in(folder: Path, *words: str, **keywords) -> int:
     ports = {name: keywords.pop(name) for name in port_names & keywords.keys()}
     with contextlib.chdir(folder):
         return cli.main(list(words), ports=cli.DoorPorts(**{"judging": judging_at_the_pin, **ports}), **keywords)
+
+
+def nothing_installed() -> NoReturn:
+    """A locator for a scanner that quality's installation does not hold."""
+    raise FileNotFoundError
 
 
 def check_door(repository: Path, **keywords) -> int:
