@@ -1,0 +1,8 @@
+claim_id = "90f64e22fcf34f748971de2f288fa95f"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "575a2ef65be8bc4bf251414c7341dac2c49efd95"
+branch = "claude/issue-1482-true-fixes-and-audit-text"
+scope = ["docs/rules.md", "docs/runbooks/door-audit.md", "src/quality/adapter_imports.py", "tests/test_adapter_imports.py"]
+opened_commit = "139552bccd83ab3a0f96149a10c1e50ee6b3a20c"
+whole_reason = "One slice of wording: two strings, their spec line and test, one sentence, one limit and one runbook."
