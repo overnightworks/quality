@@ -90,7 +90,7 @@ class Area(StrEnum):
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass, the mandatory coverage join, and the Dependabot entry that moves quality's pins"
     DEPENDENCIES = "dependencies", "known advisories, fleet package sources and their Dependabot entry, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), pytest's per-test durations (addopts) and coverage floors (configurations, workflow calls)"
-    CODE = "code", "Python source: security findings, print calls, logging, private names and dead code"
+    CODE = "code", "Python source: security findings, print calls, logging, private names, test kits and dead code"
 
     def __new__(cls, word: str, help_line: str) -> Self:
         member = str.__new__(cls, word)
@@ -138,6 +138,7 @@ class Rule(StrEnum):
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(None, Switch.LOGLINE_DECLARATION)
     PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
+    KIT_IMPORT = "kit-import", Area.CODE, None, Switch.ALWAYS
     DEAD_CODE = "dead-code", Area.CODE, RELEASE_0_37, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_LINT = "workflow-lint", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS

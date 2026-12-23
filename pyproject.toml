@@ -104,7 +104,7 @@ layers = [
     "pin_lag",
     "python_lint",
     "program_owners",
-    "private_names",
+    "kit_imports | private_names",
     "dead_code",
     "dead_reach",
     "literal_text | locator_text | logging_rule",
