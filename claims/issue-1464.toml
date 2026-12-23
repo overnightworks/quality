@@ -1,8 +1,0 @@
-claim_id = "3f955932cc4047698b6260e15db2e89a"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "a9d759bdbf6984dabbdf2b7480c99f0e5149f669"
-branch = "claude/issue-1464-logline-v1-24-0"
-scope = ["pyproject.toml", "tests", "uv.lock"]
-opened_commit = "bb88fc721a82f33440569c2c1c0ed8cdb3e49099"
-whole_reason = "The pin, its lock and any logging test whose example the newer checker reads differently move together or the suite is red."
