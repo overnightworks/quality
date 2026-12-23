@@ -1880,14 +1880,15 @@ the rule's extent is the number of pull-request workflows. No configuration swit
   `-t`, `-T`, `-U` and `-R`, when the value follows as its own word; a long `sudo` flag with its value after a space is a
   named gap. The wrappers `timeout`, `nice` and `xargs` are read through with their flags: `timeout` takes `-k`, `-s`,
   `--kill-after` and `--signal` with a value as the next word, then one duration word; `nice` takes `-n` and
-  `--adjustment`; `xargs` takes `-I`, `-n`, `-P`, `-d`, `-E`, `-L`, `-s`, `-a` and the long forms `--max-args`,
-  `--max-procs`, `--delimiter`, `--max-chars` and `--arg-file`, each with its value as the next word when that is
-  separate; `--replace`, `--eof` and `--max-lines` take a value only after `=`, and `-i`, `-e` and `-l` only attached, so
-  none of them takes the next word. Only the words on the line are read: `echo x | xargs apt-get install` is a call of
-  `apt-get install`, and `xargs` with no command word behind its flags is no call. The tool word after `uvx` loses a
+  `--adjustment`; `xargs` takes `-I`, `-n`, `-P`, `-d`, `-E`, `-L`, `-s`, `-a` and the long forms
+  `--max-args`, `--max-procs`, `--delimiter`, `--max-chars` and `--arg-file`, each with its value
+  as the next word when that is separate. Only the words on the line are read: `echo x | xargs apt-get install` is a call
+  of `apt-get install`, and `xargs` with no command word behind its flags is no call. The tool word after `uvx` loses a
   trailing `@version`, as does the tool word after `npx`, `bunx`, `pnpm exec`, `pnpm dlx`, `npm exec` and `yarn`, so `uvx
   pytest@8 -q` reads as `uvx pytest -q`. The value of `env -S` (also `-S'…'` and `--split-string=…`) is read as
   the words it splits into, in its place.
+  - PYTEST-14: The `xargs` flags `--replace`, `--eof` and `--max-lines` take a value only after `=`, and `-i`, `-e` and `-l`
+    only an attached one, so none of them takes the next word.
 - PYTEST-4: The word `pytest` anywhere else is no call: `pip install pytest`,
   `echo "run pytest"`, a path, a comment. A script, `make`, `tox`, `nox`, `xvfb-run` or `docker run` starting pytest is
   the rule's named gap and reads as no call.
