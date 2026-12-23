@@ -1,8 +1,0 @@
-claim_id = "75c0e79573e74714869b8c639767f7eb"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "5c4e94b3824f2960b9b8567d9dcfcef5a53d1d67"
-branch = "claude/issue-1477-commit-pin-refused"
-scope = ["docs/output.md", "docs/rules.md", "src/quality/fleet_sources.py", "tests"]
-opened_commit = "6e19182adeb46b2c0f7dd0c6afbfa2d8a0155025"
-whole_reason = "The rule, its two documents and its tests describe one form and change together."
