@@ -519,17 +519,21 @@ def without_generated(tree: TreeMeasurement, generated: Collection[GeneratedFile
 
 
 def _stale_declarations(tree: TreeMeasurement, generated: Collection[GeneratedFile]) -> list[Finding]:
+    """A declaration that leaves out no debt exempts nothing. What an unreadable file leaves out is unknown, so its
+    declaration stands."""
+    indebted_or_unread = {key.path for key in debt(tree.measurements)} | tree.unparsable.keys()
     return [
         Finding(
             Rule.SIZE,
             file.path,
             None,
-            f"{GENERATED_FILE_HEADING} matches no tracked file in a measured language",
+            f"{GENERATED_FILE_HEADING} "
+            + ("leaves out no debt" if file.path in tree.lines else "matches no tracked file in a measured language"),
             delete_entry_fix(GENERATED_FILE_HEADING),
             event=FindingEvent.UNUSED,
         )
         for file in generated
-        if file.path not in tree.lines
+        if file.path not in indebted_or_unread
     ]
 
 
@@ -541,7 +545,7 @@ def check_size(
     tree: TreeMeasurement, baseline: Baseline | None, generated: Collection[GeneratedFile], tracked: frozenset[str]
 ) -> RuleResult:
     """Report-only without a baseline; with one, the tree on disk must hold it. A declared file is left out of
-    either, and a declaration without a measured file is a finding."""
+    either, and a declaration that leaves out no debt is a finding."""
     stale = _stale_declarations(tree, generated)
     judged = without_generated(tree, generated)
     if baseline is None:
