@@ -39,10 +39,6 @@ TYPES_FUNCTION_ENTRY = f'[function_lines."{TYPES_FILE}"]\nbig = 70\n'
         ({"gen/api.py": long_function(70)}, False, "", [("gen/api.py:1", FindingEvent.NEW_DEBT)]),
         ({"gen/bundle.ts": typescript_branchy_function(16)}, True, "", []),
         ({"gen/bundle.ts": typescript_branchy_function(16)}, False, "", [("gen/bundle.ts:1", FindingEvent.NEW_DEBT)]),
-        (
-            {TYPES_FILE: typescript_function(59)}, True, TYPES_FUNCTION_ENTRY,
-            [(TYPES_FILE, FindingEvent.UNUSED), (TYPES_FILE, FindingEvent.CAN_FALL)],
-        ),
     ],
     ids=[
         "a declared TypeScript function",
@@ -52,16 +48,25 @@ TYPES_FUNCTION_ENTRY = f'[function_lines."{TYPES_FILE}"]\nbig = 70\n'
         "undeclared Python function",
         "a declared TypeScript bundle's CCN",
         "undeclared TypeScript bundle's CCN",
-        "a declared file without debt over its leftover entry",
     ],
 )
-def test_a_declared_file_is_clean_at_any_size_and_the_same_file_undeclared_is_debt(build_repo, capsys, files, declared, baseline, expected):
+def test_a_declared_files_functions_are_not_judged_where_the_same_file_undeclared_is_debt(build_repo, capsys, files, declared, baseline, expected):
     """GENERATED-1, GENERATED-10: functions and the held entry of a declared file are not judged, where the same
     file undeclared is debt; an entry the declared file has grown past can fall and never grew."""
     path = next(iter(files))
     config = GATE + (generated_config(path=path) if declared else "")
     repo = build_repo({**files, CONFIG_PATH: config, BASELINE_PATH: baseline})
     _, output = run(capsys, repo)
+    assert [(finding.location, finding.event) for finding in rule_findings(repo, Rule.SIZE)] == expected
+    assert [(location, row.event) for location, row in area_finding_rows(output, "debt")] == expected
+
+
+def test_a_declared_file_without_debt_is_unused_while_its_leftover_entry_can_fall(build_repo, capsys):
+    """GENERATED-10, GENERATED-12: a declaration whose file holds no debt is `unused` even where an entry is left under
+    its path, and that entry can fall."""
+    repo = build_repo({TYPES_FILE: typescript_function(59), CONFIG_PATH: GATE + generated_config(), BASELINE_PATH: TYPES_FUNCTION_ENTRY})
+    _, output = run(capsys, repo)
+    expected = [(TYPES_FILE, FindingEvent.UNUSED), (TYPES_FILE, FindingEvent.CAN_FALL)]
     assert [(finding.location, finding.event) for finding in rule_findings(repo, Rule.SIZE)] == expected
     assert [(location, row.event) for location, row in area_finding_rows(output, "debt")] == expected
 
