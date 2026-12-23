@@ -656,16 +656,10 @@ def _scored_by_language(
             ]
 
 
-def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[SparseVector]) -> Counter[tuple[int, int]]:
-    postings: dict[str, list[int]] = defaultdict(list)
-    for index, vector in enumerate(lex_vecs):
-        unigrams = ((term, weight) for term, weight in vector.items() if "_" not in term)
-        for term, _ in sorted(unigrams, key=lambda item: (-item[1], item[0]))[:TOP_UNIGRAMS_FOR_POSTING]:
-            postings[term].append(index)
+def cross_repo_pairs[U: (CodeUnit, ShapeUnit)](units: Sequence[U], postings: Iterable[Sequence[int]]) -> Counter[tuple[int, int]]:
+    """Count, for each pair of units from different repositories, the posting lists holding both."""
     counts: Counter[tuple[int, int]] = Counter()
-    for ids in postings.values():
-        if len(ids) > MAX_POSTING_LENGTH:
-            continue
+    for ids in postings:
         for pos, left in enumerate(ids):
             left_repo = units[left].repo.lower()
             for right in ids[pos + 1 :]:
@@ -674,13 +668,22 @@ def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[Sp
     return counts
 
 
+def _candidate_unit_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[SparseVector]) -> Counter[tuple[int, int]]:
+    postings: dict[str, list[int]] = defaultdict(list)
+    for index, vector in enumerate(lex_vecs):
+        unigrams = ((term, weight) for term, weight in vector.items() if "_" not in term)
+        for term, _ in sorted(unigrams, key=lambda item: (-item[1], item[0]))[:TOP_UNIGRAMS_FOR_POSTING]:
+            postings[term].append(index)
+    return cross_repo_pairs(units, (ids for ids in postings.values() if len(ids) <= MAX_POSTING_LENGTH))
+
+
 def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily) -> list[Cluster[CodeUnit]]:
     if len(units) < 2:
         return []
     lex_vecs, _ = _build_tfidf([unit.lex for unit in units], MAX_DF_FRACTION, min_df=2)
     struct_vecs, _ = _build_tfidf([unit.struct for unit in units], STRUCT_MAX_DF_FRACTION, min_df=2)
     edges: list[Edge] = []
-    for (left, right), shared_top in _candidate_cross_repo_pairs(units, lex_vecs).items():
+    for (left, right), shared_top in _candidate_unit_pairs(units, lex_vecs).items():
         if shared_top < 2:
             continue
         hit = _score_pair(units[left], units[right], lex_vecs[left], lex_vecs[right], struct_vecs[left], struct_vecs[right])

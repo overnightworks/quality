@@ -34,6 +34,7 @@ from quality.fleet_twins_index import (
     cluster_order,
     collect_diff,
     connected_components,
+    cross_repo_pairs,
     hit_order,
     rank_word_bags,
     subtokens,
@@ -500,14 +501,7 @@ def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, in
     for index, shape in enumerate(shapes):
         for member in shape.members:
             postings[member].append(index)
-    counts: Counter[tuple[int, int]] = Counter()
-    for ids in postings.values():
-        for pos, left in enumerate(ids):
-            left_repo = shapes[left].repo.lower()
-            for right in ids[pos + 1 :]:
-                if shapes[right].repo.lower() != left_repo:
-                    counts[(left, right)] += 1
-    return counts
+    return cross_repo_pairs(shapes, postings.values())
 
 
 def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[Cluster[ShapeUnit]]:
