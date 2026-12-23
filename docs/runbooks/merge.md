@@ -49,6 +49,9 @@ than the door that ran: update it, or set the repository's `quality_gate` proper
 
 ## Escalate
 
+- The door refuses a pull request of quality itself because `quality/config.toml` or `quality/baseline.toml` holds a
+  table or key it does not know: main uses it before the installed release does. Leave main as it is, whatever `next:`
+  says. Green pull requests land as always. Release quality, move platform's pin, then land again.
 - The door refuses (aco shows its exit `1` as `quality merge exited 1`, nothing changed) and names a reason that is not
   yours to remove, for example a verdict that is red for an undeclared loosening: the pull request is not a case for
   this door; fix the pull request.
