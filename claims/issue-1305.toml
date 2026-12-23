@@ -1,7 +1,0 @@
-claim_id = "57a0680167f04b7b84aa3ca5a6281a70"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "5c1c9b28e35cf105af43a0decad8f0cab2d6f06e"
-branch = "claude/issue-1305-actionlint-exceptions-end"
-scope = ["docs/rules.md", "src/quality/actionlint.yaml", "tests/test_scanners.py"]
-opened_commit = "5b3e77de2acd90ecdd84186ea8f48ca7c42b1662"
