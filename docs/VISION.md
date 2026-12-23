@@ -17,7 +17,7 @@ quality also owns the one value boundary around its pinned secret scanner for a 
 
 quality also finds functions and data shapes that do the same job in several repositories, so that a fleet reuses code
 instead of writing it again. It is a lookup: it reports, judges nothing and turns no gate red. It is no scanner of a
-specialist field: no established tool compares the job of code across repositories and languages.
+specialist field: no tool the fleet runs compares the job of code across repositories.
 
 ## Who uses it today
 
