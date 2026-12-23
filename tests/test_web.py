@@ -124,8 +124,9 @@ def status_from_fetch(url):
 
 
 def status_from_fetch_within(url):
+    deadline = within(30)
     with pytest.raises(urllib.error.HTTPError) as raised:
-        web.fetch_within(url, {}, within(30))
+        web.fetch_within(url, {}, deadline)
     return raised.value
 
 
