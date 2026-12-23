@@ -1,0 +1,8 @@
+claim_id = "9f849663122f4fc18b065b85ec4ce71d"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "8592ceb75932eff63f4458c07bf6e0041aa09d5f"
+branch = "claude/issue-1391-a-leaked-httpresponse-fails-an-unrelated"
+scope = ["pyproject.toml", "src/quality/web.py", "tests/support/http_errors.py", "tests/test_fleet_report_shape.py", "tests/test_sonar_scanner.py", "tests/test_verdict.py", "tests/test_verdict_reread.py", "tests/test_web.py"]
+opened_commit = "7e18f5656dafa159758f4cc0a34339fd36c5dbea"
+whole_reason = "One leak, the fakes that share its shape and the filter that keeps it out."
