@@ -27,6 +27,8 @@ pytestmark = pytest.mark.integration
 
 GATE = f'[gate]\nmandatory_jobs = ["{MANDATORY_JOB}"]\n'
 TYPES_FUNCTION_ENTRY = f'[function_lines."{TYPES_FILE}"]\nbig = 70\n'
+UNMEASURED_FACT = "[[size.generated]] matches no tracked file in a measured language"
+DEBT_FREE_FACT = "[[size.generated]] leaves out no debt"
 
 
 @pytest.mark.parametrize(
@@ -83,16 +85,16 @@ def test_the_not_recorded_count_leaves_a_declared_file_out(build_repo, capsys, d
 
 @pytest.mark.parametrize("baseline", [{BASELINE_PATH: ""}, {}], ids=["with a baseline", "without a baseline"])
 @pytest.mark.parametrize(
-    ("files", "arrange"),
+    ("files", "arrange", "fact"),
     [
-        ({"src/a.py": "use(1)\n"}, None),
-        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".txt"): "text\n"}, "tracked, a text file"),
-        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".tsx"): "export {};\n"}, "tracked, a tsx file"),
-        ({"src/a.py": "use(1)\n", TYPES_FILE: "export {};\n"}, "deleted from disk"),
-        ({"src/a.py": "use(1)\n", TYPES_FILE: "export {};\n"}, "tracked, no function"),
-        ({"src/a.py": "use(1)\n", "gen/api.py": long_function(59)}, "tracked, Python under the thresholds"),
-        ({"src/a.py": "use(1)\n", TYPES_FILE: typescript_function(59)}, "tracked, TypeScript under the length threshold"),
-        ({"src/a.py": "use(1)\n", "gen/bundle.ts": typescript_branchy_function(15)}, "tracked, TypeScript at the CCN limit"),
+        ({"src/a.py": "use(1)\n"}, None, UNMEASURED_FACT),
+        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".txt"): "text\n"}, "tracked, a text file", UNMEASURED_FACT),
+        ({"src/a.py": "use(1)\n", TYPES_FILE.replace(".ts", ".tsx"): "export {};\n"}, "tracked, a tsx file", UNMEASURED_FACT),
+        ({"src/a.py": "use(1)\n", TYPES_FILE: "export {};\n"}, "deleted from disk", UNMEASURED_FACT),
+        ({"src/a.py": "use(1)\n", TYPES_FILE: "export {};\n"}, "tracked, no function", DEBT_FREE_FACT),
+        ({"src/a.py": "use(1)\n", "gen/api.py": long_function(59)}, "tracked, Python under the thresholds", DEBT_FREE_FACT),
+        ({"src/a.py": "use(1)\n", TYPES_FILE: typescript_function(59)}, "tracked, TypeScript under the length threshold", DEBT_FREE_FACT),
+        ({"src/a.py": "use(1)\n", "gen/bundle.ts": typescript_branchy_function(15)}, "tracked, TypeScript at the CCN limit", DEBT_FREE_FACT),
     ],
     ids=[
         "absent",
@@ -105,7 +107,7 @@ def test_the_not_recorded_count_leaves_a_declared_file_out(build_repo, capsys, d
         "a TypeScript file without a branchy function",
     ],
 )
-def test_a_declaration_that_leaves_no_debt_out_is_one_size_finding_with_the_delete_fix(build_repo, capsys, files, arrange, baseline):
+def test_a_declaration_that_leaves_no_debt_out_is_one_size_finding_with_the_delete_fix(build_repo, capsys, files, arrange, fact, baseline):
     """GENERATED-9, GENERATED-12, ROW-7, ROW-14: a declaration whose path holds no tracked file in a measured language (a
     `.tsx` file included, which the size rule does not read), or a file without debt, is one `unused` finding on that
     path, with and without a baseline, and deleting the entry clears it."""
@@ -115,7 +117,7 @@ def test_a_declaration_that_leaves_no_debt_out_is_one_size_finding_with_the_dele
         (repo / TYPES_FILE).unlink()
     code, output = run(capsys, repo)
     (finding,) = rule_findings(repo, Rule.SIZE)
-    assert (code, finding.location, finding.event) == (1, declared, FindingEvent.UNUSED), output
+    assert (code, finding.location, finding.event, finding.fact) == (1, declared, FindingEvent.UNUSED, fact), output
     assert_finding_vocabulary(finding)
     (row,) = rows_of(output, finding)
     assert_row_prints_finding(row, finding)
