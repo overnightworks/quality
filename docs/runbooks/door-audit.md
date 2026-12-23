@@ -76,7 +76,9 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
    - in every run, one with no finding included, as the Standing audit rule step 2 links asks: the largest entry of
      `quality/baseline.toml` (the most debt) and its owner, or that there is no baseline; and the previous item's
      still-open rows, or its number. That item, if any, is the second one of
-     `gh issue list --repo overnightworks/quality --label audit-door-merges --state all --limit 2`.
+     `gh issue list --repo overnightworks/quality --label audit-door-merges --state all --limit 2`. Its unread-merge
+     rows are always folded into this run and judged as [Judge](#judge) says; naming the item is not enough for them,
+     since the search in [Check](#check) starts at that item's creation and misses the merges before it.
 
    To write, take `body` and `body_hash` from `aco item show <n> --json`, add the text above the aco block, keep the
    `audited through` line and the block, and give the whole new body on stdin to
