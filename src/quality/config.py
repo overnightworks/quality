@@ -278,23 +278,6 @@ class SpecCitationDeclarations(NamedTuple):
 
 
 @dataclass(frozen=True)
-class _Document[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry = LayoutAllowance]:
-    """What the gate reads of the whole config, validated: the [gate] table, its declarations, and the lists the verdict judges."""
-
-    gate: dict
-    declarations: tuple[Declaration, ...]
-    secrets: dict[Allowance, str]
-    advisories: tuple[AdvisoryAllowance, ...]
-    generated: tuple[GeneratedFile, ...]
-    implemented_documents: tuple[ImplementedDocument, ...]
-    root: tuple[RootRecord, ...]
-    layout: tuple[LayoutRecord, ...]
-    marker: tuple[MarkerAllowance, ...]
-    dead: DeadTable
-    sonar: tuple[SonarAllowance, ...]
-
-
-@dataclass(frozen=True)
 class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEntry = LayoutAllowance]:
     """The config parsed once and free of unknown tables; each method reads one table, so an error in a table refuses only
     what reads it. A missing config is the empty document, which declares nothing."""
@@ -401,8 +384,9 @@ def parse_document(text: str, side: ConfigSide = ConfigSide.HEAD) -> ConfigDocum
     return ConfigDocument(parsed, side)
 
 
-def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: ConfigDocument[RootRecord, LayoutRecord]) -> _Document[RootRecord, LayoutRecord]:
-    """Every table of the document, read in turn: the verdict and the door refuse the whole config for any one of them."""
+def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: ConfigDocument[RootRecord, LayoutRecord]) -> GateSettings[RootRecord, LayoutRecord]:
+    """The one validation of the whole config: the verdict and the door refuse it for any one table. Every table is read in
+    turn, then mandatory_jobs is judged before legacy, so a config wrong in both is refused for mandatory_jobs."""
     gate = document.gate()
     declarations = document.declarations()
     secrets = document.secrets()
@@ -417,16 +401,24 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     generated = document.generated()
     implemented = document.spec_citations().implemented_documents
     document.render_pass_job()
-    return _Document(gate, declarations, secrets, advisories, generated, implemented, root, layout, marker, dead, sonar)
-
-
-@overload
-def _validated_document(text: str, side: Literal[ConfigSide.HEAD]) -> _Document: ...
-@overload
-def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]: ...
-def _validated_document(text: str, side: ConfigSide) -> _Document[RootEntry, LayoutEntry]:
-    """The one validation of the whole config; the base side reads a root and a layout entry by its identity only."""
-    return _validated(parse_document(text, side))
+    jobs = _mandatory_jobs(gate)
+    legacy = _legacy_mode(gate)
+    return GateSettings(
+        mandatory_jobs=jobs,
+        legacy=legacy,
+        loosened=declarations,
+        advisory_allowances=advisories,
+        generated_files=generated,
+        implemented_documents=implemented,
+        sonar=_sonar(gate, legacy),
+        secret_allowances=tuple(secrets),
+        root_allowances=root,
+        layout_allowances=layout,
+        marker_allowances=marker,
+        dead_allowances=dead.allowances,
+        dead_libraries=dead.libraries,
+        sonar_allowances=sonar,
+    )
 
 
 def _render_pass_job(languages: dict) -> str | None:
@@ -589,19 +581,9 @@ def load_gate_settings(text: str | None, *, side: Literal[ConfigSide.HEAD]) -> G
 @overload
 def load_gate_settings(text: str | None, *, side: ConfigSide) -> GateSettings[RootEntry, LayoutEntry]: ...
 def load_gate_settings(text: str | None, *, side: ConfigSide) -> GateSettings[RootEntry, LayoutEntry]:
-    """mandatory_jobs is judged before legacy, so a config wrong in both is refused for mandatory_jobs. `side` says whose text it is: the base is read by
-    identity only, so a caller names it and none reads a base strictly by leaving it out."""
-    return _gate_settings(_validated_document(_present(text), side))
-
-
-def _gate_settings[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: _Document[RootRecord, LayoutRecord]) -> GateSettings[RootRecord, LayoutRecord]:
-    jobs = _mandatory_jobs(document.gate)
-    legacy = _legacy_mode(document.gate)
-    return GateSettings(
-        jobs, legacy, document.declarations, document.advisories, document.generated, document.implemented_documents,
-        _sonar(document.gate, legacy), tuple(document.secrets), document.root, document.layout,
-        document.marker, document.dead.allowances, document.dead.libraries, document.sonar,
-    )
+    """`side` says whose text it is: the base is read by identity only, a root and a layout entry included, so a caller
+    names it and none reads a base strictly by leaving it out."""
+    return _validated(parse_document(_present(text), side))
 
 
 def _read_config_text(repo: Path) -> str | None:
@@ -620,7 +602,7 @@ def read_gate_table(repo: Path) -> GateSettings:
     """The `[gate]` table alone, judged as the gate judges it; every other table belongs to the release a repository
     pins, which may require entries a newer quality refuses or the reverse. The allow lists stay empty."""
     document = config_entries.parse(_present(_read_config_text(repo)), EXAMPLE)
-    return _gate_settings(_validated(ConfigDocument({"gate": document["gate"]} if "gate" in document else {})))
+    return _validated(ConfigDocument({"gate": document["gate"]} if "gate" in document else {}))
 
 
 class ScanSettings(NamedTuple):
