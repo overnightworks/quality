@@ -162,7 +162,7 @@ def test_a_contract_read_that_cannot_judge_refuses_the_fix_while_the_table_is_he
 
 
 def test_a_dry_run_judges_the_planned_table(build_repo):
-    """ADAPTERIMPORT-26: under `--fix --dry-run` the adapter rule judges the table the fix would write, so a count the fix
+    """ADAPTERIMPORT-67: under `--fix --dry-run` the adapter rule judges the table the fix would write, so a count the fix
     lowers is no `can fall`."""
     repo = build_repo(shop({CORE_TEST: MARKED}, HELD + adapter_table({"tests/core": 3})))
     areas = [Area.DEBT, Area.IMPORTS]
