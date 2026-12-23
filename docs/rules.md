@@ -3266,8 +3266,8 @@ rule's wording and its gaps.
   named with the file. Any other exception of the check is not caught. The check runs in quality's process without a time
   limit.
 - LOGGING-5 (retired).
-- LOGGING-6: **Switch.** The logline declaration switches the rule on. From v0.23.0 until the release `SwitchChange` names
-  in `src/quality/rules.py` a gate only reports it (FLEET-18).
+- LOGGING-6: **Switch.** The logline declaration switches the rule on. From v0.23.0 until v0.39.0 a gate only reports
+  it (FLEET-18).
 - LOGGING-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off.
 
 Not judged: the standard's "a released logline tag" (`fleet-source` tells a tag from a branch, not a released tag from another, SOURCE-9).

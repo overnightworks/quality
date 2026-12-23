@@ -76,6 +76,7 @@ RELEASE_0_30 = "v0.30.0"
 RELEASE_0_31 = "v0.31.0"
 RELEASE_0_34 = "v0.34.0"
 RELEASE_0_37 = "v0.37.0"
+RELEASE_0_39 = "v0.39.0"
 
 
 class Area(StrEnum):
@@ -136,7 +137,7 @@ class Rule(StrEnum):
     NAMING = "naming", Area.FILES, RELEASE_0_23, Switch.ALWAYS
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
-    LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(None, Switch.LOGLINE_DECLARATION)
+    LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_39, Switch.LOGLINE_DECLARATION)
     PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
     DEAD_CODE = "dead-code", Area.CODE, RELEASE_0_37, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS

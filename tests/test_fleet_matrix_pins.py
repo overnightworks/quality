@@ -3,7 +3,6 @@
 import os
 import re
 import subprocess
-from dataclasses import replace
 
 import pytest
 
@@ -352,9 +351,9 @@ def test_logging_under_a_release_before_the_switch_reads_report_only(tag, declar
 @pytest.mark.parametrize(("declares_logline", "words"), LOGLINE_DECLARATIONS, ids=LOGLINE_DECLARATION_IDS)
 def test_logging_under_the_release_that_names_the_switch_reads_the_declaration(declares_logline, words):
     """FLEET-18, FLEET-175, LOGGING-6: from the release the switch change names the cell reads as on main."""
-    named = replace(LOGGING, switched=(replace(LOGGING.switched[-1], release="v9.0.0"),))
-    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, "v9.0.0": FIRST_RELEASE_COMMIT})
-    assert rule_cell(named, release, declared(declares_logline=declares_logline)) == words
+    tags = {**FIRST_RELEASES, LOGGING.switched[-1].release: FIRST_RELEASE_COMMIT}
+    release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, tags)
+    assert rule_cell(LOGGING, release, declared(declares_logline=declares_logline)) == words
 
 
 LITERAL_SWITCH_PIN = "7" * 40
