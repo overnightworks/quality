@@ -63,6 +63,8 @@ def form(text: str, expected: list[tuple[int, str]], path: str = APP) -> pytest.
         form("from . import testing\n", [(1, TESTING)], "src/webauth/app.py"),
         form("from .testing import FakeIssuer\n", [(1, ISSUER)], "src/webauth/__init__.py"),
         form("from ..testing import *\n", [(1, TESTING)], "src/webauth/flows/app.py"),
+        form("from webauth.testing import FakeIssuer, mint\n", [(1, ISSUER), (1, "webauth.testing.mint of overnightworks-webauth")]),
+        form(IMPORT_ISSUER * 2, [(1, ISSUER), (2, ISSUER)]),
     ],
 )
 def test_every_import_statement_that_names_a_kit_is_a_finding_at_its_line(build_repo, files, expected):
