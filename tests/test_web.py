@@ -13,6 +13,7 @@ import pytest
 from quality import web
 from quality.deadline import Deadline
 from quality.report import CannotJudge
+from tests.support.http_errors import raised_status
 
 pytestmark = pytest.mark.integration
 
@@ -114,6 +115,26 @@ def test_an_error_answer_is_raised_as_its_status(stub_server):
     with pytest.raises(urllib.error.HTTPError) as raised:
         web.fetch_within(f"{origin}/zip", {}, deadline)
     assert raised.value.code == HTTPStatus.NOT_FOUND
+
+
+def status_from_fetch(url):
+    with pytest.raises(CannotJudge) as raised:
+        web.fetch(url, {}, lambda error: CannotJudge("refused"))
+    return raised.value.__cause__
+
+
+def status_from_fetch_within(url):
+    deadline = within(30)
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        web.fetch_within(url, {}, deadline)
+    return raised.value
+
+
+@pytest.mark.parametrize("request_status", [status_from_fetch, status_from_fetch_within], ids=["fetch", "fetch_within"])
+def test_a_status_answer_is_closed_when_it_is_raised(stub_server, request_status):
+    """A raised status holds no open response for the garbage collector to finalise."""
+    origin, _ = stub_server(lambda handler: (handler.send_response(HTTPStatus.NOT_FOUND), handler.end_headers()))
+    assert request_status(origin).fp.closed
 
 
 def drips_forever(handler, release, client_gone) -> None:
@@ -238,7 +259,7 @@ def test_the_scheme_is_read_whatever_its_case(stub_server, spelling):
 
 
 def status(code: int, expected: bool, label: str):
-    return pytest.param(urllib.error.HTTPError("u", code, label, {}, None), expected, id=f"{code} {label}")
+    return pytest.param(raised_status(code, label), expected, id=f"{code} {label}")
 
 
 @pytest.mark.parametrize(

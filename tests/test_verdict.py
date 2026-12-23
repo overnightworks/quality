@@ -4,7 +4,6 @@ import os
 import shutil
 import subprocess
 import sys
-import urllib.error
 from pathlib import Path
 
 import pytest
@@ -20,6 +19,7 @@ from quality.verdict import judge
 from tests.support.advisories import allowance_config
 from tests.support.check import assert_every_line_starts_with_the_door
 from tests.support.git_repositories import GIT_IDENTITY, head_commit, put
+from tests.support.http_errors import raised_status
 from tests.support.merge import B_REMOVED
 from tests.support.secrets import UNKNOWN_KEY_CONFIGS
 from tests.support.sonar import reply
@@ -151,7 +151,7 @@ def test_verdict_that_cannot_read_the_run_exits_two(capsys, run_env):
     """READ-6, VERDICT-38: a page error exits 2 with the reason and its step."""
 
     def refuse(url):
-        raise verdict.unreadable_jobs(url, urllib.error.HTTPError(url, 403, "Forbidden", {}, None))
+        raise verdict.unreadable_jobs(url, raised_status(403, "Forbidden", url))
 
     assert cli.main(["verdict"], fetcher_for=lambda token: refuse) == 2
     assert "next:\n    grant actions: read in the caller job's permissions\n" in capsys.readouterr().err
