@@ -1,0 +1,8 @@
+claim_id = "fc9ab81653384e468c663d816252a201"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "332dae13031843349ef86eba419320c1be551126"
+branch = "claude/issue-1469-dead-generated-declarations"
+scope = ["docs/output.md", "docs/rules.md", "src/quality/ratchet.py", "tests"]
+opened_commit = "8e205413bd17435cb47fd79d732493725a20e3d1"
+whole_reason = "One finding case, its spec line and the tests whose declared files hold no debt change together or the suite is red."
