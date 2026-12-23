@@ -1,7 +1,0 @@
-claim_id = "1eafca3d426b4b3c9c87d2f1d846927f"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "a9d759bdbf6984dabbdf2b7480c99f0e5149f669"
-branch = "claude/issue-1399-release-md-webauth-pair"
-scope = ["docs/release.md"]
-opened_commit = "45eb0285b76ca152ebbcc6f6f955dfa22d907ccb"
