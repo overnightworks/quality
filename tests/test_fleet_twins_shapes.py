@@ -264,7 +264,7 @@ def test_cross_language_search_like_diff_and_clustering_respect_scope_and_thresh
     assert [h.unit for h in like_hits] == [sup_a, ts_acc, sup_b]
     assert all(h.score == 1.0 for h in like_hits)
 
-    assert shp.diff_shapes(corpus, []) == shp.ShapeDiffResult((), ())
+    assert shp.diff_shapes(corpus, []) == shp.DiffResult((), ())
     edited_acc = shape_from("Org/Alpha", "src/account.py", PY_ACCOUNT.replace(b"    username: str = ''\n", b"    username: str = ''\n    email: str = ''\n"))
     diff = shp.diff_shapes([py_acc, ts_acc], [edited_acc, two_shared])
     assert len(diff.matches) == 1

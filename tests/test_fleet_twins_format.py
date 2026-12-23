@@ -18,8 +18,6 @@ from quality.fleet_twins_index import (
 )
 from quality.fleet_twins_shapes import (
     ShapeCluster,
-    ShapeDiffMatch,
-    ShapeEditedTwinNotice,
     ShapeFileRollup,
 )
 
@@ -90,14 +88,14 @@ def test_diff_text_and_json_cover_both_function_and_shape_matches_and_notices():
         base="origin/main",
         changed_functions=1,
         changed_shapes=1,
-        matches=(DiffMatch(fn, (fn_sib,)), ShapeDiffMatch(shape, (shape_sib,))),
-        edited_twins=(EditedTwinNotice(fn, (fn_sib,)), ShapeEditedTwinNotice(shape, (shape_sib,))),
+        matches=(DiffMatch(fn, (fn_sib,)), DiffMatch(shape, (shape_sib,))),
+        edited_twins=(EditedTwinNotice(fn, (fn_sib,)), EditedTwinNotice(shape, (shape_sib,))),
     )
     text = "\n".join(fmt.format_diff_text(summary, populated))
     assert "Account  (dataclass)" in text
     assert "edited twins:" in text
 
-    no_notices = DiffPayload("origin/main", 0, 1, (ShapeDiffMatch(shape, (shape_sib,)),), ())
+    no_notices = DiffPayload("origin/main", 0, 1, (DiffMatch(shape, (shape_sib,)),), ())
     assert "edited twins:" not in "\n".join(fmt.format_diff_text(summary, no_notices))
 
     payload = fmt.diff_json(summary, populated)

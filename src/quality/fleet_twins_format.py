@@ -12,16 +12,12 @@ from quality.fleet_twins_index import (
     ShapeUnit,
     TwinCluster,
 )
-from quality.fleet_twins_shapes import (
-    ShapeCluster,
-    ShapeDiffMatch,
-    ShapeEditedTwinNotice,
-)
+from quality.fleet_twins_shapes import ShapeCluster
 from quality.output import SEPARATOR, counted
 
 type AnyHit = Hit[CodeUnit] | Hit[ShapeUnit]
-type AnyDiffMatch = DiffMatch | ShapeDiffMatch
-type AnyEditedNotice = EditedTwinNotice | ShapeEditedTwinNotice
+type AnyDiffMatch = DiffMatch[CodeUnit] | DiffMatch[ShapeUnit]
+type AnyEditedNotice = EditedTwinNotice[CodeUnit] | EditedTwinNotice[ShapeUnit]
 type AnyCluster = TwinCluster | ShapeCluster
 
 

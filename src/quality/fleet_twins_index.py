@@ -160,27 +160,27 @@ class Hit[U: (CodeUnit, ShapeUnit)]:
 
 
 @dataclass(frozen=True)
-class DiffMatch:
-    """One changed function and the fleet functions that match it."""
+class DiffMatch[U: (CodeUnit, ShapeUnit)]:
+    """One changed unit and the fleet units that match it."""
 
-    changed: CodeUnit
-    hits: tuple[Hit[CodeUnit], ...]
-
-
-@dataclass(frozen=True)
-class EditedTwinNotice:
-    """An edited function that already has sibling twins in other repositories."""
-
-    changed: CodeUnit
-    siblings: tuple[Hit[CodeUnit], ...]
+    changed: U
+    hits: tuple[Hit[U], ...]
 
 
 @dataclass(frozen=True)
-class DiffResult:
-    """The combined output of `diff_units`: matches for changed functions and notices for edited twins."""
+class EditedTwinNotice[U: (CodeUnit, ShapeUnit)]:
+    """An edited unit that already has sibling twins in other repositories."""
 
-    matches: tuple[DiffMatch, ...]
-    edited_twins: tuple[EditedTwinNotice, ...]
+    changed: U
+    siblings: tuple[Hit[U], ...]
+
+
+@dataclass(frozen=True)
+class DiffResult[U: (CodeUnit, ShapeUnit)]:
+    """One kind's diff: matches for changed units and notices for edited twins."""
+
+    matches: tuple[DiffMatch[U], ...]
+    edited_twins: tuple[EditedTwinNotice[U], ...]
 
 
 @dataclass(frozen=True)
@@ -581,15 +581,15 @@ def diff_units(
     *,
     edited_identities: Collection[UnitIdentity] = (),
     limit: int = DEFAULT_LIMIT,
-) -> DiffResult:
+) -> DiffResult[CodeUnit]:
     """Match `changed_units` against the fleet (excluding each unit's own earlier version) and flag edited twins."""
     if not changed_units:
         return DiffResult((), ())
     changed_ids = {unit.identity for unit in changed_units}
     edited_set = set(edited_identities) | (changed_ids & {unit.identity for unit in fleet_units})
     remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
-    matches: list[DiffMatch] = []
-    notices: list[EditedTwinNotice] = []
+    matches: list[DiffMatch[CodeUnit]] = []
+    notices: list[EditedTwinNotice[CodeUnit]] = []
     for lang in LanguageFamily:
         lang_changed = [unit for unit in changed_units if unit.lang is lang]
         lang_fleet = [unit for unit in remaining if unit.lang is lang]
@@ -606,8 +606,8 @@ def _match_language_diff(
     lang_changed: Sequence[CodeUnit],
     edited_set: set[UnitIdentity],
     limit: int,
-    matches: list[DiffMatch],
-    notices: list[EditedTwinNotice],
+    matches: list[DiffMatch[CodeUnit]],
+    notices: list[EditedTwinNotice[CodeUnit]],
 ) -> None:
     pooled = [*lang_fleet, *lang_changed]
     lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
