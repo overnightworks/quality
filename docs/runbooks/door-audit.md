@@ -76,8 +76,10 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
 ## Report
 
 1. Write into the run's item:
-   - each finding: repository, pull request, head, declaration, item. Of a private repository
-     (`gh repo view <repository> --json visibility`) write only pointers: repository, pull request, head and item.
+   - each finding: repository, pull request, head, declaration, item, the second reading of a ruling that can be read two
+     ways, and whether the entry still exempts anything. Of a private repository
+     (`gh repo view <repository> --json visibility`) write only pointers: repository, pull request, head and item; the
+     reading and whether the entry still exempts anything go to quality's head with step 3, not into the item.
    - in every run, one with no finding included, as the Standing audit rule that Check's step 2 links asks: the largest
      entry of `quality/baseline.toml` (the most debt) and its owner, or that there is no baseline; and each older item
      still open with the label, by number.

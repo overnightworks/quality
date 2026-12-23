@@ -640,7 +640,7 @@ It applies these rules:
   - ADAPTERIMPORT-67: Below the held count is `can fall` at `quality/baseline.toml` with the fix `quality check --fix`.
   - ADAPTERIMPORT-27: Without the contract that carries the id, `check` does not judge the table and `--fix` does not
     change it; the verdict and the door still hold it against the base's (ADAPTERIMPORT-30).
-  - ADAPTERIMPORT-68: With it, a baseline that cannot be read refuses the rule.
+  - ADAPTERIMPORT-68: With that contract, a baseline that cannot be read refuses the rule.
 
   Under `--fix --dry-run` the rule judges the table the fix would write. `quality check debt --fix` lowers or drops
   entries and never raises or adds one, except a carried move, which it writes under the new directory and reports as
