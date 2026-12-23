@@ -139,10 +139,11 @@ repository (`repository.py`): design's catalog functions get only text
 that `repository.py` has read, never a path, so no symlink is followed out of the repository and no untracked file is read.
 The first exception is the files `quality secrets` is handed: `handed_files.py` opens each itself without following a link at the
 last step of its name and copies it into the scratch directory before gitleaks reads it. The second exception is `quality twins`. It reads the `origin` URL
-of each git checkout beside the repository's main checkout. In the fleet's clones (its organizations and the repositories
-`quality/fleet.toml` names) it reads the tracked files as git objects of one commit, never a checkout file. It also reads
-the one file a person names with `--like` and its own cache in the user's cache directory. Online, `gh` asks GitHub under
-the caller's login for the organizations' public repositories and for each repository `quality/fleet.toml` names. It
+of each git checkout beside the repository's main checkout. In the fleet's clones (its organizations and the `repositories`
+list of `quality/fleet.toml`, without its `exclude` entries) it reads the tracked files as git objects of the commit the
+clone's `origin/<default branch>` points to, never a checkout file. It also reads the one file a person names with
+`--like` and its own cache in the user's cache directory. Online, `gh` asks GitHub under the caller's login for the
+organizations' public repositories and for each repository in that `repositories` list. It
 writes only its cache, but in a partial clone git also fetches a missing file into that clone, offline too. It runs none
 of the code it reads. Its offline output can name a private repository ([commands](commands.md#quality-twins)). The secret scan reads a mirror clone's history and, for the rules its config tags `tree`, HEAD's tree in a scratch repository that borrows the clone's objects, so it reads no checkout file. A scanner's stderr is shown only once gitleaks clears it. The GitHub transport follows no
 redirect. The fleet report's listing is public repositories only (a private one an operator's token can list is dropped
