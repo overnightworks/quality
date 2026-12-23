@@ -1,0 +1,8 @@
+claim_id = "5612f270631a4f8fa99a47ac7a7554d3"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "8592ceb75932eff63f4458c07bf6e0041aa09d5f"
+branch = "claude/issue-1500-a-rule-s-test-case-starts-no-zizmor"
+scope = ["tests/support/architecture.py", "tests/support/check.py", "tests/support/door.py", "tests/support/scanners.py", "tests/test_check.py", "tests/test_pin_lag.py", "tests/test_spec_length.py"]
+opened_commit = "68e1debfb475f34d18bcfd4bf097cef15b4a1371"
+whole_reason = "One locator for three helpers of one file, and the callers its moved name and its dropped parameter touch."
