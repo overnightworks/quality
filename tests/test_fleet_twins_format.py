@@ -5,6 +5,7 @@ import pytest
 from quality import fleet_twins_format as fmt
 from quality.fleet_twins_format import BehindClone, DiffPayload, FleetSummary, NotSearched, TwinsKind
 from quality.fleet_twins_index import (
+    Cluster,
     CodeUnit,
     DiffMatch,
     EditedTwinNotice,
@@ -14,11 +15,6 @@ from quality.fleet_twins_index import (
     Scope,
     ShapeKind,
     ShapeUnit,
-    TwinCluster,
-)
-from quality.fleet_twins_shapes import (
-    ShapeCluster,
-    ShapeFileRollup,
 )
 
 pytestmark = pytest.mark.integration
@@ -110,13 +106,13 @@ def test_scan_text_and_json_cover_function_clusters_shape_clusters_sorting_and_e
     summary = _summary()
     assert fmt.format_scan_text(summary, [])[-1] == "no clusters"
 
-    fn_cluster = TwinCluster(
+    fn_cluster = Cluster(
         "aaaa11112222", Scope.PROD, LanguageFamily.PYTHON, ("org/alpha", "org/beta"),
         (FileRollup("org/alpha", "app", "src/tls.py", 1),), (_sample_unit(),), 0.91, 0.91, ("cert",),
     )
-    shape_cluster = ShapeCluster(
+    shape_cluster = Cluster(
         "bbbb33334444", Scope.PROD, "py+ts", ("org/alpha", "org/beta", "org/gamma"),
-        (ShapeFileRollup("org/beta", "overnightworks-beta", "src/account.py", 1),),
+        (FileRollup("org/beta", "overnightworks-beta", "src/account.py", 1),),
         (_sample_shape(),), 1.0, 0.75, ("id", "kind", "role", "username"),
     )
     ordered = sorted([fn_cluster, shape_cluster], key=fmt.cluster_sort_key)

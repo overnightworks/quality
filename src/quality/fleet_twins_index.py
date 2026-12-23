@@ -190,19 +190,19 @@ class FileRollup:
     repo: str
     package: str
     path: str
-    functions: int
+    units: int
 
 
 @dataclass(frozen=True)
-class TwinCluster:
-    """One connected component of cross-repo twin functions within a single `(scope, lang)` pool."""
+class Cluster[U: (CodeUnit, ShapeUnit)]:
+    """One connected component of cross-repo twin units; `lang` is `py`, `ts` or, across both, `py+ts`."""
 
     id: str
     scope: Scope
-    lang: LanguageFamily
+    lang: str
     repos: tuple[str, ...]
     files: tuple[FileRollup, ...]
-    units: tuple[CodeUnit, ...]
+    units: tuple[U, ...]
     closest: float
     loosest: float
     shared: tuple[str, ...]
@@ -659,7 +659,7 @@ def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[Sp
     return counts
 
 
-def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily) -> list[TwinCluster]:
+def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily) -> list[Cluster[CodeUnit]]:
     if len(units) < 2:
         return []
     lex_vecs, _ = _build_tfidf([unit.lex for unit in units], MAX_DF_FRACTION, min_df=2)
@@ -671,7 +671,10 @@ def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily)
         hit = _score_pair(units[left], units[right], lex_vecs[left], lex_vecs[right], struct_vecs[left], struct_vecs[right])
         if hit is not None:
             edges.append(Edge(left, right, hit.score, hit.shared))
-    return [_build_cluster(units, nodes, component_edges, scope, lang) for nodes, component_edges in connected_components(edges)]
+    return [
+        build_cluster(units, nodes, component_edges, scope, lang=lang, id_prefix="")
+        for nodes, component_edges in connected_components(edges)
+    ]
 
 
 def connected_components(edges: Sequence[Edge]) -> list[tuple[list[int], list[Edge]]]:
@@ -712,13 +715,16 @@ def _traverse_component(
     return nodes, component_edges
 
 
-def _build_cluster(
-    units: Sequence[CodeUnit],
+def build_cluster[U: (CodeUnit, ShapeUnit)](
+    units: Sequence[U],
     node_ids: Sequence[int],
     edges: Sequence[Edge],
     scope: Scope,
-    lang: LanguageFamily,
-) -> TwinCluster:
+    *,
+    lang: str,
+    id_prefix: str,
+) -> Cluster[U]:
+    """Summarize one component of `units`; `id_prefix` keeps the id spaces of different unit kinds apart."""
     members = tuple(sorted((units[index] for index in node_ids), key=lambda u: (u.repo, u.path, u.start_line, u.symbol)))
     repos = tuple(sorted({unit.repo for unit in members}))
     file_counts: Counter[tuple[str, str, str]] = Counter((unit.repo, unit.package, unit.path) for unit in members)
@@ -728,18 +734,18 @@ def _build_cluster(
     )
     term_counts: Counter[str] = Counter(term for edge in edges for term in edge.shared)
     shared = tuple(sorted(term_counts, key=lambda term: (-term_counts[term], term))[:TOP_SHARED_TERMS])
-    canonical = "\n".join(f"{unit.repo}:{unit.path}:{unit.symbol}" for unit in members)
+    canonical = id_prefix + "\n".join(f"{unit.repo}:{unit.path}:{unit.symbol}" for unit in members)
     cluster_id = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:CLUSTER_ID_LENGTH]
     scores = [edge.score for edge in edges]
-    return TwinCluster(cluster_id, scope, lang, repos, files, members, max(scores), min(scores), shared)
+    return Cluster(cluster_id, scope, lang, repos, files, members, max(scores), min(scores), shared)
 
 
-def scan_clusters(units: Sequence[CodeUnit]) -> list[TwinCluster]:
+def scan_clusters(units: Sequence[CodeUnit]) -> list[Cluster[CodeUnit]]:
     """Build cross-repo twin clusters, keeping `prod` and `support` (and language families) strictly separate."""
     pools: dict[tuple[Scope, LanguageFamily], list[CodeUnit]] = defaultdict(list)
     for unit in units:
         pools[(unit.scope, unit.lang)].append(unit)
-    clusters: list[TwinCluster] = []
+    clusters: list[Cluster[CodeUnit]] = []
     for scope in Scope:
         for lang in LanguageFamily:
             clusters.extend(_cluster_pool(pools.get((scope, lang), ()), scope, lang))

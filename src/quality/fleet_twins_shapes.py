@@ -18,9 +18,9 @@ from quality import clones, ratchet, typescript_tokens
 from quality.fleet_twins_index import (
     CAMEL_ACRONYM_RE,
     CAMEL_LOWER_RE,
-    CLUSTER_ID_LENGTH,
     DEFAULT_LIMIT,
     TOP_SHARED_TERMS,
+    Cluster,
     DiffResult,
     Edge,
     Hit,
@@ -30,6 +30,7 @@ from quality.fleet_twins_index import (
     ShapeUnit,
     UnitIdentity,
     bag_with_bigrams,
+    build_cluster,
     collect_diff,
     connected_components,
     rank_word_bags,
@@ -72,31 +73,6 @@ class ExtractedShapes:
 
     shapes: tuple[ExtractedShape, ...]
     unread: bool = False
-
-
-@dataclass(frozen=True)
-class ShapeFileRollup:
-    """File-level summary inside a data-shape twin cluster."""
-
-    repo: str
-    package: str
-    path: str
-    shapes: int
-
-
-@dataclass(frozen=True)
-class ShapeCluster:
-    """One connected component of cross-repo twin data shapes within a single `Scope` pool."""
-
-    id: str
-    scope: Scope
-    lang: str
-    repos: tuple[str, ...]
-    files: tuple[ShapeFileRollup, ...]
-    shapes: tuple[ShapeUnit, ...]
-    closest: float
-    loosest: float
-    shared: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -532,25 +508,7 @@ def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, in
     return counts
 
 
-def _build_shape_cluster(shapes: Sequence[ShapeUnit], node_ids: Sequence[int], edges: Sequence[Edge], scope: Scope) -> ShapeCluster:
-    members = tuple(sorted((shapes[index] for index in node_ids), key=lambda s: (s.repo, s.path, s.start_line, s.symbol)))
-    repos = tuple(sorted({shape.repo for shape in members}))
-    langs = {shape.lang for shape in members}
-    cluster_lang = "py+ts" if len(langs) > 1 else str(next(iter(langs)))
-    file_counts: Counter[tuple[str, str, str]] = Counter((shape.repo, shape.package, shape.path) for shape in members)
-    files = tuple(
-        ShapeFileRollup(repo, package, path, count)
-        for (repo, package, path), count in sorted(file_counts.items(), key=lambda item: (item[0][0], item[0][2]))
-    )
-    term_counts: Counter[str] = Counter(term for edge in edges for term in edge.shared)
-    shared = tuple(sorted(term_counts, key=lambda term: (-term_counts[term], term))[:TOP_SHARED_TERMS])
-    canonical = "shape\n" + "\n".join(f"{shape.repo}:{shape.path}:{shape.symbol}" for shape in members)
-    cluster_id = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:CLUSTER_ID_LENGTH]
-    scores = [edge.score for edge in edges]
-    return ShapeCluster(cluster_id, scope, cluster_lang, repos, files, members, max(scores), min(scores), shared)
-
-
-def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[ShapeCluster]:
+def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[Cluster[ShapeUnit]]:
     if len(shapes) < 2:
         return []
     edges: list[Edge] = []
@@ -562,18 +520,23 @@ def _cluster_shape_pool(shapes: Sequence[ShapeUnit], scope: Scope) -> list[Shape
         if score >= SHAPE_PAIR_THRESHOLD:
             shared = tuple(sorted(set(shapes[left].members) & set(shapes[right].members)))[:TOP_SHARED_TERMS]
             edges.append(Edge(left, right, round(score, 3), shared))
-    return [_build_shape_cluster(shapes, nodes, component_edges, scope) for nodes, component_edges in connected_components(edges)]
+    clusters: list[Cluster[ShapeUnit]] = []
+    for nodes, component_edges in connected_components(edges):
+        langs = {shapes[index].lang for index in nodes}
+        lang = "py+ts" if len(langs) > 1 else str(next(iter(langs)))
+        clusters.append(build_cluster(shapes, nodes, component_edges, scope, lang=lang, id_prefix="shape\n"))
+    return clusters
 
 
-def scan_shape_clusters(shapes: Sequence[ShapeUnit]) -> list[ShapeCluster]:
+def scan_shape_clusters(shapes: Sequence[ShapeUnit]) -> list[Cluster[ShapeUnit]]:
     """Build cross-repo twin data-shape clusters across Python and TypeScript, keeping `prod` and `support` separate."""
     pools: dict[Scope, list[ShapeUnit]] = defaultdict(list)
     for shape in shapes:
         pools[shape.scope].append(shape)
-    clusters: list[ShapeCluster] = []
+    clusters: list[Cluster[ShapeUnit]] = []
     for scope in Scope:
         clusters.extend(_cluster_shape_pool(pools.get(scope, ()), scope))
-    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.shapes), -cluster.closest, cluster.id))
+    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id))
     return clusters
 
 
