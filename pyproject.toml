@@ -40,7 +40,7 @@ members = []
 cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
 
 [tool.uv.sources]
-overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.51.0" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 
 [tool.hatch.metadata]
