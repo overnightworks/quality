@@ -71,6 +71,16 @@ class LanguageFamily(StrEnum):
     SCRIPT = "ts"
 
 
+class ShapeKind(StrEnum):
+    """The five data-shape categories indexed across Python and TypeScript."""
+
+    DATACLASS = "dataclass"
+    RECORD = "record"
+    ENUM = "enum"
+    INTERFACE = "interface"
+    UNION = "union"
+
+
 type TermBag = tuple[tuple[str, int], ...]
 type SparseVector = dict[str, float]
 type UnitIdentity = tuple[str, str, str]
@@ -120,22 +130,32 @@ class CodeUnit:
 
 
 @dataclass(frozen=True)
-class WordHit:
-    """A ranked hit returned by `find_words`."""
+class ShapeUnit:
+    """One indexed data shape tied to its repository, package label, file path, scope and lexical search bag."""
 
-    unit: CodeUnit
-    score: float
-    shared: tuple[str, ...]
+    repo: str
+    package: str
+    path: str
+    symbol: str
+    start_line: int
+    end_line: int
+    lang: LanguageFamily
+    scope: Scope
+    shape_kind: ShapeKind
+    members: tuple[str, ...]
+    lex: TermBag
+
+    @property
+    def identity(self) -> UnitIdentity:
+        return (self.repo.lower(), self.path, self.symbol)
 
 
 @dataclass(frozen=True)
-class PairHit:
-    """A ranked twin match returned by `find_like` or `diff_units`."""
+class Hit[U: (CodeUnit, ShapeUnit)]:
+    """A ranked match of one indexed unit, with the terms or members it shares with the query."""
 
-    unit: CodeUnit
+    unit: U
     score: float
-    lex_score: float
-    struct_score: float
     shared: tuple[str, ...]
 
 
@@ -144,7 +164,7 @@ class DiffMatch:
     """One changed function and the fleet functions that match it."""
 
     changed: CodeUnit
-    hits: tuple[PairHit, ...]
+    hits: tuple[Hit[CodeUnit], ...]
 
 
 @dataclass(frozen=True)
@@ -152,7 +172,7 @@ class EditedTwinNotice:
     """An edited function that already has sibling twins in other repositories."""
 
     changed: CodeUnit
-    siblings: tuple[PairHit, ...]
+    siblings: tuple[Hit[CodeUnit], ...]
 
 
 @dataclass(frozen=True)
@@ -460,15 +480,14 @@ def _matching_candidate_ids(lex_vecs: Sequence[SparseVector], wanted_terms: set[
     return {index for index, vector in enumerate(lex_vecs) if not wanted_terms.isdisjoint(vector)}
 
 
-def rank_word_bags[T, H](
-    items: Sequence[T],
+def rank_word_bags[U: (CodeUnit, ShapeUnit)](
+    items: Sequence[U],
     words: Sequence[str],
-    build: Callable[[T, float, tuple[str, ...]], H],
     *,
-    bag_of: Callable[[T], TermBag] = attrgetter("lex"),
-    tie_key: Callable[[T], tuple[str, str, int, str]] = attrgetter("repo", "path", "start_line", "symbol"),
+    bag_of: Callable[[U], TermBag] = attrgetter("lex"),
+    tie_key: Callable[[U], tuple[str, str, int, str]] = attrgetter("repo", "path", "start_line", "symbol"),
     limit: int = DEFAULT_LIMIT,
-) -> list[H]:
+) -> list[Hit[U]]:
     """Score, rank and limit `items` matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
     query_tokens = subtokens(" ".join(words))
     if not query_tokens or not items:
@@ -485,12 +504,12 @@ def rank_word_bags[T, H](
         for score, shared in (_score_word_candidate(lex_vecs[index], groups, query_norm),)
     ]
     ranked.sort(key=lambda entry: (-entry[1], *tie_key(entry[0])))
-    return [build(item, score, shared) for item, score, shared in ranked[:limit]]
+    return [Hit(item, score, shared) for item, score, shared in ranked[:limit]]
 
 
-def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[WordHit]:
+def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[Hit[CodeUnit]]:
     """Rank functions matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
-    return rank_word_bags(units, words, WordHit, limit=limit)
+    return rank_word_bags(units, words, limit=limit)
 
 
 def _score_word_candidate(
@@ -518,7 +537,7 @@ def _score_pair(
     right_lex: SparseVector,
     left_struct: SparseVector,
     right_struct: SparseVector,
-) -> PairHit | None:
+) -> Hit[CodeUnit] | None:
     if max(left.loc, right.loc) / max(1, min(left.loc, right.loc)) > MAX_LOC_RATIO:
         return None
     lex_score = _sparse_dot(left_lex, right_lex)
@@ -534,10 +553,10 @@ def _score_pair(
     top_terms = tuple(
         sorted(shared_unigrams, key=lambda term: (-left_lex[term] * right_lex[term], term))[:TOP_SHARED_TERMS]
     )
-    return PairHit(right, round(score, 3), round(lex_score, 3), round(struct_score, 3), top_terms)
+    return Hit(right, round(score, 3), top_terms)
 
 
-def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAULT_LIMIT) -> list[PairHit]:
+def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAULT_LIMIT) -> list[Hit[CodeUnit]]:
     """Find fleet functions similar to `target` within the same language family."""
     corpus = [unit for unit in units if unit.lang is target.lang and unit.identity != target.identity]
     if not corpus:

@@ -12,7 +12,6 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from html.parser import HTMLParser
 
 from quality import clones, ratchet, typescript_tokens
@@ -23,9 +22,11 @@ from quality.fleet_twins_index import (
     DEFAULT_LIMIT,
     TOP_SHARED_TERMS,
     Edge,
+    Hit,
     LanguageFamily,
     Scope,
-    TermBag,
+    ShapeKind,
+    ShapeUnit,
     UnitIdentity,
     bag_with_bigrams,
     connected_components,
@@ -50,16 +51,6 @@ CONTINUATION_PUNCT = frozenset({":", "|", "&", "?", "=", "<", "+", "-"})
 CONTINUATION_KEYWORDS = frozenset({"extends"})
 
 
-class ShapeKind(StrEnum):
-    """The five data-shape categories indexed across Python and TypeScript."""
-
-    DATACLASS = "dataclass"
-    RECORD = "record"
-    ENUM = "enum"
-    INTERFACE = "interface"
-    UNION = "union"
-
-
 @dataclass(frozen=True)
 class ExtractedShape:
     """Path-independent features of one extracted data shape, safe to cache per `(suffix, blob_sha)`."""
@@ -82,50 +73,11 @@ class ExtractedShapes:
 
 
 @dataclass(frozen=True)
-class ShapeUnit:
-    """One indexed data shape tied to its repository, package label, file path, scope and lexical search bag."""
-
-    repo: str
-    package: str
-    path: str
-    symbol: str
-    start_line: int
-    end_line: int
-    lang: LanguageFamily
-    scope: Scope
-    shape_kind: ShapeKind
-    members: tuple[str, ...]
-    lex: TermBag
-
-    @property
-    def identity(self) -> UnitIdentity:
-        return (self.repo.lower(), self.path, self.symbol)
-
-
-@dataclass(frozen=True)
-class ShapeWordHit:
-    """A ranked data-shape hit returned by `find_shape_words`."""
-
-    shape: ShapeUnit
-    score: float
-    shared: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class ShapePairHit:
-    """A ranked data-shape twin match returned by `find_like_shape` or `diff_shapes`."""
-
-    shape: ShapeUnit
-    score: float
-    shared: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class ShapeDiffMatch:
     """One changed data shape and the fleet shapes that match it."""
 
     changed: ShapeUnit
-    hits: tuple[ShapePairHit, ...]
+    hits: tuple[Hit[ShapeUnit], ...]
 
 
 @dataclass(frozen=True)
@@ -133,7 +85,7 @@ class ShapeEditedTwinNotice:
     """An edited data shape that already has sibling twins in other repositories."""
 
     changed: ShapeUnit
-    siblings: tuple[ShapePairHit, ...]
+    siblings: tuple[Hit[ShapeUnit], ...]
 
 
 @dataclass(frozen=True)
@@ -541,7 +493,7 @@ def extract_shapes(path: str, source: bytes) -> ExtractedShapes:
             return ExtractedShapes(())
 
 
-def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> ShapePairHit | None:
+def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> Hit[ShapeUnit] | None:
     left_set = frozenset(left.members)
     right_set = frozenset(right.members)
     shared = left_set & right_set
@@ -550,22 +502,22 @@ def _score_shape_pair(left: ShapeUnit, right: ShapeUnit) -> ShapePairHit | None:
     score = len(shared) / len(left_set | right_set)
     if score < SHAPE_PAIR_THRESHOLD:
         return None
-    return ShapePairHit(right, round(score, 3), tuple(sorted(shared))[:TOP_SHARED_TERMS])
+    return Hit(right, round(score, 3), tuple(sorted(shared))[:TOP_SHARED_TERMS])
 
 
-def find_shape_words(shapes: Sequence[ShapeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[ShapeWordHit]:
+def find_shape_words(shapes: Sequence[ShapeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[Hit[ShapeUnit]]:
     """Rank data shapes matching `words` via shared lexical TF-IDF with >= 4-char common-prefix matching."""
-    return rank_word_bags(shapes, words, ShapeWordHit, limit=limit)
+    return rank_word_bags(shapes, words, limit=limit)
 
 
-def find_like_shape(shapes: Sequence[ShapeUnit], target: ShapeUnit, *, limit: int = DEFAULT_LIMIT) -> list[ShapePairHit]:
+def find_like_shape(shapes: Sequence[ShapeUnit], target: ShapeUnit, *, limit: int = DEFAULT_LIMIT) -> list[Hit[ShapeUnit]]:
     """Find fleet data shapes similar to `target` across both Python and TypeScript."""
     hits = [
         hit
         for candidate in shapes
         if candidate.identity != target.identity and (hit := _score_shape_pair(target, candidate)) is not None
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.shape.repo, hit.shape.path, hit.shape.start_line, hit.shape.symbol))
+    hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
     return hits[:limit]
 
 
@@ -586,10 +538,10 @@ def diff_shapes(
     notices: list[ShapeEditedTwinNotice] = []
     for changed in changed_shapes:
         hits = [hit for candidate in remaining if (hit := _score_shape_pair(changed, candidate)) is not None]
-        hits.sort(key=lambda hit: (-hit.score, hit.shape.repo, hit.shape.path, hit.shape.start_line, hit.shape.symbol))
+        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
         if hits:
             matches.append(ShapeDiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.shape.repo.lower() != changed.repo.lower())[:limit]
+            siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
             if changed.identity in edited_set and siblings:
                 notices.append(ShapeEditedTwinNotice(changed, siblings))
     matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))

@@ -41,9 +41,10 @@ from quality.fleet_twins_index import (
     ExtractedFunction,
     LanguageFamily,
     Scope,
+    ShapeUnit,
     UnitIdentity,
 )
-from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes, ShapeUnit
+from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes
 from quality.output import SEPARATOR, Channels, counted
 from quality.report import CannotJudge, Command, Instruction, Step, Unparsable, shell_word
 

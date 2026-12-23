@@ -9,21 +9,18 @@ from quality.fleet_twins_index import (
     DiffMatch,
     EditedTwinNotice,
     FileRollup,
+    Hit,
     LanguageFamily,
-    PairHit,
     Scope,
+    ShapeKind,
+    ShapeUnit,
     TwinCluster,
-    WordHit,
 )
 from quality.fleet_twins_shapes import (
     ShapeCluster,
     ShapeDiffMatch,
     ShapeEditedTwinNotice,
     ShapeFileRollup,
-    ShapeKind,
-    ShapePairHit,
-    ShapeUnit,
-    ShapeWordHit,
 )
 
 pytestmark = pytest.mark.integration
@@ -55,8 +52,8 @@ def _summary(*, kind: TwinsKind = TwinsKind.ALL, behind: tuple[BehindClone, ...]
 
 def test_find_text_and_json_cover_functions_shapes_for_symbol_and_empty():
     summary = _summary(behind=(BehindClone("org/beta", "git -C /beta fetch origin main"),))
-    fn_hit = WordHit(_sample_unit(), 0.85, ("cert",))
-    shape_hit = ShapeWordHit(_sample_shape(), 0.92, ("account", "username"))
+    fn_hit = Hit(_sample_unit(), 0.85, ("cert",))
+    shape_hit = Hit(_sample_shape(), 0.92, ("account", "username"))
 
     empty_text = fmt.format_find_text(summary, [])
     assert empty_text[-1] == "no matches"
@@ -82,9 +79,9 @@ def test_find_text_and_json_cover_functions_shapes_for_symbol_and_empty():
 def test_diff_text_and_json_cover_both_function_and_shape_matches_and_notices():
     summary = _summary(kind=TwinsKind.SHAPES)
     fn = _sample_unit()
-    fn_sib = PairHit(_sample_unit("org/beta", "make_cert"), 0.88, 0.9, 0.8, ("cert",))
+    fn_sib = Hit(_sample_unit("org/beta", "make_cert"), 0.88, ("cert",))
     shape = _sample_shape("org/alpha", "Account")
-    shape_sib = ShapePairHit(_sample_shape("org/beta", "AccountRecord"), 1.0, ("id", "kind", "role", "username"))
+    shape_sib = Hit(_sample_shape("org/beta", "AccountRecord"), 1.0, ("id", "kind", "role", "username"))
 
     empty_diff = DiffPayload("origin/main", 0, 0, (), ())
     assert fmt.format_diff_text(summary, empty_diff)[-1] == "no matches"

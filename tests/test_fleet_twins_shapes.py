@@ -3,8 +3,8 @@
 import pytest
 
 from quality import fleet_twins_shapes as shp
-from quality.fleet_twins_index import LanguageFamily, Scope
-from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes, ShapeKind, ShapeUnit
+from quality.fleet_twins_index import LanguageFamily, Scope, ShapeKind, ShapeUnit
+from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes
 
 pytestmark = pytest.mark.integration
 
@@ -257,11 +257,11 @@ def test_cross_language_search_like_diff_and_clustering_respect_scope_and_thresh
 
     corpus = [py_acc, ts_acc, py_out, ts_out, sup_a, sup_b, low_overlap, two_shared]
     word_hits = shp.find_shape_words(corpus, ["stop", "outcome"])
-    assert word_hits[0].shape == py_out
+    assert word_hits[0].unit == py_out
     assert shp.find_shape_words(corpus, ["zzzzunknown"]) == []
 
     like_hits = shp.find_like_shape(corpus, py_acc)
-    assert [h.shape for h in like_hits] == [sup_a, ts_acc, sup_b]
+    assert [h.unit for h in like_hits] == [sup_a, ts_acc, sup_b]
     assert all(h.score == 1.0 for h in like_hits)
 
     assert shp.diff_shapes(corpus, []) == shp.ShapeDiffResult((), ())
@@ -269,7 +269,7 @@ def test_cross_language_search_like_diff_and_clustering_respect_scope_and_thresh
     diff = shp.diff_shapes([py_acc, ts_acc], [edited_acc, two_shared])
     assert len(diff.matches) == 1
     assert len(diff.edited_twins) == 1
-    assert diff.edited_twins[0].siblings[0].shape == ts_acc
+    assert diff.edited_twins[0].siblings[0].unit == ts_acc
 
     # Same-repo only edit produces match with same-repo sibling, no cross-repo edited twin notice
     same_copy = shape_from("org/alpha", "src/copy.py", PY_ACCOUNT)

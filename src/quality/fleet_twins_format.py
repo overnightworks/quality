@@ -8,21 +8,18 @@ from quality.fleet_twins_index import (
     CodeUnit,
     DiffMatch,
     EditedTwinNotice,
-    PairHit,
+    Hit,
+    ShapeUnit,
     TwinCluster,
-    WordHit,
 )
 from quality.fleet_twins_shapes import (
     ShapeCluster,
     ShapeDiffMatch,
     ShapeEditedTwinNotice,
-    ShapePairHit,
-    ShapeUnit,
-    ShapeWordHit,
 )
 from quality.output import SEPARATOR, counted
 
-type AnyHit = WordHit | PairHit | ShapeWordHit | ShapePairHit
+type AnyHit = Hit[CodeUnit] | Hit[ShapeUnit]
 type AnyDiffMatch = DiffMatch | ShapeDiffMatch
 type AnyEditedNotice = EditedTwinNotice | ShapeEditedTwinNotice
 type AnyCluster = TwinCluster | ShapeCluster
@@ -86,14 +83,9 @@ class DiffPayload:
     edited_twins: tuple[AnyEditedNotice, ...]
 
 
-def hit_item(hit: AnyHit) -> CodeUnit | ShapeUnit:
-    """Return the underlying `CodeUnit` or `ShapeUnit` for any hit."""
-    return hit.shape if isinstance(hit, ShapeWordHit | ShapePairHit) else hit.unit
-
-
 def hit_sort_key(hit: AnyHit) -> tuple[float, str, str, int, str]:
     """Deterministic descending-score sort key shared across function and shape hits."""
-    item = hit_item(hit)
+    item = hit.unit
     return (-hit.score, item.repo, item.path, item.start_line, item.symbol)
 
 
@@ -124,7 +116,7 @@ def header_lines(summary: FleetSummary) -> list[str]:
 
 
 def _format_hit(hit: AnyHit, *, prefix: str = "") -> list[str]:
-    item = hit_item(hit)
+    item = hit.unit
     tag = f"{item.scope}, {item.shape_kind}" if isinstance(item, ShapeUnit) else str(item.scope)
     return [
         f"{prefix}{hit.score:.3f}  {item.repo}  [{item.package}]  {item.path}:{item.start_line}  {item.symbol}  ({tag})",
@@ -235,7 +227,7 @@ def json_envelope(command: str, summary: FleetSummary) -> dict[str, object]:
 
 def hit_to_json(hit: AnyHit, for_symbol: str | None = None) -> dict[str, object]:
     """Serialize any function or shape hit to JSON-compatible primitives."""
-    item = hit_item(hit)
+    item = hit.unit
     if isinstance(item, ShapeUnit):
         base: dict[str, object] = {
             "kind": "shape",
