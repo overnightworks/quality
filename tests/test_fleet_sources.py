@@ -9,6 +9,7 @@ from quality.report import Example, FindingEvent
 from quality.rules import Rule
 from tests.support.check import assert_finding_vocabulary, check_result, fix_label_and_lines, refusals, rule_findings
 from tests.support.git_repositories import git
+from tests.support.uv_locks import lock_of
 
 pytestmark = pytest.mark.integration
 
@@ -34,12 +35,6 @@ def lock(name: str, source: str | None, version: str = "0.2.1") -> str:
     """A uv.lock of the package `name` resolved from `source` (a TOML inline table body), or from none."""
     resolved = "" if source is None else f"source = {{ {source} }}\n"
     return f'version = 1\n\n[[package]]\nname = "{name}"\nversion = "{version}"\n{resolved}'
-
-
-def lock_of(sources: dict[str, str]) -> str:
-    """A uv.lock of the packages, each named with its source (a TOML inline table body)."""
-    packages = "".join(f'\n[[package]]\nname = "{name}"\nversion = "0.2.1"\nsource = {{ {source} }}\n' for name, source in sources.items())
-    return f"version = 1\n{packages}"
 
 
 def findings_of(files: dict[str, str], build_repo):

@@ -6,6 +6,7 @@ from quality import kit_imports, process
 from quality.report import FindingEvent, RuleResult
 from quality.rules import Area, Rule
 from tests.support.check import area_finding_rows, check_streams, rule_verdict
+from tests.support.uv_locks import lock_of
 
 pytestmark = pytest.mark.integration
 
@@ -17,20 +18,12 @@ TESTING = "webauth.testing of overnightworks-webauth"
 IMPORT_ISSUER = "from webauth.testing import FakeIssuer\n"
 
 
-TAGGED = f'{{ git = "https://github.com/overnightworks/webauth?tag=v1.0.0#{"0" * 40}" }}'
-
-
-def lock(*distributions: str, source: str = TAGGED) -> str:
-    """A uv.lock that resolves `distributions`."""
-    packages = "".join(f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = {source}\n' for name in distributions)
-    return f"version = 1\n{packages}"
-
-
-WEBAUTH = lock("overnightworks-webauth")
+TAGGED = f'git = "https://github.com/overnightworks/webauth?tag=v1.0.0#{"0" * 40}"'
+WEBAUTH = lock_of({"overnightworks-webauth": TAGGED})
 LOCKED_SHOP = {**SHOP, "uv.lock": WEBAUTH}
 LIBRARY = {
     "pyproject.toml": "",
-    "uv.lock": lock("overnightworks-webauth", source='{ editable = "." }'),
+    "uv.lock": lock_of({"overnightworks-webauth": 'editable = "."'}),
     "src/webauth/__init__.py": "",
 }
 
@@ -88,7 +81,7 @@ def test_a_librarys_kit_may_import_itself_and_another_kit(build_repo, path):
     """KITIMPORT-2: the `testing` module or package of a top package is not judged."""
     files = {
         **LIBRARY,
-        "uv.lock": lock("overnightworks-webauth", "overnightworks-tandem"),
+        "uv.lock": lock_of(dict.fromkeys(["overnightworks-webauth", "overnightworks-tandem"], TAGGED)),
         path: "from webauth.testing.tokens import mint\nimport tandem.testing\n",
     }
     assert findings(build_repo, files) == []
@@ -123,14 +116,14 @@ def test_the_import_name_is_the_distribution_name_without_its_prefix_with_unders
 )
 def test_an_import_that_names_no_fleet_kit_is_clean(build_repo, distribution, text):
     """KITIMPORT-3, KITIMPORT-4: only the `testing` of an `overnightworks-*` package is a kit."""
-    assert findings(build_repo, {**SHOP, "uv.lock": lock(distribution), APP: text}) == []
+    assert findings(build_repo, {**SHOP, "uv.lock": lock_of({distribution: TAGGED}), APP: text}) == []
 
 
 def test_a_kit_that_only_a_members_lock_resolves_counts(build_repo):
     """KITIMPORT-3: every tracked uv.lock names kits."""
     files = {
         **SHOP,
-        "uv.lock": lock("django"),
+        "uv.lock": lock_of({"django": TAGGED}),
         "services/api/uv.lock": WEBAUTH,
         APP: IMPORT_ISSUER,
     }
