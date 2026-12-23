@@ -193,7 +193,7 @@ def test_a_fleet_git_source_at_no_tag_is_an_unpinned_finding_at_its_lock(build_r
     ],
 )
 def test_a_fleet_git_source_at_a_tag_has_no_form_finding(build_repo, source):
-    """SOURCE-9: a `?tag=` source passes the form, also behind `subdirectory`."""
+    """SOURCE-2, SOURCE-9: a `?tag=` source passes the form, also behind `subdirectory`."""
     repo = build_repo({"uv.lock": lock("overnightworks-logline", source)})
     assert [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.event is FindingEvent.UNPINNED] == []
 

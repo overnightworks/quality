@@ -148,9 +148,10 @@ def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
         elif GIT_SOURCE in source:
             git_names.append(canonical)
             query = parse_qs(urlsplit(str(source[GIT_SOURCE])).query)
-            tags = tags or "tag" in query
             if unpinned := _unpinned_finding(name, package_name, version, query):
                 findings.append(unpinned)
+            else:
+                tags = True
         elif source.keys() & OWN_SOURCES:
             own.add(canonical)
     directory = str(PurePosixPath("/", PurePosixPath(name).parent))
