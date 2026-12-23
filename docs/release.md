@@ -330,14 +330,17 @@ in `[project].dependencies`, and its git URL only in its dev group's `[tool.uv.s
 its `uv.lock` resolves, direct or transitive, by name, and pins it by git tag in an inline table under `[tool.uv.sources]`
 (`name = { git = "https://github.com/overnightworks/<repository>", tag = "vX.Y.Z" }`, with `subdirectory` for a package outside
 its repository's root), then runs `uv lock`; the host's tag decides the one version, and a tag outside a library's range fails
-the lock loudly. A
-host that is itself installed without a lock pins the tag's full 40-character commit instead, the tag named in a comment
-beside it. A package that is both a library and such a tool keeps its fleet pins as a
+the lock loudly. A host that is itself installed without its lock (a tool, installed as a package from its repository or
+its wheel) names each of these packages with its git address and no ref
+(`name @ git+https://github.com/overnightworks/<repository>`) instead of the bare name, beside the same tag source: uv
+reads the source and takes the tag when it installs the tool from its checkout or its git address, and every other
+install (pip, or uv from the tool's wheel or sdist or with `--no-sources`) takes the package's default branch, unpinned,
+and never asks an index for the name. A package that is both a library and such a tool keeps its fleet pins as a
 lockless tool in an extra that its library hosts do not take, so a host that pins that package at its tag still locks.
-One exception is ruled: hal keeps appkit's release wheel with its content hash. Never from an index: the bare names are
-not the fleet's, so an unpinned host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that
-in every tracked `uv.lock`; the library's declared range, its source's dev-group scope and a host source's inline-table
-shape, which no lock shows, are left to review.
+Never from an index: the bare names are not the fleet's, so an unpinned host would install a stranger's package.
+`fleet-source` ([rules](rules.md)) refuses that in every tracked `uv.lock`; the library's declared range, its source's
+dev-group scope, a host source's inline-table shape and a lockless host's address, which no lock shows, are left to
+review.
 
 Each repository whose tracked `uv.lock` holds a fleet package from a git `tag` source carries one Dependabot `uv` entry whose
 `directory` or `directories` cover every such lock. The entry runs every day of the week (`interval: cron` with a `cronjob` whose
@@ -345,11 +348,10 @@ day fields are `* * *`); one group holds every `overnightworks-*` name and no ot
 `dependency-type` limit, and every other group that would contain them leaves them out through `exclude-patterns: ["overnightworks-*"]`, since Dependabot gives a name to the most specific group that contains it and a group with no `patterns` outranks one with a wildcard; it carries a `cooldown` block with `default-days` that excludes those names, since an entry with none gets Dependabot's 3-day default; and it sets no `versioning-strategy: lockfile-only`, no
 `open-pull-requests-limit: 0` and no `allow` list that leaves a fleet name out. It ignores no fleet name by a pattern, and a
 single fleet name only for a package of its own workspace or a client package this section names below. Dependabot then opens one
-pull request per such entry that moves only the fleet pins. Dependabot cannot move: the commit pin of a host installed without a
-lock; a client package
-whose repository tags its app releases in the same `v` stream (`overnightworks-speech-client` and `overnightworks-video-client`,
-which a host therefore ignores by name); and hal's appkit wheel. These pins move through the releasing head's work item, as does
-every pin a release's library range forces to move together with another fleet pin.
+pull request per such entry that moves only the fleet pins. Dependabot cannot move a client package whose repository
+tags its app releases in the same `v` stream (`overnightworks-speech-client` and `overnightworks-video-client`, which a
+host therefore ignores by name). These pins move through the releasing head's work item, as does every pin a release's
+library range forces to move together with another fleet pin.
 
 Covered are every fleet repository that depends on a fleet package, library or host. The trigger is now for a new
 dependency; an existing pin converts, and the Dependabot entry is set, in the repository's pin item for the quality release that
