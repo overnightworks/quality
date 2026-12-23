@@ -2,7 +2,8 @@
 
 This module performs no filesystem, subprocess or network I/O: every entry point works on in-memory bytes and immutable
 records. Python functions come from `clones.functions` with docstring stripping and AST structure bigrams; script
-functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) come from `ratchet_scripts.script_functions`.
+functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) come from `ratchet_scripts.script_functions`. The records, orders
+and steps that function and data-shape twins share live here too.
 """
 
 import ast
@@ -10,10 +11,9 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from operator import attrgetter
 from pathlib import PurePosixPath
 
 from quality import clones, layout, ratchet, ratchet_scripts
@@ -71,6 +71,16 @@ class LanguageFamily(StrEnum):
     SCRIPT = "ts"
 
 
+class ShapeKind(StrEnum):
+    """The five data-shape categories indexed across Python and TypeScript."""
+
+    DATACLASS = "dataclass"
+    RECORD = "record"
+    ENUM = "enum"
+    INTERFACE = "interface"
+    UNION = "union"
+
+
 type TermBag = tuple[tuple[str, int], ...]
 type SparseVector = dict[str, float]
 type UnitIdentity = tuple[str, str, str]
@@ -120,47 +130,57 @@ class CodeUnit:
 
 
 @dataclass(frozen=True)
-class WordHit:
-    """A ranked hit returned by `find_words`."""
+class ShapeUnit:
+    """One indexed data shape tied to its repository, package label, file path, scope and lexical search bag."""
 
-    unit: CodeUnit
+    repo: str
+    package: str
+    path: str
+    symbol: str
+    start_line: int
+    end_line: int
+    lang: LanguageFamily
+    scope: Scope
+    shape_kind: ShapeKind
+    members: tuple[str, ...]
+    lex: TermBag
+
+    @property
+    def identity(self) -> UnitIdentity:
+        return (self.repo.lower(), self.path, self.symbol)
+
+
+@dataclass(frozen=True)
+class Hit[U: (CodeUnit, ShapeUnit)]:
+    """A ranked match of one indexed unit, with the terms or members it shares with the query."""
+
+    unit: U
     score: float
     shared: tuple[str, ...]
 
 
 @dataclass(frozen=True)
-class PairHit:
-    """A ranked twin match returned by `find_like` or `diff_units`."""
+class DiffMatch[U: (CodeUnit, ShapeUnit)]:
+    """One changed unit and the fleet units that match it."""
 
-    unit: CodeUnit
-    score: float
-    lex_score: float
-    struct_score: float
-    shared: tuple[str, ...]
+    changed: U
+    hits: tuple[Hit[U], ...]
 
 
 @dataclass(frozen=True)
-class DiffMatch:
-    """One changed function and the fleet functions that match it."""
+class EditedTwinNotice[U: (CodeUnit, ShapeUnit)]:
+    """An edited unit that already has sibling twins in other repositories."""
 
-    changed: CodeUnit
-    hits: tuple[PairHit, ...]
-
-
-@dataclass(frozen=True)
-class EditedTwinNotice:
-    """An edited function that already has sibling twins in other repositories."""
-
-    changed: CodeUnit
-    siblings: tuple[PairHit, ...]
+    changed: U
+    siblings: tuple[Hit[U], ...]
 
 
 @dataclass(frozen=True)
-class DiffResult:
-    """The combined output of `diff_units`: matches for changed functions and notices for edited twins."""
+class DiffResult[U: (CodeUnit, ShapeUnit)]:
+    """One kind's diff: matches for changed units and notices for edited twins."""
 
-    matches: tuple[DiffMatch, ...]
-    edited_twins: tuple[EditedTwinNotice, ...]
+    matches: tuple[DiffMatch[U], ...]
+    edited_twins: tuple[EditedTwinNotice[U], ...]
 
 
 @dataclass(frozen=True)
@@ -170,19 +190,19 @@ class FileRollup:
     repo: str
     package: str
     path: str
-    functions: int
+    units: int
 
 
 @dataclass(frozen=True)
-class TwinCluster:
-    """One connected component of cross-repo twin functions within a single `(scope, lang)` pool."""
+class Cluster[U: (CodeUnit, ShapeUnit)]:
+    """One connected component of cross-repo twin units; `lang` is `py`, `ts` or, across both, `py+ts`."""
 
     id: str
     scope: Scope
-    lang: LanguageFamily
+    lang: str
     repos: tuple[str, ...]
     files: tuple[FileRollup, ...]
-    units: tuple[CodeUnit, ...]
+    units: tuple[U, ...]
     closest: float
     loosest: float
     shared: tuple[str, ...]
@@ -460,37 +480,49 @@ def _matching_candidate_ids(lex_vecs: Sequence[SparseVector], wanted_terms: set[
     return {index for index, vector in enumerate(lex_vecs) if not wanted_terms.isdisjoint(vector)}
 
 
-def rank_word_bags[T, H](
-    items: Sequence[T],
+def hit_order[U: (CodeUnit, ShapeUnit)](hit: Hit[U]) -> tuple[float, str, str, int, str]:
+    """Best score first, then the unit's place."""
+    return (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol)
+
+
+def changed_order[U: (CodeUnit, ShapeUnit)](item: DiffMatch[U] | EditedTwinNotice[U]) -> tuple[str, int, str]:
+    """The place of the changed unit."""
+    return (item.changed.path, item.changed.start_line, item.changed.symbol)
+
+
+def cluster_order[U: (CodeUnit, ShapeUnit)](cluster: Cluster[U]) -> tuple[int, int, float, str]:
+    """Widest first, then largest, then closest."""
+    return (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id)
+
+
+def rank_word_bags[U: (CodeUnit, ShapeUnit)](
+    items: Sequence[U],
     words: Sequence[str],
-    build: Callable[[T, float, tuple[str, ...]], H],
     *,
-    bag_of: Callable[[T], TermBag] = attrgetter("lex"),
-    tie_key: Callable[[T], tuple[str, str, int, str]] = attrgetter("repo", "path", "start_line", "symbol"),
     limit: int = DEFAULT_LIMIT,
-) -> list[H]:
+) -> list[Hit[U]]:
     """Score, rank and limit `items` matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
     query_tokens = subtokens(" ".join(words))
     if not query_tokens or not items:
         return []
-    lex_vecs, idf = _build_tfidf([bag_of(item) for item in items], MAX_DF_FRACTION, min_df=1)
+    lex_vecs, idf = _build_tfidf([item.lex for item in items], MAX_DF_FRACTION, min_df=1)
     groups = _query_candidates(query_tokens, idf, _prefix_index(idf))
     if not groups:
         return []
     wanted_terms = {term for _, matched in groups for term in matched}
     query_norm = math.sqrt(sum(max(matched.values()) ** 2 for _, matched in groups))
-    ranked = [
-        (items[index], round(score, 3), shared)
+    hits = [
+        Hit(items[index], round(score, 3), shared)
         for index in _matching_candidate_ids(lex_vecs, wanted_terms)
         for score, shared in (_score_word_candidate(lex_vecs[index], groups, query_norm),)
     ]
-    ranked.sort(key=lambda entry: (-entry[1], *tie_key(entry[0])))
-    return [build(item, score, shared) for item, score, shared in ranked[:limit]]
+    hits.sort(key=hit_order)
+    return hits[:limit]
 
 
-def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[WordHit]:
+def find_words(units: Sequence[CodeUnit], words: Sequence[str], *, limit: int = DEFAULT_LIMIT) -> list[Hit[CodeUnit]]:
     """Rank functions matching `words` via lexical TF-IDF with >= 4-char common-prefix matching."""
-    return rank_word_bags(units, words, WordHit, limit=limit)
+    return rank_word_bags(units, words, limit=limit)
 
 
 def _score_word_candidate(
@@ -518,7 +550,7 @@ def _score_pair(
     right_lex: SparseVector,
     left_struct: SparseVector,
     right_struct: SparseVector,
-) -> PairHit | None:
+) -> Hit[CodeUnit] | None:
     if max(left.loc, right.loc) / max(1, min(left.loc, right.loc)) > MAX_LOC_RATIO:
         return None
     lex_score = _sparse_dot(left_lex, right_lex)
@@ -534,10 +566,10 @@ def _score_pair(
     top_terms = tuple(
         sorted(shared_unigrams, key=lambda term: (-left_lex[term] * right_lex[term], term))[:TOP_SHARED_TERMS]
     )
-    return PairHit(right, round(score, 3), round(lex_score, 3), round(struct_score, 3), top_terms)
+    return Hit(right, round(score, 3), top_terms)
 
 
-def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAULT_LIMIT) -> list[PairHit]:
+def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAULT_LIMIT) -> list[Hit[CodeUnit]]:
     """Find fleet functions similar to `target` within the same language family."""
     corpus = [unit for unit in units if unit.lang is target.lang and unit.identity != target.identity]
     if not corpus:
@@ -552,8 +584,39 @@ def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAU
         if (hit := _score_pair(target, candidate, lex_vecs[target_idx], lex_vecs[index], struct_vecs[target_idx], struct_vecs[index]))
         is not None
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
+    hits.sort(key=hit_order)
     return hits[:limit]
+
+
+def collect_diff[U: (CodeUnit, ShapeUnit)](
+    fleet_units: Sequence[U],
+    changed_units: Sequence[U],
+    scored: Callable[[Sequence[U]], Iterable[tuple[U, list[Hit[U]]]]],
+    *,
+    edited_identities: Collection[UnitIdentity],
+    limit: int,
+) -> DiffResult[U]:
+    """Collect the matches and edited-twin notices for the hits `scored(remaining)` yields per changed unit.
+
+    `remaining` is the fleet without any changed unit's own earlier version; a unit counts as edited when it is named
+    in `edited_identities` or the fleet already holds it.
+    """
+    changed_ids = {unit.identity for unit in changed_units}
+    edited_set = set(edited_identities) | (changed_ids & {unit.identity for unit in fleet_units})
+    remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
+    matches: list[DiffMatch[U]] = []
+    notices: list[EditedTwinNotice[U]] = []
+    for changed, hits in scored(remaining):
+        if not hits:
+            continue
+        hits.sort(key=hit_order)
+        matches.append(DiffMatch(changed, tuple(hits[:limit])))
+        siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
+        if changed.identity in edited_set and siblings:
+            notices.append(EditedTwinNotice(changed, siblings))
+    matches.sort(key=changed_order)
+    notices.sort(key=changed_order)
+    return DiffResult(tuple(matches), tuple(notices))
 
 
 def diff_units(
@@ -562,68 +625,37 @@ def diff_units(
     *,
     edited_identities: Collection[UnitIdentity] = (),
     limit: int = DEFAULT_LIMIT,
-) -> DiffResult:
+) -> DiffResult[CodeUnit]:
     """Match `changed_units` against the fleet (excluding each unit's own earlier version) and flag edited twins."""
-    if not changed_units:
-        return DiffResult((), ())
-    changed_ids = {unit.identity for unit in changed_units}
-    edited_set = set(edited_identities) | (changed_ids & {unit.identity for unit in fleet_units})
-    remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
-    matches: list[DiffMatch] = []
-    notices: list[EditedTwinNotice] = []
-    for lang in LanguageFamily:
-        lang_changed = [unit for unit in changed_units if unit.lang is lang]
-        lang_fleet = [unit for unit in remaining if unit.lang is lang]
-        if not lang_changed or not lang_fleet:
-            continue
-        _match_language_diff(lang_fleet, lang_changed, edited_set, limit, matches, notices)
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    return DiffResult(tuple(matches), tuple(notices))
+
+    def scored(remaining: Sequence[CodeUnit]) -> Iterator[tuple[CodeUnit, list[Hit[CodeUnit]]]]:
+        for lang in LanguageFamily:
+            lang_changed = [unit for unit in changed_units if unit.lang is lang]
+            lang_fleet = [unit for unit in remaining if unit.lang is lang]
+            if not lang_changed or not lang_fleet:
+                continue
+            pooled = [*lang_fleet, *lang_changed]
+            lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
+            struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
+            for changed_idx, changed in enumerate(lang_changed, len(lang_fleet)):
+                yield changed, [
+                    hit
+                    for index, candidate in enumerate(lang_fleet)
+                    if (
+                        hit := _score_pair(
+                            changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
+                        )
+                    )
+                    is not None
+                ]
+
+    return collect_diff(fleet_units, changed_units, scored, edited_identities=edited_identities, limit=limit)
 
 
-def _match_language_diff(
-    lang_fleet: Sequence[CodeUnit],
-    lang_changed: Sequence[CodeUnit],
-    edited_set: set[UnitIdentity],
-    limit: int,
-    matches: list[DiffMatch],
-    notices: list[EditedTwinNotice],
-) -> None:
-    pooled = [*lang_fleet, *lang_changed]
-    lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
-    struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
-    offset = len(lang_fleet)
-    for delta, changed in enumerate(lang_changed):
-        changed_idx = offset + delta
-        hits = [
-            hit
-            for index, candidate in enumerate(lang_fleet)
-            if (
-                hit := _score_pair(
-                    changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
-                )
-            )
-            is not None
-        ]
-        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
-        if hits:
-            matches.append(DiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
-            if changed.identity in edited_set and siblings:
-                notices.append(EditedTwinNotice(changed, siblings))
-
-
-def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[SparseVector]) -> Counter[tuple[int, int]]:
-    postings: dict[str, list[int]] = defaultdict(list)
-    for index, vector in enumerate(lex_vecs):
-        unigrams = ((term, weight) for term, weight in vector.items() if "_" not in term)
-        for term, _ in sorted(unigrams, key=lambda item: (-item[1], item[0]))[:TOP_UNIGRAMS_FOR_POSTING]:
-            postings[term].append(index)
+def cross_repo_pairs[U: (CodeUnit, ShapeUnit)](units: Sequence[U], postings: Iterable[Sequence[int]]) -> Counter[tuple[int, int]]:
+    """Count, for each pair of units from different repositories, the posting lists holding both."""
     counts: Counter[tuple[int, int]] = Counter()
-    for ids in postings.values():
-        if len(ids) > MAX_POSTING_LENGTH:
-            continue
+    for ids in postings:
         for pos, left in enumerate(ids):
             left_repo = units[left].repo.lower()
             for right in ids[pos + 1 :]:
@@ -632,19 +664,31 @@ def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[Sp
     return counts
 
 
-def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily) -> list[TwinCluster]:
+def _candidate_unit_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[SparseVector]) -> Counter[tuple[int, int]]:
+    postings: dict[str, list[int]] = defaultdict(list)
+    for index, vector in enumerate(lex_vecs):
+        unigrams = ((term, weight) for term, weight in vector.items() if "_" not in term)
+        for term, _ in sorted(unigrams, key=lambda item: (-item[1], item[0]))[:TOP_UNIGRAMS_FOR_POSTING]:
+            postings[term].append(index)
+    return cross_repo_pairs(units, (ids for ids in postings.values() if len(ids) <= MAX_POSTING_LENGTH))
+
+
+def _cluster_pool(units: Sequence[CodeUnit], scope: Scope, lang: LanguageFamily) -> list[Cluster[CodeUnit]]:
     if len(units) < 2:
         return []
     lex_vecs, _ = _build_tfidf([unit.lex for unit in units], MAX_DF_FRACTION, min_df=2)
     struct_vecs, _ = _build_tfidf([unit.struct for unit in units], STRUCT_MAX_DF_FRACTION, min_df=2)
     edges: list[Edge] = []
-    for (left, right), shared_top in _candidate_cross_repo_pairs(units, lex_vecs).items():
+    for (left, right), shared_top in _candidate_unit_pairs(units, lex_vecs).items():
         if shared_top < 2:
             continue
         hit = _score_pair(units[left], units[right], lex_vecs[left], lex_vecs[right], struct_vecs[left], struct_vecs[right])
         if hit is not None:
             edges.append(Edge(left, right, hit.score, hit.shared))
-    return [_build_cluster(units, nodes, component_edges, scope, lang) for nodes, component_edges in connected_components(edges)]
+    return [
+        build_cluster(units, nodes, component_edges, scope, lang=lang, id_prefix="")
+        for nodes, component_edges in connected_components(edges)
+    ]
 
 
 def connected_components(edges: Sequence[Edge]) -> list[tuple[list[int], list[Edge]]]:
@@ -685,13 +729,16 @@ def _traverse_component(
     return nodes, component_edges
 
 
-def _build_cluster(
-    units: Sequence[CodeUnit],
+def build_cluster[U: (CodeUnit, ShapeUnit)](
+    units: Sequence[U],
     node_ids: Sequence[int],
     edges: Sequence[Edge],
     scope: Scope,
-    lang: LanguageFamily,
-) -> TwinCluster:
+    *,
+    lang: str,
+    id_prefix: str,
+) -> Cluster[U]:
+    """Summarize one component of `units`; `id_prefix` keeps the id spaces of different unit kinds apart."""
     members = tuple(sorted((units[index] for index in node_ids), key=lambda u: (u.repo, u.path, u.start_line, u.symbol)))
     repos = tuple(sorted({unit.repo for unit in members}))
     file_counts: Counter[tuple[str, str, str]] = Counter((unit.repo, unit.package, unit.path) for unit in members)
@@ -701,22 +748,22 @@ def _build_cluster(
     )
     term_counts: Counter[str] = Counter(term for edge in edges for term in edge.shared)
     shared = tuple(sorted(term_counts, key=lambda term: (-term_counts[term], term))[:TOP_SHARED_TERMS])
-    canonical = "\n".join(f"{unit.repo}:{unit.path}:{unit.symbol}" for unit in members)
+    canonical = id_prefix + "\n".join(f"{unit.repo}:{unit.path}:{unit.symbol}" for unit in members)
     cluster_id = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:CLUSTER_ID_LENGTH]
     scores = [edge.score for edge in edges]
-    return TwinCluster(cluster_id, scope, lang, repos, files, members, max(scores), min(scores), shared)
+    return Cluster(cluster_id, scope, lang, repos, files, members, max(scores), min(scores), shared)
 
 
-def scan_clusters(units: Sequence[CodeUnit]) -> list[TwinCluster]:
+def scan_clusters(units: Sequence[CodeUnit]) -> list[Cluster[CodeUnit]]:
     """Build cross-repo twin clusters, keeping `prod` and `support` (and language families) strictly separate."""
     pools: dict[tuple[Scope, LanguageFamily], list[CodeUnit]] = defaultdict(list)
     for unit in units:
         pools[(unit.scope, unit.lang)].append(unit)
-    clusters: list[TwinCluster] = []
+    clusters: list[Cluster[CodeUnit]] = []
     for scope in Scope:
         for lang in LanguageFamily:
             clusters.extend(_cluster_pool(pools.get((scope, lang), ()), scope, lang))
-    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id))
+    clusters.sort(key=cluster_order)
     return clusters
 
 
