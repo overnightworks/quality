@@ -1,8 +1,0 @@
-claim_id = "b7e329aeb2c841e699398bc7332c7bd4"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "0ad4e5444fda1fec5fc86778fb1871da90ab465a"
-branch = "claude/issue-1489-audit-shape-followups"
-scope = ["docs/commands.md", "src/quality/config.py", "src/quality/config_entries.py", "src/quality/dead_code.py", "src/quality/python_lint.py", "src/quality/suites.py"]
-opened_commit = "bf9916e9822a0b3c16f7204c6ffc5af01adc105d"
-whole_reason = "Three small repairs without a change of behaviour and one sentence of documentation, from one audit row."
