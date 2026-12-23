@@ -1,0 +1,8 @@
+claim_id = "6a05becf16164ac599e84f41c19e39a3"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "8592ceb75932eff63f4458c07bf6e0041aa09d5f"
+branch = "claude/issue-1501-every-wrapper-form-the-shell-reader-prom"
+scope = ["docs/rules.md", "quality/baseline.toml", "src/quality/run_script.py", "tests/test_pytest_workers.py", "tests/test_run_script.py", "tests/test_runtime_install.py"]
+opened_commit = "6567c757505efcaa708912138c425b201568b9e4"
+whole_reason = "One reader's tables, the sentence that states them, their one test table and the duplicates it replaces."
