@@ -10,7 +10,7 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from operator import attrgetter
@@ -575,6 +575,37 @@ def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAU
     return hits[:limit]
 
 
+def collect_diff[U: (CodeUnit, ShapeUnit)](
+    fleet_units: Sequence[U],
+    changed_units: Sequence[U],
+    scored: Callable[[Sequence[U], Sequence[U]], Iterable[tuple[U, list[Hit[U]]]]],
+    *,
+    edited_identities: Collection[UnitIdentity],
+    limit: int,
+) -> DiffResult[U]:
+    """Collect the matches and edited-twin notices for the hits `scored(remaining, changed_units)` yields.
+
+    `remaining` is the fleet without any changed unit's own earlier version; a unit counts as edited when it is named
+    in `edited_identities` or the fleet already holds it.
+    """
+    changed_ids = {unit.identity for unit in changed_units}
+    edited_set = set(edited_identities) | (changed_ids & {unit.identity for unit in fleet_units})
+    remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
+    matches: list[DiffMatch[U]] = []
+    notices: list[EditedTwinNotice[U]] = []
+    for changed, hits in scored(remaining, changed_units):
+        if not hits:
+            continue
+        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
+        matches.append(DiffMatch(changed, tuple(hits[:limit])))
+        siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
+        if changed.identity in edited_set and siblings:
+            notices.append(EditedTwinNotice(changed, siblings))
+    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    return DiffResult(tuple(matches), tuple(notices))
+
+
 def diff_units(
     fleet_units: Sequence[CodeUnit],
     changed_units: Sequence[CodeUnit],
@@ -583,54 +614,31 @@ def diff_units(
     limit: int = DEFAULT_LIMIT,
 ) -> DiffResult[CodeUnit]:
     """Match `changed_units` against the fleet (excluding each unit's own earlier version) and flag edited twins."""
-    if not changed_units:
-        return DiffResult((), ())
-    changed_ids = {unit.identity for unit in changed_units}
-    edited_set = set(edited_identities) | (changed_ids & {unit.identity for unit in fleet_units})
-    remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
-    matches: list[DiffMatch[CodeUnit]] = []
-    notices: list[EditedTwinNotice[CodeUnit]] = []
+    return collect_diff(fleet_units, changed_units, _scored_by_language, edited_identities=edited_identities, limit=limit)
+
+
+def _scored_by_language(
+    fleet_units: Sequence[CodeUnit], changed_units: Sequence[CodeUnit]
+) -> Iterator[tuple[CodeUnit, list[Hit[CodeUnit]]]]:
     for lang in LanguageFamily:
         lang_changed = [unit for unit in changed_units if unit.lang is lang]
-        lang_fleet = [unit for unit in remaining if unit.lang is lang]
+        lang_fleet = [unit for unit in fleet_units if unit.lang is lang]
         if not lang_changed or not lang_fleet:
             continue
-        _match_language_diff(lang_fleet, lang_changed, edited_set, limit, matches, notices)
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    return DiffResult(tuple(matches), tuple(notices))
-
-
-def _match_language_diff(
-    lang_fleet: Sequence[CodeUnit],
-    lang_changed: Sequence[CodeUnit],
-    edited_set: set[UnitIdentity],
-    limit: int,
-    matches: list[DiffMatch[CodeUnit]],
-    notices: list[EditedTwinNotice[CodeUnit]],
-) -> None:
-    pooled = [*lang_fleet, *lang_changed]
-    lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
-    struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
-    offset = len(lang_fleet)
-    for delta, changed in enumerate(lang_changed):
-        changed_idx = offset + delta
-        hits = [
-            hit
-            for index, candidate in enumerate(lang_fleet)
-            if (
-                hit := _score_pair(
-                    changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
+        pooled = [*lang_fleet, *lang_changed]
+        lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
+        struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
+        for changed_idx, changed in enumerate(lang_changed, len(lang_fleet)):
+            yield changed, [
+                hit
+                for index, candidate in enumerate(lang_fleet)
+                if (
+                    hit := _score_pair(
+                        changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
+                    )
                 )
-            )
-            is not None
-        ]
-        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
-        if hits:
-            matches.append(DiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
-            if changed.identity in edited_set and siblings:
-                notices.append(EditedTwinNotice(changed, siblings))
+                is not None
+            ]
 
 
 def _candidate_cross_repo_pairs(units: Sequence[CodeUnit], lex_vecs: Sequence[SparseVector]) -> Counter[tuple[int, int]]:

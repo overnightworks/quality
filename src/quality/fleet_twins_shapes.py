@@ -10,7 +10,7 @@ import ast
 import hashlib
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
@@ -21,10 +21,8 @@ from quality.fleet_twins_index import (
     CLUSTER_ID_LENGTH,
     DEFAULT_LIMIT,
     TOP_SHARED_TERMS,
-    DiffMatch,
     DiffResult,
     Edge,
-    EditedTwinNotice,
     Hit,
     LanguageFamily,
     Scope,
@@ -32,6 +30,7 @@ from quality.fleet_twins_index import (
     ShapeUnit,
     UnitIdentity,
     bag_with_bigrams,
+    collect_diff,
     connected_components,
     rank_word_bags,
     subtokens,
@@ -508,24 +507,14 @@ def diff_shapes(
     limit: int = DEFAULT_LIMIT,
 ) -> DiffResult[ShapeUnit]:
     """Match `changed_shapes` against the fleet (excluding each shape's own earlier version) and flag edited twins."""
-    if not changed_shapes:
-        return DiffResult((), ())
-    changed_ids = {shape.identity for shape in changed_shapes}
-    edited_set = set(edited_identities) | (changed_ids & {shape.identity for shape in fleet_shapes})
-    remaining = [shape for shape in fleet_shapes if shape.identity not in changed_ids]
-    matches: list[DiffMatch[ShapeUnit]] = []
-    notices: list[EditedTwinNotice[ShapeUnit]] = []
+    return collect_diff(fleet_shapes, changed_shapes, _scored_shapes, edited_identities=edited_identities, limit=limit)
+
+
+def _scored_shapes(
+    fleet_shapes: Sequence[ShapeUnit], changed_shapes: Sequence[ShapeUnit]
+) -> Iterator[tuple[ShapeUnit, list[Hit[ShapeUnit]]]]:
     for changed in changed_shapes:
-        hits = [hit for candidate in remaining if (hit := _score_shape_pair(changed, candidate)) is not None]
-        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
-        if hits:
-            matches.append(DiffMatch(changed, tuple(hits[:limit])))
-            siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
-            if changed.identity in edited_set and siblings:
-                notices.append(EditedTwinNotice(changed, siblings))
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    return DiffResult(tuple(matches), tuple(notices))
+        yield changed, [hit for candidate in fleet_shapes if (hit := _score_shape_pair(changed, candidate)) is not None]
 
 
 def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, int]]:
