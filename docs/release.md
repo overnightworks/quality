@@ -338,9 +338,6 @@ One exception is ruled: hal keeps appkit's release wheel with its content hash. 
 not the fleet's, so an unpinned host would install a stranger's package. `fleet-source` ([rules](rules.md)) refuses that
 in every tracked `uv.lock`; the library's declared range, its source's dev-group scope and a host source's inline-table
 shape, which no lock shows, are left to review.
-A distribution built from the same repository and tag as the package it depends on (a member of that repository's uv
-workspace) gets its version match from that repository's release check, which compares the built wheel's `Requires-Dist`
-with the root's version, and not from the range, since uv does not hold a workspace member's range against its root.
 
 Each repository whose tracked `uv.lock` holds a fleet package from a git `tag` source carries one Dependabot `uv` entry whose
 `directory` or `directories` cover every such lock. The entry runs every day of the week (`interval: cron` with a `cronjob` whose
@@ -349,7 +346,7 @@ day fields are `* * *`); one group holds every `overnightworks-*` name and no ot
 `open-pull-requests-limit: 0` and no `allow` list that leaves a fleet name out. It ignores no fleet name by a pattern, and a
 single fleet name only for a package of its own workspace or a client package this section names below. Dependabot then opens one
 pull request per such entry that moves only the fleet pins. Dependabot cannot move: the commit pin of a host installed without a
-lock; two distributions of one repository and tag that pin each other exactly (webauth and webauth-testing); a client package
+lock; a client package
 whose repository tags its app releases in the same `v` stream (`overnightworks-speech-client` and `overnightworks-video-client`,
 which a host therefore ignores by name); and hal's appkit wheel. These pins move through the releasing head's work item, as does
 every pin a release's library range forces to move together with another fleet pin.
