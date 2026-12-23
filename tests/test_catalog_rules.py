@@ -5,7 +5,7 @@ import pytest
 from quality.report import FindingEvent
 from quality.rules import Rule
 from quality.run_script_rule import UNREADABLE_FACT
-from tests.support.check import check_output, check_result, rule_findings, rule_notes
+from tests.support.check import check_output, rule_findings, rule_notes, rule_verdict
 from tests.support.workflow_calls import DEPENDABOT_OF_A_CALLER, GATE_CALL
 
 pytestmark = pytest.mark.integration
@@ -74,7 +74,7 @@ def rows(repo):
 
 
 def catalog_verdict(repo):
-    return next(verdict for verdict in check_result(repo).verdicts if verdict.rule is Rule.CATALOG_CHECK)
+    return rule_verdict(repo, Rule.CATALOG_CHECK)
 
 
 def normalised(out: str) -> list[str]:

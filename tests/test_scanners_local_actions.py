@@ -8,7 +8,7 @@ from quality.rules import Area
 from tests.support.check import area_fact, area_finding_rows
 from tests.support.door import check_door
 from tests.support.layout import root_declaring
-from tests.support.scanners import fake_scanner, fake_zizmor, recording
+from tests.support.scanners import fake_scanner, fake_zizmor, recording, scan
 
 pytestmark = pytest.mark.integration
 
@@ -36,14 +36,14 @@ def test_a_local_action_in_the_dollar_slash_form_passes_both_scanners(build_repo
     """WORKFLOW-4: a step in GitHub's `uses: $/…` form of a local action passes both scanners, the action file clean."""
     workflow = ".github/workflows/w.yml"
     action = ".github/actions/x/action.yml"
-    assert check_door(build_repo({workflow: workflow_using("$/.github/actions/x"), action: clean_action()})) == 0
+    assert scan(build_repo({workflow: workflow_using("$/.github/actions/x"), action: clean_action()}), Area.WORKFLOWS) == 0
 
 
 @pytest.mark.scanner
 def test_an_action_without_a_ref_stays_a_finding(build_repo, installed_scanners, capsys):
     """The ignore holds for the `$/` form alone: a remote action with no ref is still invalid, though zizmor cannot load that workflow."""
     workflow = ".github/workflows/w.yml"
-    check_door(build_repo({workflow: workflow_using("actions/checkout")}))
+    scan(build_repo({workflow: workflow_using("actions/checkout")}), Area.WORKFLOWS)
     assert (f"{workflow}:8", FindingEvent.INVALID) in workflow_rows(capsys)
 
 
@@ -54,7 +54,7 @@ def test_an_action_file_is_judged_by_zizmor(build_repo, installed_scanners, caps
     workflow = ".github/workflows/w.yml"
     path = f".github/actions/x/{name}"
     repo = build_repo({workflow: workflow_using("$/.github/actions/x"), path: action_using("actions/checkout@v4")})
-    assert check_door(repo) == 1
+    assert scan(repo, Area.WORKFLOWS) == 1
     assert (f"{path}:6", FindingEvent.INSECURE) in workflow_rows(capsys)
 
 
@@ -62,7 +62,7 @@ def test_an_action_file_is_judged_by_zizmor(build_repo, installed_scanners, caps
 def test_an_action_file_beside_no_workflow_is_judged(build_repo, installed_scanners, capsys):
     """WORKFLOW-6: a repository whose only file for the scanners is an action file is still judged."""
     action = ".github/actions/x/action.yml"
-    assert check_door(build_repo({action: action_using("actions/checkout@v4")})) == 1
+    assert scan(build_repo({action: action_using("actions/checkout@v4")}), Area.WORKFLOWS) == 1
     assert (f"{action}:6", FindingEvent.INSECURE) in workflow_rows(capsys)
 
 
@@ -72,9 +72,9 @@ def test_a_clean_action_file_changes_no_row(build_repo, installed_scanners, caps
     workflow = ".github/workflows/w.yml"
     action = ".github/actions/x/action.yml"
     steps = {workflow: workflow_using("$/.github/actions/x")}
-    assert check_door(build_repo(steps)) == 0
+    assert scan(build_repo(steps), Area.WORKFLOWS) == 0
     without = area_fact(capsys.readouterr().out, Area.WORKFLOWS)
-    assert check_door(build_repo({**steps, action: clean_action()})) == 0
+    assert scan(build_repo({**steps, action: clean_action()}), Area.WORKFLOWS) == 0
     assert area_fact(capsys.readouterr().out, Area.WORKFLOWS) == without
 
 
@@ -105,5 +105,5 @@ def test_an_action_file_under_a_name_like_an_option_is_judged(build_repo, instal
     action = "--gh-token=x/action.yml"
     declared = root_declaring("--gh-token=x/", "a name zizmor must not read as an option")
     repo = build_repo({action: action_using("actions/checkout@v4"), "quality/config.toml": declared})
-    assert check_door(repo) == 1
+    assert scan(repo, Area.WORKFLOWS) == 1
     assert (f"{action}:6", FindingEvent.INSECURE) in workflow_rows(capsys)

@@ -144,7 +144,7 @@ def test_the_entry_to_copy_is_lines_that_read_as_one_allowance_once_a_reason_is_
 def test_one_value_on_two_lines_is_two_rows_and_one_fix(build_repo, installed_scanners, capsys):
     """ROW-3: one value on two lines of one file is two rows under one `fix:` and one entry."""
     repo = build_repo({"config.txt": f"aws_access_key_id = {FAKE_KEY}\nsecond = {FAKE_KEY}\n"})
-    assert check_door(repo) == 1
+    assert scan(repo, Area.SECRETS) == 1
     block = area_block(capsys.readouterr().out, "secrets")
     findings = rule_findings(repo, Rule.LEAK)
     assert_block_prints(block, findings, rule_notes(repo, Rule.LEAK))
@@ -215,7 +215,7 @@ def test_an_allowed_value_stays_green_at_a_shifted_line_and_across_commits(build
     (repo / "docs/config.txt").write_text(f"# one\n# two\n# three\naws_access_key_id = {FAKE_KEY}\n")
     commit(repo, "key again, three lines further down")
     allow_fake_key(repo, "docs/config.txt")
-    assert scan(repo) == 0
+    assert scan(repo, Area.SECRETS) == 0
     printed = capsys.readouterr().out
     allowed = [note.location for note in rule_notes(repo, Rule.LEAK) if note.event is NoteEvent.ALLOWED]
     assert sorted(allowed) == ["docs/config.txt:1", "docs/config.txt:4"]
@@ -237,7 +237,7 @@ def test_an_allowance_never_spreads_to_another_value_or_file(build_repo, install
     allow_fake_key(repo)
     write(repo)
     commit(repo, "a second leak")
-    assert scan(repo) == 1
+    assert scan(repo, Area.SECRETS) == 1
     assert [finding.location for finding in rule_findings(repo, Rule.LEAK)] == [placed]
     assert FAKE_KEY not in heard(capsys)
 
@@ -247,7 +247,7 @@ def test_a_key_on_an_allowance_line_of_the_config_stays_red(build_repo, installe
     """A real key on the same line as an allowance in quality/config.toml is still found: that file has no exemption."""
     line = f'# {FAKE_KEY} secret_sha256 = "{sha256_of(FAKE_KEY)}"\n'
     repo = build_repo({"quality/config.toml": allow_config() + line})
-    assert scan(repo) == 1
+    assert scan(repo, Area.SECRETS) == 1
     assert [finding.path for finding in rule_findings(repo, Rule.LEAK)] == [config_entries.CONFIG_PATH]
     assert FAKE_KEY not in heard(capsys)
 
@@ -257,7 +257,7 @@ def test_a_repository_without_quality_config_is_scanned_and_its_key_is_red(build
     """SECRET-4: no quality/config.toml means no allowances, and the scan still judges."""
     repo = build_repo({"config.txt": f"aws_access_key_id = {FAKE_KEY}\n"})
     assert not (repo / "quality").exists()
-    assert scan(repo) == 1
+    assert scan(repo, Area.SECRETS) == 1
     assert [finding.location for finding in rule_findings(repo, Rule.LEAK)] == ["config.txt:1"]
     assert FAKE_KEY not in heard(capsys)
 
@@ -296,7 +296,7 @@ def test_the_key_reaches_no_output_and_no_file_and_the_scratch_directory_is_gone
     keyed_repo, installed_scanners, use_mise, tmp_path, scratch_parent, monkeypatch, capsys, failure, words
 ):
     """SECRET-9, SECRET-10: after a normal run, a gitleaks failure, a stall and a parse error nothing holds the key and
-    the scratch directory is gone."""
+    the scratch directory is gone. The whole door runs: no area of a full check may print the key."""
     monkeypatch.setattr(tempfile, "tempdir", str(scratch_parent))
     if failure == "gitleaks-stalls":
         monkeypatch.setattr(deadline, "RUN_DEADLINE_SECONDS", 1)
@@ -388,7 +388,7 @@ STALE_FILE = "no\x1bthere.txt"
 def test_an_allowance_no_finding_used_is_one_unused_note_at_the_config(build_repo, installed_scanners, capsys):
     """SECRET-27: an entry that matches nothing is one unused row at the config, naming its rule and file."""
     repo = build_repo({"quality/config.toml": allow_config(("aws-access-token", "no\\u001bthere.txt", FAKE_KEY, "stale entry"))})
-    code = door_in(repo, CHECK_WORD)
+    code = door_in(repo, CHECK_WORD, Area.SECRETS)
     streams = capsys.readouterr()
     printed = streams.out
     notes = rule_notes(repo, Rule.LEAK)
@@ -407,14 +407,14 @@ def test_the_printed_entry_with_a_reason_allows_exactly_that_finding(build_repo,
     """LENGTH-15: the lines under `fix:`, with a reason added and committed, turn the finding into one allowed
     row."""
     repo = build_repo({name: f"aws_access_key_id = {FAKE_KEY}\n", config_entries.CONFIG_PATH: GATE_ONLY})
-    assert scan(repo) == 1
+    assert scan(repo, Area.SECRETS) == 1
     first = capsys.readouterr()
     (finding,) = rule_findings(repo, Rule.LEAK)
     entry = [line.copy for line in area_block(first.out, "secrets") if isinstance(line, CopyLine)]
     with (repo / config_entries.CONFIG_PATH).open("a", encoding="utf-8") as allowing:
         allowing.write("\n".join(entry) + '\nreason = "scenario reason"\n')
     commit(repo, "allow what the door printed")
-    assert scan(repo) == 0
+    assert scan(repo, Area.SECRETS) == 0
     second = capsys.readouterr()
     assert (rule_findings(repo, Rule.LEAK), allowed_locations(repo)) == ([], [finding.location])
     assert FAKE_KEY not in first.out + first.err + second.out + second.err
@@ -423,7 +423,7 @@ def test_the_printed_entry_with_a_reason_allows_exactly_that_finding(build_repo,
 @pytest.mark.scanner
 def test_the_clean_secrets_row_counts_the_commits_the_scenario_made(build_repo, installed_scanners, capsys):
     """ROW-37: one commit reads as one."""
-    assert scan(build_repo({"docs/notes.txt": "nothing here\n"})) == 0
+    assert scan(build_repo({"docs/notes.txt": "nothing here\n"}), Area.SECRETS) == 0
     assert leading_count(area_fact(capsys.readouterr().out, "secrets")) == 1
 
 
@@ -435,7 +435,7 @@ def test_the_clean_secrets_row_counts_every_commit_and_every_allowed_leak(build_
     (repo / "docs/config.txt").write_text("removed\n")
     commit(repo, "remove the key")
     allow_fake_key(repo, "docs/config.txt")
-    assert scan(repo) == 0
+    assert scan(repo, Area.SECRETS) == 0
     counts = extent_counts(area_fact(capsys.readouterr().out, "secrets"))
     assert (counts[0], counts[-1]) == (3, len(allowed_locations(repo)))
 
@@ -443,13 +443,13 @@ def test_the_clean_secrets_row_counts_every_commit_and_every_allowed_leak(build_
 @pytest.mark.scanner
 def test_nothing_about_secrets_prints_before_the_area_rows(build_repo, installed_scanners, capsys):
     """ROW-42, SECRET-26, SECRET-27: an allowed row with its rule and reason, an unused row and a red key print as rows
-    under the secrets row, none before the first area row."""
+    under the secrets row, none before the first area row of the whole door."""
     entries = (("aws-access-token", "config.txt", FAKE_KEY, "test key"), ("aws-access-token", "nothere.txt", FAKE_KEY, "stale entry"))
     repo = build_repo({
         "config.txt": f"aws_access_key_id = {FAKE_KEY}\n", "other.txt": f"aws_access_key_id = {OTHER_KEY}\n",
         config_entries.CONFIG_PATH: allow_config(*entries),
     })
-    assert scan(repo) == 1
+    assert check_door(repo) == 1
     streams = capsys.readouterr()
     lines = streams.out.splitlines()
     printed = streams.out + streams.err
@@ -596,8 +596,8 @@ def test_a_value_in_a_file_name_stands_no_more_often_under_v(build_repo, served_
 @pytest.mark.parametrize(
     ("words", "files", "fact", "said"),
     [
-        pytest.param((CHECK_WORD,), {"docs/a.md": "nothing\n"}, "0", "no leaks found", id="clean"),
-        pytest.param((CHECK_WORD,), {"config.txt": f"aws_access_key_id = {FAKE_KEY}\n"}, "7", "leaks found: 1", id="a finding"),
+        pytest.param((CHECK_WORD, Area.SECRETS), {"docs/a.md": "nothing\n"}, "0", "no leaks found", id="clean"),
+        pytest.param((CHECK_WORD, Area.SECRETS), {"config.txt": f"aws_access_key_id = {FAKE_KEY}\n"}, "7", "leaks found: 1", id="a finding"),
         pytest.param(STAGED_WORDS, {"docs/a.md": "nothing\n"}, "0", "no leaks found", id="staged clean"),
         pytest.param(STAGED_WORDS, {"config.txt": f"aws_access_key_id = {FAKE_KEY}\n"}, "7", "leaks found: 1", id="staged finding"),
     ],
@@ -706,7 +706,7 @@ def staged_key(build_repo, key: str) -> Path:
 @pytest.mark.scanner
 @pytest.mark.parametrize(
     ("arrange", "words"),
-    [(committed_key, (CHECK_WORD,)), (removed_key, (CHECK_WORD,)), (staged_key, STAGED_WORDS)],
+    [(committed_key, (CHECK_WORD, Area.SECRETS)), (removed_key, (CHECK_WORD, Area.SECRETS)), (staged_key, STAGED_WORDS)],
     ids=["alone on its line", "in a commit that later removed it", "in the staged change"],
 )
 def test_a_hybrid_age_private_key_is_one_secret_finding(build_repo, installed_scanners, capsys, arrange, words):

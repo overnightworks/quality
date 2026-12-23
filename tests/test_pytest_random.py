@@ -8,7 +8,7 @@ from quality import pytest_random
 from quality.report import FindingEvent
 from quality.rules import Rule
 from tests.support.check import check_output as run
-from tests.support.check import check_result, judge_workflow, refusals, rule_findings
+from tests.support.check import judge_workflow, refusals, rule_findings, rule_verdict
 from tests.support.git_repositories import git
 from tests.support.workflow_scripts import WORKFLOW, block_run, steps_of
 
@@ -126,7 +126,7 @@ def test_a_nested_lock_is_named_by_its_path_and_the_extent_counts_the_locks(buil
     """RANDOM-2: each tracked lock is judged; the finding names the nested one and the extent is 2."""
     repo = build_repo({"uv.lock": lock("pytest", "pytest-randomly"), "svc/uv.lock": lock("pytest")})
     (finding,) = rule_findings(repo, RULE)
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
+    verdict = rule_verdict(repo, RULE)
     assert (finding.path, verdict.extent) == ("svc/uv.lock", 2)
 
 
@@ -143,7 +143,7 @@ def test_a_lock_tracked_under_two_names_is_judged_once_under_the_first(build_rep
 def test_a_repository_without_a_lock_a_pyproject_or_a_workflow_is_clean_at_extent_zero(build_repo):
     """RANDOM-2: nothing to read is clean, and the extent is 0."""
     repo = build_repo({"README.md": "x\n"})
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
+    verdict = rule_verdict(repo, RULE)
     assert (verdict.findings, verdict.extent) == ((), 0)
 
 

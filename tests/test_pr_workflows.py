@@ -11,11 +11,11 @@ from quality.rules import Rule
 from tests.support.check import (
     assert_row_prints_finding,
     check_output,
-    check_result,
     refusal_row,
     refusals,
     rows_of,
     rule_findings,
+    rule_verdict,
 )
 
 pytestmark = pytest.mark.integration
@@ -140,7 +140,7 @@ def test_only_the_undeclared_workflows_are_findings_sorted_by_path(build_repo, s
             ".github/workflows/nightly.yml": workflow("schedule"),
         }
     )
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is Rule.PR_WORKFLOWS)
+    verdict = rule_verdict(repo, Rule.PR_WORKFLOWS)
     assert ([finding.path for finding in verdict.findings], verdict.extent) == ([scenario.other, scenario.workflow], 3)
 
 

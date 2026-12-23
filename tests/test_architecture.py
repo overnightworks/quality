@@ -31,12 +31,12 @@ from tests.support.check import (
     area_fact,
     assert_every_line_starts_with_the_door,
     assert_finding_vocabulary,
-    check_result,
     env_row_stands,
     leading_count,
     refusal_row,
     rule_findings,
     rule_notes,
+    rule_verdict,
 )
 from tests.support.check import check_output as run
 
@@ -259,7 +259,7 @@ def test_the_imports_row_counts_the_contracts_the_config_declares_and_the_judgem
     the contracts the config declares, `0 contracts` for a config without one."""
     repo = build_repo({**SHOP, **configs})
     _, output = run(capsys, repo)
-    (verdict,) = [found for found in check_result(repo).verdicts if found.rule is Rule.IMPORT_CONTRACT]
+    verdict = rule_verdict(repo, Rule.IMPORT_CONTRACT)
     declared = len(architecture.contracts_of(configs).contracts)
     assert (verdict.findings, verdict.measured_only) == ((), False)
     assert (verdict.extent, leading_count(area_fact(output, Area.IMPORTS))) == (declared, declared)

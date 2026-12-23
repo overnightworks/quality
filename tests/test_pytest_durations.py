@@ -7,7 +7,7 @@ import pytest
 from quality import pytest_durations
 from quality.report import FindingEvent
 from quality.rules import Rule
-from tests.support.check import check_result, refusals, rule_findings
+from tests.support.check import refusals, rule_findings, rule_verdict
 from tests.support.workflow_scripts import WORKFLOW, block_run
 
 pytestmark = pytest.mark.integration
@@ -53,7 +53,7 @@ def facts(findings) -> list[tuple[FindingEvent, str, int | None, str]]:
 
 
 def verdict_of(repo: Path):
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
+    verdict = rule_verdict(repo, RULE)
     return verdict
 
 

@@ -16,6 +16,7 @@ from tests.support.check import (
     refusals,
     refused,
     rule_findings,
+    rule_verdict,
 )
 from tests.support.door import CHECK_WORD, door_in
 from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
@@ -174,7 +175,7 @@ def test_a_covered_repository_without_a_broken_call_is_clean_and_counts_the_logg
     repo = build_repo(covered(broken.source.replace("loggedIn", "session.started")))
     code, printed = check_code(repo, capsys)
     assert (code, extent_counts(area_fact(printed, Area.CODE))[0]) == (0, UNCOVERED_CODE_RULE_COUNT + 1)
-    (verdict,) = logging_verdicts(repo)
+    verdict = rule_verdict(repo, Rule.LOGGING)
     assert (verdict.notes, verdict.findings, verdict.refusal, verdict.measured_only) == ((), (), None, False)
 
 
