@@ -2,7 +2,8 @@
 
 This module performs no filesystem, subprocess or network I/O: every entry point works on in-memory bytes and immutable
 records. Python functions come from `clones.functions` with docstring stripping and AST structure bigrams; script
-functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) come from `ratchet_scripts.script_functions`.
+functions (`.ts`, `.js`, `.mjs`, `.svelte`, `.vue`) come from `ratchet_scripts.script_functions`. The records, orders
+and steps that function and data-shape twins share live here too.
 """
 
 import ast
