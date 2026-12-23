@@ -18,7 +18,7 @@ from quality.output import Glyph
 from quality.report import Example, Finding, FindingEvent, Note, NoteEvent, printable
 from quality.rules import Area, Rule
 from tests.support.baselines import DEBT_BASELINE_STATES
-from tests.support.door import FIX_WORDS, PinnedJudging, check_door, door_in
+from tests.support.door import FIX_WORDS, PinnedJudging, check_door, door_in, nothing_installed
 from tests.support.git_repositories import make_repo
 from tests.support.merge import ONE_JOB
 from tests.support.workflow_scripts import WORKFLOW
@@ -350,9 +350,9 @@ def note_rows(printed: str, location: str) -> list[NoteRow]:
     return [line.row for line in decode_block(printed.splitlines(), [location]) if isinstance(line, NoteLine) and line.location == location]
 
 
-def rule_notes(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> list[Note]:
-    """The notes `rule` returns over `repo` before the door prints them, over its own area and the areas `named`."""
-    return [note for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule for note in verdict.notes]
+def rule_notes(repo: Path, rule: Rule) -> list[Note]:
+    """The notes `rule` returns over `repo` before the door prints them."""
+    return list(rule_verdict(repo, rule).notes)
 
 
 def recorded_entries(repo: Path) -> int:
@@ -366,15 +366,18 @@ def rows_of(printed: str, finding: Finding) -> list[FindingRow]:
     return [row for row in finding_rows(printed, finding.location) if row.event is finding.event]
 
 
-def rule_verdict(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> check.RuleVerdict:
-    """The verdict `rule` returns over `repo` before the door prints it, over its own area and the areas `named`."""
-    (verdict,) = (verdict for verdict in check_result(repo, named={rule.area, *named}).verdicts if verdict.rule is rule)
+def rule_verdict(repo: Path, rule: Rule) -> check.RuleVerdict:
+    """The verdict `rule` returns over `repo` before the door prints it, over its own area. Only `workflow-security`
+    gets a zizmor: without one it refuses, so it never reads clean."""
+    locate_zizmor = cli.INSTALLED_ZIZMOR if rule is Rule.WORKFLOW_SECURITY else nothing_installed
+    result = check_result(repo, locate_zizmor=locate_zizmor, named=[rule.area])
+    (verdict,) = (verdict for verdict in result.verdicts if verdict.rule is rule)
     return verdict
 
 
-def rule_findings(repo: Path, rule: Rule, named: Iterable[Area] = ()) -> list[Finding]:
-    """The findings `rule` returns over `repo` before the door prints them, over its own area and the areas `named`."""
-    return list(rule_verdict(repo, rule, named).findings)
+def rule_findings(repo: Path, rule: Rule) -> list[Finding]:
+    """The findings `rule` returns over `repo` before the door prints them, over its own area."""
+    return list(rule_verdict(repo, rule).findings)
 
 
 def judge_workflow(rule: Rule) -> Callable[..., list[Finding]]:

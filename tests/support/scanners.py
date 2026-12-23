@@ -92,11 +92,6 @@ def fake_zizmor(directory: Path, on_scan: str, version: str | None = None, on_ve
     return lambda: str(binary)
 
 
-def nothing_installed() -> NoReturn:
-    """A locator for a scanner that quality's installation does not hold."""
-    raise FileNotFoundError
-
-
 def never_located() -> NoReturn:
     """A locator for a run that must locate nothing."""
     pytest.fail("a scanner was located where nothing needed one")
