@@ -1,8 +1,0 @@
-claim_id = "59237715827842899f89108253697df9"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "fc875315b4594c02fa3809a17b51ca15b1f371d1"
-branch = "claude/issue-1457-quality-pins-its-own-fleet-packages-by-t"
-scope = [".github/dependabot.yml", "docs/ARCHITECTURE.md", "pyproject.toml", "uv.lock"]
-opened_commit = "2211323320dd80d3bc815dadf110730431e3b981"
-whole_reason = "The source form, its lock and the Dependabot entry move together, or fleet-source is red."
