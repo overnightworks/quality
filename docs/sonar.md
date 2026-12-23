@@ -266,8 +266,8 @@ Ruled by the operator: every open finding counts, in every repository that runs 
   pull request (or branch),
 - SONAR-78: then reads the open findings with `SONAR_TOKEN` (header only, never printed),
   which count only once they reach the analysis's own count (SONAR-110).
-- SONAR-79: A task that ends `FAILED` or
-  `CANCELED`, that is still pending after a bounded number of polls, or that belongs to another analysis is exit `2`.
+- SONAR-79: A task that ends `FAILED` or `CANCELED` (naming SonarCloud's reason
+  where it gives one), stays pending past a bounded number of polls, or belongs to another analysis is exit `2`.
 - SONAR-80: A scope SonarCloud does not resolve is exit `2` before the findings
   are read: its issue search would answer zero findings. The request that proves the scope resolves asks for
   the `violations` measure and hands its answer on.

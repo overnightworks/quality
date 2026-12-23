@@ -45,7 +45,7 @@ from importlinter.domain.imports import ImportExpression, Module, ModuleExpressi
 
 from quality import contract_results, external_imports, python_imports, ratchet
 from quality import repository as checkout_files
-from quality.report import Note, NoteEvent, RuleResult, Unparsable
+from quality.report import Note, NoteEvent, RuleResult, Unparsable, cut
 
 CONFIG_FILES = (".importlinter", "setup.cfg", "pyproject.toml")
 ADAPTER_CONTRACT_ID = "core-imports-no-adapter"
@@ -88,7 +88,6 @@ IMPORTS_ONLY_ADDED: Mapping[str, tuple[bool, bool]] = MappingProxyType({
 })
 GRIMP_WARNING_PREFIX = "Warning: "
 PANIC_MODULE = "pyo3_runtime"
-MAX_ECHOED_SOURCE = 200
 PACKAGE_INIT = "__init__.py"
 # quality reads every source as UTF-8 (the content check and the contract refinement), so the walk judges only a
 # source that it and grimp read alike. The set holds the spellings both read as UTF-8 or ASCII, so it stays a list of
@@ -808,7 +807,7 @@ def _statements_of(read: ContractsRead, module: str) -> list[python_imports.Stat
     try:
         return python_imports.import_statements(path, content)
     except Unparsable as error:
-        raise UnparsableModule(_cut(str(error))) from error
+        raise UnparsableModule(cut(str(error))) from error
 
 
 def _check(contract: Contract, read: ContractsRead, repository: str) -> RuleResult:
@@ -831,14 +830,9 @@ def _judging(subject: str, place: str) -> Iterator[None]:
     except ContractError:
         raise
     except SourceSyntaxError as error:
-        raise UnparsableModule(_cut(_relative(str(error), place))) from error
+        raise UnparsableModule(cut(_relative(str(error), place))) from error
     except Exception as error:  # every error import-linter or grimp raises is caller-facing: none may escape as a crash
         raise ContractError(f"{subject} cannot be judged: {type(error).__name__}: {_relative(str(error), place)}") from error
-
-
-def _cut(message: str) -> str:
-    """The source text a syntax error echoes is cut to a few hundred characters; the print boundary escapes what is left."""
-    return message if len(message) <= MAX_ECHOED_SOURCE else message[:MAX_ECHOED_SOURCE] + "…"
 
 
 def _relative(message: str, place: str) -> str:

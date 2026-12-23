@@ -1,4 +1,5 @@
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -446,8 +447,8 @@ def test_the_default_branch_prints_its_open_findings(capsys, findings_checkout, 
     assert result == (code, f"  · analysis      default branch main · overnightworks_quality\n{listing}{closing}", "")
 
 
-def abandoned_task() -> FakeSonar:
-    return sonar_answering(task={"status": "FAILED"})
+def abandoned_task(**fields: object) -> FakeSonar:
+    return sonar_answering(task={"status": "FAILED", **fields})
 
 
 def unreadable_legacy_count() -> FakeSonar:
@@ -465,6 +466,23 @@ def a_warning_gate() -> FakeSonar:
     [
         pytest.param(abandoned_task, "SonarCloud analysis task ended FAILED", id="an abandoned task"),
         pytest.param(
+            partial(abandoned_task, errorMessage="Date of analysis cannot be older than the last one"),
+            "SonarCloud analysis task ended FAILED: Date of analysis cannot be older than the last one",
+            id="an abandoned task with SonarCloud's reason",
+        ),
+        pytest.param(
+            partial(abandoned_task, status="CANCELED", errorMessage="superseded"),
+            "SonarCloud analysis task ended CANCELED: superseded",
+            id="a cancelled task with SonarCloud's reason",
+        ),
+        pytest.param(
+            partial(abandoned_task, errorMessage="first\nsecond\r\n\x1b[31mthird\u2028end"),
+            "SonarCloud analysis task ended FAILED: first\\x0asecond\\x0d\\x0a\\x1b[31mthird\\u2028end",
+            id="a reason over several lines prints escaped on one",
+        ),
+        pytest.param(partial(abandoned_task, errorMessage=""), "SonarCloud analysis task ended FAILED", id="an empty reason"),
+        pytest.param(partial(abandoned_task, errorMessage=17), "SonarCloud analysis task ended FAILED", id="a reason that is not a string"),
+        pytest.param(
             unreadable_legacy_count, "SonarCloud answered https://sonarcloud.io/api/issues/search with an unreadable body",
             id="an unreadable legacy count",
         ),
@@ -475,6 +493,17 @@ def test_a_findings_refusal_is_the_pair_with_the_rerun_step(capsys, findings_che
     """SONAR-7, SONAR-29, SONAR-79, SONAR-101, SONAR-105."""
     findings_checkout()
     assert drive(capsys, ["findings"], PULL_REQUEST_ENVIRONMENT, answering()) == (2, "", rerun_pair(fact))
+
+
+def test_a_long_reason_of_an_abandoned_task_is_cut(capsys, findings_checkout):
+    """SONAR-79."""
+    findings_checkout()
+    code, out, err = drive(capsys, ["findings"], PULL_REQUEST_ENVIRONMENT, abandoned_task(errorMessage="x" * 1000))
+    first, *_ = err.splitlines()
+    assert (code, out) == (2, "")
+    assert first.startswith("error: SonarCloud analysis task ended FAILED: xxx")
+    assert first.endswith("x…")
+    assert len(first) < 400
 
 
 def test_a_finding_message_prints_as_one_escaped_row(capsys, findings_checkout):

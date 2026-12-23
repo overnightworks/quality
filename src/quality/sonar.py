@@ -24,6 +24,7 @@ from quality.report import (
     Instruction,
     Reason,
     config_refusal,
+    cut,
 )
 from quality.web import REQUEST_TIMEOUT_SECONDS, Sleep, fetch, timed_out
 from quality.workflow_document import PullRequestEvent
@@ -435,8 +436,14 @@ def wait_for_own_task(analysis: Analysis, transport: Transport, sleep: Sleep) ->
             require_task_binds(task, analysis)
             return task.get("analysisId")
         if status in ABANDONED_TASK_STATUSES:
-            raise CannotJudge(f"SonarCloud analysis task ended {status}")
+            raise CannotJudge(abandoned_task_fact(status, task.get("errorMessage")))
     raise CannotJudge(f"SonarCloud analysis task still {status} after {TASK_POLL_ATTEMPTS} checks")
+
+
+def abandoned_task_fact(status: str, message: object) -> str:
+    """SonarCloud's own reason follows where the task holds one; it hands it to the token's holder only."""
+    ended = f"SonarCloud analysis task ended {status}"
+    return f"{ended}: {cut(message)}" if isinstance(message, str) and message else ended
 
 
 def require_task_binds(task: dict, analysis: Analysis) -> None:

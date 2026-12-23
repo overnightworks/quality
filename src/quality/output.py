@@ -15,6 +15,7 @@ from itertools import accumulate, takewhile
 from typing import BinaryIO, TextIO
 
 from quality.report import (
+    ELLIPSIS,
     Command,
     Example,
     Finding,
@@ -154,7 +155,6 @@ BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
 GLYPH_STYLE = {Glyph.CLEAN: GREEN, Glyph.NEEDS_YOU: YELLOW, Glyph.COULD_NOT_CHECK: RED, Glyph.NOTE: DIM, Glyph.WILL_CHANGE: CYAN}
 VERDICT_STYLE = {Glyph.CLEAN: BOLD, Glyph.NEEDS_YOU: f"{BOLD};{YELLOW}", Glyph.WILL_CHANGE: f"{BOLD};{CYAN}"}
 SECONDS_PER_MINUTE = 60
-ELLIPSIS = "…"
 LIVE_MARK = "⠋"
 # A carriage return, then ECMA-48 "erase in line" from the cursor to the row's end.
 CLEAR_LINE = "\r\x1b[K"
