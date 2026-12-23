@@ -317,6 +317,8 @@ class ScannerRun:
     withheld: str = ""
 
 
+MAX_ECHOED_CHARACTERS = 200
+ELLIPSIS = "…"
 ESCAPED_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 
@@ -336,6 +338,11 @@ def printable(text: str) -> str:
     line can start with, be split by, or be reordered by what a repository holds."""
     escaped = text.encode("utf-8", "backslashreplace").decode("utf-8")
     return "".join(_escaped(character) for character in escaped)
+
+
+def cut(text: str) -> str:
+    """Outside text a refusal echoes, cut to a few hundred characters; the print boundary escapes what is left."""
+    return text if len(text) <= MAX_ECHOED_CHARACTERS else text[:MAX_ECHOED_CHARACTERS] + ELLIPSIS
 
 
 def shell_word(text: str) -> str | None:
