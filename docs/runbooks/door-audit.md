@@ -27,7 +27,10 @@ Run in a quality checkout, in this order:
    ```sh
    git fetch origin
    printf 'audited through %s\n' "$(git rev-parse origin/main)" |
-     aco item new --kind container --audit door-merges --title "Door audit $(date -I)" --not-a-twin
+     aco item new --kind container --audit door-merges --title "Door audit $(date -I)" --not-a-twin \
+       --now "The door audit run is reading the door merges." \
+       --next "Judge each door merge and write what the run found into this item." \
+       --done-when "Every door merge since the last run is judged, and each finding is reported to quality's head."
    ```
 
 3. Read the log comment of every door merge since then. The search also finds comments that only quote the command;
