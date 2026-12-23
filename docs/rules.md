@@ -1742,6 +1742,8 @@ folder `quality secrets` does not know.
 - WORKFLOW-6: `workflow-security` also judges every tracked `action.yml` and `action.yaml`, wherever it lies;
 - WORKFLOW-7: actionlint is never handed one,
 - WORKFLOW-8: and the clean row counts the workflows alone.
+- WORKFLOW-9: Each of quality's actionlint exceptions, the two labels and the two ignores of the `$/` form, stands only while the
+  pinned actionlint reports what it silences.
 
 A lint finding is `! <path:line>  invalid  actionlint`, the message under it behind `| `, then
 `fix: correct the workflow as the message says`. A security finding is
