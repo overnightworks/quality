@@ -760,7 +760,7 @@ def _find_like_hits(ctx: _RunContext, index: FleetIndex, like: str) -> list[tupl
     for target in shape_targets:
         label = target.symbol if multi else None
         hits.extend((label, hit) for hit in fleet_twins_shapes.find_like_shape(index.shapes, target))
-    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    hits.sort(key=lambda item: fleet_twins_index.hit_order(item[1]))
     return hits
 
 
@@ -770,7 +770,7 @@ def _find_word_hits(ctx: _RunContext, index: FleetIndex, words: Sequence[str]) -
         hits.extend((None, hit) for hit in fleet_twins_index.find_words(index.units, words))
     if ctx.kind.includes_shapes:
         hits.extend((None, hit) for hit in fleet_twins_shapes.find_shape_words(index.shapes, words))
-    hits.sort(key=lambda item: fleet_twins_format.hit_sort_key(item[1]))
+    hits.sort(key=lambda item: fleet_twins_index.hit_order(item[1]))
     return hits[: fleet_twins_index.DEFAULT_LIMIT]
 
 
@@ -810,8 +810,8 @@ def _run_diff(ctx: _RunContext, base: str | None) -> int:
         shape_result = fleet_twins_shapes.diff_shapes(index.shapes, changed.shapes, edited_identities=changed.edited_shapes)
         matches.extend(shape_result.matches)
         edited_twins.extend(shape_result.edited_twins)
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    edited_twins.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    matches.sort(key=fleet_twins_index.changed_order)
+    edited_twins.sort(key=fleet_twins_index.changed_order)
     summary = _summary(index, ctx.kind, unread_files=index.unread_files + changed.unread)
     payload = DiffPayload(base_ref, len(changed.functions), len(changed.shapes), tuple(matches), tuple(edited_twins))
     if ctx.as_json:
@@ -828,7 +828,7 @@ def _run_scan(ctx: _RunContext) -> int:
         clusters.extend(fleet_twins_index.scan_clusters(index.units))
     if ctx.kind.includes_shapes:
         clusters.extend(fleet_twins_shapes.scan_shape_clusters(index.shapes))
-    clusters.sort(key=fleet_twins_format.cluster_sort_key)
+    clusters.sort(key=fleet_twins_index.cluster_order)
     summary = _summary(index, ctx.kind)
     if ctx.as_json:
         _write_json(fleet_twins_format.scan_json(summary, clusters), ctx.channels)

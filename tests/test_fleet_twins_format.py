@@ -15,6 +15,7 @@ from quality.fleet_twins_index import (
     Scope,
     ShapeKind,
     ShapeUnit,
+    cluster_order,
 )
 
 pytestmark = pytest.mark.integration
@@ -115,7 +116,7 @@ def test_scan_text_and_json_cover_function_clusters_shape_clusters_sorting_and_e
         (FileRollup("org/beta", "overnightworks-beta", "src/account.py", 1),),
         (_sample_shape(),), 1.0, 0.75, ("id", "kind", "role", "username"),
     )
-    ordered = sorted([fn_cluster, shape_cluster], key=fmt.cluster_sort_key)
+    ordered = sorted([fn_cluster, shape_cluster], key=cluster_order)
     assert ordered == [shape_cluster, fn_cluster]
 
     text = "\n".join(fmt.format_scan_text(summary, ordered))

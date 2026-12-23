@@ -31,8 +31,10 @@ from quality.fleet_twins_index import (
     UnitIdentity,
     bag_with_bigrams,
     build_cluster,
+    cluster_order,
     collect_diff,
     connected_components,
+    hit_order,
     rank_word_bags,
     subtokens,
 )
@@ -471,7 +473,7 @@ def find_like_shape(shapes: Sequence[ShapeUnit], target: ShapeUnit, *, limit: in
         for candidate in shapes
         if candidate.identity != target.identity and (hit := _score_shape_pair(target, candidate)) is not None
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
+    hits.sort(key=hit_order)
     return hits[:limit]
 
 
@@ -536,7 +538,7 @@ def scan_shape_clusters(shapes: Sequence[ShapeUnit]) -> list[Cluster[ShapeUnit]]
     clusters: list[Cluster[ShapeUnit]] = []
     for scope in Scope:
         clusters.extend(_cluster_shape_pool(pools.get(scope, ()), scope))
-    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id))
+    clusters.sort(key=cluster_order)
     return clusters
 
 

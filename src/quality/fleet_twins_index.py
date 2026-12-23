@@ -480,6 +480,21 @@ def _matching_candidate_ids(lex_vecs: Sequence[SparseVector], wanted_terms: set[
     return {index for index, vector in enumerate(lex_vecs) if not wanted_terms.isdisjoint(vector)}
 
 
+def hit_order[U: (CodeUnit, ShapeUnit)](hit: Hit[U]) -> tuple[float, str, str, int, str]:
+    """Best score first, then the unit's place."""
+    return (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol)
+
+
+def changed_order[U: (CodeUnit, ShapeUnit)](item: DiffMatch[U] | EditedTwinNotice[U]) -> tuple[str, int, str]:
+    """The place of the changed unit."""
+    return (item.changed.path, item.changed.start_line, item.changed.symbol)
+
+
+def cluster_order[U: (CodeUnit, ShapeUnit)](cluster: Cluster[U]) -> tuple[int, int, float, str]:
+    """Widest first, then largest, then closest."""
+    return (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id)
+
+
 def rank_word_bags[U: (CodeUnit, ShapeUnit)](
     items: Sequence[U],
     words: Sequence[str],
@@ -571,7 +586,7 @@ def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAU
         if (hit := _score_pair(target, candidate, lex_vecs[target_idx], lex_vecs[index], struct_vecs[target_idx], struct_vecs[index]))
         is not None
     ]
-    hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
+    hits.sort(key=hit_order)
     return hits[:limit]
 
 
@@ -596,13 +611,13 @@ def collect_diff[U: (CodeUnit, ShapeUnit)](
     for changed, hits in scored(remaining, changed_units):
         if not hits:
             continue
-        hits.sort(key=lambda hit: (-hit.score, hit.unit.repo, hit.unit.path, hit.unit.start_line, hit.unit.symbol))
+        hits.sort(key=hit_order)
         matches.append(DiffMatch(changed, tuple(hits[:limit])))
         siblings = tuple(hit for hit in hits if hit.unit.repo.lower() != changed.repo.lower())[:limit]
         if changed.identity in edited_set and siblings:
             notices.append(EditedTwinNotice(changed, siblings))
-    matches.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
-    notices.sort(key=lambda item: (item.changed.path, item.changed.start_line, item.changed.symbol))
+    matches.sort(key=changed_order)
+    notices.sort(key=changed_order)
     return DiffResult(tuple(matches), tuple(notices))
 
 
@@ -749,7 +764,7 @@ def scan_clusters(units: Sequence[CodeUnit]) -> list[Cluster[CodeUnit]]:
     for scope in Scope:
         for lang in LanguageFamily:
             clusters.extend(_cluster_pool(pools.get((scope, lang), ()), scope, lang))
-    clusters.sort(key=lambda cluster: (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id))
+    clusters.sort(key=cluster_order)
     return clusters
 
 

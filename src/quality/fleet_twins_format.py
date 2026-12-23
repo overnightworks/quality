@@ -78,17 +78,6 @@ class DiffPayload:
     edited_twins: tuple[AnyEditedNotice, ...]
 
 
-def hit_sort_key(hit: AnyHit) -> tuple[float, str, str, int, str]:
-    """Deterministic descending-score sort key shared across function and shape hits."""
-    item = hit.unit
-    return (-hit.score, item.repo, item.path, item.start_line, item.symbol)
-
-
-def cluster_sort_key(cluster: AnyCluster) -> tuple[int, int, float, str]:
-    """Deterministic sort key shared across function and shape clusters."""
-    return (-len(cluster.repos), -len(cluster.units), -cluster.closest, cluster.id)
-
-
 def header_lines(summary: FleetSummary) -> list[str]:
     """Build the `checked:`, `not searched:`, `unread:` and optional `behind:` header lines."""
     not_searched = ", ".join(f"{item.repo} ({item.reason})" for item in summary.not_searched) or "none"
