@@ -58,11 +58,17 @@ def _refuse_unless_http_or_https(url: str) -> None:
 
 @contextmanager
 def _opened(url: str, headers: Mapping[str, str], timeout: float) -> Iterator[http.client.HTTPResponse]:
-    """The open response at `url`, a redirect refused: its status comes as an `HTTPError`; a scheme but http and https is refused."""
+    """The open response at `url`, a redirect refused: its status comes as an `HTTPError`; a scheme but http and https is refused.
+    A raised status carries no body: its response is closed, only its code, reason and headers can be read."""
     _refuse_unless_http_or_https(url)
     opener = urllib.request.build_opener(RedirectRefusingHandler())
     opener.addheaders = [*headers.items(), *opener.addheaders]  # the first header of a name is sent, so the caller's outranks the default
-    with opener.open(url, timeout=timeout) as response:
+    try:
+        answered = opener.open(url, timeout=timeout)
+    except urllib.error.HTTPError as error:
+        error.close()  # otherwise the garbage collector finalises the response, in whatever code happens to be running
+        raise
+    with answered as response:
         yield response
 
 

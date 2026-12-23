@@ -116,6 +116,25 @@ def test_an_error_answer_is_raised_as_its_status(stub_server):
     assert raised.value.code == HTTPStatus.NOT_FOUND
 
 
+def status_from_fetch(url):
+    with pytest.raises(CannotJudge) as raised:
+        web.fetch(url, {}, lambda error: CannotJudge("refused"))
+    return raised.value.__cause__
+
+
+def status_from_fetch_within(url):
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        web.fetch_within(url, {}, within(30))
+    return raised.value
+
+
+@pytest.mark.parametrize("request_status", [status_from_fetch, status_from_fetch_within], ids=["fetch", "fetch_within"])
+def test_a_status_answer_is_closed_when_it_is_raised(stub_server, request_status):
+    """A raised status holds no open response for the garbage collector to finalise."""
+    origin, _ = stub_server(lambda handler: (handler.send_response(HTTPStatus.NOT_FOUND), handler.end_headers()))
+    assert request_status(origin).fp.closed
+
+
 def drips_forever(handler, release, client_gone) -> None:
     handler.send_response(200)
     handler.send_header("Content-Length", "100000")
