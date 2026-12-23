@@ -437,12 +437,27 @@ def test_the_gates_own_clone_reads_the_literal_text_cell_from_its_pyproject_on_m
     assert cell(output, GATE_REPOSITORY, "literal-text") == words, output
 
 
+@pytest.mark.parametrize(
+    ("files", "words"),
+    [
+        ({"pyproject.toml": '[project]\ndependencies = ["overnightworks-logline>=1"]\n'}, "enforced"),
+        ({"pyproject.toml": '[project]\ndependencies = ["structlog"]\n'}, "no logline declaration"),
+        ({}, "no logline declaration"),
+    ],
+    ids=["a logline declaration", "no declaration", "no pyproject.toml"],
+)
+def test_the_gates_own_clone_reads_the_logging_cell_from_its_pyproject_on_main(fleet_report, gate_clone, files, words):
+    """FLEET-175: the clone's tracked `pyproject.toml` decides the cell on main."""
+    result, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
+    assert (result, cell(output, GATE_REPOSITORY, Rule.LOGGING.value)) == (0, words), output
+
+
 def test_a_malformed_pyproject_makes_the_gates_own_clone_cell_unreadable_and_the_run_red(fleet_report, gate_clone):
     """FLEET-24, FLEET-26, FLEET-100: the cell owns the failure, as for the baseline."""
     broken = {**caller("./.github/workflows/gate.yml"), "pyproject.toml": "[project\n"}
     result, output = fleet_report(gate_clone(broken), tags=first_releases())
     assert result == 2, output
-    assert cell(output, GATE_REPOSITORY, "catalog-check") == "cannot read pyproject.toml"
+    assert [cell(output, GATE_REPOSITORY, rule.value) for rule in (Rule.CATALOG_CHECK, Rule.LOGGING)] == ["cannot read pyproject.toml"] * 2
 
 
 @pytest.mark.parametrize(

@@ -338,6 +338,62 @@ def test_online_scan_refuses_stale_and_missing_while_find_warns_and_continues(tm
     assert "overnightworks/alpha" in text
 
 
+def paged_gh(with_next_page: str):
+    """A `gh` that says which organization has a next page only to a query that asks for `pageInfo`."""
+
+    def run(arguments: list[str], _stdin: str | None) -> str:
+        given = dict(argument.split("=", 1) for argument in arguments if "=" in argument)
+        data = {}
+        for name, organization in given.items():
+            if name.startswith("org"):
+                repositories: dict[str, object] = {"nodes": []}
+                if "pageInfo { hasNextPage }" in given["query"]:
+                    repositories["pageInfo"] = {"hasNextPage": organization == with_next_page}
+                data[name] = {"repositories": repositories}
+        return json.dumps({"data": data})
+
+    return run
+
+
+@pytest.mark.parametrize("subcommand", ["find", "diff", "scan"])
+@pytest.mark.parametrize(
+    "with_next_page",
+    [pytest.param("overnightworks", id="first organization"), pytest.param("second-org", id="second organization")],
+)
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_an_organization_with_a_next_page_refuses(tmp_path, subcommand, with_next_page, as_json):
+    spec = fleet.Fleet(("overnightworks", "second-org"), (), ())
+    ports = fake_ports(tmp_path, {}, {}, commits={(tmp_path, "origin/main"): "1" * 40}, fleet_spec=spec)
+    channels, out, err = channels_pair()
+    code = fleet_twins.run_twins(
+        subcommand,
+        words=["certificate"] if subcommand == "find" else (),
+        as_json=as_json,
+        gh_runner=paged_gh(with_next_page),
+        environment={},
+        channels=channels,
+        ports=ports,
+    )
+    fact = f"{with_next_page} has more than 100 public repositories · quality twins reads one page"
+    step = f"quality twins {subcommand} --offline"
+    assert code == 2
+    if as_json:
+        assert (json.loads(out.getvalue()), err.getvalue()) == ({"ok": False, "reason": fact, "next": [step]}, "")
+    else:
+        assert (out.getvalue(), err.getvalue()) == ("", f"error: {fact}\nnext: {step}\n")
+
+
+@pytest.mark.parametrize(
+    "record",
+    [pytest.param(r"100644 blob\ta.py", id="too few fields"), pytest.param("100644 blob " + "a" * 40, id="no path")],
+)
+def test_a_malformed_ls_tree_record_refuses_the_listing(tmp_path, fake_git, record):
+    fake_git(rf"""case " $* " in *" ls-tree "*) printf '{record}\0'; exit 0;; esac""")
+    with pytest.raises(CannotJudge) as refused:
+        fleet_twins.ls_tree_blobs(tmp_path / "beta", "1" * 40)
+    assert refused.value.reason.fact == "cannot list tracked files of beta at 1111111"
+
+
 def _offline_fixture(tmp_path: Path) -> tuple[Path, Path, dict[str, LocalClone], dict[Path, dict[str, bytes]], dict[tuple[Path, str], str]]:
     repo_a, repo_b, repo_c = tmp_path / "alpha", tmp_path / "beta", tmp_path / "other"
     for folder in (repo_a, repo_b, repo_c):

@@ -1,5 +1,5 @@
 """The `logging` rule: a repository whose root `pyproject.toml` declares `overnightworks-logline` has each tracked Python file
-that is no test file judged by logline's own checker, and each rule it reports stands as one `open` note. The rule only reports."""
+that is no test file judged by logline's own checker, and each rule it reports is one finding."""
 
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -9,9 +9,11 @@ from packaging.utils import canonicalize_name
 
 from quality import catalog_rules
 from quality.ratchet import Language
-from quality.report import Note, NoteEvent, RuleResult, Unparsable
+from quality.report import Finding, FindingEvent, RuleResult, Unparsable
+from quality.rules import Rule
 
 LOGLINE_DISTRIBUTION = "overnightworks-logline"
+FIX = 'rewrite the line as logline\'s docs/logging-standard.md says under "The check\'s rules"'
 
 
 def declares_logline(root: Path, tracked: list[str]) -> bool:
@@ -23,14 +25,16 @@ def declares_logline(root: Path, tracked: list[str]) -> bool:
 
 
 def check_logging(texts: Mapping[str, str]) -> RuleResult:
-    """The notes of every file in `texts`, the text as Python reads it, that is no test file, by path and in source order; the extent is the files judged."""
+    """The findings of every file in `texts`, the text as Python reads it, that is no test file, by path and in source order; the extent is the files judged."""
     judged = sorted(name for name in texts if not Language.PYTHON.is_test_file(PurePosixPath(name)))
-    return RuleResult([], len(judged), False, tuple(note for name in judged for note in _notes(name, texts[name])))
+    return RuleResult([found for name in judged for found in _findings(name, texts[name])], len(judged), False)
 
 
-def _notes(name: str, text: str) -> list[Note]:
+def _findings(name: str, text: str) -> list[Finding]:
     try:
         findings = logline_check.check(text, PurePosixPath(name))
     except (SyntaxError, RecursionError) as error:
         raise Unparsable(f"logline cannot read {name} ({type(error).__name__})") from error
-    return [Note(name, NoteEvent.OPEN, finding.rule.value, finding.line) for finding in findings]
+    return [
+        Finding(Rule.LOGGING, name, finding.line, finding.rule.value, FIX, event=FindingEvent.LOG_RULE) for finding in findings
+    ]

@@ -17,6 +17,7 @@ class Switch(Enum):
     JUDGED_PROJECT = "a judged project"
     REPORT_ONLY = "report only"
     CATALOG_DECLARATION = "a catalogs declaration"
+    LOGLINE_DECLARATION = "a logline declaration"
 
 
 @dataclass(frozen=True)
@@ -135,7 +136,7 @@ class Rule(StrEnum):
     NAMING = "naming", Area.FILES, RELEASE_0_23, Switch.ALWAYS
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
-    LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY
+    LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(None, Switch.LOGLINE_DECLARATION)
     PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
     DEAD_CODE = "dead-code", Area.CODE, RELEASE_0_37, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS

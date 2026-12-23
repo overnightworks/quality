@@ -3235,7 +3235,8 @@ Not covered, named: a flag in a script file, a Makefile, a mise task, `package.j
 
 The `logging` rule, in the `code` area, judges a repository against the machine rules of the fleet standard "Logging" with
 logline's own checker, `logline.check.check` of the logline release quality pins. quality holds no copy of the standard's
-values and runs no logging analysis of its own; a rule's wording and its gaps are logline's README's.
+values and runs no logging analysis of its own; logline's docs/logging-standard.md, "What a machine checks", owns a
+rule's wording and its gaps.
 
 - LOGGING-1: **Who is judged.** A repository whose tracked root `pyproject.toml` declares `overnightworks-logline` in
   `[project] dependencies`, a group of `[project.optional-dependencies]` or a group of `[dependency-groups]`, the name
@@ -3247,16 +3248,16 @@ values and runs no logging analysis of its own; a rule's wording and its gaps ar
 - LOGGING-2: **Files.** Every tracked regular `.py` file that `Language.is_test_file` does not call a test file, the
   definition `size` uses; the texts are the ones the `code` area's lint read, so no file is read twice and a text that is not
   valid Python is the lint's refusal.
-- LOGGING-3: **Notes.** Each finding is one `open` [note](output.md#notes) at `<path>:<line>` whose fact is the logline rule
-  value (`event_name_shape`), in path and source order; no finding row stands and the exit stays `0`. The row's extent is
-  the files judged.
+- LOGGING-3: **Findings.** Each logline finding is one `log rule` [finding](output.md) at `<path>:<line>` whose fact is
+  the logline rule value (`event_name_shape`), in path and source order; the run is red. The row's extent is the files
+  judged.
 - LOGGING-4: **Exit 2.** A text logline cannot parse (`SyntaxError`) or exhausts the interpreter on (`RecursionError`),
   named with the file. Any other exception of the check is not caught. The check runs in quality's process without a time
   limit.
 - LOGGING-5 (retired).
-- LOGGING-6: **Report only.** The rule is `report-only`: it changes no verdict. It first ships in v0.23.0, so a gate
-  pinned below that release shows `not in <tag>` in the fleet matrix's column, and from v0.23.0 on the cell reads `report-only` (FLEET-18).
-  The matrix has no coverage signal for it: every repository whose pin has the rule reads `report-only`, covered or not.
+- LOGGING-6: **Switch.** The logline declaration switches the rule on. From v0.23.0 until the release `SwitchChange` names
+  in `src/quality/rules.py` a gate only reports it (FLEET-18).
+- LOGGING-7: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off.
 
 Not judged: the standard's "a released logline tag" (`fleet-source` tells a tag from a branch, not a released tag from another, SOURCE-9).
 

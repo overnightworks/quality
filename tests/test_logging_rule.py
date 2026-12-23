@@ -3,17 +3,30 @@ from dataclasses import dataclass
 import pytest
 from logline import check as logline_check
 
-from quality.report import NoteEvent
+from quality.report import FindingEvent
 from quality.rules import Area, Rule
-from tests.support.check import check_output, check_result, installed_ruff, note_rows, refusals, rule_notes
+from tests.support.check import (
+    area_fact,
+    check_output,
+    check_result,
+    extent_counts,
+    finding_rows,
+    installed_ruff,
+    printed_finding_rows,
+    refusals,
+    refused,
+    rule_findings,
+)
 from tests.support.door import CHECK_WORD, door_in
+from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
+from tests.support.marker_allowances import marker_config
 
 pytestmark = pytest.mark.integration
 
 
 @dataclass(frozen=True)
 class BrokenCall:
-    """A source file whose third line breaks the event-name rule, and where the rule's note stands."""
+    """A source file whose third line breaks the event-name rule, and where the rule's finding stands."""
 
     path: str = "src/app/service.py"
     source: str = 'import structlog\nlog = structlog.get_logger()\nlog.info("loggedIn")\n'
@@ -43,6 +56,12 @@ def logging_verdicts(repo):
     return [verdict for verdict in check_result(repo).verdicts if verdict.rule is Rule.LOGGING]
 
 
+def check_code(repo, capsys) -> tuple[int, str]:
+    """The exit code and output of `quality check code` over `repo`."""
+    code = door_in(repo, CHECK_WORD, Area.CODE, locate_ruff=installed_ruff)
+    return code, capsys.readouterr().out
+
+
 def project(dependencies: str) -> str:
     return f'[project]\nname = "app"\ndependencies = [{dependencies}]\n'
 
@@ -57,11 +76,11 @@ def project(dependencies: str) -> str:
         pytest.param('[dependency-groups]\ndev = ["overnightworks-logline"]\n', id="a dependency group"),
     ],
 )
-def test_a_repository_that_declares_logline_gets_one_open_note_for_a_broken_call(build_repo, covered, broken, declaration):
-    """LOGGING-1, LOGGING-3: a covered repository's finding is one open note at its place naming the logline rule value."""
+def test_a_repository_that_declares_logline_gets_one_finding_for_a_broken_call(build_repo, covered, broken, declaration):
+    """LOGGING-1, LOGGING-3: a covered repository's finding stands at its place and names the logline rule value."""
     repo = build_repo(covered(declaration=declaration))
-    (note,) = rule_notes(repo, Rule.LOGGING)
-    assert (note.path, note.line, note.event, note.fact) == (broken.path, broken.line, NoteEvent.OPEN, broken.rule)
+    (finding,) = rule_findings(repo, Rule.LOGGING)
+    assert (finding.path, finding.line, finding.event, finding.fact) == (broken.path, broken.line, FindingEvent.LOG_RULE, broken.rule)
 
 
 @pytest.mark.parametrize(
@@ -73,9 +92,13 @@ def test_a_repository_that_declares_logline_gets_one_open_note_for_a_broken_call
         pytest.param('[project]\nname = "app"\n', id="no dependencies"),
     ],
 )
-def test_a_repository_that_does_not_declare_logline_gets_no_row_and_no_file_is_judged(build_repo, covered, declaration):
+def test_a_repository_that_does_not_declare_logline_gets_no_row_and_no_file_is_judged(build_repo, covered, broken, capsys, declaration):
     """LOGGING-1: a repository that does not declare logline sees no row, and no file of it is judged."""
     repo = build_repo(covered(declaration=declaration))
+    code, printed = check_code(repo, capsys)
+    assert (code, finding_rows(printed, f"{broken.path}:{broken.line}"), extent_counts(area_fact(printed, Area.CODE))[0]) == (
+        0, [], UNCOVERED_CODE_RULE_COUNT,
+    )
     assert logging_verdicts(repo) == []
 
 
@@ -99,29 +122,60 @@ def test_a_repository_without_a_root_declaration_gets_no_row(build_repo, covered
 )
 def test_every_python_file_that_is_no_test_file_is_judged(build_repo, covered, path, judged):
     """LOGGING-2: every tracked regular `.py` file that is no test file is judged."""
-    notes = rule_notes(build_repo(covered(path=path)), Rule.LOGGING)
-    assert [note.path for note in notes] == ([path] if judged else [])
+    findings = rule_findings(build_repo(covered(path=path)), Rule.LOGGING)
+    assert [finding.path for finding in findings] == ([path] if judged else [])
 
 
-def test_the_notes_stand_in_path_and_line_order(build_repo, covered, broken):
-    """LOGGING-3: the notes stand in path and source order."""
+def test_the_findings_stand_in_path_and_line_order_with_their_fix_once_after_the_last(build_repo, covered, broken, capsys):
+    """LOGGING-3: the findings stand in path and source order."""
     twice = broken.source + 'log.info("loggedOut")\n'
     repo = build_repo({**covered(twice, "src/b.py"), "src/a.py": broken.source})
-    assert [(note.path, note.line) for note in rule_notes(repo, Rule.LOGGING)] == [("src/a.py", 3), ("src/b.py", 3), ("src/b.py", 4)]
+    code, printed = check_code(repo, capsys)
+    rows = printed_finding_rows(printed, ["src/a.py:3", "src/b.py:3", "src/b.py:4"])
+    assert code == 1
+    assert [(location, row.fix_follows) for location, row in rows] == [("src/a.py:3", False), ("src/b.py:3", False), ("src/b.py:4", True)]
 
 
-@pytest.mark.parametrize("prefix", ["", "\ufeff"], ids=["plain", "behind a byte order mark"])
-def test_a_note_leaves_the_code_area_clean_and_prints_its_row_at_its_place(build_repo, covered, broken, capsys, prefix):
-    """Python, ruff and the file readers accept a leading byte order mark; the note and the exit stay the same."""
-    repo = build_repo(covered(prefix + broken.source))
-    code = door_in(repo, CHECK_WORD, Area.CODE, locate_ruff=installed_ruff)
-    (row,) = note_rows(capsys.readouterr().out, f"{broken.path}:{broken.line}")
-    assert (code, row.event, row.fact) == (0, NoteEvent.OPEN, broken.rule)
+@pytest.mark.parametrize(
+    ("prefix", "line_end"),
+    [("", ""), ("\ufeff", ""), ("", "  # noqa")],
+    ids=["plain", "behind a byte order mark", "with a noqa on its line"],
+)
+def test_a_broken_call_is_a_log_rule_row_with_its_fix_and_the_run_is_red(build_repo, covered, broken, capsys, prefix, line_end):
+    """LOGGING-3, LOGGING-7: no comment clears the finding, and a leading byte order mark changes nothing."""
+    repo = build_repo(covered(prefix + broken.source.rstrip("\n") + line_end + "\n"))
+    code, printed = check_code(repo, capsys)
+    (row,) = finding_rows(printed, f"{broken.path}:{broken.line}")
+    assert (code, row.event, row.fact, row.fix_follows) == (1, FindingEvent.LOG_RULE, broken.rule, True)
+    assert "docs/logging-standard.md" in row.fix
 
 
-def test_a_clean_covered_repository_gets_a_row_without_a_note(build_repo, covered):
-    (verdict,) = logging_verdicts(build_repo(covered("x = 1\n")))
-    assert (verdict.notes, verdict.findings, verdict.refusal) == ((), (), None)
+@pytest.mark.parametrize("rule", [logline_check.Rule.EVENT_NAME_SHAPE.value, "S307"], ids=["naming the logline rule", "naming a ruff code"])
+def test_a_marker_allowance_aimed_at_the_finding_never_clears_it(build_repo, covered, broken, rule):
+    """LOGGING-7: nothing in a repository clears a finding."""
+    repo = build_repo({**covered(), "quality/config.toml": marker_config(path=broken.path, rule=rule)})
+    assert [(finding.path, finding.line) for finding in rule_findings(repo, Rule.LOGGING)] == [(broken.path, broken.line)]
+
+
+def test_a_logging_finding_and_a_print_call_stand_side_by_side_each_with_its_fix(build_repo, covered, broken, capsys):
+    """LOGGING-3: the finding stands beside the code area's other findings."""
+    repo = build_repo(covered(broken.source + 'print("x")\n'))
+    code, printed = check_code(repo, capsys)
+    (logged,) = finding_rows(printed, f"{broken.path}:{broken.line}")
+    (printing,) = finding_rows(printed, f"{broken.path}:{broken.line + 1}")
+    assert (code, logged.event, printing.event, logged.fix_follows, printing.fix_follows) == (
+        1, FindingEvent.LOG_RULE, FindingEvent.PRINT_CALL, True, True,
+    )
+    assert logged.fix != printing.fix
+
+
+def test_a_covered_repository_without_a_broken_call_is_clean_and_counts_the_logging_rule(build_repo, covered, broken, capsys):
+    """LOGGING-3: a covered repository without a finding is green, and the rule counts among the code area's rules."""
+    repo = build_repo(covered(broken.source.replace("loggedIn", "session.started")))
+    code, printed = check_code(repo, capsys)
+    assert (code, extent_counts(area_fact(printed, Area.CODE))[0]) == (0, UNCOVERED_CODE_RULE_COUNT + 1)
+    (verdict,) = logging_verdicts(repo)
+    assert (verdict.notes, verdict.findings, verdict.refusal, verdict.measured_only) == ((), (), None, False)
 
 
 def test_a_text_the_check_cannot_parse_refuses_the_rule_naming_the_file(build_repo, covered, broken, capsys):
@@ -129,13 +183,27 @@ def test_a_text_the_check_cannot_parse_refuses_the_rule_naming_the_file(build_re
     nested = f"x = {'(' * 250}1{')' * 250}\n"
     repo = build_repo(covered(nested))
     assert broken.path in refusals(repo)[Rule.LOGGING]
-    assert check_output(capsys, repo)[0] == 2
+    code, printed = check_output(capsys, repo)
+    assert (code, refused(printed, Area.CODE)) == (2, True)
 
 
 def test_a_root_pyproject_that_cannot_be_read_refuses_the_rule_naming_the_file(build_repo, broken, capsys):
     """LOGGING-1: the declaration is checked before logline judges any file, in every repository, so a broken root `pyproject.toml` refuses the code area."""
     repo = build_repo({"pyproject.toml": "[project\n", broken.path: broken.source})
-    assert "pyproject.toml" in refusals(repo)[Rule.LOGGING]
+    named = {rule for rule, reason in refusals(repo).items() if "pyproject.toml" in reason}
+    assert {Rule.LITERAL_TEXT, Rule.LOCATOR_TEXT, Rule.CATALOG_CHECK, Rule.RENDER_PASS, Rule.LOGGING} <= named
+    assert check_output(capsys, repo)[0] == 2
+
+
+def test_a_catalogs_table_that_design_refuses_leaves_the_logging_finding_standing(build_repo, covered, broken, capsys):
+    """LOGGING-1: the logline declaration is read on its own, whatever the catalogs table beside it holds."""
+    declaration = (
+        project('"overnightworks-logline>=1", "overnightworks-design[catalogs]>=1"')
+        + '[tool.design-catalogs]\ncatalogs = "/abs"\n'
+    )
+    repo = build_repo(covered(declaration=declaration))
+    assert Rule.LOCATOR_TEXT in refusals(repo)
+    assert [(finding.path, finding.line) for finding in rule_findings(repo, Rule.LOGGING)] == [(broken.path, broken.line)]
     assert check_output(capsys, repo)[0] == 2
 
 
@@ -159,17 +227,17 @@ def test_any_other_exception_of_the_check_is_not_caught(build_repo, covered, mon
         check_result(repo)
 
 
-def test_a_file_that_assigns_sys_unraisablehook_gets_an_open_note_for_its_own_setup(build_repo, covered):
+def test_a_file_that_assigns_sys_unraisablehook_gets_a_finding_for_its_own_setup(build_repo, covered):
     """The host's own `sys.unraisablehook` is one of the setup assignments logline's check reports."""
     path = "src/app/setup.py"
     repo = build_repo(covered("import sys\n\nsys.unraisablehook = print\n", path))
-    notes = [note for note in rule_notes(repo, Rule.LOGGING) if note.path == path]
-    assert [(note.line, note.event, note.fact) for note in notes] == [(3, NoteEvent.OPEN, logline_check.Rule.OWN_SETUP.value)]
+    findings = [finding for finding in rule_findings(repo, Rule.LOGGING) if finding.path == path]
+    assert [(finding.line, finding.fact) for finding in findings] == [(3, logline_check.Rule.OWN_SETUP.value)]
 
 
-def test_an_event_held_in_a_same_module_final_string_constant_gets_no_event_not_literal_note(build_repo, covered):
+def test_an_event_held_in_a_same_module_final_string_constant_gets_no_event_not_literal_finding(build_repo, covered):
     path = "src/app/service.py"
     source = 'from typing import Final\n\nimport structlog\n\nlog = structlog.get_logger()\nLOGGED_IN: Final = "logged_in"\nlog.info(LOGGED_IN)\n'
     repo = build_repo(covered(source, path))
-    facts = [note.fact for note in rule_notes(repo, Rule.LOGGING) if note.path == path]
+    facts = [finding.fact for finding in rule_findings(repo, Rule.LOGGING) if finding.path == path]
     assert logline_check.Rule.EVENT_NOT_LITERAL.value not in facts
