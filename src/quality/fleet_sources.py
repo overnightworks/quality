@@ -1,6 +1,6 @@
 """The `fleet-source` rule: a fleet package a tracked uv.lock resolves must come from where the fleet publishes it,
-never from an index, where the bare name may belong to a stranger, and by a git tag or a commit, so that Dependabot's `uv`
-entry can move the tags."""
+never from an index, where the bare name may belong to a stranger, and by a git tag, so that Dependabot's `uv` entry can move
+it."""
 
 import re
 from collections.abc import Callable, Sequence
@@ -50,15 +50,18 @@ class TagLock(NamedTuple):
 
 
 def sources_form(package_name: str) -> Example:
-    """The host's declaration of a fleet package: its source by git tag, in `[tool.uv.sources]`."""
+    """The declaration of a fleet package: the dependency by name, or by git address without a ref for a tool installed
+    without its lock, and its source by git tag in `[tool.uv.sources]`."""
     return Example(
-        f"declare {package_name} by name in the host's pyproject.toml and pin it by git tag as {STANDARD} says, then run uv lock",
+        f"declare {package_name} by name in the host's pyproject.toml, or for a tool installed without its lock as "
+        f"{package_name} @ git+https://github.com/overnightworks/<repository> with no ref, and pin it by git tag as {STANDARD} says, "
+        "then run uv lock",
         ("[tool.uv.sources]", f'{package_name} = {{ git = "https://github.com/overnightworks/<repository>", tag = "vX.Y.Z" }}'),
     )
 
 
 def check_fleet_sources(root: Path, tracked: Sequence[str]) -> RuleResult:
-    """The fleet packages each tracked uv.lock resolves from an index or from no tag or commit, and the `uv` entries of
+    """The fleet packages each tracked uv.lock resolves from an index or from no tag, and the `uv` entries of
     `.github/dependabot.yml` that let a tag move; the extent is the locks read. A lock tracked under several names is
     judged once, under the first."""
     locks = locks_by_file(root, tracked)
@@ -98,13 +101,13 @@ def locked_versions(lock: dict) -> dict[str, str]:
 
 
 def _unpinned(query: dict[str, list[str]]) -> str | None:
-    """How a git source's query is locked when at neither a tag nor a commit, in words: by a revision, at a branch or at no ref."""
-    if "tag" in query or any(checkout.COMMIT_SHA.fullmatch(revision) for revision in query.get("rev", [])):
+    """How a git source's query is locked when at no tag, in words: by a revision, at a branch or at no ref."""
+    if "tag" in query:
         return None
     if "rev" in query:
         return f"by rev {query['rev'][0]}, which uv keeps as a revision; the sources table's tag key pins a tag"
     ref = f"branch {query['branch'][0]}" if "branch" in query else "no ref"
-    return f"at {ref}, not at a tag or a commit"
+    return f"at {ref}, not at a tag"
 
 
 def _source(name: str, package_name: str, package: dict) -> dict:
@@ -118,7 +121,7 @@ def _source(name: str, package_name: str, package: dict) -> dict:
 
 
 def _unpinned_finding(name: str, package_name: str, version: str, query: dict[str, list[str]]) -> Finding | None:
-    """The finding for a git package locked at neither a tag nor a commit, none for one that is."""
+    """The finding for a git package locked at no tag, none for one at a tag."""
     locked = _unpinned(query)
     if locked is None:
         return None

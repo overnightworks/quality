@@ -3017,7 +3017,7 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 - SOURCE-1: A `[[package]]` canonically named `overnightworks-*` whose `source` is `registry` is a `from index` finding at
   the lock's tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form
   ([the standard](release.md#depending-on-a-fleet-package)).
-- SOURCE-2: A `git` source at a tag or a commit (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
+- SOURCE-2: A `git` source at a tag (SOURCE-9), or a `url`, `editable`, `virtual`, `directory` or `path` source,
   is allowed,
 - SOURCE-3: and a package outside the prefix is not read further.
 - SOURCE-4: A lock that is not UTF-8 TOML or whose packages are not a list of tables, a fleet package without a `source` and
@@ -3029,23 +3029,22 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
   every repository, and the lock's content decides whether it judges anything.
 
 The form and the entry below are enforced with no report-only stage, and nothing silences them. The rule does not check the
-host of a `url` source, a library's declared range, a source's dev-group scope or the shape of a host's inline table (a
-sub-table `[tool.uv.sources.<name>]` passes, and a commit pin passes in a host that is installed without a lock): the lock
-pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a host ignores by
-name are named in [the standard](release.md#depending-on-a-fleet-package).
+host of a `url` source, a library's declared range, a source's dev-group scope, the shape of a host's inline table (a
+sub-table `[tool.uv.sources.<name>]` passes) or the git address by which a tool installed without a lock names a fleet
+package: the lock pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a
+host ignores by name are named in [the standard](release.md#depending-on-a-fleet-package).
 
 - SOURCE-8: It judges independently of `advisory`, so neither refuses the other.
-- SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=` or a `?rev=` of a 40-character lowercase hex
-  commit; uv records `?rev=` for an inline `@ref` and for `rev =`.
-- SOURCE-10: Any other `?rev=`, a `?branch=` and no ref are an `unpinned` finding at the lock's tracked path, one per package
-  and lock, its fix the sources form.
+- SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=`.
+- SOURCE-10: A `?rev=`, which uv records for an inline `@ref` and for `rev =`, a `?branch=` and no ref are an `unpinned`
+  finding at the lock's tracked path, one per package and lock, its fix the sources form.
 - SOURCE-11: **The entry.** A lock with a fleet package from a `?tag=` source needs one Dependabot `uv` entry in
   `.github/dependabot.yml` whose `directory` or `directories` cover the lock's directory (`/`, `*` for one folder name,
   `**` for any folders).
 - SOURCE-12: Without the file, or with no entry for a lock, one `missing` finding at the file with no line names the
   directories, its fix the entry or the file.
 - SOURCE-13: An entry that covers such a lock is judged: one `missing` finding at its line, one clause per breach, naming
-  the standard. A lock with commit pins only, and an entry whose locks hold no `?tag=` source, are not judged.
+  the standard. An entry whose locks hold no `?tag=` source is not judged.
 - SOURCE-14: The entry runs every day of the week: `interval: cron` with day fields `* * *` (DEPENDABOT-3).
 - SOURCE-15: One group holds `overnightworks-*` and no other name. It has no `update-types`, `dependency-type` or
   `applies-to` that limits the bump, and no `exclude-patterns` that leave a fleet name of its locks out.
