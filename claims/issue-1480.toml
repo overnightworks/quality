@@ -1,0 +1,8 @@
+claim_id = "fe16fb4cfab14c06a64849b9fad6779c"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "8266a3a7f11f624f05de5c5bff04742ea6b35eeb"
+branch = "claude/issue-1480-release-v0-39-0"
+scope = [".github/actions/install/action.yml", "docs/commands.md", "docs/rules.md", "src/quality/rules.py", "tests/test_fleet_matrix_pins.py"]
+opened_commit = "bc2eddeee0e2b17e1ae6bf70adc7b0288b249af0"
+whole_reason = "One version string, one release fact and the sentences that name it change together."
