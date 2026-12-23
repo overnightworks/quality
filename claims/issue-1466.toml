@@ -1,0 +1,8 @@
+claim_id = "8106ddf587d94422bdf1c4d266fca38d"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "332dae13031843349ef86eba419320c1be551126"
+branch = "claude/issue-1466-twins-shared-records"
+scope = ["src/quality/fleet_twins.py", "src/quality/fleet_twins_format.py", "src/quality/fleet_twins_index.py", "src/quality/fleet_twins_shapes.py", "tests/test_fleet_twins.py", "tests/test_fleet_twins_format.py", "tests/test_fleet_twins_index.py", "tests/test_fleet_twins_integration.py", "tests/test_fleet_twins_shapes.py"]
+opened_commit = "314d465c1a293725a27a3722ce0e9739178f13a2"
+whole_reason = "One set of records is read by the four modules of one command and their tests."
