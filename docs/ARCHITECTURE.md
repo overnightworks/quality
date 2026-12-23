@@ -26,7 +26,7 @@ flowchart LR
     osv["OSV advisory archives"]
     mise["mise and the three scanners"]
     pypi["PyPI via uv"]
-    design["design's and logline's git sources<br/>pinned by commit"]
+    design["design's and logline's git sources<br/>pinned by tag, commit in the lock"]
     engineer --> quality
     tool --> quality
     operator --> github
