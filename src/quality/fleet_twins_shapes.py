@@ -486,14 +486,12 @@ def diff_shapes(
     limit: int = DEFAULT_LIMIT,
 ) -> DiffResult[ShapeUnit]:
     """Match `changed_shapes` against the fleet (excluding each shape's own earlier version) and flag edited twins."""
-    return collect_diff(fleet_shapes, changed_shapes, _scored_shapes, edited_identities=edited_identities, limit=limit)
 
+    def scored(remaining: Sequence[ShapeUnit]) -> Iterator[tuple[ShapeUnit, list[Hit[ShapeUnit]]]]:
+        for changed in changed_shapes:
+            yield changed, [hit for candidate in remaining if (hit := _score_shape_pair(changed, candidate)) is not None]
 
-def _scored_shapes(
-    fleet_shapes: Sequence[ShapeUnit], changed_shapes: Sequence[ShapeUnit]
-) -> Iterator[tuple[ShapeUnit, list[Hit[ShapeUnit]]]]:
-    for changed in changed_shapes:
-        yield changed, [hit for candidate in fleet_shapes if (hit := _score_shape_pair(changed, candidate)) is not None]
+    return collect_diff(fleet_shapes, changed_shapes, scored, edited_identities=edited_identities, limit=limit)
 
 
 def _candidate_shape_pairs(shapes: Sequence[ShapeUnit]) -> Counter[tuple[int, int]]:

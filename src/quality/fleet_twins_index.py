@@ -593,12 +593,12 @@ def find_like(units: Sequence[CodeUnit], target: CodeUnit, *, limit: int = DEFAU
 def collect_diff[U: (CodeUnit, ShapeUnit)](
     fleet_units: Sequence[U],
     changed_units: Sequence[U],
-    scored: Callable[[Sequence[U], Sequence[U]], Iterable[tuple[U, list[Hit[U]]]]],
+    scored: Callable[[Sequence[U]], Iterable[tuple[U, list[Hit[U]]]]],
     *,
     edited_identities: Collection[UnitIdentity],
     limit: int,
 ) -> DiffResult[U]:
-    """Collect the matches and edited-twin notices for the hits `scored(remaining, changed_units)` yields.
+    """Collect the matches and edited-twin notices for the hits `scored(remaining)` yields per changed unit.
 
     `remaining` is the fleet without any changed unit's own earlier version; a unit counts as edited when it is named
     in `edited_identities` or the fleet already holds it.
@@ -608,7 +608,7 @@ def collect_diff[U: (CodeUnit, ShapeUnit)](
     remaining = [unit for unit in fleet_units if unit.identity not in changed_ids]
     matches: list[DiffMatch[U]] = []
     notices: list[EditedTwinNotice[U]] = []
-    for changed, hits in scored(remaining, changed_units):
+    for changed, hits in scored(remaining):
         if not hits:
             continue
         hits.sort(key=hit_order)
@@ -629,31 +629,29 @@ def diff_units(
     limit: int = DEFAULT_LIMIT,
 ) -> DiffResult[CodeUnit]:
     """Match `changed_units` against the fleet (excluding each unit's own earlier version) and flag edited twins."""
-    return collect_diff(fleet_units, changed_units, _scored_by_language, edited_identities=edited_identities, limit=limit)
 
-
-def _scored_by_language(
-    fleet_units: Sequence[CodeUnit], changed_units: Sequence[CodeUnit]
-) -> Iterator[tuple[CodeUnit, list[Hit[CodeUnit]]]]:
-    for lang in LanguageFamily:
-        lang_changed = [unit for unit in changed_units if unit.lang is lang]
-        lang_fleet = [unit for unit in fleet_units if unit.lang is lang]
-        if not lang_changed or not lang_fleet:
-            continue
-        pooled = [*lang_fleet, *lang_changed]
-        lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
-        struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
-        for changed_idx, changed in enumerate(lang_changed, len(lang_fleet)):
-            yield changed, [
-                hit
-                for index, candidate in enumerate(lang_fleet)
-                if (
-                    hit := _score_pair(
-                        changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
+    def scored(remaining: Sequence[CodeUnit]) -> Iterator[tuple[CodeUnit, list[Hit[CodeUnit]]]]:
+        for lang in LanguageFamily:
+            lang_changed = [unit for unit in changed_units if unit.lang is lang]
+            lang_fleet = [unit for unit in remaining if unit.lang is lang]
+            if not lang_changed or not lang_fleet:
+                continue
+            pooled = [*lang_fleet, *lang_changed]
+            lex_vecs, _ = _build_tfidf([unit.lex for unit in pooled], MAX_DF_FRACTION, min_df=2)
+            struct_vecs, _ = _build_tfidf([unit.struct for unit in pooled], STRUCT_MAX_DF_FRACTION, min_df=2)
+            for changed_idx, changed in enumerate(lang_changed, len(lang_fleet)):
+                yield changed, [
+                    hit
+                    for index, candidate in enumerate(lang_fleet)
+                    if (
+                        hit := _score_pair(
+                            changed, candidate, lex_vecs[changed_idx], lex_vecs[index], struct_vecs[changed_idx], struct_vecs[index]
+                        )
                     )
-                )
-                is not None
-            ]
+                    is not None
+                ]
+
+    return collect_diff(fleet_units, changed_units, scored, edited_identities=edited_identities, limit=limit)
 
 
 def cross_repo_pairs[U: (CodeUnit, ShapeUnit)](units: Sequence[U], postings: Iterable[Sequence[int]]) -> Counter[tuple[int, int]]:
