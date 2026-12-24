@@ -15,7 +15,7 @@ from tests.support.merge import (
     drive,
     not_judged_pair,
 )
-from tests.support.processes import process_is_gone
+from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded
 from tests.support.verdict import declaration, gate_config, join_pull_request, verdict_of, verdict_streams, viewed
 from tests.support.verdict_renames import MOVABLE_FILE, OLD_ENTRY, commit_all, file_text, pulled
 
@@ -196,6 +196,7 @@ def test_the_door_cannot_judge_a_strike_whose_listing_outlasts_the_limit_and_lea
     child = tmp_path / "child-pid"
     gh = struck_pull(tmp_path, STRUCK, DELETED, **DECLARED_JOB_REMOVAL)
     fake_git(f'case "$*" in *" {stalls} "*) sleep 300 & echo $! > "{child}"; wait;; esac')
+    start_limits_once_the_child_is_recorded(monkeypatch, child)
     code = drive(gh)
     streams = capsys.readouterr()
     assert (code, fact in streams.out, streams.err) == (2, True, not_judged_pair())
