@@ -2841,7 +2841,8 @@ The fix prints a command only where it works as printed: for `pnpm-lock.yaml` it
 parent when it is transitive, or set a pnpm override in `package.json`; for a `requirements.txt` it says to raise each listed
 package's pin, and to compile the file again when it is generated.
 
-A uv command names a floor, the smallest version osv lists as fixed that is newer than the locked one, so uv exits 1
+A finding of a `uv.lock` needs a floor, the smallest version osv lists as fixed that is newer than the locked one; its
+command names that floor, or the highest such floor where several findings share the command (ADVISORY-48), so uv exits 1
 instead of leaving the lock as it was when it cannot reach that version. In a lock that holds the package at several
 versions the floor applies to every one, so uv also exits 1 where one of them cannot reach it. Where no listed version is
 newer, or one of them or the locked one cannot be compared, the command names the package alone. A project that sets
