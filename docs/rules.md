@@ -2986,8 +2986,15 @@ A doctored or rolled-back copy is caught by its md5: the server answers a reques
 is an integrity check against the server's own statement and no signature; the server states no other hash that an attacker
 could not forge, and a collision does not help against an archive the attacker did not produce.
 
-- ADVISORY-18: Records the pinned osv-scanner cannot read are dropped by it silently; the live-database test for `pyyaml
-  5.3.1` on every quality pull request is the canary.
+osv-scanner drops a record it cannot parse without a word, and its report then looks clean. quality parses every record
+of the archive anyway, so it holds the report against the exact versions each record lists. No range is evaluated:
+osv-scanner stays the only matcher. An allowance does not clear an unreported record, because quality cannot judge there:
+the run stays exit `2` until the package or the scanner's pin moves.
+
+- ADVISORY-18: A record, not withdrawn, that lists the exact version of a package osv-scanner lists, and is not among the
+  ids it reports for that package, is exit `2`, naming record, package, version, lock and database.
+- ADVISORY-49: A record osv-scanner drops that lists no exact versions, only ranges, which is most npm advisories, is not
+  noticed.
 
 osv-scanner judges the lock as written; the caller's own `uv sync --locked` guards against a hand-edited lock. A
 `pnpm-lock.yaml` entry pinned by URL without `integrity` is refused by the caller's own `pnpm install --frozen-lockfile` from
@@ -3027,11 +3034,12 @@ still reports clean.
 The grammar is an allowlist; `-r`, `-c`, `--index-url`, `-e`, git and sdist URLs and ranges wait for a caller that needs
 them.
 
-- ADVISORY-19: An advisory database zip with an entry that is not valid JSON is exit `2` too.
+- ADVISORY-19: An advisory database zip with an entry that is not valid JSON, or a record whose `withdrawn` or, unless
+  withdrawn, `id`, `affected[].package` or `versions` has the wrong type, is exit `2` too.
 
 Every other download failure is exit `2` at once, without a retry: another 4xx (a missing database is permanent), a missing
-file, an error no list above names, and every error after the body is whole (a bad zip, no advisory, not JSON, a scratch
-write) (ADVISORY-42).
+file, an error no list above names, and every error after the body is whole (a bad zip, no advisory, not JSON, a field of
+the wrong type, a scratch write) (ADVISORY-42).
 
 Ruled by the operator:
 

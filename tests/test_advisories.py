@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import json
 import socketserver
 import threading
 import time
@@ -34,6 +35,7 @@ from tests.support.check import (
     CLEAN_VERDICT,
     area_finding_rows,
     is_clean,
+    note_rows,
     refused,
 )
 from tests.support.door import check_door
@@ -158,23 +160,31 @@ def test_a_lock_no_advisory_affects_is_clean(build_repo, publish_database, insta
 
 
 @pytest.mark.scanner
+def test_a_listed_record_osv_scanner_cannot_read_is_never_clean(build_repo, publish_database, installed_scanners, run_gate):
+    """ADVISORY-18: a record with a field osv-scanner does not know, which lists the locked version, is never a clean
+    run and is named."""
+    publish_database([advisory(versions=("5.3.1",)) | {"a_field_of_a_later_schema": True}])
+    code, output = run_gate(tracked_lock_repo(build_repo))
+    assert (code != 0, ADVISORY_ID in output) == (True, True), output
+
+
+@pytest.mark.scanner
 @pytest.mark.parametrize(
-    ("name", "text", "folder"),
-    [("uv.lock", uv_lock(), None), ("tests/requirements.txt", "pyyaml==5.3.1 --hash=sha256:" + "ab" * 32 + "\n", "tests")],
-    ids=["uv.lock", "tests/requirements.txt"],
+    "record",
+    [
+        advisory(versions=("5.3.1",)) | {"withdrawn": "2026-01-02T00:00:00Z"},
+        advisory(fixed=("5.0",), versions=("4.2",)),
+        advisory(ecosystem="npm", versions=("5.3.1",)),
+    ],
+    ids=["a withdrawn record", "another version", "the same name in another ecosystem"],
 )
-def test_the_live_database_condemns_pyyaml_5_3_1(build_repo, installed_scanners, live_database, run_gate, name, text, folder):
-    """ADVISORY-8, ADVISORY-18, ROW-30: the live database condemns pyyaml 5.3.1 in a uv.lock and in a requirements file,
-    fixed in 5.4."""
-    code, output = run_gate(build_repo({name: text}))
-    assert code == 1, output
-    hint = upgrade_fix(name)
-    assert any(
-        (location, row.event) == (name, FindingEvent.AFFECTED)
-        and (row.fix == hint if folder is None else row.fix.endswith(hint) and folder in row.fix)
-        and all(word in row.fact for word in (PACKAGE_NAME, "5.3.1", "5.4"))
-        for location, row in area_finding_rows(output, Area.DEPENDENCIES)
-    ), output
+def test_a_record_that_lists_no_locked_version_of_a_locked_package_is_not_expected(
+    build_repo, publish_database, installed_scanners, run_gate, record
+):
+    """ADVISORY-18: a withdrawn record, another version and another ecosystem leave the lock clean."""
+    publish_database([record])
+    code, output = run_gate(tracked_lock_repo(build_repo))
+    assert (code, is_clean(output)) == (0, True), output
 
 
 # ---- no network, no real osv-scanner ----
@@ -223,14 +233,34 @@ def test_a_lock_the_tree_cannot_hand_over_is_skipped_or_refused(
         (zipped({"a.json": "{}"})[:-30], "is not a valid zip"),
         (zipped({"readme.txt": "x"}), "holds no advisory"),
         (zipped({"a.json": "{}", "b.json": "{not json"}), "holds an entry that is not valid JSON"),
+        *[
+            (zipped({"a.json": json.dumps(record)}), "the PyPI advisory database holds a record with a field of the wrong type")
+            for record in (
+                [],
+                {"withdrawn": True},
+                {"affected": "pyyaml"},
+                {"affected": advisory(versions=("5.3.1",))["affected"]},
+                {"id": ADVISORY_ID, "affected": [{"package": "pyyaml", "versions": ["5.3.1"]}]},
+                {"id": ADVISORY_ID, "affected": [{"package": {"name": "pyyaml", "ecosystem": "PyPI"}, "versions": "5.3.1"}]},
+                advisory(versions=(5.3,)),
+                advisory() | {"id": 7},
+                advisory(also_affected=[{"package": {"name": "pyyaml", "ecosystem": "npm"}, "versions": "5.3.1"}]),
+            )
+        ],
     ],
-    ids=["unreachable", "not a zip", "truncated zip", "no json entry", "an invalid json entry"],
+    ids=[
+        "unreachable", "not a zip", "truncated zip", "no json entry", "an invalid json entry", "a record that is no object",
+        "withdrawn is no string", "affected is a string", "a record with versions has no id", "package is a string",
+        "versions is a string", "a version is a number", "an id is a number in a record with only ranges",
+        "versions is a string for another ecosystem",
+    ],
 )
 def test_a_database_that_cannot_be_used_is_cannot_judge(
     build_repo, served_scanners, run_gate, database_root, publish_database, archive, expected
 ):
     """ADVISORY-9, ADVISORY-11, ADVISORY-12, ADVISORY-19: a database that is unreachable, not a valid zip, without an
-    advisory or with an entry that is not valid JSON is exit 2 naming it, never clean and never a fallback."""
+    advisory, with an entry that is not valid JSON or with a record whose read field has the wrong type is exit 2 naming
+    it, never clean and never a fallback."""
     if archive is None:  # nothing is published at the root
         (database_root / "PyPI" / "all.zip").unlink()
     else:
@@ -518,6 +548,30 @@ def test_a_fake_osv_clean_report_for_a_tracked_lock_is_clean(build_repo, served_
     fake_scanner(served_scanners, OSV, reporting(OUTPUTS / "osv-scanner-clean.json", 0))
     code, output = run_gate(tracked_lock_repo(build_repo, uv_lock(SAFE)))
     assert code == 0, output
+
+
+def test_each_listed_record_has_to_be_reported_itself(
+    build_repo, served_scanners, run_gate, publish_database, edited_report
+):
+    """ADVISORY-18: a report of one of two records that list the locked version is exit 2 naming the other, though the
+    reported one names it as its alias."""
+    other = "PYSEC-2020-1"
+    publish_database([advisory(versions=("5.3.1",)), advisory(other, versions=("5.3.1",))])
+    report = edited_report(
+        "osv-scanner-finding.json", lambda report: package_of(report)["groups"][0]["aliases"].append(other)
+    )
+    fake_scanner(served_scanners, OSV, reporting(report, 1))
+    code, output = run_gate(tracked_lock_repo(build_repo))
+    assert (code, f"{OSV} did not report {other} for pyyaml 5.3.1 in uv.lock" in output) == (2, True), output
+
+
+def test_a_listed_and_reported_advisory_that_is_allowed_is_a_note(build_repo, served_scanners, run_gate, publish_database):
+    """ADVISORY-18, ALLOW-5: an allowed advisory was reported, so its record is not missing."""
+    publish_database([advisory(versions=("5.3.1",))])
+    fake_scanner(served_scanners, OSV, reporting(OUTPUTS / "osv-scanner-finding.json", 1))
+    config = allowance_config(**UV_LOCK_ALLOWANCE, until=datetime.date(2999, 12, 31))
+    code, output = run_gate(build_repo({"uv.lock": uv_lock(), "quality/config.toml": config}))
+    assert (code, [row.event for row in note_rows(output, "uv.lock")]) == (0, [NoteEvent.ALLOWED]), output
 
 
 # ---- the allowances, applied by the rule ----
