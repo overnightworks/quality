@@ -1,0 +1,8 @@
+claim_id = "4a714f43f5d54824b6bc0c1407a9252e"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "efe6d15ae2e90a562d4db570a98fdbabe7484315"
+branch = "claude/issue-1526-unread-advisory-record-is-never-clean"
+scope = ["docs/rules.md", "src/quality/advisories.py", "tests/conftest.py", "tests/support/advisories.py", "tests/test_advisories.py", "tests/test_advisories_locks.py"]
+opened_commit = "470d051791e6e23c4cf4d1df0dacdd591963b7ae"
+whole_reason = "One check of the scan's own reading, the sentences that describe it, and the live test it replaces change together."
