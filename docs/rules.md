@@ -2843,12 +2843,13 @@ parent when it is transitive, or set a pnpm override in `package.json`; for a `r
 package's pin, and to compile the file again when it is generated.
 
 A uv command names a floor, the smallest version osv lists as fixed that is newer than the locked one, so uv exits 1
-instead of leaving the lock as it was when it cannot reach that version. Where no listed version is newer, or one of them
-or the locked one cannot be compared, the command names the package alone. A project that sets `exclude-newer` takes a
-fix younger than that cutoff only with an `exclude-newer-package` entry for each package that has to move: a timestamp
-just after the upload of that release's last file, never `false`. uv applies the cutoff to each file, so an earlier
-timestamp locks a release without its later wheels. For `pnpm-lock.yaml`, a version younger than the workspace's
-`minimumReleaseAge` first needs `name@version` in `minimumReleaseAgeExclude`.
+instead of leaving the lock as it was when it cannot reach that version. In a lock that holds the package at several
+versions the floor applies to every one, so uv also exits 1 where one of them cannot reach it. Where no listed version is
+newer, or one of them or the locked one cannot be compared, the command names the package alone. A project that sets
+`exclude-newer` takes a fix younger than that cutoff only with an `exclude-newer-package` entry for each package that has
+to move: a timestamp just after the upload of that release's last file, never `false`. uv applies the cutoff to each
+file, so an earlier timestamp locks a release without its later wheels. For `pnpm-lock.yaml`, a version younger than the
+workspace's `minimumReleaseAge` first needs `name@version` in `minimumReleaseAgeExclude`.
 
 - ADVISORY-28: A package name that needs quoting prints quoted in the command;
 - ADVISORY-29: one that no shell word can hold (a control or format character) gets `fix: see <url>`, or `in <dir>/: see

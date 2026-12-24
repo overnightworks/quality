@@ -303,9 +303,10 @@ def test_equal_fixes_share_one_fix_line_and_different_ones_do_not(drive_advisori
         ("uv.lock", {"uv.lock": uv_lock()}, lambda report: None, "'pyyaml>=5.4'"),
         ("src/speech/uv.lock", {"src/speech/uv.lock": uv_lock()}, lambda report: None, "'pyyaml>=5.4'"),
         ("src/frontend/pnpm-lock.yaml", {"src/frontend/pnpm-lock.yaml": PNPM_LOCK}, PNPM_PACKAGE, "lodash"),
+        ("src/frontend/pnpm-lock.yaml", {"src/frontend/pnpm-lock.yaml": PNPM_LOCK}, npm_report("lodash", "lodash", locked="15.0.0-canary.1"), "lodash"),
         ("docs/requirements.txt", {"docs/requirements.txt": f"pyyaml=={VERSION}\n"}, lambda report: None, "pyyaml"),
     ],
-    ids=["uv.lock", "a nested uv.lock", "a nested pnpm lock", "a requirements file"],
+    ids=["uv.lock", "a nested uv.lock", "a nested pnpm lock", "a pnpm lock at a canary version", "a requirements file"],
 )
 def test_the_fix_of_each_lock_kind_holds_its_hint_and_its_folder(drive_advisories, edited_report, lock, files, edit, package):
     """ADVISORY-24, ROW-32, ROW-33: the root lock's fix is the hint, a nested lock's ends with it and names its directory."""
