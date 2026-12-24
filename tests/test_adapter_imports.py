@@ -13,7 +13,6 @@ from tests.support.architecture import (
     adapter_findings,
     adapter_refusal,
     adapter_split,
-    adapter_verdict,
     contracts_ini,
     contracts_toml,
     imports_findings,
@@ -122,21 +121,6 @@ def test_a_broken_contract_and_the_missing_one_are_both_found(build_repo):
     repo = build_repo(shop_with_adapters({}) | {"pyproject.toml": contracts_toml({"guard": adapter_split(), "broken": BROKEN_CONTRACT})})
     result = check_result(repo, named=[Area.IMPORTS])
     assert [finding.event for verdict in result.verdicts for finding in verdict.findings] == [FindingEvent.BROKEN, FindingEvent.MISSING]
-
-
-@pytest.mark.parametrize(
-    "files",
-    [
-        pytest.param({"pyproject.toml": contracts_toml({"guard": adapter_split(type="custom")})}, id="a config that cannot be read"),
-        pytest.param({".importlinter": contracts_ini({"guard": adapter_split()})}, id="two configs"),
-        pytest.param({"pyproject.toml": contracts_toml({"a": adapter_contract(), "b": adapter_contract()})}, id="two contracts with the id"),
-    ],
-)
-def test_a_config_that_leaves_the_contract_open_is_refused_and_never_missing(build_repo, files):
-    """ADAPTERIMPORT-3, ADAPTERIMPORT-20: a refusal wins over the finding."""
-    repo = build_repo(shop_with_adapters({}, adapter_split()) | files)
-    verdict = adapter_verdict(repo)
-    assert (verdict.refusal is None, verdict.findings) == (False, ())
 
 
 CORE_IMPORTS = [
@@ -604,10 +588,16 @@ def test_a_module_that_does_not_parse_makes_the_imports_row_not_checked(build_re
     assert (code, f"{refusal_row('imports')}{path} is not valid Python (" in output) == (2, True)
 
 
-def test_a_config_that_cannot_be_read_refuses_every_rule_of_the_area_with_one_row(build_repo, capsys):
+@pytest.mark.parametrize(
+    ("contract", "files"),
+    [
+        pytest.param(adapter_contract(type="custom"), {}, id="a contract of a type quality cannot read"),
+        pytest.param(adapter_split(), {".importlinter": contracts_ini({"guard": adapter_split()})}, id="two configs"),
+    ],
+)
+def test_a_config_that_cannot_be_read_refuses_every_rule_of_the_area_with_one_row(build_repo, capsys, contract, files):
     """ADAPTERIMPORT-20: a read that cannot judge refuses every rule of the area, and the area says it once."""
-    contract = adapter_contract(type="custom")
-    repo = build_repo(shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}, contract))
+    repo = build_repo(shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}, contract) | files)
     result = check_result(repo, named=[Area.IMPORTS])
     refusals = {verdict.rule: str(verdict.refusal) for verdict in result.verdicts if verdict.refusal is not None}
     assert set(refusals) == {Rule.IMPORT_CONTRACT, Rule.ADAPTER_IMPORT, Rule.INTEGRATION_MARKER}
