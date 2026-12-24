@@ -1,8 +1,0 @@
-claim_id = "58217e918c044f22868e55217a96bccc"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "0e5ccf963c75f05432e660388bc087ad63e37285"
-branch = "claude/issue-1512-fix-lines-fit-a-seven-day-wait"
-scope = ["docs/gate.md", "docs/output.md", "docs/rules.md", "src/quality/advisories.py", "src/quality/dependabot_entries.py", "tests/support/advisories.py", "tests/test_advisories.py", "tests/test_advisories_rows.py", "tests/test_dependabot_updates.py", "tests/test_fleet_sources.py"]
-opened_commit = "faf08d759ba14e6783b7778766b1c8323282d072"
-whole_reason = "Two printed fix lines, the sentences that quote them and the tests that pin them change together."
