@@ -239,10 +239,18 @@ def test_a_top_level_function_named_like_a_test_keeps_its_row(tmp_path):
     assert names(table(tmp_path, {"o/lib": library("def test_connection():\n    return 1\n")})) == ["test_connection"]
 
 
-def test_a_class_member_named_like_a_test_that_is_no_method_keeps_its_row(tmp_path):
-    """FLEET-176: pytest runs methods, not the fields of a class."""
-    api = "class Box:\n    testing: bool = False\n"
-    assert names(table(tmp_path, {"o/lib": library(api)})) == ["Box", "Box.testing"]
+@pytest.mark.parametrize(
+    ("member", "name"),
+    [
+        ("    testing: bool = False\n", "testing"),
+        ("    @property\n    def testing_socket(self):\n        return 1\n", "testing_socket"),
+    ],
+    ids=["a field", "a property"],
+)
+def test_a_class_member_named_like_a_test_that_is_no_method_keeps_its_row(tmp_path, member, name):
+    """FLEET-176: pytest runs methods, not the fields or properties of a class."""
+    found = names(table(tmp_path, {"o/lib": library(f"class Box:\n{member}")}))
+    assert found == ["Box", f"Box.{name}"]
 
 
 def test_a_library_whose_only_names_to_list_are_test_methods_has_the_one_row_without_a_name(tmp_path):
