@@ -2850,6 +2850,12 @@ to move: a timestamp just after the upload of that release's last file, never `f
 file, so an earlier timestamp locks a release without its later wheels. For `pnpm-lock.yaml`, a version younger than the
 workspace's `minimumReleaseAge` first needs `name@version` in `minimumReleaseAgeExclude`.
 
+- ADVISORY-48: The printed findings of one package in one `uv.lock` that name a floor share one `fix:`, its command at
+  the highest of their floors; an allowed advisory raises no floor, and the lock's versions of the package count as one.
+
+Where osv lists a fix for several release lines, a version above the floor can still be affected; the next run then names
+the next floor.
+
 - ADVISORY-28: A package name that needs quoting prints quoted in the command;
 - ADVISORY-29: one that no shell word can hold (a control or format character) gets `fix: see <url>`, or `in <dir>/: see
   <url>` for a nested lock, so no command is printed that would not work.
