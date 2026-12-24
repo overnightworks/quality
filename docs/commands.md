@@ -616,7 +616,7 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-166: `Name` is the top-level name or `Class.member`, and `Place` its path and first line; several definitions of
   one name in one file are one row, and an import that `__all__` lists has its own row.
 - FLEET-176: A method whose name starts with `test` has no row, because pytest runs it through the class that inherits
-  it: it goes or stays with its class. A function or a field so named keeps its row.
+  it: it goes or stays with its class. A function, field or property so named keeps its row.
 - FLEET-167: Another repository uses a name when one of its tracked `.py` files holds the name's last part as a Python
   name token and imports the declared module or one of its submodules.
 - FLEET-168: A name that another repository's production half uses has no row; `Tests` lists the repositories whose test
