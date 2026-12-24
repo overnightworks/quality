@@ -1,8 +1,0 @@
-claim_id = "07dfd780f8e444c9a04416f2910b680b"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "05349216ac8e8d0f693cd249a361c4627345a7c7"
-branch = "claude/issue-1418-sonarcloud-s-beta-automatic-configuratio"
-scope = [".github/workflows/gate.yml", "docs/ARCHITECTURE.md", "docs/sonar.md", "tests/workflows/test_gate_sonar.py"]
-opened_commit = "5a40fa289c966a4db3a3007e3866e0180e149502"
-whole_reason = "One scan argument with its rule, its test and the alternative it closes."
