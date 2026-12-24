@@ -114,9 +114,6 @@ UNGATED_WORDS = f"{checkout.DEFAULT_BRANCH} does not require {gate_calls.VERDICT
 REPORT_COMMAND = "quality report"
 FLEET_SUBJECT = "fleet"
 RELEASE_TAGS_SUBJECT = "release tags"
-EXIT_MEASURED = 0
-EXIT_UNGATED = 1
-EXIT_NOT_MEASURED = 2
 # The characters CommonMark and GFM tables read as syntax inside a line: escapes, code, emphasis, strikethrough, links
 # and images, HTML and entities, cell borders.
 MARKDOWN_SYNTAX = frozenset("\\`*_~[]<>&|")
@@ -467,7 +464,7 @@ def run_report(
         names = select_repositories(fleet, token, fetch_listing)
     except CannotJudge as refusal:
         output.write_pair(refusal.reason.fact, refusal.reason.next_steps, channels.err)
-        return EXIT_NOT_MEASURED
+        return output.ExitCode.COULD_NOT_ANSWER
     width = max(output.SUBJECT_WIDTH, *map(len, names))
     show = partial(output.write_rows, channel=channels.err, subject_width=width)
     sources = output.SEPARATOR.join((*fleet.organizations, FLEET_PATH))
@@ -493,24 +490,24 @@ def run_report(
         output.append_step_summary(tables, environment)
     except OSError as error:
         output.write_pair(f"{output.STEP_SUMMARY_VARIABLE} is not writable{output.SEPARATOR}{error}", (FIX_THEN_RERUN,), channels.err)
-        return EXIT_NOT_MEASURED
+        return output.ExitCode.COULD_NOT_ANSWER
     if write_ci_time:
         try:
             fleet_ci_time.write_document(ci_time, now)
         except OSError as error:
             output.write_pair(f"{fleet_ci_time.DOCUMENT_PATH} is not writable{output.SEPARATOR}{error}", (FIX_THEN_RERUN,), channels.err)
-            return EXIT_NOT_MEASURED
+            return output.ExitCode.COULD_NOT_ANSWER
     problems = report_problems(rows, pins, lags, tags)
     if problems:
         output.write_pair(output.SEPARATOR.join((*problems, "the tables say so")), (Command(REPORT_COMMAND),), channels.err)
-        return EXIT_NOT_MEASURED
+        return output.ExitCode.COULD_NOT_ANSWER
     counted = output.counted(len(rows), "repository", "repositories")
     ungated = sum(is_ungated(row) for row in rows)
     if ungated:
         output.write_closing_line(output.Glyph.NEEDS_YOU, (f"{ungated} of {counted} ungated", output.format_duration(clock() - started)), channels.err)
-        return EXIT_UNGATED
+        return output.ExitCode.NO
     output.write_closing_line(output.Glyph.CLEAN, (f"{len(rows)} of {counted} measured", output.format_duration(clock() - started)), channels.err)
-    return EXIT_MEASURED
+    return output.ExitCode.YES
 
 
 def _measure_rows(
@@ -656,5 +653,5 @@ def clone_pairs_cell(row: Measured) -> str:
 
 def unparsable_note(row: Measured) -> str:
     return ", ".join(
-        f"{count} {'file' if count == 1 else 'files'} {source.value}" for source, count in row.unparsable.items() if count
+        f"{output.counted(count, 'file')} {source.value}" for source, count in row.unparsable.items() if count
     )

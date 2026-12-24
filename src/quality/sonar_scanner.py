@@ -21,7 +21,7 @@ from subprocess import CompletedProcess
 from quality import output, process, web
 from quality.deadline import Deadline
 from quality.report import PUSH_THE_FIX, RERUN, CannotJudge, Instruction, Reason
-from quality.sonar import EXIT_CLEAN, SonarEvent, refused
+from quality.sonar import SonarEvent, refused
 
 # One deadline for the whole command; the install step's limit in gate.yml covers it and the start-up of uv and Python.
 COMMAND_DEADLINE_SECONDS = 100
@@ -335,4 +335,4 @@ def run_scanner(
         return refused(Reason(f"could not write the scanner: {error}", (RERUN,)), PUSH_THE_FIX, channels)
     output.write_rows((row,), channels.out)
     output.write_closing_line(output.Glyph.CLEAN, ("clean", output.format_duration(clock() - started)), channels.out)
-    return EXIT_CLEAN
+    return output.ExitCode.YES

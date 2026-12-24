@@ -56,6 +56,7 @@ from quality.output import (
     SEPARATOR,
     Channel,
     Channels,
+    ExitCode,
     Glyph,
     LiveLine,
     Row,
@@ -88,16 +89,13 @@ from quality.sonar import Transport, fetch_json
 from quality.verdict import MERGE_COMMAND, PageFetcher, github_fetcher, run_verdict
 from quality.web import Sleep
 
-EXIT_CLEAN = 0
-EXIT_FINDINGS = 1
-EXIT_CANNOT_JUDGE = 2
 CHECK_EXIT = {
-    Outcome.CLEAN: EXIT_CLEAN,
-    Outcome.MEASURED_ONLY: EXIT_CLEAN,
-    Outcome.WOULD_CHANGE: EXIT_FINDINGS,
-    Outcome.FINDINGS: EXIT_FINDINGS,
-    Outcome.UNPARSABLE: EXIT_CANNOT_JUDGE,
-    Outcome.CANNOT_JUDGE: EXIT_CANNOT_JUDGE,
+    Outcome.CLEAN: ExitCode.YES,
+    Outcome.MEASURED_ONLY: ExitCode.YES,
+    Outcome.WOULD_CHANGE: ExitCode.NO,
+    Outcome.FINDINGS: ExitCode.NO,
+    Outcome.UNPARSABLE: ExitCode.COULD_NOT_ANSWER,
+    Outcome.CANNOT_JUDGE: ExitCode.COULD_NOT_ANSWER,
 }
 
 
@@ -141,10 +139,10 @@ def main(
         arguments = read_invocation(argv)
     except VersionAsked:
         write_help(version_line(Path(".")))
-        return EXIT_CLEAN
+        return ExitCode.YES
     except CannotJudge as refusal:
         write_pair(refusal.reason.fact, refusal.reason.next_steps, channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
 
     ports = ports or DoorPorts()
     words = sys.argv[1:] if argv is None else argv
@@ -754,12 +752,12 @@ def run_check(
         result = judged(partial(write_area, channels.out), live_line(channels.err))
     except OutsideWorkTree as error:
         write_pair(f"not inside a git work tree · {_spoken_folder(error.path.absolute())}", (Instruction(f"run {command} inside a repository"),), channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
     except CannotJudge as error:
         write_pair(error.reason.fact, refusal_steps(error, command), channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
     exit_code = CHECK_EXIT[result.worst]
-    if exit_code == EXIT_CANNOT_JUDGE:
+    if exit_code == ExitCode.COULD_NOT_ANSWER:
         write_pair(refusal_error(result.areas), next_steps(result.areas, refused_next(command)), channels.err)
         return exit_code
     outcomes = Counter(verdict.outcome for verdict in result.areas)

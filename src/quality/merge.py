@@ -34,6 +34,7 @@ from quality.output import (
     SEPARATOR,
     Channels,
     DoorStream,
+    ExitCode,
     Glyph,
     Row,
     SubLine,
@@ -80,10 +81,6 @@ from quality.verdict import (
     judge,
     merge_command,
 )
-
-EXIT_YES = 0
-EXIT_REFUSED = 1
-EXIT_COULD_NOT_DO = 2
 
 SONAR_CHECK = f"{CALLER_JOB} / sonar"
 LEGACY_CHECKS = (SONAR_CHECK, VERDICT_CHECK)
@@ -162,7 +159,7 @@ class Stopped(Exception):
 
     @property
     def exit_code(self) -> int:
-        return EXIT_COULD_NOT_DO if self.row.glyph is Glyph.COULD_NOT_CHECK else EXIT_REFUSED
+        return ExitCode.COULD_NOT_ANSWER if self.row.glyph is Glyph.COULD_NOT_CHECK else ExitCode.NO
 
 
 class Outcome(Enum):
@@ -747,14 +744,14 @@ def run_merge(
         except CannotJudge as refusal:
             release_error = Instruction(f"fix what the error names, then run {merge_command(repository, pull_request)} again")
             write_pair(refusal.reason.fact, refusal.reason.next_steps or (release_error,), channels.err)
-            return EXIT_COULD_NOT_DO
+            return ExitCode.COULD_NOT_ANSWER
     except Unshown:
         send_elsewhere = Instruction(f"send stdout where it can be written, then run {merge_command(repository, pull_request)} again")
         write_pair(f"stdout refused a row{SEPARATOR}{NOTHING_CHANGED}", (send_elsewhere,), channels.err)
-        return EXIT_COULD_NOT_DO
+        return ExitCode.COULD_NOT_ANSWER
     if dry_run:
         write_closing_line(Glyph.WILL_CHANGE, (DRY_RUN, f"would switch {GATE_PROPERTY} off, merge #{pull_request}, switch it on", NOTHING_CHANGED), channels.out)
-        return EXIT_YES
+        return ExitCode.YES
     started = clock()
     try:
         judged("base", lambda: read_base_unmoved(gh, door), (REFUSED_ERROR, ()), again, show=lambda rows: None)
@@ -765,6 +762,6 @@ def run_merge(
     posted = post_log_comment(gh, door, comment, out)
     if attempt.outcome is Outcome.MERGED and attempt.restore_error is None and posted:
         write_closing_line(Glyph.CLEAN, (f"merged #{pull_request}", f"{GATE_PROPERTY} on again", format_duration(clock() - started)), channels.out)
-        return EXIT_YES
+        return ExitCode.YES
     write_pair(*unfinished_pair(door, attempt, None if posted else comment), channels.err)
-    return EXIT_COULD_NOT_DO
+    return ExitCode.COULD_NOT_ANSWER

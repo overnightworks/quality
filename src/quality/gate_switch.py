@@ -5,13 +5,11 @@ from enum import StrEnum
 
 from quality import process
 from quality.gh import GhFailed, GhRunner
-from quality.output import Channels, DoorStream, Glyph, Row, write_pair
+from quality.output import Channels, DoorStream, ExitCode, Glyph, Row, write_pair
 from quality.report import Command
 
 GATE_PROPERTY = "quality_gate"
 RESTORE_COMMAND = "quality restore-gate"
-EXIT_RESTORED = 0
-EXIT_NOT_RESTORED = 2
 
 
 class GateEvent(StrEnum):
@@ -66,6 +64,6 @@ def run_restore(repository: str, gh: GhRunner, channels: Channels) -> int:
     with process.held_signals() as hold:
         reason = restore_gate(gh, repository, DoorStream(channels.out), hold, repository)
     if reason is None:
-        return EXIT_RESTORED
+        return ExitCode.YES
     write_pair(gate_may_still_be_off(repository), (restore_command(repository),), channels.err)
-    return EXIT_NOT_RESTORED
+    return ExitCode.COULD_NOT_ANSWER

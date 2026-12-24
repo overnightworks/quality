@@ -16,7 +16,7 @@ from quality.config import Declaration
 from quality.config_entries import REPOSITORY_NAME
 from quality.gate_calls import CALLER_JOB
 from quality.loosenings import Loosening, collect_loosenings, removal, renames_can_change
-from quality.output import SEPARATOR, Glyph, Row, SubLine, counted, format_duration
+from quality.output import SEPARATOR, ExitCode, Glyph, Row, SubLine, counted, format_duration
 from quality.ratchet import Renames
 from quality.report import (
     FIX_THEN_RERUN,
@@ -63,7 +63,6 @@ ON_THE_DEFAULT_BRANCH = Instruction("run it on the default branch, or let the pu
 MERGE_GROUP_EVENT = "merge_group"
 CHECKS_OUT_THE_MERGE = Instruction("quality verdict runs in gate.yml's verdict job, which checks out the pull request's merge")
 WHOLE_NUMBER = re.compile(r"[1-9]\d{0,17}", re.ASCII)
-EXIT_GREEN, EXIT_RED, EXIT_CANNOT_JUDGE = 0, 1, 2
 
 PageFetcher = Callable[[str], tuple[str, str | None]]
 MERGE_COMMAND = "quality merge"
@@ -560,21 +559,21 @@ def run_verdict(
         )
     except UnsettledRun as unsettled:
         show = partial(_refused, (release, *verdict_rows(unsettled.last, run, unsettled.reads, unsettled.first)), unsettled.reason)
-        code = EXIT_CANNOT_JUDGE
+        code = ExitCode.COULD_NOT_ANSWER
     except CannotJudge as refusal:
         show = partial(_refused, (release,), refusal.reason)
-        code = EXIT_CANNOT_JUDGE
+        code = ExitCode.COULD_NOT_ANSWER
     else:
         rows = (release, *verdict_rows(settled.verdict, run, settled.reads, settled.first))
         show = partial(_shown, rows, *closing(settled.verdict, run, clock() - started))
-        code = EXIT_GREEN if settled.verdict.green else EXIT_RED
+        code = ExitCode.YES if settled.verdict.green else ExitCode.NO
     show(channels)
     try:
         output.append_step_summary(output.code_block(output.rendered(show)), environment)
     except OSError as error:
         unwritable = f"{output.STEP_SUMMARY_VARIABLE} is not writable{output.SEPARATOR}{error}"
         output.write_pair(unwritable, (FIX_THEN_RERUN,), channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
     return code
 
 

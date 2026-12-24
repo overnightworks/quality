@@ -16,7 +16,6 @@ from quality.config_allowances import SONAR_ALLOWANCE_HEADING, SonarAllowance
 from quality.config_entries import CONFIG_PATH, ConfigError, delete_entry_fix, entry_name, toml_string
 from quality.report import FIX_THEN_RERUN, PUSH_THE_FIX, CannotJudge, Instruction, Reason, config_refusal
 from quality.sonar import (
-    EXIT_CLEAN,
     SCANNER_WORK_DIRECTORY,
     TASK_FILE,
     TOKEN_VARIABLE,
@@ -245,7 +244,7 @@ def run_properties(environment: Mapping[str, str], clock: Callable[[], float], c
         return refused(Reason(f"{output.STEP_OUTPUT_VARIABLE} is not writable{output.SEPARATOR}{error}"), FIX_THEN_RERUN, channels)
     output.write_rows(judged.rows, channels.out)
     output.write_closing_line(output.Glyph.CLEAN, (*judged.closing, output.format_duration(clock() - started)), channels.out)
-    return EXIT_CLEAN
+    return output.ExitCode.YES
 
 
 @dataclass(frozen=True)
