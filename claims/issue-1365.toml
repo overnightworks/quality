@@ -1,8 +1,0 @@
-claim_id = "a96946c7d5b0495c9ea40fbd07052c8e"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "23972b637961868b9f9a434b4941895d687940b4"
-branch = "claude/issue-1365-r11-every-covered-repository-declares-co"
-scope = ["docs/commands.md", "docs/output.md", "docs/proof.md", "docs/rules.md", "src/quality/adapter_imports.py", "src/quality/check.py", "src/quality/rules.py", "tests/support/architecture.py", "tests/test_adapter_imports.py", "tests/test_architecture.py", "tests/test_architecture_output.py", "tests/test_check.py", "tests/test_cli_output.py", "tests/test_fleet_matrix.py", "tests/test_fleet_matrix_pins.py"]
-opened_commit = "534953b416c55c21c3efea5701d7f21b28bac403"
-whole_reason = "One finding with its rule text, its row in the standard and the fixtures that stood for a clean repository."
