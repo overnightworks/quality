@@ -3034,8 +3034,8 @@ still reports clean.
 The grammar is an allowlist; `-r`, `-c`, `--index-url`, `-e`, git and sdist URLs and ranges wait for a caller that needs
 them.
 
-- ADVISORY-19: An advisory database zip with an entry that is not valid JSON, or a record whose `id`, `withdrawn`,
-  `affected[].package` or `versions` has the wrong type, is exit `2` too.
+- ADVISORY-19: An advisory database zip with an entry that is not valid JSON, or a record whose `withdrawn` or, unless
+  withdrawn, `id`, `affected[].package` or `versions` has the wrong type, is exit `2` too.
 
 Every other download failure is exit `2` at once, without a retry: another 4xx (a missing database is permanent), a missing
 file, an error no list above names, and every error after the body is whole (a bad zip, no advisory, not JSON, a scratch
