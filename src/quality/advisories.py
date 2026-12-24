@@ -348,10 +348,13 @@ def _listed_records(record: object, ecosystem: str) -> Iterator[tuple[tuple[str,
     if "withdrawn" in fields:
         _typed(fields["withdrawn"], str)
         return
+    if "id" in fields:
+        _typed(fields["id"], str)
     for entry in _dicts(fields.get("affected", [])):
         named_ecosystem, name = _entry_package(entry)
+        versions = _strings(entry.get("versions", []))
         if named_ecosystem == ecosystem and "versions" in entry:
-            listed = ListedRecord(_typed(fields.get("id"), str), tuple(_strings(entry["versions"])))
+            listed = ListedRecord(_typed(fields.get("id"), str), tuple(versions))
             yield (ecosystem, _comparable(name, ecosystem)), listed
 
 

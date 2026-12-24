@@ -243,13 +243,15 @@ def test_a_lock_the_tree_cannot_hand_over_is_skipped_or_refused(
                 {"id": ADVISORY_ID, "affected": [{"package": "pyyaml", "versions": ["5.3.1"]}]},
                 {"id": ADVISORY_ID, "affected": [{"package": {"name": "pyyaml", "ecosystem": "PyPI"}, "versions": "5.3.1"}]},
                 advisory(versions=(5.3,)),
+                advisory() | {"id": 7},
+                advisory(also_affected=[{"package": {"name": "pyyaml", "ecosystem": "npm"}, "versions": "5.3.1"}]),
             )
         ],
     ],
     ids=[
         "unreachable", "not a zip", "truncated zip", "no json entry", "an invalid json entry", "a record that is no object",
         "withdrawn is no string", "affected is a string", "an id is a number", "package is a string", "versions is a string",
-        "a version is a number",
+        "a version is a number", "an id is a number in a record with only ranges", "versions is a string for another ecosystem",
     ],
 )
 def test_a_database_that_cannot_be_used_is_cannot_judge(
