@@ -128,6 +128,10 @@ LIBRARY = {
     "src/lib/__init__.py": "def taken():\n    return 1\n\n\ndef tried():\n    return 2\n",
 }
 LIBRARY_HEADING = "**Library names no other repository's production uses"
+LIBRARY_GUIDE = (
+    "The rows that need action stand first. A row that other repositories' tests use needs action too, unless its module is "
+    'a test kit: docs/commands.md in overnightworks/quality, "Who acts on the library table".'
+)
 
 
 def library_table(printed: Printed) -> list[str]:
@@ -149,7 +153,9 @@ def test_the_library_names_stand_between_the_pairs_and_the_tests_per_layer_and_l
         ["Clone pairs between repositories", "Library names no other repository's production uses", "Tests per layer"],
     )
     assert library_table(printed) == [
-        " · 1 name · 3 of 3 repositories read**",
+        " · 1 name · 0 rows need action · 3 of 3 repositories read**",
+        "",
+        LIBRARY_GUIDE,
         "",
         "| Repo | Library | Imported by | Name | Place | Tests |",
         "|---|---|---|---|---|---|",
@@ -157,14 +163,32 @@ def test_the_library_names_stand_between_the_pairs_and_the_tests_per_layer_and_l
     ]
 
 
+@pytest.mark.parametrize(
+    ("tried_by_web", "count"),
+    [
+        ("from lib import taken, tried\n\ntaken()\ntried()\n", "0 rows need action"),
+        ("from lib import taken\n\ntaken()\n", "1 row needs action"),
+        ("", "2 rows need action"),
+    ],
+    ids=["none", "one", "several"],
+)
+def test_the_library_heading_counts_the_rows_that_need_action(capsys, monkeypatch, tmp_path, public, tried_by_web, count):
+    """FLEET-177, FLEET-178: the heading counts them, and the sentence under it says how to read the rest."""
+    library = public("lib", LIBRARY)
+    web = public("web", {"tests/test_web.py": tried_by_web})
+    printed = report_in(write_fleet(tmp_path / "fleet", [library, web]), capsys, monkeypatch, ticks(*range(10)))
+    lines = library_table(printed)
+    assert (lines[0], lines[2]) == (f" · 2 names · {count} · 2 of 2 repositories read**", LIBRARY_GUIDE)
+
+
 def test_a_library_entry_that_cannot_be_read_is_a_cannot_judge_row_and_leaves_the_exit_as_it_is(capsys, monkeypatch, tmp_path, public):
     """FLEET-171, FLEET-174: the row says why, and the report's exit and closing line stay."""
     library = public("lib", {"quality/config.toml": "[[dead.library]]\nmodule = 1\n"})
     printed = report_in(write_fleet(tmp_path / "fleet", [library]), capsys, monkeypatch, ticks(0, 1, 2, 3))
     lines = library_table(printed)
-    assert (printed.code, lines[0], lines[4].startswith(f"| {library} | — | — | cannot judge: ")) == (
+    assert (printed.code, lines[0], lines[6].startswith(f"| {library} | — | — | cannot judge: ")) == (
         0,
-        " · 0 names · 1 of 1 repository read**",
+        " · 0 names · 1 row needs action · 1 of 1 repository read**",
         True,
     )
 
@@ -174,7 +198,9 @@ def test_a_repository_without_a_config_has_no_row_and_one_not_cloned_is_not_coun
     plain = public("plain", {"src/plain/__init__.py": "def lonely():\n    return 1\n", "pyproject.toml": ""})
     printed = report_in(write_fleet(tmp_path / "fleet", [plain, missing]), capsys, monkeypatch, ticks(0, 1, 2, 3, 4))
     assert library_table(printed) == [
-        " · 0 names · 1 of 2 repositories read**",
+        " · 0 names · 0 rows need action · 1 of 2 repositories read**",
+        "",
+        LIBRARY_GUIDE,
         "",
         "| Repo | Library | Imported by | Name | Place | Tests |",
         "|---|---|---|---|---|---|",

@@ -78,12 +78,13 @@ def check_dead_code(
 
 @dataclass(frozen=True, order=True)
 class LibraryName:
-    """A name only a library's declaration clears: its file, its first line there and `name`, the top-level name or
-    `Class.member`."""
+    """A name only a library's declaration clears: its file, its first line there, `name`, the top-level name or
+    `Class.member`, and what the definition is."""
 
     path: str
     line: int
     name: str
+    kind: DeadKind
 
 
 def library_names(
@@ -96,7 +97,7 @@ def library_names(
     for item in production.unused:
         name = production.reach.only_library(item.path, item.kind, item.name, item.line)
         if name is not None:
-            found.setdefault((item.path, name, item.kind is DeadKind.IMPORT), LibraryName(item.path, item.line, name))
+            found.setdefault((item.path, name, item.kind is DeadKind.IMPORT), LibraryName(item.path, item.line, name, item.kind))
     return {
         library.module: [name for name in found.values() if python_imports.within(production.names[name.path], library.module)]
         for library in libraries
