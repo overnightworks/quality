@@ -198,6 +198,60 @@ def test_a_read_that_starts_after_the_deadline_asks_nobody():
         web.fetch_within("http://unreachable.invalid/zip", {}, Deadline(10.0, lambda: 10.0))
 
 
+def never_answers(stub_server, monkeypatch, release) -> str:
+    origin, _ = stub_server(lambda handler: release.wait())
+    return origin
+
+
+def sends_the_headers_and_no_body(stub_server, monkeypatch, release) -> str:
+    def respond(handler):
+        handler.send_response(200)
+        handler.send_header("Content-Length", "100")
+        handler.end_headers()
+        release.wait()
+
+    origin, _ = stub_server(respond)
+    return origin
+
+
+def never_resolves_the_name(stub_server, monkeypatch, release) -> str:
+    def lookup(*_arguments, **_options):
+        release.wait()
+        raise socket.gaierror
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    return "http://stalled.invalid"
+
+
+def spent_once_the_request_has_started() -> Deadline:
+    readings = iter([0.0])
+    return Deadline(30.0, lambda: next(readings, 30.0))
+
+
+def never_advancing() -> Deadline:
+    return Deadline(0.05, lambda: 0.0)
+
+
+@pytest.mark.parametrize(
+    ("stall", "deadline_of", "timeout"),
+    [
+        (never_answers, spent_once_the_request_has_started, 0.05),
+        (sends_the_headers_and_no_body, spent_once_the_request_has_started, 15),
+        (never_resolves_the_name, never_advancing, 15),
+    ],
+    ids=["a socket wait ends and the deadline is spent", "spent before a receive of the body", "a name lookup outlasts the wait"],
+)
+def test_a_request_that_gets_no_answer_in_time_is_cut_at_the_deadline(stub_server, monkeypatch, stall, deadline_of, timeout):
+    """SONAR-115: whichever thread notices the deadline first, the caller gets `CutAtDeadline`, not a bare `TimeoutError`"""
+    release = threading.Event()
+    url = stall(stub_server, monkeypatch, release)
+    try:
+        with pytest.raises(web.CutAtDeadline):
+            web.fetch_within(f"{url}/zip", {}, deadline_of(), timeout=timeout)
+    finally:
+        release.set()
+
+
 def test_a_thread_that_dies_without_an_outcome_is_stopped_unexpectedly_at_once(monkeypatch):
     """SONAR-115, ADVISORY-9: a failure nobody anticipated ends the read with its own error long before the deadline"""
     reported = []
