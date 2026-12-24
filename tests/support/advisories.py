@@ -21,10 +21,11 @@ ADVISORY_LINK = f"{advisories.OSV_URL}{ADVISORY_ID}"
 PACKAGE_NAME = "pyyaml"
 VULNERABLE = ((PACKAGE_NAME, "5.3.1"),)
 SAFE = (("pyyaml", "6.0.2"),)
+FLOORED_WORD = "'pyyaml>=5.4'"  # the word a uv command names for VULNERABLE, which 5.4 fixes
 
 
-def upgrade_fix(lock: str = "uv.lock", package: str = PACKAGE_NAME) -> str:
-    """The hint of `lock`'s kind for `package`, which is the fix of a lock at the repository root."""
+def upgrade_fix(lock: str = "uv.lock", package: str = FLOORED_WORD) -> str:
+    """The hint of `lock`'s kind for the shell word `package`, which is the fix of a lock at the repository root."""
     return advisories.lock_kind(lock).upgrade_hint.format(package=package)
 
 

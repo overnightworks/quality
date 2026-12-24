@@ -11,7 +11,7 @@ from quality import advisories, check, cli, scanners
 from quality.config import ADVISORY_ALLOWANCE_HEADING
 from quality.config_entries import CONFIG_PATH
 from quality.output import SEPARATOR, Glyph
-from quality.report import FindingEvent, NoteEvent, printable, shell_word
+from quality.report import FindingEvent, NoteEvent, printable
 from quality.rules import Area, Rule
 from tests.support.advisories import (
     ADVISORY_ID,
@@ -207,20 +207,34 @@ def rows_and_fixes_of(block: list[BlockLine]) -> tuple[int, int]:
 @pytest.mark.parametrize(
     ("edit", "name", "fixed", "fix_is"),
     [
-        (lambda report: None, "pyyaml", (FIXED_VERSION,), lambda fix: fix == upgrade_fix()),
-        (add_fixed_version("6.0"), "pyyaml", (FIXED_VERSION, "6.0"), lambda fix: fix == upgrade_fix()),
+        (lambda report: None, "pyyaml", (FIXED_VERSION,), lambda fix: fix == "uv lock --upgrade-package 'pyyaml>=5.4'"),
+        (
+            then(add_fixed_version("10.0"), add_fixed_version("5.0"), add_fixed_version("5.3.10")),
+            "pyyaml", (FIXED_VERSION, "10.0", "5.0", "5.3.10"), lambda fix: fix == "uv lock --upgrade-package 'pyyaml>=5.3.10'",
+        ),
+        (
+            then(drop_fixed_versions, add_fixed_version("5.0")), "pyyaml", ("5.0",),
+            lambda fix: fix == "uv lock --upgrade-package pyyaml",
+        ),
+        (
+            add_fixed_version("not-a-version"), "pyyaml", (FIXED_VERSION, "not-a-version"),
+            lambda fix: fix == "uv lock --upgrade-package pyyaml",
+        ),
         (drop_fixed_versions, "pyyaml", (), lambda fix: "pyyaml" in fix and fix.endswith(ADVISORY_LINK)),
         (rename_affected_entry("something-else"), "pyyaml", None, points_only_to_the_advisory("pyyaml")),
         (
             then(rename_package("py;yaml"), add_fixed_version("6.0")), "py;yaml", (FIXED_VERSION, "6.0"),
-            lambda fix: fix == upgrade_fix(package=shell_word("py;yaml")),
+            lambda fix: fix == "uv lock --upgrade-package 'py;yaml>=5.4'",
         ),
         (
             then(rename_package("py\x1byaml"), add_fixed_version("6.0")), "py\x1byaml", (FIXED_VERSION, "6.0"),
             points_only_to_the_advisory("py\x1byaml"),
         ),
     ],
-    ids=["one fixed version", "several", "none listed", "no affected entry for the package", "a shell metacharacter", "an escape character"],
+    ids=[
+        "one fixed version", "several, one older than the locked one", "none newer", "one that is no version", "none listed", "no affected entry for the package",
+        "a shell metacharacter", "an escape character",
+    ],
 )
 def test_each_kind_of_advisory_finding_carries_its_event_fact_and_fix(drive_advisories, edited_report, edit, name, fixed, fix_is):
     """ADVISORY-25, ADVISORY-26, ADVISORY-27, ADVISORY-28, ADVISORY-29, ROW-7, ROW-14, ROW-30: the event, the fact
@@ -286,8 +300,8 @@ def test_equal_fixes_share_one_fix_line_and_different_ones_do_not(drive_advisori
 @pytest.mark.parametrize(
     ("lock", "files", "edit", "package"),
     [
-        ("uv.lock", {"uv.lock": uv_lock()}, lambda report: None, "pyyaml"),
-        ("src/speech/uv.lock", {"src/speech/uv.lock": uv_lock()}, lambda report: None, "pyyaml"),
+        ("uv.lock", {"uv.lock": uv_lock()}, lambda report: None, "'pyyaml>=5.4'"),
+        ("src/speech/uv.lock", {"src/speech/uv.lock": uv_lock()}, lambda report: None, "'pyyaml>=5.4'"),
         ("src/frontend/pnpm-lock.yaml", {"src/frontend/pnpm-lock.yaml": PNPM_LOCK}, PNPM_PACKAGE, "lodash"),
         ("docs/requirements.txt", {"docs/requirements.txt": f"pyyaml=={VERSION}\n"}, lambda report: None, "pyyaml"),
     ],

@@ -64,7 +64,7 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
   ✓ workflows     clean          5 workflows · offline audits only
   ! dependencies  1 finding
     ! uv.lock  affected  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6
-      fix: uv lock --upgrade-package jinja2
+      fix: uv lock --upgrade-package 'jinja2>=3.1.6'
   ✓ code          clean          5 rules · 41 Python files
 ! 5 findings in 3 areas · 4 areas clean · 14s
 ```

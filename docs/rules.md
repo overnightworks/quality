@@ -2824,7 +2824,7 @@ dependencies  clean  1 lockfile · 63 packages`, and `0 lockfiles · 0 packages`
 - ADVISORY-22: every tracked name counts, so a lock reached by two names counts for each.
 - ADVISORY-23: A finding is one per advisory group, package and lock file,
 - ADVISORY-24: named by the tracked relative path: `! uv.lock  affected  pyyaml 5.3.1 · GHSA-8q59-q68h-6hv4 · fixed in 5.4`
-  with `fix: uv lock --upgrade-package pyyaml`.
+  with `fix: uv lock --upgrade-package 'pyyaml>=5.4'`.
 
 [The row](output.md#rows) names the group's first id; an allowance matches every id and alias of the group. For a nested lock
 the [fix](output.md#rows) names its directory (`in speech/: uv lock --upgrade-package ...`).
@@ -2837,6 +2837,14 @@ the [fix](output.md#rows) names its directory (`in speech/: uv lock --upgrade-pa
 The fix prints a command only where it works as printed: for `pnpm-lock.yaml` it says to upgrade each listed package, or its
 parent when it is transitive, or set a pnpm override in `package.json`; for a `requirements.txt` it says to raise each listed
 package's pin, and to compile the file again when it is generated.
+
+A uv command names a floor, the smallest version osv lists as fixed that is newer than the locked one, so uv exits 1
+instead of leaving the lock as it was when it cannot reach that version. Where no listed version is newer, or one of them
+or the locked one cannot be compared, the command names the package alone. A project that sets `exclude-newer` takes a
+fix younger than that cutoff only with an `exclude-newer-package` entry for each package that has to move: a timestamp
+just after the upload of that release's last file, never `false`. uv applies the cutoff to each file, so an earlier
+timestamp locks a release without its later wheels. For `pnpm-lock.yaml`, a version younger than the workspace's
+`minimumReleaseAge` first needs `name@version` in `minimumReleaseAgeExclude`.
 
 - ADVISORY-28: A package name that needs quoting prints quoted in the command;
 - ADVISORY-29: one that no shell word can hold (a control or format character) gets `fix: see <url>`, or `in <dir>/: see
