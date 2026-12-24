@@ -206,6 +206,9 @@ cannot judge.
   SonarCloud backdates an issue raised on an unchanged line, so it cannot fail on one, and at the pinned scanner a
   properties file can still reach the token. Reopens when the hosted gate fails on such a finding and the pinned scanner
   no longer lets a properties file reach the token.
+- SonarCloud's automatic configuration instead of the declared scope: it is in open beta, SonarSource advises against it
+  for configured projects, and it documents no way to mark test code. Reopens when it leaves beta and documents how a
+  repository marks its tests.
 - A Sonar exception for one rule in one file in `sonar-project.properties` instead of `[[sonar.allow]]`: the file carries
   no ruling, and the verdict does not hold it against the base; its multi-criteria keys stay refused. Reopens when the
   verdict holds the file against the base with the operator's ruling.

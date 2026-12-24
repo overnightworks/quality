@@ -11,7 +11,7 @@ import pytest
 
 from quality import process
 from quality.process import ProcessError
-from tests.support.processes import process_is_gone
+from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded, wait_for_the_child_record
 
 pytestmark = pytest.mark.integration
 
@@ -27,26 +27,27 @@ def test_a_failing_git_is_a_process_error_of_the_failure_and_its_own_words(tmp_p
         process.git(["-C", str(tmp_path), "rev-parse", "HEAD"], "cannot read", {"PATH": os.environ["PATH"]}, encoding=encoding)
 
 
-def test_a_bounded_command_that_runs_out_of_time_takes_its_children_with_it(tmp_path):
+def test_a_bounded_command_that_runs_out_of_time_takes_its_children_with_it(tmp_path, monkeypatch):
     child = tmp_path / "child-pid"
+    start_limits_once_the_child_is_recorded(monkeypatch, child)
     with pytest.raises(ProcessError, match="sh did not finish within 0.5 seconds"):
         process.run_bounded_in_own_group(["sh", "-c", f'sleep 300 & echo $! > "{child}"; wait'], 0.5)
     assert process_is_gone(int(child.read_text()))
 
 
-def test_a_bounded_command_returns_at_its_bound_though_a_descendant_left_the_group(tmp_path):
+def test_a_bounded_command_returns_at_its_bound_though_a_descendant_left_the_group(tmp_path, monkeypatch):
     escaped = tmp_path / "escaped-pid"
+    start_limits_once_the_child_is_recorded(monkeypatch, escaped)
     started = time.monotonic()
+    with pytest.raises(ProcessError, match="did not finish within 1 seconds"):
+        process.run_bounded_in_own_group(["sh", "-c", f'setsid sleep 6 & echo $! > "{escaped}"; sleep 30'], 1)
+    escaped_pid = int(escaped.read_text())
     try:
-        with pytest.raises(ProcessError, match="did not finish within 1 seconds"):
-            process.run_bounded_in_own_group(["sh", "-c", f'setsid sleep 6 & echo $! > "{escaped}"; sleep 30'], 1)
         assert time.monotonic() - started < 4
     finally:
-        if escaped.exists():
-            escaped_pid = int(escaped.read_text())
-            with suppress(ProcessLookupError):
-                os.kill(escaped_pid, signal.SIGKILL)
-            assert process_is_gone(escaped_pid)
+        with suppress(ProcessLookupError):
+            os.kill(escaped_pid, signal.SIGKILL)
+        assert process_is_gone(escaped_pid)
 
 
 def test_a_bounded_command_that_runs_out_of_time_while_the_seconds_are_reported_ends_at_its_bound():
@@ -78,10 +79,7 @@ def test_a_sigterm_to_the_process_group_leaves_no_scanner_running(tmp_path):
     child = tmp_path / "child-pid"
     caller = subprocess.Popen([sys.executable, "-c", SIGTERM_OUTSIDE_SCRATCH, str(child)], start_new_session=True)
     try:
-        deadline = time.monotonic() + 30
-        while not (child.exists() and child.read_text().strip()):
-            assert time.monotonic() < deadline, "the scanner never started"
-            time.sleep(0.05)
+        wait_for_the_child_record(child)
         os.killpg(caller.pid, signal.SIGTERM)
         caller.wait(timeout=30)
     finally:

@@ -29,7 +29,7 @@ from tests.support.merge import (
     head_row,
     not_judged_pair,
 )
-from tests.support.processes import process_is_gone
+from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded
 from tests.support.verdict import ONLY_DECLARED, declaration, declared, gate_config, verdict_of, verdict_streams, viewed
 from tests.support.verdict_renames import (
     MOVABLE_FILE,
@@ -425,6 +425,7 @@ def test_a_step_that_does_not_finish_in_time_cannot_be_judged_and_leaves_no_chil
     child = tmp_path / "child-pid"
     gh = failing_fetch(tmp_path)
     fake_git(f'case "$*" in *" {stalls} "*) sleep 300 & echo $! > "{child}"; wait;; esac')
+    start_limits_once_the_child_is_recorded(monkeypatch, child)
     code = drive(gh)
     streams = capsys.readouterr()
     assert (code, streams.out, streams.err) == (2, loosenings_not_judged(refusal, gh.base_sha), not_judged_pair())
