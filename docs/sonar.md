@@ -425,6 +425,19 @@ legacy = "fail"
 
 Ruled by the operator: the verdict takes over the gate status, and the gate's result fails the job.
 
+### The fix of a `dataclasses.replace` finding
+
+Decided by the head.
+
+Sonar reads what `dataclasses.replace` returns as `DataclassInstance`, the bound of typeshed's type variable, not as the
+record's own class, so correct code is flagged. `copy.replace` does the same for a dataclass and Sonar reads its type rightly.
+
+- SONAR-151: A finding whose message names `DataclassInstance` prints `fix: call copy.replace instead of dataclasses.replace,
+  whose type Sonar misreads`; every other finding keeps the ordinary fix. It counts like every open finding (SONAR-25).
+- **Ends** when Sonar reads the type of `dataclasses.replace` rightly.
+- **Gaps:** `python:S5655` flags the same misreading of an argument with a message that names no type, so it prints the
+  ordinary fix.
+
 ### Quality's exclusions over every file
 
 Decided by the head.
