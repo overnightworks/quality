@@ -1,7 +1,0 @@
-claim_id = "4c852e40d4d3431e971fe05616efda2b"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "0e5ccf963c75f05432e660388bc087ad63e37285"
-branch = "claude/issue-1511-web-deadline-branch-covered"
-scope = ["tests/test_web.py"]
-opened_commit = "3538e1433d60e680fbbab73e0115d29e664325ad"
