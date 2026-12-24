@@ -130,6 +130,13 @@ A planted `.git/` still reaches git; upload-artifact leaves hidden paths out unl
   refusal names the file repository-relative. The check does not stop a pull request that edits the caller's
   workflow, which holds the token itself.
 
+- SONAR-150: The scan passes `-Dsonar.scanner.autoconfig.enabled=false`, so the scope a repository declares in
+  `sonar-project.properties` is the scope SonarCloud analyses.
+
+SonarCloud creates new projects with this automatic configuration on, and it ignores `sonar.sources`, `sonar.tests` and
+the inclusion keys. It is not the automatic analysis of SONAR-47. The argument beats the project's setting, so switching
+it on in SonarCloud has no effect for a repository that runs the gate.
+
 - SONAR-13: After its checks pass,
 - SONAR-14: the properties check also hands the scan its issue exclusion: it appends
   `scanner-arguments=<value>` to the file named by `$GITHUB_OUTPUT`, keeping the lines the file holds;
@@ -221,8 +228,6 @@ which that server does only for an address its owner has confirmed.
     `sonar.scanner.httpExtraHeaders` are refused (SONAR-57). The last is new in this library version: its headers go on
     every request, and an `Authorization` header among them replaces the token.
   - Residual limit: a redirect issued by SonarCloud itself carries the token to the host it names.
-  - Re-verify all of this on any bump of the scan action or `SCANNER_VERSION`, and check the scan's log for
-    `Using cached Sonar Scanner CLI`.
   - Sources at 4.2.1.1698, the tag https://github.com/SonarSource/sonar-scanner-java-library/tree/4.2.1.1698,
     paths under `lib/src/main/java/org/sonarsource/scanner/lib/`:
     - `internal/endpoint/ScannerEndpointResolver.java` lines 39-44
@@ -235,6 +240,10 @@ which that server does only for an address its owner has confirmed.
     - `internal/facade/forked/ScannerEngineLauncherFactory.java` lines 99-106
     - `internal/facade/forked/ScannerEngineLauncherFactory.java` lines 123-130
     - `EnvironmentConfig.java` lines 50-76
+
+Re-verify all of SONAR-97 on any bump of the scan action or `SCANNER_VERSION`, and check the scan's log for
+`Using cached Sonar Scanner CLI` and that it holds no `configured but have no effect`: the engine is not pinned, so a
+renamed key would bring automatic configuration back without a red.
 
 The engine and the Java runtime it runs on come from SonarCloud and are not pinned by the CLI pin. SonarCloud's metadata
 for either may name another download address, which the library fetches without the token, and both are checked against
