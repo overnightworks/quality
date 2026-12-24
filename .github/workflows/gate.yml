@@ -23,8 +23,8 @@
 #  - The scanner engine and its Java runtime come from SonarCloud, or from a download address its metadata names,
 #    fetched without the token; neither is pinned by the CLI pin. SonarSource's server-side code is an accepted trust
 #    boundary: the token's only purpose is to authenticate to SonarCloud.
-#  - Re-verify all of this on any bump of the scan action or of SCANNER_VERSION; the scan's log must say
-#    `Using cached Sonar Scanner CLI`. Re-pinning and key rotation: docs/sonar.md, "Re-pinning the key". Sources at
+#  - Re-verify all of this on any bump of the scan action or of SCANNER_VERSION, with the log checks of docs/sonar.md,
+#    "Re-verify all of SONAR-97". Re-pinning and key rotation: docs/sonar.md, "Re-pinning the key". Sources at
 #    4.2.1.1698:
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/endpoint/ScannerEndpointResolver.java#L39-L44
 #      https://github.com/SonarSource/sonar-scanner-java-library/blob/4.2.1.1698/lib/src/main/java/org/sonarsource/scanner/lib/internal/endpoint/ScannerEndpointResolver.java#L86-L104
