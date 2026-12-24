@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from dataclasses import replace
 
 import pytest
 
@@ -354,6 +355,30 @@ def test_logging_under_the_release_that_names_the_switch_reads_the_declaration(d
     tags = {**FIRST_RELEASES, LOGGING.switched[-1].release: FIRST_RELEASE_COMMIT}
     release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, tags)
     assert rule_cell(LOGGING, release, declared(declares_logline=declares_logline)) == words
+
+
+ADAPTER_IMPORT = Rule.ADAPTER_IMPORT.release
+NAMED_SWITCH_RELEASE = "v99.0.0"
+
+
+@pytest.mark.parametrize(
+    ("pin", "has_import_config", "words"),
+    [
+        pytest.param(NAMED_SWITCH_RELEASE, True, "enforced", id="the release that names the switch, a config"),
+        pytest.param(NAMED_SWITCH_RELEASE, False, "report-only", id="the release that names the switch, no config"),
+        pytest.param(ADAPTER_IMPORT.first_release, True, "no adapter contract", id="the rule's first release"),
+        pytest.param("v0.40.0", True, "no adapter contract", id="a release before the switch"),
+        pytest.param(Gate.MAIN, True, "enforced", id="main, a config"),
+        pytest.param(Gate.MAIN, False, "report-only", id="main, no config"),
+    ],
+)
+def test_adapter_import_without_the_contract_follows_the_config_from_the_release_that_names_the_switch(pin, has_import_config, words):
+    """FLEET-16, FLEET-18, FLEET-136, ADAPTERIMPORT-21, ADAPTERIMPORT-69."""
+    named = replace(ADAPTER_IMPORT, switched=(replace(ADAPTER_IMPORT.switched[-1], release=NAMED_SWITCH_RELEASE),))
+    release = pin
+    if isinstance(pin, str):
+        release = gate_release((gate_call(FIRST_RELEASE_COMMIT),), False, {**FIRST_RELEASES, pin: FIRST_RELEASE_COMMIT})
+    assert rule_cell(named, release, declared(has_import_config=has_import_config)) == words
 
 
 LITERAL_SWITCH_PIN = "7" * 40

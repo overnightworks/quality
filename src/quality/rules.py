@@ -119,7 +119,9 @@ class Rule(StrEnum):
     )
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
-    ADAPTER_IMPORT = "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT
+    ADAPTER_IMPORT = (
+        "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT, SwitchChange(None, Switch.IMPORT_LINTER_CONFIG)
+    )
     INTEGRATION_MARKER = "integration-marker", Area.IMPORTS, RELEASE_0_28, Switch.ADAPTER_CONTRACT
     CLAUDE_MD = "claude-md", Area.FILES, RELEASE_0_3, Switch.ALWAYS
     AGENTS_MD = "agents-md", Area.FILES, RELEASE_0_11, Switch.ALWAYS
