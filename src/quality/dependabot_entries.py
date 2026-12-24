@@ -20,6 +20,7 @@ CRONJOB = " ".join(("0", "5", *EVERY_DAY_FIELDS))
 VERSION_UPDATES = "version-updates"
 INDENT = "  "
 DEFAULT_COOLDOWN_DAYS = 3
+RECOMMENDED_COOLDOWN_DAYS = 7
 
 
 class Gap(NamedTuple):
@@ -66,7 +67,7 @@ def cooldown_gap(dependencies: str, has_cooldown: bool) -> Gap:
     return Gap(
         f"has no cooldown, so Dependabot holds {dependencies} in its default of {DEFAULT_COOLDOWN_DAYS} days",
         f'add a cooldown with default-days and the exclude of "{dependencies}"',
-        ("cooldown:", f"{INDENT}default-days: {DEFAULT_COOLDOWN_DAYS}", *exclude),
+        ("cooldown:", f"{INDENT}default-days: {RECOMMENDED_COOLDOWN_DAYS}", *exclude),
     )
 
 

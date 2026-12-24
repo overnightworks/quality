@@ -201,7 +201,7 @@ def judged_again(findings_again):
 def test_the_lines_the_finding_prints_for_a_missing_file_or_entry_make_it_right_as_they_stand(build_repo, judged_again, original, filled):
     """DEPENDABOT-2: the example for a missing file is the file, and for a missing entry the entry, and each clears the rule."""
     lines = lines_to_copy(build_repo(calls_with(original)))
-    assert re.search(r"cooldown:\n\s+default-days: 3\n\s+exclude:\n", lines)
+    assert re.search(r"cooldown:\n\s+default-days: 7\n\s+exclude:\n", lines)
     assert judged_again(calls_with(filled.format(lines=lines, indented=indent(lines, "  ")))) == []
 
 
@@ -254,7 +254,7 @@ def test_the_finding_prints_for_an_entry_the_lines_and_the_place_that_make_it_ri
     (found,) = rule_findings(repo, RULE)
     assert isinstance(found.fix, Example)
     lines = lines_to_copy(repo)
-    assert ("default-days: 3" in lines) == ("add a cooldown" in found.fix.label)
+    assert ("default-days: 7" in lines) == ("add a cooldown" in found.fix.label)
     assert (judged_again(calls_with(entry(*fixed(lines)))), [phrase in found.fix.label for phrase in says], [phrase in found.fix.label for phrase in does_not_say]) == ([], [True] * len(says), [False] * len(does_not_say))
 
 
