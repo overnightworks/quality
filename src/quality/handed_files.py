@@ -17,6 +17,7 @@ from quality.deadline import RunDeadline
 from quality.output import (
     SEPARATOR,
     Channels,
+    ExitCode,
     Glyph,
     Row,
     counted,
@@ -28,10 +29,6 @@ from quality.output import (
     write_scanner_runs,
 )
 from quality.report import CannotJudge, Command, FindingEvent, Instruction, Step
-
-EXIT_CLEAN = 0
-EXIT_FINDINGS = 1
-EXIT_CANNOT_JUDGE = 2
 
 
 class HandedEvent(StrEnum):
@@ -261,12 +258,12 @@ def run_secrets(verbose: bool, stdin: Callable[[], bytes], clock: Callable[[], f
     except CannotJudge as error:
         write_scanner_runs(runs, channels.out)
         write_pair(error.reason.fact, _refusal_steps(error), channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
     rows = _handed_rows(scan_result)
     write_rows(rows, channels.out, subject_width(rows))
     write_scanner_runs(runs, channels.out)
     if scan_result.not_checked:
         write_pair(_handed_error(scan_result), (Instruction(f"fix what the ✗ rows name, then run {COMMAND} again"),), channels.err)
-        return EXIT_CANNOT_JUDGE
+        return ExitCode.COULD_NOT_ANSWER
     write_closing_line(*_handed_closing_parts(scan_result, clock() - started), channels.out)
-    return EXIT_FINDINGS if scan_result.leaks else EXIT_CLEAN
+    return ExitCode.NO if scan_result.leaks else ExitCode.YES

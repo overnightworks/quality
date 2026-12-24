@@ -45,11 +45,9 @@ from quality.fleet_twins_index import (
     UnitIdentity,
 )
 from quality.fleet_twins_shapes import ExtractedShape, ExtractedShapes
-from quality.output import SEPARATOR, Channels, counted
+from quality.output import SEPARATOR, Channels, ExitCode, counted
 from quality.report import CannotJudge, Command, Instruction, Step, Unparsable, shell_word
 
-EXIT_OK = 0
-EXIT_REFUSED = 2
 CACHE_SUBDIR = "twins"
 APP_LABEL = "app"
 ARCHIVE_CHUNK_SIZE = 500
@@ -747,7 +745,7 @@ def _write_refusal(error: CannotJudge, command: str, as_json: bool, channels: Ch
         _write_json({"ok": False, "reason": error.reason.fact, "next": [text for step in steps for _, text in step.step_lines()]}, channels)
     else:
         output.write_pair(error.reason.fact, steps, channels.err)
-    return EXIT_REFUSED
+    return ExitCode.COULD_NOT_ANSWER
 
 
 def _find_like_hits(ctx: _RunContext, index: FleetIndex, like: str) -> list[tuple[str | None, AnyHit]]:
@@ -787,7 +785,7 @@ def _run_find(ctx: _RunContext, words: Sequence[str], like: str | None) -> int:
         _write_json(fleet_twins_format.find_json(summary, query_json, hits), ctx.channels)
     else:
         output.write_lines(fleet_twins_format.format_find_text(summary, hits), ctx.channels.out)
-    return EXIT_OK
+    return ExitCode.YES
 
 
 def _run_diff(ctx: _RunContext, base: str | None) -> int:
@@ -818,7 +816,7 @@ def _run_diff(ctx: _RunContext, base: str | None) -> int:
         _write_json(fleet_twins_format.diff_json(summary, payload), ctx.channels)
     else:
         output.write_lines(fleet_twins_format.format_diff_text(summary, payload), ctx.channels.out)
-    return EXIT_OK
+    return ExitCode.YES
 
 
 def _run_scan(ctx: _RunContext) -> int:
@@ -834,7 +832,7 @@ def _run_scan(ctx: _RunContext) -> int:
         _write_json(fleet_twins_format.scan_json(summary, clusters), ctx.channels)
     else:
         output.write_lines(fleet_twins_format.format_scan_text(summary, clusters), ctx.channels.out)
-    return EXIT_OK
+    return ExitCode.YES
 
 
 def run_twins(

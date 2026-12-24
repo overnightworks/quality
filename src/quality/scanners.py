@@ -3,7 +3,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
@@ -515,17 +515,34 @@ def check_workflows(
         raise CannotJudge(str(error)) from error
 
 
-def scanner_findings[T](scanner: _Scanner[T], report_text: str, exit_code: int, stderr: str = "") -> list[T]:
-    if exit_code != CLEAN_EXIT and exit_code not in scanner.finding_exits:
-        raise ScannerError(f"{scanner.name} exited {exit_code}, neither 'clean' nor 'findings'{vetted_tail(stderr)}")
+def agreeing_report[R](
+    name: str, finding_exits: Container[int], exit_code: int, stderr: str,
+    read_report: Callable[[], R], count_findings: Callable[[R], int],
+) -> R:
+    """The scanner's report, refused unless its exit is clean or findings and the report agrees with it."""
+    if exit_code != CLEAN_EXIT and exit_code not in finding_exits:
+        raise ScannerError(f"{name} exited {exit_code}, neither 'clean' nor 'findings'{vetted_tail(stderr)}")
+    report = read_report()
+    if bool(count_findings(report)) != (exit_code != CLEAN_EXIT):
+        raise ScannerError(f"{name} exited {exit_code} but its report holds {count_findings(report)} finding(s)")
+    return report
+
+
+def _report_entries(name: str, report_text: str) -> list[object]:
     try:
         entries = json.loads(report_text)
     except ValueError as error:
-        raise ScannerError(f"cannot read the {scanner.name} report: {error!r}") from error
+        raise ScannerError(f"cannot read the {name} report: {error!r}") from error
     if not isinstance(entries, list):
-        raise ScannerError(f"the {scanner.name} report is not a list of findings")
-    if bool(entries) != (exit_code != CLEAN_EXIT):
-        raise ScannerError(f"{scanner.name} exited {exit_code} but its report holds {len(entries)} finding(s)")
+        raise ScannerError(f"the {name} report is not a list of findings")
+    return entries
+
+
+def scanner_findings[T](scanner: _Scanner[T], report_text: str, exit_code: int, stderr: str = "") -> list[T]:
+    entries = agreeing_report(
+        scanner.name, scanner.finding_exits, exit_code, stderr,
+        partial(_report_entries, scanner.name, report_text), len,
+    )
     return [scanner.read_finding(entry) for entry in entries]
 
 

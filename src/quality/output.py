@@ -1,4 +1,5 @@
-"""The one owner of what quality prints, of the step summary and of the step output."""
+"""The one owner of what quality prints, of the step summary and of the step output, and of the exit codes its commands
+return (`ExitCode`)."""
 
 import io
 import os
@@ -9,7 +10,7 @@ import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from functools import partial
 from itertools import accumulate, takewhile
 from typing import BinaryIO, TextIO
@@ -37,6 +38,14 @@ STEP_OUTPUT_VARIABLE = "GITHUB_OUTPUT"
 STEP_SUMMARY_VARIABLE = "GITHUB_STEP_SUMMARY"
 BACKTICK_RUN = re.compile("`+")
 MINIMUM_FENCE = 3
+
+
+class ExitCode(IntEnum):
+    """What a quality command exits with."""
+
+    YES = 0
+    NO = 1
+    COULD_NOT_ANSWER = 2
 
 
 def append_step_summary(lines: Sequence[str], environment: Mapping[str, str]) -> None:

@@ -199,12 +199,17 @@ def test_a_minified_bundle_counts_its_one_line_and_nothing_is_said_to_be_skipped
     assert "skip" not in output
 
 
-def test_a_file_of_another_language_is_never_not_valid_python(fleet_report, public):
+@pytest.mark.parametrize(
+    ("unparsable", "note"),
+    [(("src/broken.py",), "1 file not valid Python"), (("src/broken.py", "src/torn.py"), "2 files not valid Python")],
+    ids=["one", "two"],
+)
+def test_a_file_of_another_language_is_never_not_valid_python(fleet_report, public, unparsable, note):
     """FLEET-90: only an unparsable .py is counted in the note."""
-    files = {"src/broken.py": "def (:\n", "src/api.ts": typescript_file(3), "src/Card.svelte": "<p>{</p>\n"}
+    files = {**dict.fromkeys(unparsable, "def (:\n"), "src/api.ts": typescript_file(3), "src/Card.svelte": "<p>{</p>\n"}
     code, output = fleet_report(public("mixed", files))
     assert code == 0, output
-    assert row(output, "o/mixed")[-1] == "1 file not valid Python"
+    assert row(output, "o/mixed")[-1] == note
 
 
 @pytest.mark.parametrize(

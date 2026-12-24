@@ -10,6 +10,7 @@ import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from quality import pip_requirements, process, repository, scanners, web
@@ -447,12 +448,10 @@ def _findings(
     exit_code: int, report_text: str, stderr: str, names_by_path: Mapping[str, list[str]],
     expected: Mapping[str, tuple[Requirement, ...]],
 ) -> OsvReport:
-    if exit_code not in (scanners.CLEAN_EXIT, OSV_FINDINGS_FOUND):
-        raise ScannerError(f"{scanners.OSV_SCANNER} exited {exit_code}, neither 'clean' nor 'findings'{scanners.vetted_tail(stderr)}")
-    report = _read_report(report_text, names_by_path, expected)
-    if bool(report.affected) != (exit_code == OSV_FINDINGS_FOUND):
-        raise ScannerError(f"{scanners.OSV_SCANNER} exited {exit_code} but its report holds {len(report.affected)} finding(s)")
-    return report
+    return scanners.agreeing_report(
+        scanners.OSV_SCANNER, (OSV_FINDINGS_FOUND,), exit_code, stderr,
+        partial(_read_report, report_text, names_by_path, expected), lambda report: len(report.affected),
+    )
 
 
 def _read_report(

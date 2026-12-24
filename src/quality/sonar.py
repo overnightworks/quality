@@ -32,7 +32,6 @@ from quality.workflow_document import PullRequestEvent
 SONAR_ORIGIN = "https://sonarcloud.io"
 SONAR_API_ROOT = f"{SONAR_ORIGIN}/api"
 RULE = "sonar"
-EXIT_CLEAN, EXIT_FINDINGS, EXIT_CANNOT_JUDGE = 0, 1, 2
 
 # The sonar job's timeout covers these polls and the findings wait below.
 TASK_POLL_INTERVAL_SECONDS = 5
@@ -294,20 +293,20 @@ def run_findings(
         if isinstance(analysis, Run):
             output.write_rows((unserved_row(analysis),), channels.out)
             output.write_closing_line(output.Glyph.CLEAN, (SonarEvent.UNSERVED, output.format_duration(clock() - started)), channels.out)
-            return EXIT_CLEAN
+            return output.ExitCode.YES
         result = analyse(analysis, legacy_mode, transport, sleep)
     except CannotJudge as refusal:
         return refused(refusal.reason, FIX_THEN_RERUN, channels)
     write_result(result, channels.out)
     glyph, parts = closing(result)
     output.write_closing_line(glyph, (*parts, output.format_duration(clock() - started)), channels.out)
-    return EXIT_FINDINGS if result.fails_the_run else EXIT_CLEAN
+    return output.ExitCode.NO if result.fails_the_run else output.ExitCode.YES
 
 
 def refused(reason: Reason, general: Instruction, channels: output.Channels) -> int:
     """The pair; a refusal that names no step of its own gets its door's general one."""
     output.write_pair(reason.fact, reason.next_steps or (general,), channels.err)
-    return EXIT_CANNOT_JUDGE
+    return output.ExitCode.COULD_NOT_ANSWER
 
 
 def _legacy_mode() -> LegacyMode:

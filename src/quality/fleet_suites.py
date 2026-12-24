@@ -1,5 +1,6 @@
 """The fleet report's tests per layer: the columns, heading and cells of one table, beside the counts `suites` makes."""
 
+from quality.output import counted
 from quality.suites import Layer, Suites
 
 HEADING = "**Tests per layer**"
@@ -8,8 +9,7 @@ NONE = "—"
 
 
 def cells(name: str, suites: Suites) -> tuple[str, ...]:
-    noun = "file" if suites.unread == 1 else "files"
-    note = f"{suites.unread} {noun} not read" if suites.unread else ""
+    note = f"{counted(suites.unread, 'file')} not read" if suites.unread else ""
     return name, *(f"{suites.layers[layer]:,}" for layer in Layer), f"{suites.skipped:,}", f"{suites.fixme:,}", note
 
 
