@@ -214,7 +214,7 @@ def test_the_rows_of_one_repository_stand_by_library_before_path(tmp_path):
 
 SCENARIOS = (
     "class Scenarios:\n    def test_sends(self):\n        return 1\n\n"
-    "    def test_receives(self):\n        return 2\n\n    def helper(self):\n        return 3\n"
+    "    def testReceives(self):\n        return 2\n\n    def helper(self):\n        return 3\n"
 )
 INHERITING = "from lib.api import Scenarios\n\n\nclass TestWire(Scenarios):\n    pass\n"
 
