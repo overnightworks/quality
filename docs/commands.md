@@ -603,20 +603,28 @@ Pages source (GitHub Actions) is a repository setting that no code owns.
 - FLEET-117: It raises no finding
   and changes no exit. Named limit: the detector reads Python, not workflow files, so the copied jobs of
   `ci.yml` are outside it; the CI standard's shared building blocks own them.
-- FLEET-164: Under `Library names no other repository's production uses · N names · M of K repositories read`, after
-  the clone pairs between repositories, stands one table: `Repo`, `Library`, `Imported by`, `Name`, `Place` and `Tests`.
+- FLEET-164: Under `Library names no other repository's production uses · N names · R rows need action · M of K repositories
+  read`, after the clone pairs between repositories, stands one table: `Repo`, `Library`, `Imported by`, `Name`, `Place`
+  and `Tests`.
+- FLEET-177: `R` counts the rows that cannot be judged, those whose `Tests` is `none` and the row of a library with
+  `Imported by` `0` and no name to list.
+- FLEET-178: Under the heading, every run: `The rows that need action stand first. A row that
+  other repositories' tests use needs action too, unless its module is a test kit: docs/commands.md in
+  overnightworks/quality, "Who acts on the library table".`
 - FLEET-165: Its names are those of each `[[dead.library]]` module of a measured repository that only the declaration
   clears: `dead-code` would report them without it, and no reach but DEAD-23 clears them.
 - FLEET-166: `Name` is the top-level name or `Class.member`, and `Place` its path and first line; several definitions of
   one name in one file are one row, and an import that `__all__` lists has its own row.
+- FLEET-176: A method whose name starts with `test` has no row, because pytest runs it through the class that inherits
+  it: it goes or stays with its class. A function or a field so named keeps its row.
 - FLEET-167: Another repository uses a name when one of its tracked `.py` files holds the name's last part as a Python
   name token and imports the declared module or one of its submodules.
 - FLEET-168: A name that another repository's production half uses has no row; `Tests` lists the repositories whose test
   half uses it, or reads `none`.
 - FLEET-169: `Imported by` counts the other measured repositories with a file, in either half, that imports the module or
   a submodule; a library with no name to list has one row whose `Name` is `none`.
-- FLEET-170: Rows that cannot be judged stand first, then rows whose `Tests` is `none`, then the rest; each group is
-  sorted by repository, library, path and line.
+- FLEET-170: Rows that cannot be judged stand first, then those whose `Tests` is `none` and the `none` row of a library
+  nothing imports, then the rest; each group is sorted by repository, library, path and line.
 - FLEET-171: A repository whose `[dead]` table or production files cannot be read, or that lacks a declared module, has
   one row: `Library` is `—` and `Name` reads `cannot judge: <reason>`.
 - FLEET-172: A repository without `quality/config.toml` or without a `[[dead.library]]` entry has no row.

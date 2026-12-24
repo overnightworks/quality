@@ -445,7 +445,7 @@ def render(
     library_table = table_lines(fleet_libraries.COLUMNS, (row.cells for row in library_rows))
     return (
         heading, "", *table, "", matrix_heading, "", every_release, "", *matrix, "", ci_heading, "", *ci_table, "",
-        fleet_clones.heading(between), "", *between_table, "", library_heading, "", *library_table, "", fleet_suites.HEADING, "", *suites_table,
+        fleet_clones.heading(between), "", *between_table, "", library_heading, "", fleet_libraries.GUIDE, "", *library_table, "", fleet_suites.HEADING, "", *suites_table,
     )
 
 

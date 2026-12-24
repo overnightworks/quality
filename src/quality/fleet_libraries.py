@@ -1,8 +1,9 @@
 """The fleet report's library names that no other repository's production half uses: the columns, heading, rows and order
 of one table, and what one repository's clone says to it.
 
-A library's names are those only its `[[dead.library]]` declaration clears (`dead_code.library_names`). Another repository
-uses one when a `.py` file of its holds the name's last part as a name token and imports the declared module or one inside it.
+A library's names are those only its `[[dead.library]]` declaration clears (`dead_code.library_names`). A method pytest
+runs through the class that inherits it goes or stays with that class and is not listed. Another repository uses a name when
+a `.py` file of its holds the name's last part as a name token and imports the declared module or one inside it.
 """
 
 import io
@@ -13,12 +14,27 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 
-from quality import config, config_entries, dead_code, layout, output, python_imports, python_lint, ratchet
+from quality import (
+    config,
+    config_entries,
+    dead_code,
+    layout,
+    output,
+    pytest_fixtures,
+    python_imports,
+    python_lint,
+    ratchet,
+)
+from quality.dead_reach import DeadKind
 from quality.report import CannotJudge, Unparsable
 
 COLUMNS = ("Repo", "Library", "Imported by", "Name", "Place", "Tests")
 DASH = "—"
 NONE = "none"
+GUIDE = (
+    "The rows that need action stand first. A row that other repositories' tests use needs action too, unless its module is "
+    'a test kit: docs/commands.md in overnightworks/quality, "Who acts on the library table".'
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +57,8 @@ class Reading:
 
 
 class _Group(IntEnum):
+    """A row's place in the order; every group before `OTHER` needs action as it stands."""
+
     CANNOT_JUDGE = 0
     UNUSED = 1
     OTHER = 2
@@ -94,7 +112,8 @@ def _file_uses(path: str, content: bytes) -> FileUses | None:
 
 
 def rows(readings: Mapping[str, Reading]) -> list[LibraryRow]:
-    """The rows over the readings by repository: those that cannot be judged, then those no tests use, then the rest."""
+    """The rows over the readings by repository: those that cannot be judged, then those no tests use and the libraries no
+    repository imports, then the rest."""
     found: list[LibraryRow] = []
     for repository, reading in readings.items():
         if reading.refusal is not None:
@@ -121,16 +140,19 @@ def _library_rows(
     found = []
     for name in names:
         member = name.name.rpartition(".")[2]
+        if name.kind is DeadKind.METHOD and member.startswith(pytest_fixtures.TEST_PREFIX):
+            continue
         using = {(consumer, file.area) for consumer, files in importers.items() for file in files if member in file.names}
         if any(area is ratchet.Area.PRODUCTION for _, area in using):
             continue
         tests = ", ".join(sorted(consumer.partition("/")[2] for consumer, _ in using))
         group = _Group.OTHER if tests else _Group.UNUSED
         found.append(LibraryRow(group, repository, library, count, name.name, name.path, name.line, tests or NONE))
-    return found or [LibraryRow(_Group.OTHER, repository, library, count, NONE)]
+    return found or [LibraryRow(_Group.OTHER if importers else _Group.UNUSED, repository, library, count, NONE)]
 
 
 def heading(found: Collection[LibraryRow], read: int, selected: int) -> str:
     listed = output.counted(sum(bool(row.path) for row in found), "name")
+    needing = output.counted(sum(row.group is not _Group.OTHER for row in found), "row needs action", "rows need action")
     repositories = output.counted(selected, "repository", "repositories")
-    return f"**Library names no other repository's production uses{output.SEPARATOR}{listed}{output.SEPARATOR}{read} of {repositories} read**"
+    return f"**Library names no other repository's production uses{output.SEPARATOR}{listed}{output.SEPARATOR}{needing}{output.SEPARATOR}{read} of {repositories} read**"

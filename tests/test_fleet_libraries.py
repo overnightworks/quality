@@ -175,7 +175,8 @@ def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_pat
 
 
 def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tmp_path):
-    """FLEET-170: cannot judge, then `none`, then the rest; in a group the repository orders before the library."""
+    """FLEET-170: cannot judge, then `none` and the libraries no repository imports, then the rest; in a group the repository
+    orders before the library."""
     repositories = {
         "o/a": library(),
         "o/b": {"quality/config.toml": declaring("aaa"), "pyproject.toml": "", "src/aaa/__init__.py": ""},
@@ -186,9 +187,9 @@ def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tm
     rows = table(tmp_path, repositories)
     assert [(row[0], row[3].split(":")[0], row[5]) for row in rows] == [
         ("o/d", "cannot judge", "—"),
+        ("o/b", "none", "—"),
         ("o/c", "lonely", "none"),
         ("o/a", "used", "web"),
-        ("o/b", "none", "—"),
     ]
 
 
@@ -207,8 +208,46 @@ def test_the_rows_of_one_repository_stand_by_library_before_path(tmp_path):
         "src/aaa/__init__.py": USED,
         "src/bbb/__init__.py": "",
     }
-    web = {"tests/test_web.py": "from aaa import used\n\nused()\n"}
+    web = {"tests/test_web.py": "import bbb\nfrom aaa import used\n\nused()\n"}
     assert [row[1] for row in table(tmp_path, {"o/lib": two_libraries, "o/web": web})] == ["aaa", "bbb"]
+
+
+SCENARIOS = (
+    "class Scenarios:\n    def test_sends(self):\n        return 1\n\n"
+    "    def test_receives(self):\n        return 2\n\n    def helper(self):\n        return 3\n"
+)
+INHERITING = "from lib.api import Scenarios\n\n\nclass TestWire(Scenarios):\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    ("others", "expected"),
+    [
+        ({"o/web": {"tests/test_web.py": INHERITING}}, [("Scenarios.helper", "none"), ("Scenarios", "web")]),
+        ({}, [("Scenarios", "none"), ("Scenarios.helper", "none")]),
+    ],
+    ids=["another repository's tests inherit the class", "nobody uses the class"],
+)
+def test_a_test_method_has_no_row_and_stands_with_its_class(tmp_path, others, expected):
+    """FLEET-176: a consumer runs it by inheriting the class and never names it; a method not named `test…` keeps its row."""
+    rows = table(tmp_path, {"o/lib": library(SCENARIOS), **others})
+    assert [(row[3], row[5]) for row in rows] == expected
+
+
+def test_a_top_level_function_named_like_a_test_keeps_its_row(tmp_path):
+    """FLEET-176: nothing inherits a function."""
+    assert names(table(tmp_path, {"o/lib": library("def test_connection():\n    return 1\n")})) == ["test_connection"]
+
+
+def test_a_class_member_named_like_a_test_that_is_no_method_keeps_its_row(tmp_path):
+    """FLEET-176: pytest runs methods, not the fields of a class."""
+    api = "class Box:\n    testing: bool = False\n"
+    assert names(table(tmp_path, {"o/lib": library(api)})) == ["Box", "Box.testing"]
+
+
+def test_a_library_whose_only_names_to_list_are_test_methods_has_the_one_row_without_a_name(tmp_path):
+    """FLEET-169, FLEET-176: the class has a use of its own, so only its test methods are left to list."""
+    api = "class Scenarios:\n    def test_sends(self):\n        return 1\n\n\nScenarios()\n"
+    assert table(tmp_path, {"o/lib": library(api)}) == [empty_row("0")]
 
 
 BROKEN = "from lib.api import used\n\ndef (:\n"
