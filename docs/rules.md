@@ -606,9 +606,8 @@ It applies these rules:
     and grimp's warnings print once, as `import-contract`'s note rows (IMPORT-25).
 
   - ADAPTERIMPORT-21: The rule first ships in v0.27.0. The [fleet matrix](commands.md#quality-report) cell reads, on main
-    and from the release `SwitchChange` names in `src/quality/rules.py` on, `enforced` with an import-linter config and
-    `report-only` without one (FLEET-16).
-  - ADAPTERIMPORT-69: Under a tag from v0.27.0 until that release a gate judges nothing without the contract, and the cell
+    and from v0.41.0 on, `enforced` with an import-linter config and `report-only` without one (FLEET-16).
+  - ADAPTERIMPORT-69: Under a tag from v0.27.0 until v0.41.0 a gate judges nothing without the contract, and the cell
     reads `enforced` with it and `no adapter contract` without it; below v0.27.0 it reads `not in <tag>`.
 
   Ruled by the operator: a core test is exempt only through the registered module marker `imports_adapter`, counted per

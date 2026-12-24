@@ -78,6 +78,7 @@ RELEASE_0_34 = "v0.34.0"
 RELEASE_0_37 = "v0.37.0"
 RELEASE_0_39 = "v0.39.0"
 RELEASE_0_40 = "v0.40.0"
+RELEASE_0_41 = "v0.41.0"
 
 
 class Area(StrEnum):
@@ -120,7 +121,7 @@ class Rule(StrEnum):
     SPEC_LENGTH = "spec-length", Area.DEBT, RELEASE_0_29, Switch.ALWAYS
     IMPORT_CONTRACT = "import-contract", Area.IMPORTS, RELEASE_0_3, Switch.IMPORT_LINTER_CONFIG
     ADAPTER_IMPORT = (
-        "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT, SwitchChange(None, Switch.IMPORT_LINTER_CONFIG)
+        "adapter-import", Area.IMPORTS, RELEASE_0_27, Switch.ADAPTER_CONTRACT, SwitchChange(RELEASE_0_41, Switch.IMPORT_LINTER_CONFIG)
     )
     INTEGRATION_MARKER = "integration-marker", Area.IMPORTS, RELEASE_0_28, Switch.ADAPTER_CONTRACT
     CLAUDE_MD = "claude-md", Area.FILES, RELEASE_0_3, Switch.ALWAYS
