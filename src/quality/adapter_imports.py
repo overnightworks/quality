@@ -42,6 +42,11 @@ OVERLAP_FIX = "remove {adapter} from forbidden_modules, since a module leaves th
 NO_TABLE_FIX = f"{FIX_COMMAND}, or restore {BASELINE_PATH} from git where git holds the table"
 COUNT_FIX = ("import no adapter in one of them, or move it into the integration suite, "
              f"or run {FIX_COMMAND} where a staged move carried the count")
+NO_CONTRACT_FACT = f"no forbidden contract has the id {architecture.ADAPTER_CONTRACT_ID}{SEPARATOR}R11"
+NO_CONTRACT_FIX = (
+    f"declare one forbidden contract with a name and the id {architecture.ADAPTER_CONTRACT_ID} in {{config}}: source_modules the core, "
+    "forbidden_modules the adapters, or the external packages that do IO where there are none, as R11 in quality's docs/proof.md describes"
+)
 
 
 @dataclass(frozen=True)
@@ -102,6 +107,12 @@ def split_of(read: architecture.ContractsRead | None) -> Split | None:
         )
     core, adapters = (tuple(sorted(expression.expression for expression in expressions)) for expressions in lists)
     return Split(core, adapters, bool(contract.as_packages), contract.name, read.config.name, contract)
+
+
+def missing_contract(config: str) -> RuleResult:
+    """The one finding of a repository whose config declares no contract that carries the id."""
+    finding = Finding(Rule.ADAPTER_IMPORT, config, None, NO_CONTRACT_FACT, NO_CONTRACT_FIX.format(config=config), event=FindingEvent.MISSING)
+    return RuleResult([finding], 0, False)
 
 
 class _Red(NamedTuple):

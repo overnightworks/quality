@@ -46,7 +46,25 @@ def contracts_toml(contracts: dict[str, dict], roots: tuple[str, ...] = ("shop",
     return text
 
 
-KEPT_CONTRACT = {**SHOP, ".importlinter": contracts_ini({"guarded": FORBIDDEN})}
+def carried(contracts: dict[str, dict], roots: tuple[str, ...] = ("shop",)) -> dict[str, dict]:
+    """`contracts` beside the adapter contract every config of a clean repository declares, in the form of a repository
+    without adapters: its root packages keep off an external package that does IO, so no import breaks it and no module
+    is unlisted."""
+    carrier = {"id": architecture.ADAPTER_CONTRACT_ID, "type": "forbidden", "source_modules": list(roots), "forbidden_modules": ["socket"]}
+    return {**contracts, "carrier": carrier}
+
+
+def kept_ini(contracts: dict[str, dict], roots: tuple[str, ...] = ("shop",), **session: str | list[str]) -> str:
+    """`contracts_ini` over `carried`; the external package needs `include_external_packages`."""
+    return contracts_ini(carried(contracts, roots), roots, **{"include_external_packages": "True", **session})
+
+
+def kept_toml(contract: dict) -> str:
+    """`toml` over `carried`."""
+    return contracts_toml(carried(one(contract)), include_external_packages=True)
+
+
+KEPT_CONTRACT = {**SHOP, ".importlinter": kept_ini({"guarded": FORBIDDEN})}
 
 
 def loosened(base: dict[str, str], head: dict[str, str], tree: architecture.PullTree | None = None) -> list[str]:

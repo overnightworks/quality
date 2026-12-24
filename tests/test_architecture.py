@@ -21,9 +21,10 @@ from tests.support.architecture import (
     LAYERS,
     SHOP,
     SHOP_DB_IMPORTS_WEB,
-    contracts_ini,
+    carried,
     contracts_toml,
-    ini_section,
+    kept_ini,
+    one,
     toml,
 )
 from tests.support.check import (
@@ -51,10 +52,8 @@ REFUSED = f"{refusal_row('imports')}"
 
 
 def ini(contract: dict, roots: tuple[str, ...] = ("shop",), **session: str | list[str]) -> str:
-    """An `.importlinter` or `setup.cfg` with one contract named `guarded`."""
-    return ini_section("importlinter", {"root_packages": list(roots), **session}) + ini_section(
-        "importlinter:contract:one", {"name": "guarded", **contract}
-    )
+    """An `.importlinter` or `setup.cfg` with one contract named `guarded` beside the adapter contract."""
+    return kept_ini(one(contract), roots, **session)
 
 
 THREE_ROOTS = {
@@ -238,25 +237,23 @@ def test_removing_the_unmatched_ignore_or_the_offending_import_clears_its_findin
     assert (before, rule_findings(repo, Rule.IMPORT_CONTRACT)) == ([event], [])
 
 
-NO_CONTRACTS = {"root_packages": ["shop"]}
 TWO_KEPT = {"guarded": FORBIDDEN, "apart": {"type": "independence", "modules": ["shop.web", "shop.api"]}}
 
 
 @pytest.mark.parametrize(
     "configs",
     [
-        {".importlinter": ini_section("importlinter", NO_CONTRACTS)},
-        {".importlinter": contracts_ini({"guarded": FORBIDDEN})},
-        {".importlinter": contracts_ini(TWO_KEPT)},
-        {"setup.cfg": contracts_ini(TWO_KEPT)},
-        {"pyproject.toml": contracts_toml({})},
-        {"pyproject.toml": contracts_toml(TWO_KEPT)},
+        {".importlinter": kept_ini({})},
+        {".importlinter": kept_ini({"guarded": FORBIDDEN})},
+        {".importlinter": kept_ini(TWO_KEPT)},
+        {"setup.cfg": kept_ini(TWO_KEPT)},
+        {"pyproject.toml": contracts_toml(carried(TWO_KEPT), include_external_packages=True)},
     ],
-    ids=["no contract", "one contract", "two contracts", "setup.cfg", "pyproject.toml without a contract", "pyproject.toml"],
+    ids=["the adapter contract alone", "beside one contract", "beside two contracts", "setup.cfg", "pyproject.toml"],
 )
 def test_the_imports_row_counts_the_contracts_the_config_declares_and_the_judgement_stays_clean(build_repo, capsys, configs):
     """IMPORT-1, IMPORT-2, ROW-11: each config file declares contracts, the judgement stays clean and the row counts
-    the contracts the config declares, `0 contracts` for a config without one."""
+    the contracts the config declares."""
     repo = build_repo({**SHOP, **configs})
     _, output = run(capsys, repo)
     verdict = rule_verdict(repo, Rule.IMPORT_CONTRACT)

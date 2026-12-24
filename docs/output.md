@@ -114,7 +114,9 @@ rows, by area:
   mark is an `unmarked` finding at its first red statement or used fixture, as in `imports shop.adapters · module not marked
   integration` (INTEGRATION-6); a module of the repository that reaches no adapter and is neither core nor an adapter is an
   `unlisted` finding at its file (ADAPTERIMPORT-32), and a forbidden module that overlaps the core a `conflict` finding at
-  the config (ADAPTERIMPORT-36);
+  the config (ADAPTERIMPORT-36); a config without a `forbidden` contract that carries the id `core-imports-no-adapter` is a
+  `missing` finding at the config, without a line, as in `no forbidden contract has the id core-imports-no-adapter · R11`
+  (ADAPTERIMPORT-2);
   - ROW-23: a broken contract is a `broken` finding; an unmatched ignore is an
     `unused` finding at `error` and an `unused` note at `warn`; a grimp or import-linter warning is a `warning` note;
 
