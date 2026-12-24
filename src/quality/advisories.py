@@ -13,6 +13,8 @@ from datetime import date
 from functools import partial
 from pathlib import Path, PurePosixPath
 
+from packaging.version import InvalidVersion, Version
+
 from quality import pip_requirements, process, repository, scanners, web
 from quality.config import ADVISORY_ALLOWANCE_HEADING, AdvisoryAllowance
 from quality.config_entries import CONFIG_PATH
@@ -45,13 +47,15 @@ NO_FIXED_VERSION = "no fixed version listed"  # what osv lists, not a claim that
 class LockKind:
     ecosystem: str
     parse_as: str  # the format name osv-scanner is told to read the file as: `--lockfile=<parse_as>:<path>`
-    upgrade_hint: str  # {package} is the advisory's package, as a shell word
+    upgrade_hint: str  # {package} is the advisory's package, a fixed version as its floor where one is newer, as a shell word
 
 
 LOCK_KINDS = {
     "uv.lock": LockKind(PYTHON_ECOSYSTEM, "uv.lock", "uv lock --upgrade-package {package}"),
     "pnpm-lock.yaml": LockKind(
-        "npm", "pnpm-lock.yaml", "upgrade each listed package, or its parent when it is transitive, or set a pnpm override in package.json"
+        "npm", "pnpm-lock.yaml",
+        "upgrade each listed package, or its parent when it is transitive, or set a pnpm override in package.json;"
+        " a version younger than the workspace's minimumReleaseAge first needs name@version in minimumReleaseAgeExclude",
     ),
 }
 REQUIREMENTS_KIND = LockKind(
@@ -524,7 +528,7 @@ def _package_findings(lock: str, package: dict) -> list[Affected]:
         named, *others = _strings(group["ids"])
         ids = frozenset({named, *others, *_strings(group["aliases"])})
         records_of_group = [records[identifier] for identifier in [named, *others] if identifier in records]
-        state, fix = _remedy(lock, name, named, ecosystem, records_of_group)
+        state, fix = _remedy(lock, name, version, named, ecosystem, records_of_group)
         groups.append(Affected(
             lock, ecosystem, ids,
             SEPARATOR.join(filter(None, (f"{name} {version}", named, state))), fix,
@@ -532,7 +536,7 @@ def _package_findings(lock: str, package: dict) -> list[Affected]:
     return groups
 
 
-def _remedy(lock: str, package: str, advisory: str, ecosystem: str, records: list[dict]) -> tuple[str, str]:
+def _remedy(lock: str, package: str, locked: str, advisory: str, ecosystem: str, records: list[dict]) -> tuple[str, str]:
     """What the row says of a fix (what osv lists), and the `fix:` (what a person does)."""
     entries = [
         entry for record in records for entry in _dicts(record.get("affected", []))
@@ -545,9 +549,20 @@ def _remedy(lock: str, package: str, advisory: str, ecosystem: str, records: lis
         return NO_FIXED_VERSION, f"remove or replace {package}; see {OSV_URL}{advisory}"
     directory = PurePosixPath(lock).parent
     folder = "" if str(directory) == "." else f"in {directory}/: "
-    word = shell_word(package)
+    word = shell_word(_floored(package, locked, fixed))
     hint = lock_kind(lock).upgrade_hint.format(package=word) if word else f"see {OSV_URL}{advisory}"
     return f"fixed in {', '.join(fixed)}", f"{folder}{hint}"
+
+
+def _floored(package: str, locked: str, fixed: list[str]) -> str:
+    """`package` with the smallest version of `fixed` newer than `locked` as its floor, so a resolver that cannot reach it
+    fails; the bare name where none is newer or one of them cannot be compared."""
+    try:
+        current = Version(locked)
+        newer = [version for version in fixed if Version(version) > current]
+    except InvalidVersion:
+        return package
+    return f"{package}>={min(newer, key=Version)}" if newer else package
 
 
 def _dicts(value: object) -> list[dict]:

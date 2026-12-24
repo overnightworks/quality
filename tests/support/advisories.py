@@ -21,10 +21,11 @@ ADVISORY_LINK = f"{advisories.OSV_URL}{ADVISORY_ID}"
 PACKAGE_NAME = "pyyaml"
 VULNERABLE = ((PACKAGE_NAME, "5.3.1"),)
 SAFE = (("pyyaml", "6.0.2"),)
+FLOORED_WORD = "'pyyaml>=5.4'"  # the word a uv command names for VULNERABLE, which 5.4 fixes
 
 
-def upgrade_fix(lock: str = "uv.lock", package: str = PACKAGE_NAME) -> str:
-    """The hint of `lock`'s kind for `package`, which is the fix of a lock at the repository root."""
+def upgrade_fix(lock: str = "uv.lock", package: str = FLOORED_WORD) -> str:
+    """The hint of `lock`'s kind for the shell word `package`, which is the fix of a lock at the repository root."""
     return advisories.lock_kind(lock).upgrade_hint.format(package=package)
 
 
@@ -98,11 +99,11 @@ def drop_fixed_versions(report: dict) -> None:
             versions["events"] = [event for event in versions["events"] if "fixed" not in event]
 
 
-def npm_report(package: str, affected_name: str):
-    """An edit of the finding fixture into an npm finding for `package` whose osv record fixes `affected_name`."""
+def npm_report(package: str, affected_name: str, *, locked: str = "4.6.0"):
+    """An edit of the finding fixture into an npm finding for `package` at `locked` whose osv record fixes `affected_name`."""
     def edit(report: dict) -> None:
         found = package_of(report)
-        found["package"].update(name=package, ecosystem="npm", version="4.6.0")
+        found["package"].update(name=package, ecosystem="npm", version=locked)
         found["vulnerabilities"][0]["affected"][0]["package"] = {"name": affected_name, "ecosystem": "npm"}
     return edit
 
