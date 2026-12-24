@@ -28,6 +28,7 @@ from tests.support.check import (
     leading_count,
     rule_findings,
     rule_notes,
+    rule_verdict,
 )
 from tests.support.door import CHECK_WORD, MODULE_DOOR, door_environment
 from tests.support.terminal import SGR, read_pseudo_terminal
@@ -197,7 +198,7 @@ def test_no_import_contract_line_stands_before_the_area_rows(build_repo, capsys,
 
 
 def imports_verdict(repo: Path) -> check.RuleVerdict:
-    (verdict,) = [found for found in check_result(repo).verdicts if found.rule is Rule.IMPORT_CONTRACT]
+    verdict = rule_verdict(repo, Rule.IMPORT_CONTRACT)
     return verdict
 
 

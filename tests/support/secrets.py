@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 
 from quality.report import FindingEvent, printable
+from quality.rules import Area
 from tests.support.check import area_finding_rows
-from tests.support.door import check_door
+from tests.support.scanners import scan
 
 FAKE_KEY = "AKIA" + "QYLPMTYX3QZ5ABCD"  # assembled so quality's own scan stays green
 OTHER_KEY = "AKIA" + "QYLPMTYX3QZ5WXYZ"  # a second assembled key, to prove another value stays red
@@ -52,8 +53,8 @@ def allow_config(*entries: tuple[str, str, str, str]) -> str:
 
 
 def assert_key_found(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Exit 1 alone proves nothing, other rules can fail it too: one secret row at the key's place is asserted."""
-    assert check_door(repo) == 1
+    """Exit 1 of `check secrets` alone proves nothing: one secret row at the key's place is asserted."""
+    assert scan(repo, Area.SECRETS) == 1
     printed = capsys.readouterr().out
     rows = area_finding_rows(printed, "secrets")
     assert [(location, row.event) for location, row in rows] == [("config.txt:1", FindingEvent.SECRET)]

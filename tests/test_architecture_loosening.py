@@ -21,7 +21,7 @@ from tests.support.check import (
     is_clean,
     leading_count,
 )
-from tests.support.check import check_output as run
+from tests.support.door import CHECK_WORD, fixed
 from tests.support.merge import BASE_SHA, ONE_JOB, SONAR_GREEN, FakeGh, changed_nothing, declaring, drive
 
 pytestmark = pytest.mark.integration
@@ -31,7 +31,8 @@ QUALITY_ROOT = Path(__file__).resolve().parents[1]
 
 def test_qualitys_own_tree_holds_its_layers(capsys):
     """IMPORT-1, ROW-11: quality's own layers contract is kept, and the clean row counts its contracts."""
-    code, output = run(capsys, QUALITY_ROOT)
+    code, out, err = fixed(capsys, QUALITY_ROOT, CHECK_WORD, Area.IMPORTS)
+    output = out + err
     declared = architecture.contracts_of({"pyproject.toml": (QUALITY_ROOT / "pyproject.toml").read_text()}).contracts
     assert (code, is_clean(output), leading_count(area_fact(output, Area.IMPORTS))) == (0, True, len(declared)), output
 

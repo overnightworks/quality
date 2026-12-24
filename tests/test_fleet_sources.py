@@ -7,7 +7,14 @@ import pytest
 from quality import checkout
 from quality.report import Example, FindingEvent
 from quality.rules import Rule
-from tests.support.check import assert_finding_vocabulary, check_result, fix_label_and_lines, refusals, rule_findings
+from tests.support.check import (
+    assert_finding_vocabulary,
+    check_result,
+    fix_label_and_lines,
+    refusals,
+    rule_findings,
+    rule_verdict,
+)
 from tests.support.git_repositories import git
 from tests.support.uv_locks import lock_of
 
@@ -139,7 +146,7 @@ def test_a_lock_tracked_under_two_names_is_one_finding_named_by_its_first(build_
 )
 def test_the_extent_is_the_count_of_locks_read(build_repo, files, locks):
     """SOURCE-7: a repository without a uv.lock is clean at extent 0; each lock read counts."""
-    (verdict,) = (v for v in check_result(build_repo(files)).verdicts if v.rule is Rule.FLEET_SOURCE)
+    verdict = rule_verdict(build_repo(files), Rule.FLEET_SOURCE)
     assert (verdict.findings, verdict.extent) == ((), locks)
 
 

@@ -10,9 +10,10 @@ from typing import NoReturn
 import pytest
 
 from quality import deadline, installation, scanners
+from quality.rules import Area
 from tests.support.advisories import reporting
 from tests.support.check import heard
-from tests.support.door import check_door
+from tests.support.door import CHECK_WORD, check_door, door_in
 from tests.support.git_repositories import GIT_IDENTITY
 
 Locator = Callable[[], str]
@@ -179,8 +180,9 @@ def check_exit_2(repo: Path, capsys, locate_zizmor=never_located) -> str:
     return heard(capsys)
 
 
-def scan(repo: Path) -> int:
-    return check_door(repo)
+def scan(repo: Path, area: Area) -> int:
+    """The exit of `quality check <area>` over `repo`."""
+    return door_in(repo, CHECK_WORD, area)
 
 
 def commit(repo: Path, message: str) -> None:

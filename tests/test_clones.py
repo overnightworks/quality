@@ -3,13 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from quality import clones
+from quality import clones, rules
 from quality.baseline_file import ClonePair, Place, read_baseline, twin_totals
 from quality.ratchet import Area
 from quality.rules import Rule
-from tests.support.check import area_fact, check_result, extent_counts, refusal_row, refusals
+from tests.support.check import area_fact, extent_counts, refusal_row, rule_verdict
 from tests.support.check import check_output as run
 from tests.support.clones import function
+from tests.support.door import CHECK_WORD, fixed
 
 pytestmark = pytest.mark.integration
 
@@ -133,15 +134,16 @@ def test_a_file_python_cannot_parse_has_no_pair_and_leaves_the_clone_rule_clean_
     files = {"src/a.py": function("first", "a", "b"), "src/broken.py": "def broken(:\n"}
     repo = build_repo(files)
     code, output = run(capsys, repo)
-    (clone,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is Rule.CLONE)
-    assert (code, Rule.CLONE in refusals(repo), clone.extent) == (2, False, 0), output
+    clone = rule_verdict(repo, Rule.CLONE)
+    assert (code, clone.refusal, clone.extent) == (2, None, 0), output
     reasons = [f"{refusal_row('code')}2 reasons", "✗ ruff cannot parse src/broken.py", "✗ src/broken.py is not valid Python"]
     assert [reason for reason in reasons if reason in output] == reasons, output
 
 
 def test_quality_holds_its_own_clone_table_and_its_clean_debt_row_counts_the_ceiling_file(capsys):
     """ROW-18 and TWIN-16: quality's own `[clones]` table is enforced, so its clean `debt` row counts the entries, pairs, test twins and copied test helpers its ceiling file holds."""
-    code, output = run(capsys, QUALITY_ITSELF)
+    code, out, err = fixed(capsys, QUALITY_ITSELF, CHECK_WORD, rules.Area.DEBT)
+    output = out + err
     held = read_baseline(QUALITY_ITSELF)
     expected = [len(held.size), len(held.clones), *twin_totals(held.test_twins).values()]
     assert (code, extent_counts(area_fact(output, "debt"))) == (0, expected), output
