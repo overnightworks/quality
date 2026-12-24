@@ -7,7 +7,7 @@ import stat
 import time
 import urllib.error
 import zipfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
@@ -91,6 +91,17 @@ class Affected:
         return Finding(
             Rule.ADVISORY, self.lock, None, SEPARATOR.join((self.fact, *later_facts)), fix, event=FindingEvent.AFFECTED
         )
+
+
+@dataclass(frozen=True, slots=True)
+class ListedRecord:
+    """A record of an advisory database that is not withdrawn, and the exact versions it lists of one package."""
+
+    identifier: str
+    versions: tuple[str, ...]  # a set costs some 70 MB more over the PyPI database, and few records are ever looked up
+
+
+ListedRecords = Mapping[tuple[str, str], tuple[ListedRecord, ...]]  # by ecosystem and package name as it compares
 
 
 @dataclass(frozen=True)
@@ -255,7 +266,7 @@ def _scan(
     names_by_path: dict[str, list[str]], deadline: RunDeadline, sleep: Callable[[float], None], fetch: web.BoundedFetch,
     known: list[tuple[Path, str]], log: scanners.ScannerLog,
 ) -> OsvReport:
-    _place_databases(scratch, ecosystems, cache, deadline, sleep, fetch)
+    listed_records = _place_databases(scratch, ecosystems, cache, deadline, sleep, fetch)
     # cwd is the scratch directory so that nothing in the scanned repository is read by accident.
     command = [
         str(binary), "scan", "source", "--offline", f"--local-db-path={scratch}", f"--config={OSV_CONFIG}",
@@ -265,7 +276,7 @@ def _scan(
     done = deadline.run(command, cwd=scratch)
     log(scanners.OSV_SCANNER, done.returncode, _without_paths(done.stderr, names_by_path, known))
     expected = {str(handover.path): handover.expected for handover in handovers if handover.expected is not None}
-    return _findings(done.returncode, done.stdout, done.stderr, names_by_path, expected)
+    return _findings(done.returncode, done.stdout, done.stderr, names_by_path, expected, listed_records)
 
 
 def _names_by_path(locks: Mapping[str, Path]) -> dict[str, list[str]]:
@@ -279,39 +290,45 @@ def _names_by_path(locks: Mapping[str, Path]) -> dict[str, list[str]]:
 def _place_databases(
     scratch: Path, ecosystems: Sequence[str], cache: Path | None, deadline: RunDeadline, sleep: Callable[[float], None],
     fetch: web.BoundedFetch,
-) -> None:
-    """Each ecosystem's advisory database where osv-scanner looks for it with --local-db-path; one deadline spans their
-    requests, and the run's end cuts it short. Reading and hashing a copy spends only the run's time, never the
-    requests' own."""
+) -> ListedRecords:
+    """Each ecosystem's advisory database where osv-scanner looks for it with --local-db-path, and what their records
+    list; one deadline spans their requests, and the run's end cuts it short. Reading and hashing a copy spends only the
+    run's time, never the requests' own."""
+    listed_records = {}
     ends_at = min(deadline.monotonic() + DATABASE_DOWNLOAD_DEADLINE_SECONDS, deadline.ends_at)
     for ecosystem in ecosystems:
         copy_path = None if cache is None else cached_archive(cache, ecosystem)
         reading_started = deadline.monotonic()
         copy = None if copy_path is None else _read_copy(copy_path)
         ends_at = min(ends_at + deadline.monotonic() - reading_started, deadline.ends_at)
-        _place_database(
+        listed_records |= _place_database(
             scratch, ecosystem, copy_path, copy, Deadline(ends_at, deadline.monotonic), deadline, sleep, fetch
         )
+    return listed_records
 
 
 def _place_database(
     scratch: Path, ecosystem: str, copy_path: Path | None, copy: _Copy | None, download: Deadline, deadline: RunDeadline,
     sleep: Callable[[float], None], fetch: web.BoundedFetch,
-) -> None:
+) -> ListedRecords:
     """The archive is the server's, whole: either a download whose md5 is the one the server states, or the copy the
     server confirmed. Only the bytes checked here reach the scratch directory, never the cache file itself."""
     url = f"{DATABASE_ROOT}/{ecosystem}/{DATABASE_ARCHIVE}"
     fetched = _fetch_database(url, ecosystem, copy, download, deadline, sleep, fetch)
     archive = fetched.archive
+    listed_records: dict[tuple[str, str], tuple[ListedRecord, ...]] = {}
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as database:
             entries = [entry for entry in database.namelist() if entry.endswith(".json")]
             for entry in entries:
-                json.loads(database.read(entry))
+                for package, record in _listed_records(json.loads(database.read(entry)), ecosystem):
+                    listed_records[package] = (*listed_records.get(package, ()), record)
     except zipfile.BadZipFile as error:
         raise ScannerError(f"the {ecosystem} advisory database is not a valid zip: {error}") from error
     except ValueError as error:
         raise ScannerError(f"the {ecosystem} advisory database holds an entry that is not valid JSON: {error}") from error
+    except TypeError as error:
+        raise ScannerError(f"the {ecosystem} advisory database holds a record with a field of the wrong type: {error}") from error
     if not entries:
         raise ScannerError(f"the {ecosystem} advisory database holds no advisory")
     if copy_path is not None and fetched.downloaded:
@@ -322,6 +339,20 @@ def _place_database(
         (destination / DATABASE_ARCHIVE).write_bytes(archive)
     except OSError as error:
         raise ScannerError(f"cannot place the {ecosystem} advisory database in the scratch directory: {error}") from error
+    return listed_records
+
+
+def _listed_records(record: object, ecosystem: str) -> Iterator[tuple[tuple[str, str], ListedRecord]]:
+    """The exact versions `record` lists of each package of `ecosystem`; a withdrawn record lists none."""
+    fields = _typed(record, dict)
+    if "withdrawn" in fields:
+        _typed(fields["withdrawn"], str)
+        return
+    for entry in _dicts(fields.get("affected", [])):
+        named_ecosystem, name = _entry_package(entry)
+        if named_ecosystem == ecosystem and "versions" in entry:
+            listed = ListedRecord(_typed(fields.get("id"), str), tuple(_strings(entry["versions"])))
+            yield (ecosystem, _comparable(name, ecosystem)), listed
 
 
 @dataclass(frozen=True)
@@ -482,18 +513,20 @@ def _without_paths(text: str, names_by_path: Mapping[str, list[str]], directorie
 
 def _findings(
     exit_code: int, report_text: str, stderr: str, names_by_path: Mapping[str, list[str]],
-    expected: Mapping[str, tuple[Requirement, ...]],
+    expected: Mapping[str, tuple[Requirement, ...]], listed_records: ListedRecords,
 ) -> OsvReport:
     return scanners.agreeing_report(
         scanners.OSV_SCANNER, (OSV_FINDINGS_FOUND,), exit_code, stderr,
-        partial(_read_report, report_text, names_by_path, expected), lambda report: len(report.affected),
+        partial(_read_report, report_text, names_by_path, expected, listed_records), lambda report: len(report.affected),
     )
 
 
 def _read_report(
-    report_text: str, names_by_path: Mapping[str, list[str]], expected: Mapping[str, tuple[Requirement, ...]]
+    report_text: str, names_by_path: Mapping[str, list[str]], expected: Mapping[str, tuple[Requirement, ...]],
+    listed_records: ListedRecords,
 ) -> OsvReport:
-    """The findings of the report and the packages it lists; for each file in `expected`, the packages the report lists for it must be exactly those."""
+    """The findings of the report and the packages it lists; for each file in `expected`, the packages the report lists
+    for it must be exactly those, and no record of `listed_records` that lists a package's version may be missing."""
     try:
         affected = []
         listed: dict[str, set[tuple[str, str]]] = {}
@@ -508,6 +541,8 @@ def _read_report(
                 group for name in names_by_path[source] for package in packages
                 for group in _package_findings(name, package)
             ]
+            for package in packages:
+                _check_reported(names_by_path[source][0], package, listed_records)
             identities = {_package_identity(package) for package in packages}
             for name in names_by_path[source]:
                 counted.setdefault(name, set()).update(identities)
@@ -538,6 +573,23 @@ def _check_listed(name: str, requirements: tuple[Requirement, ...], listed: set[
         raise ScannerError(f"{scanners.OSV_SCANNER} reported a package of {name} that quality did not read")
 
 
+def _check_reported(lock: str, package: dict, listed_records: ListedRecords) -> None:
+    """osv-scanner drops a record it cannot parse without a word, so every record that lists a package's version has to
+    be among the ones it reports for it."""
+    ecosystem, name, version = _package_identity(package)
+    reported = _records_by_id(package)
+    for record in listed_records.get((ecosystem, name), ()):
+        if version in record.versions and record.identifier not in reported:
+            raise ScannerError(
+                f"{scanners.OSV_SCANNER} did not report {record.identifier} for {name} {version} in {lock},"
+                f" though the {ecosystem} advisory database lists it"
+            )
+
+
+def _records_by_id(package: dict) -> dict[str, dict]:
+    return {_typed(record["id"], str): record for record in _dicts(package.get("vulnerabilities", []))}
+
+
 def _typed[T](value: object, kind: type[T]) -> T:
     """`value` if it is a `kind`: every field the reader consumes passes here, so a malformed one is never read as clean."""
     if not isinstance(value, kind):
@@ -554,7 +606,7 @@ def _package_findings(lock: str, package: dict) -> list[Affected]:
     name, version, ecosystem = (_typed(affected[field], str) for field in ("name", "version", "ecosystem"))
     if ("vulnerabilities" in package) != ("groups" in package):
         raise ValueError("a package lists either both of vulnerabilities and groups or neither")
-    records = {_typed(record["id"], str): record for record in _dicts(package.get("vulnerabilities", []))}
+    records = _records_by_id(package)
     groups = []
     for group in _dicts(package.get("groups", [])):
         named, *others = _strings(group["ids"])
@@ -616,9 +668,15 @@ def _dicts(value: object) -> list[dict]:
     return [_typed(item, dict) for item in _typed(value, list)]
 
 
-def _names_package(entry: dict, package: str, ecosystem: str) -> bool:
+def _entry_package(entry: dict) -> tuple[str, str]:
+    """The ecosystem and package name an `affected` entry of a record names, empty where it names none."""
     named = _typed(entry.get("package", {}), dict)
-    return _typed(named.get("ecosystem", ""), str) == ecosystem and _comparable(_typed(named.get("name", ""), str), ecosystem) == _comparable(package, ecosystem)
+    return _typed(named.get("ecosystem", ""), str), _typed(named.get("name", ""), str)
+
+
+def _names_package(entry: dict, package: str, ecosystem: str) -> bool:
+    named_ecosystem, name = _entry_package(entry)
+    return named_ecosystem == ecosystem and _comparable(name, ecosystem) == _comparable(package, ecosystem)
 
 
 def _comparable(name: str, ecosystem: str) -> str:

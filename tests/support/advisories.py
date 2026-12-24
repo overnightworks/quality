@@ -42,13 +42,18 @@ VIRTUAL_ROOT_ONLY = 'version = 1\n\n[[package]]\nname = "demo"\nversion = "0.1.0
 
 
 def advisory(
-    identifier=ADVISORY_ID, *, fixed=("5.4",), aliases=("CVE-2020-1",), also_affected=(), package="pyyaml", ecosystem="PyPI"
+    identifier=ADVISORY_ID, *, fixed=("5.4",), aliases=("CVE-2020-1",), also_affected=(), package="pyyaml", ecosystem="PyPI",
+    versions=(),
 ) -> dict:
+    """An osv record; `versions` are the exact versions it lists beside its ranges."""
     ranges = [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": version}]} for version in fixed]
     ranges = ranges or [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]
+    affected = {"package": {"name": package, "ecosystem": ecosystem}, "ranges": ranges}
+    if versions:
+        affected["versions"] = list(versions)
     return {
         "schema_version": "1.9.0", "id": identifier, "modified": "2026-01-01T00:00:00Z", "aliases": list(aliases),
-        "affected": [{"package": {"name": package, "ecosystem": ecosystem}, "ranges": ranges}, *also_affected],
+        "affected": [affected, *also_affected],
     }
 
 
@@ -105,6 +110,14 @@ def npm_report(package: str, affected_name: str, *, locked: str = "4.6.0"):
         found = package_of(report)
         found["package"].update(name=package, ecosystem="npm", version=locked)
         found["vulnerabilities"][0]["affected"][0]["package"] = {"name": affected_name, "ecosystem": "npm"}
+    return edit
+
+
+def listing_only(*packages: tuple[str, str], ecosystem: str = "PyPI"):
+    """An edit of the clean fixture into a report that lists these (name, version) packages and no advisory."""
+    def edit(report: dict) -> None:
+        listed = [{"package": {"name": name, "version": version, "ecosystem": ecosystem}} for name, version in packages]
+        report["results"] = [{"source": {"path": "@LOCK@", "type": "lockfile"}, "packages": listed}]
     return edit
 
 

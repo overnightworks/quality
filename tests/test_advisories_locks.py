@@ -16,6 +16,7 @@ from tests.support.advisories import (
     UV_LOCK_ALLOWANCE,
     advisory,
     allowance_config,
+    listing_only,
     npm_report,
     reporting,
     upgrade_fix,
@@ -167,9 +168,7 @@ def test_a_package_osv_did_not_read_as_quality_did_is_cannot_judge(
     """ADVISORY-40, ADVISORY-41: a pin osv-scanner did not list, or a package it listed that quality did not read, is
     cannot judge."""
     publish_database()
-    source = {"path": "@LOCK@", "type": "lockfile"}
-    listed = [{"package": {"name": name, "version": version, "ecosystem": "PyPI"}} for name, version in packages]
-    report = edited_report("osv-scanner-clean.json", lambda report: report.update(results=[{"source": source, "packages": listed}]))
+    report = edited_report("osv-scanner-clean.json", listing_only(*packages))
     repo = build_repo({"tests/requirements.txt": "a==1\nb==2\n"})
     fake_scanner(served_scanners, OSV, reporting(report, 0))
     code, output = run_gate(repo)
@@ -339,6 +338,46 @@ def test_npm_names_match_exactly_as_written(
     assert code == 1, output
     ((_, row),) = area_finding_rows(output, Area.DEPENDENCIES)
     assert (row.fix.endswith(upgrade_fix(FRONTEND_LOCK)), row.fix.endswith(ADVISORY_LINK)) == (upgrades, not upgrades)
+
+
+PYYAML_LISTED = advisory(versions=("5.3.1",))
+
+
+@pytest.mark.parametrize(
+    ("lock", "text", "listed", "record", "refused"),
+    [
+        ("uv.lock", uv_lock(), ("pyyaml", "5.3.1"), PYYAML_LISTED, True),
+        ("tests/requirements.txt", "pyyaml==5.3.1\n", ("pyyaml", "5.3.1"), PYYAML_LISTED, True),
+        (FRONTEND_LOCK, pnpm_lock(), ("lodash", "4.17.15"), advisory(package="lodash", ecosystem="npm", versions=("4.17.15",)), True),
+        ("uv.lock", uv_lock(), ("pyyaml", "5.3.1"), advisory(package="PyYAML", versions=("5.3.1",)), True),
+        (
+            FRONTEND_LOCK, pnpm_lock([("lodash-merge", "4.6.0")]), ("lodash-merge", "4.6.0"),
+            advisory(package="lodash.merge", ecosystem="npm", versions=("4.6.0",)), False,
+        ),
+        ("uv.lock", uv_lock(), ("pyyaml", "5.3.1"), advisory(), False),
+    ],
+    ids=[
+        "uv.lock", "requirements.txt", "pnpm-lock.yaml", "a PyPI name in another spelling",
+        "an npm name in another spelling is another package", "a record with only ranges is not noticed",
+    ],
+)
+def test_a_listed_version_osv_scanner_reports_nothing_for_is_cannot_judge(
+    build_repo, served_scanners, run_gate, publish_database, edited_report, lock, text, listed, record, refused
+):
+    """ADVISORY-7, ADVISORY-18, ADVISORY-49: a record that lists a locked version and is missing from the report is
+    exit 2 naming record, package, version, lock and database; names are compared as their ecosystem compares them, and
+    a range is not evaluated."""
+    ecosystem = record["affected"][0]["package"]["ecosystem"]
+    publish_database([record], ecosystem=ecosystem)
+    report = edited_report("osv-scanner-clean.json", listing_only(listed, ecosystem=ecosystem))
+    fake_scanner(served_scanners, OSV, reporting(report, 0))
+    code, output = run_gate(build_repo({lock: text}))
+    package, version = listed
+    missing = (
+        f"{OSV} did not report {ADVISORY_ID} for {package} {version} in {lock},"
+        f" though the {ecosystem} advisory database lists it"
+    )
+    assert (code, missing in output) == ((2, True) if refused else (0, False)), output
 
 
 PNPM_ALLOWANCE = UV_LOCK_ALLOWANCE | {"lock": FRONTEND_LOCK}
