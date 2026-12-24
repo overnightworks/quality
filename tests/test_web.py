@@ -245,9 +245,10 @@ def test_a_request_that_gets_no_answer_in_time_is_cut_at_the_deadline(stub_serve
     """SONAR-115: whichever thread notices the deadline first, the caller gets `CutAtDeadline`, not a bare `TimeoutError`"""
     release = threading.Event()
     url = stall(stub_server, monkeypatch, release)
+    deadline = deadline_of()
     try:
         with pytest.raises(web.CutAtDeadline):
-            web.fetch_within(f"{url}/zip", {}, deadline_of(), timeout=timeout)
+            web.fetch_within(f"{url}/zip", {}, deadline, timeout=timeout)
     finally:
         release.set()
 
