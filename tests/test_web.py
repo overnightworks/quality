@@ -13,6 +13,7 @@ import pytest
 from quality import web
 from quality.deadline import Deadline
 from quality.report import CannotJudge
+from tests.support.check import clock_past_the_deadline
 from tests.support.http_errors import raised_status
 
 pytestmark = pytest.mark.integration
@@ -224,8 +225,7 @@ def never_resolves_the_name(stub_server, monkeypatch, release) -> str:
 
 
 def spent_once_the_request_has_started() -> Deadline:
-    readings = iter([0.0])
-    return Deadline(30.0, lambda: next(readings, 30.0))
+    return Deadline(30.0, clock_past_the_deadline())
 
 
 def never_advancing() -> Deadline:
