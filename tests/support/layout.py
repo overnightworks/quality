@@ -13,9 +13,9 @@ from tests.support.check import (
     assert_every_line_starts_with_the_door,
     assert_row_prints_finding,
     check_output,
-    check_result,
     rows_of,
     rule_findings,
+    rule_verdict,
 )
 
 CONFIG = "quality/config.toml"
@@ -119,7 +119,7 @@ def in_index(repo, *arguments: str) -> None:
 
 def red(repo, rule: Rule = Rule.FILE_SUFFIX) -> list[str]:
     """The locations of the findings the rule runner returns for `rule` over `repo`; a run that cannot judge `rule` fails the test."""
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is rule)
+    verdict = rule_verdict(repo, rule)
     assert verdict.refusal is None
     return [finding.location for finding in verdict.findings]
 

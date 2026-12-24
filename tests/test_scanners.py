@@ -106,7 +106,7 @@ def test_a_scanner_that_crashes_or_leaves_no_usable_report_is_exit_2(served_scan
 @pytest.mark.scanner
 def test_check_refuses_a_config_with_an_unknown_table(build_repo, installed_scanners, capsys):
     """STAGED-8: the check keeps refusing an unknown table of quality/config.toml."""
-    assert scan(build_repo({"quality/config.toml": UNKNOWN_TABLE_CONFIG})) == 2
+    assert scan(build_repo({"quality/config.toml": UNKNOWN_TABLE_CONFIG}), Area.SECRETS) == 2
     assert "unknown key" in heard(capsys)
 
 
@@ -114,7 +114,7 @@ def test_check_refuses_a_config_with_an_unknown_table(build_repo, installed_scan
 @pytest.mark.scanner
 def test_clean_history_passes(build_repo, installed_scanners):
     """A history without a key is clean."""
-    assert scan(build_repo({"docs/notes.txt": "nothing here\n"})) == 0
+    assert scan(build_repo({"docs/notes.txt": "nothing here\n"}), Area.SECRETS) == 0
 
 
 @pytest.mark.scanner
@@ -141,7 +141,7 @@ def test_secret_reachable_only_from_another_branch_is_not_this_verdicts(build_re
     commit(repo, "commit the key")
     subprocess.run(["git", "-C", str(repo), "update-ref", "refs/remotes/origin/side", "HEAD"], check=True)
     subprocess.run(["git", "-C", str(repo), "reset", "-q", "--hard", "HEAD~1"], check=True)
-    assert scan(repo) == 0
+    assert scan(repo, Area.SECRETS) == 0
 
 
 @pytest.mark.scanner
@@ -249,7 +249,7 @@ def test_a_template_directory_cannot_put_attributes_into_the_mirror(
 
 
 @pytest.mark.scanner
-@pytest.mark.parametrize("words", [(CHECK_WORD,), STAGED_WORDS], ids=["check", "staged"])
+@pytest.mark.parametrize("words", [(CHECK_WORD, Area.SECRETS), STAGED_WORDS], ids=["check", "staged"])
 @pytest.mark.parametrize("git_version", ["2.40.1", "1.9.0"])
 def test_a_git_older_than_2_41_is_exit_2_naming_the_version(
     installed_scanners, build_repo, fake_git, capsys, git_version, words
@@ -388,7 +388,7 @@ def workflow_rows(capsys) -> list[tuple[str, FindingEvent, str]]:
 )
 def test_a_known_bad_workflow_fails(workflow_repo, installed_scanners, capsys, workflow, location, event, audit):
     """WORKFLOW-1, RUNTIME-14: the real scanners fail a known bad workflow at file:line, as a row of its kind and the audit that reports it."""
-    assert scan(workflow_repo(workflow)) == 1
+    assert scan(workflow_repo(workflow), Area.WORKFLOWS) == 1
     assert any(found == location and kind is FindingEvent[event] and reported.startswith(audit) for found, kind, reported in workflow_rows(capsys))
 
 
@@ -401,24 +401,24 @@ def test_the_workflow_security_findings_of_a_rule_case_come_from_the_installed_z
 
 @pytest.mark.scanner
 def test_quality_own_workflows_pass_both_scanners(build_repo, installed_scanners):
-    """Quality's own workflows pass actionlint and zizmor unchanged, beside a configuration that holds the floor their coverage calls read."""
+    """Quality's own workflows pass actionlint and zizmor unchanged."""
     own = Path(__file__).parent.parent / ".github" / "workflows"
     workflows = {f".github/workflows/{file.name}": file.read_text() for file in own.glob("*.yml")}
-    repo = build_repo({"pyproject.toml": "[tool.coverage.report]\nfail_under = 100\n", **workflows})
-    assert scan(repo) == 0
+    repo = build_repo(workflows)
+    assert scan(repo, Area.WORKFLOWS) == 0
 
 
 @pytest.mark.scanner
 def test_a_local_reusable_call_in_the_dollar_slash_form_passes_both_scanners(workflow_repo, installed_scanners):
     """WORKFLOW-5: a reusable workflow called as `uses: $/…` passes zizmor, and actionlint's false error is ignored."""
-    assert scan(workflow_repo(local_reusable_call("$"))) == 0
+    assert scan(workflow_repo(local_reusable_call("$")), Area.WORKFLOWS) == 0
 
 
 @pytest.mark.scanner
 @pytest.mark.parametrize(("label", "exit_code"), [("ubuntu-26.04", 0), ("ubuntu-26.04-arm", 0), ("ubuntu-26.4", 1)])
 def test_a_runner_label_github_hosts_passes_and_a_misspelt_one_stays_a_finding(workflow_repo, installed_scanners, capsys, label, exit_code):
     """WORKFLOW-3: ubuntu-26.04 and ubuntu-26.04-arm pass, unknown to actionlint; a misspelt label stays `invalid`."""
-    assert scan(workflow_repo(runs_on(label))) == exit_code
+    assert scan(workflow_repo(runs_on(label)), Area.WORKFLOWS) == exit_code
     assert ((".github/workflows/w.yml:5", FindingEvent.INVALID) in [(found, kind) for found, kind, _ in workflow_rows(capsys)]) == bool(exit_code)
 
 
@@ -473,7 +473,7 @@ ONLY_AN_ONLINE_AUDIT_FLAGS_THIS = (
 @pytest.mark.scanner
 def test_a_clean_row_says_a_workflow_only_an_online_audit_would_flag_was_audited_offline_only(workflow_repo, installed_scanners, capsys):
     """ROW-38: the clean row of a workflow only an online audit would flag (impostor-commit) says offline audits only."""
-    assert scan(workflow_repo(ONLY_AN_ONLINE_AUDIT_FLAGS_THIS)) == 0
+    assert scan(workflow_repo(ONLY_AN_ONLINE_AUDIT_FLAGS_THIS), Area.WORKFLOWS) == 0
     assert area_fact(capsys.readouterr().out, Area.WORKFLOWS).endswith(cli.OFFLINE_AUDITS)
 
 
@@ -502,7 +502,7 @@ def test_what_the_scanned_repository_says_never_silences_a_workflow_finding(
     """WORKFLOW-2: a caller's scanner config or ignore comment cannot turn a failing workflow green, and the row
     of the scenario's own audit stands, so another audit's row cannot stand in for a suppressed one."""
     repo = build_repo({".github/workflows/w.yml": workflow, **caller_files})
-    assert scan(repo) == 1
+    assert scan(repo, Area.WORKFLOWS) == 1
     assert [row for row in workflow_rows(capsys) if row[:2] == (location, FindingEvent[event]) and fact in row[2]]
 
 
@@ -516,7 +516,7 @@ def test_a_shellcheck_on_path_never_runs_during_workflow_lint(build_repo, instal
     (planted / "shellcheck").chmod(0o755)
     monkeypatch.setenv("PATH", f"{planted}:{os.environ['PATH']}")
     workflow = "on: push\npermissions: {}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - run: echo $FOO\n"
-    scan(build_repo({".github/workflows/w.yml": workflow}))
+    scan(build_repo({".github/workflows/w.yml": workflow}), Area.WORKFLOWS)
     assert not marker.exists()
 
 

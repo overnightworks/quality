@@ -4,7 +4,7 @@ import pytest
 from quality.report import FindingEvent
 from quality.rules import Rule
 from tests.support.check import check_output as run
-from tests.support.check import check_result, refusals, rule_findings
+from tests.support.check import refusals, rule_findings, rule_verdict
 from tests.support.workflow_scripts import WORKFLOW, block_run
 
 pytestmark = pytest.mark.integration
@@ -122,7 +122,7 @@ def test_no_marker_clears_a_finding(build_repo):
 def test_a_repository_without_a_live_layer_is_clean_at_extent_zero_and_reads_no_workflow(build_repo, files):
     """LIVE-1: no tracked path under tests/e2e/live/ means no live layer; a workflow no -m guards is not read."""
     repo = build_repo({**files, WORKFLOW: block_run("pytest -n auto")})
-    (verdict,) = (verdict for verdict in check_result(repo).verdicts if verdict.rule is RULE)
+    verdict = rule_verdict(repo, RULE)
     assert (verdict.findings, verdict.extent) == ((), 0)
 
 

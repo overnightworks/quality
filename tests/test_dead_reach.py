@@ -31,6 +31,12 @@ def reach(spec: str, behaviour: str, text: str, used: tuple[str, ...], expected:
                     extra = 1
                     return 2
         """, ("Item",), [(7, "variable extra")]),
+        reach("DEAD-6", "a comprehension variable in a member body is no member", """
+            from pydantic import BaseModel
+
+            class Item(BaseModel):
+                sizes = [1 for index in range(3)]
+        """, ("Item",), [(4, "variable index")]),
         reach("DEAD-6", "an attribute a method assigns on self is a member", """
             from pydantic import BaseModel
 
