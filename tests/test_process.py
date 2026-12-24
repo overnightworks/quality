@@ -11,7 +11,7 @@ import pytest
 
 from quality import process
 from quality.process import ProcessError
-from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded
+from tests.support.processes import process_is_gone, start_limits_once_the_child_is_recorded, wait_for_the_child_record
 
 pytestmark = pytest.mark.integration
 
@@ -79,10 +79,7 @@ def test_a_sigterm_to_the_process_group_leaves_no_scanner_running(tmp_path):
     child = tmp_path / "child-pid"
     caller = subprocess.Popen([sys.executable, "-c", SIGTERM_OUTSIDE_SCRATCH, str(child)], start_new_session=True)
     try:
-        deadline = time.monotonic() + 30
-        while not (child.exists() and child.read_text().strip()):
-            assert time.monotonic() < deadline, "the scanner never started"
-            time.sleep(0.05)
+        wait_for_the_child_record(child)
         os.killpg(caller.pid, signal.SIGTERM)
         caller.wait(timeout=30)
     finally:
