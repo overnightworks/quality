@@ -1,0 +1,7 @@
+claim_id = "3ce0cbd014474aef8d2b758141c9971c"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "0e5ccf963c75f05432e660388bc087ad63e37285"
+branch = "claude/issue-1453-a-dataclass-replace-finding-names-copy-r"
+scope = ["docs/sonar.md", "src/quality/sonar.py", "tests/test_sonar_rows.py"]
+opened_commit = "0cae293af4e4a7ece48a10208e5553aad3859c3e"
