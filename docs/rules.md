@@ -3038,8 +3038,8 @@ them.
   withdrawn, `id`, `affected[].package` or `versions` has the wrong type, is exit `2` too.
 
 Every other download failure is exit `2` at once, without a retry: another 4xx (a missing database is permanent), a missing
-file, an error no list above names, and every error after the body is whole (a bad zip, no advisory, not JSON, a scratch
-write) (ADVISORY-42).
+file, an error no list above names, and every error after the body is whole (a bad zip, no advisory, not JSON, a field of
+the wrong type, a scratch write) (ADVISORY-42).
 
 Ruled by the operator:
 
