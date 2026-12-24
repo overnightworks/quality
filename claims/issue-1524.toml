@@ -1,0 +1,8 @@
+claim_id = "705b7c1edd4d40dd81e68618512f9cef"
+agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+role = "builder"
+base = "47e999a97931c671efaa231f8040e0380ecc0cc9"
+branch = "claude/issue-1524-one-uv-fix-line-per-package"
+scope = ["docs/rules.md", "src/quality/advisories.py", "tests/test_advisories.py", "tests/test_advisories_rows.py"]
+opened_commit = "e6c58c63fd6c445226a1d82e4de72efdbc98ccac"
+whole_reason = "One fix line, the sentence that describes it and the tests that pin it change together."
