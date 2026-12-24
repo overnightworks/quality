@@ -425,6 +425,59 @@ def test_legacy_that_fails_the_run_is_its_needs_you_row(capsys, findings_checkou
     )
 
 
+ORDINARY_FIX = "fix it in the code; an accepted or false-positive mark in SonarCloud still counts"
+COPY_REPLACE_FIX = "call copy.replace instead of dataclasses.replace, whose type Sonar misreads"
+
+
+@pytest.mark.parametrize(
+    ("rule", "message", "fix"),
+    [
+        pytest.param(
+            "python:S5886",
+            'Return a value of type "Turns" instead of "DataclassInstance" or update function "with_due" type hint.',
+            COPY_REPLACE_FIX,
+            id="S5886 names DataclassInstance",
+        ),
+        pytest.param(
+            "python:S5890",
+            'Assign to "missing" a value of type "CopyStand" instead of "DataclassInstance" or update its type hint.',
+            COPY_REPLACE_FIX,
+            id="S5890 names DataclassInstance",
+        ),
+        pytest.param(
+            "python:S5655",
+            'Change this argument; Function "expect_isolated" expects a different type',
+            ORDINARY_FIX,
+            id="S5655 names no type",
+        ),
+    ],
+)
+def test_the_fix_names_copy_replace_where_the_message_names_dataclass_instance(capsys, findings_checkout, rule, message, fix):
+    """SONAR-151."""
+    findings_checkout()
+    reported = {**issue(1), "rule": rule, "message": message}
+    code, out, _ = drive(capsys, ["findings"], PULL_REQUEST_ENVIRONMENT, sonar_answering(issues={"total": 1, "issues": [reported]}))
+    assert (code, [line for line in out.splitlines() if line.startswith("      fix:")]) == (1, [f"      fix: {fix}"])
+
+
+def test_findings_of_both_kinds_print_both_fixes(capsys, findings_checkout):
+    """SONAR-151."""
+    findings_checkout()
+    misread = {**issue(2), "message": 'Return a value of type "Room" instead of "DataclassInstance" or update function "with_lock" type hint.'}
+    fake = sonar_answering(issues={"total": 2, "issues": [issue(1), misread]})
+    code, out, _ = drive(capsys, ["findings"], PULL_REQUEST_ENVIRONMENT, fake)
+    assert (code, out.splitlines()[1:6]) == (
+        1,
+        [
+            "  ! new           2 findings",
+            "    ! src/a1.py:1  open  python:S1: m",
+            f"      fix: {ORDINARY_FIX}",
+            '    ! src/a2.py:2  open  python:S1: Return a value of type "Room" instead of "DataclassInstance" or update function "with_lock" type hint.',
+            f"      fix: {COPY_REPLACE_FIX}",
+        ],
+    )
+
+
 @pytest.mark.parametrize(
     ("issues", "code", "listing", "closing"),
     [
