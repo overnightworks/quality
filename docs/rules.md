@@ -394,7 +394,7 @@ It applies these rules:
   The [`imports` row](output.md#area-rows) reads `· imports  not set up  no import-linter config`, dim at a terminal,
   the exit stays `0`, and the [verdict line](output.md#the-closing-line) says `imports not enforced` before the
   duration, after debt's note. A config with contracts that are kept is
-  [`✓ imports  clean  N contracts`](output.md#area-rows) (a config without a contract: `0 contracts`).
+  [`✓ imports  clean  N contracts`](output.md#area-rows).
 
   - IMPORT-5: import-linter
     runs inside quality as a library, never its CLI, and writes nothing to the checkout (no `.import_linter_cache`).
@@ -493,8 +493,8 @@ It applies these rules:
     holds a `forbidden` contract with the `id` `core-imports-no-adapter`, read from the raw contract options (a TOML key,
     or an INI section suffix): the contract's `source_modules` are the core and its `forbidden_modules`
     the adapters, external packages allowed.
-  - ADAPTERIMPORT-2: Without such a contract it judges nothing, and a repository without a config
-    stays as IMPORT-27 says.
+  - ADAPTERIMPORT-2: Without such a contract the `imports` row is red with a finding that names R11; a repository
+    without a config stays as IMPORT-27 says.
   - ADAPTERIMPORT-3: Two contracts carrying the id, or a wildcard in its `source_modules` or
     `forbidden_modules`, cannot be judged (exit `2`).
 
@@ -605,10 +605,11 @@ It applies these rules:
     refuses all three, a rule's own refusal only that rule,
     and grimp's warnings print once, as `import-contract`'s note rows (IMPORT-25).
 
-  - ADAPTERIMPORT-21: The
-    [fleet matrix](commands.md#quality-report) cell reads `enforced` when the repository's config holds the contract with
-    the id, `no adapter contract` otherwise, and `not in <tag>` under a pin below v0.27.0.
-    It first ships in v0.27.0.
+  - ADAPTERIMPORT-21: The rule first ships in v0.27.0. The [fleet matrix](commands.md#quality-report) cell reads, on main
+    and from the release `SwitchChange` names in `src/quality/rules.py` on, `enforced` with an import-linter config and
+    `report-only` without one (FLEET-16).
+  - ADAPTERIMPORT-69: Under a tag from v0.27.0 until that release a gate judges nothing without the contract, and the cell
+    reads `enforced` with it and `no adapter contract` without it; below v0.27.0 it reads `not in <tag>`.
 
   Ruled by the operator: a core test is exempt only through the registered module marker `imports_adapter`, counted per
   test directory in `[adapter_imports]` of `quality/baseline.toml`, a raise being a loosening.
@@ -1549,6 +1550,9 @@ It applies these rules:
 
   A carrier that is gone at the head, renamed (LOOSE-5) or removed, gives LOOSE-7's line only, and a removed config
   LOOSE-8's. Two contracts carrying the id on a side are exit `2` like LOOSE-16.
+
+  A head that keeps a config and holds no contract with the id is red in `adapter-import` too (ADAPTERIMPORT-2), so its
+  declared line does not land: the door refuses a red `quality / check` (MERGE-60).
 
   Ruled by the operator:
 

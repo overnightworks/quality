@@ -167,9 +167,9 @@ def _measure_adapter_imports(inputs: RunInputs) -> adapter_imports.Measure | Non
 
 
 def _measured_rule(inputs: RunInputs, read: architecture.ContractsRead | None, rule: Rule) -> adapter_imports.Measure | Judged:
-    """The imports area's one measure, or the verdict that stands in its place: nothing without the contract that carries
-    the adapter id, and then no file is read (measured only without a config), or the refusal of `rule` that the measure
-    or its read holds."""
+    """The imports area's one measure, or the verdict that stands in its place: nothing where no contract carries the
+    adapter id, and then no file is read (measured only without a config), or the refusal of `rule` that the measure or
+    its read holds."""
     measure = inputs.adapter_measure
     if measure is None:
         return RuleResult([], 0, read is None)
@@ -177,7 +177,10 @@ def _measured_rule(inputs: RunInputs, read: architecture.ContractsRead | None, r
 
 
 def check_adapter_imports(inputs: RunInputs, read: architecture.ContractsRead | None) -> Judged:
-    """The held counts are the baseline's, or the table `--fix` plans where it runs."""
+    """A config without the contract is the finding itself. The held counts are the baseline's, or the table `--fix`
+    plans where it runs."""
+    if inputs.adapter_measure is None and read is not None:
+        return adapter_imports.missing_contract(read.config.name)
     measure = _measured_rule(inputs, read, Rule.ADAPTER_IMPORT)
     if not isinstance(measure, adapter_imports.Measure):
         return measure

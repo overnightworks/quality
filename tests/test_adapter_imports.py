@@ -3,7 +3,7 @@
 import pytest
 
 from quality import architecture
-from quality.baseline_file import BASELINE_PATH
+from quality.baseline_file import BASELINE_PATH, load_baseline
 from quality.report import CannotJudge, FindingEvent, NoteEvent, Unparsable
 from quality.rules import Area, Rule
 from tests.support.architecture import (
@@ -13,6 +13,7 @@ from tests.support.architecture import (
     adapter_findings,
     adapter_refusal,
     adapter_split,
+    contracts_ini,
     contracts_toml,
     imports_findings,
     pytest_markers,
@@ -20,7 +21,8 @@ from tests.support.architecture import (
 )
 from tests.support.baselines import adapter_table
 from tests.support.check import check_output, check_result, refusal_row, rule_notes
-from tests.support.layout import CONFIG, assert_prints_as_kind, declaring
+from tests.support.door import CHECK_WORD, fixed
+from tests.support.layout import CONFIG, assert_prints_as_kind, declaring, root_declaring
 from tests.support.merge import ONE_JOB
 
 pytestmark = pytest.mark.integration
@@ -52,17 +54,73 @@ def test_a_repository_without_an_import_config_is_judged_by_nothing(build_repo, 
     assert adapter_findings(repo) == []
 
 
+BROKEN_CONTRACT = {"type": "forbidden", "source_modules": ["shop.main"], "forbidden_modules": ["shop.adapters"]}
+ON_ANOTHER_TYPE = {"id": architecture.ADAPTER_CONTRACT_ID, "type": "independence", "modules": ["shop.core", "shop.adapters"]}
+
+
+def configured(config: str, text: str, tests: dict[str, str]) -> dict[str, str]:
+    """The `shop` repository whose one import-linter config is `config`, holding `text`."""
+    files = shop_with_adapters(tests)
+    del files["pyproject.toml"]
+    declared = {CONFIG: root_declaring(config)} if config == "setup.cfg" else {}
+    return {**files, **declared, config: text}
+
+
 @pytest.mark.parametrize(
-    "contract",
+    ("config", "text"),
     [
-        pytest.param(adapter_split(), id="no id"),
-        pytest.param(adapter_split(id="another-id"), id="another id"),
-        pytest.param({"id": architecture.ADAPTER_CONTRACT_ID, "type": "independence", "modules": ["shop.core", "shop.adapters"]}, id="no forbidden contract"),
+        pytest.param("pyproject.toml", contracts_toml({"guard": adapter_split()}), id="no id"),
+        pytest.param("pyproject.toml", contracts_toml({"guard": adapter_split(id="another-id")}), id="another id"),
+        pytest.param("pyproject.toml", contracts_toml({"guard": ON_ANOTHER_TYPE}), id="the id on another contract type"),
+        pytest.param("pyproject.toml", contracts_toml({}), id="a config without any contract"),
+        pytest.param(".importlinter", contracts_ini({"guard": adapter_split()}), id="in .importlinter"),
+        pytest.param("setup.cfg", contracts_ini({"guard": adapter_split()}), id="in setup.cfg"),
     ],
 )
-def test_a_config_without_the_contract_judges_nothing(red, contract):
-    """ADAPTERIMPORT-1: only a `forbidden` contract with the id switches the rule on."""
-    assert red({CORE_TEST: ADAPTER_IMPORT}, contract) == []
+def test_a_config_without_the_contract_is_one_missing_finding_at_the_config(build_repo, capsys, config, text):
+    """ADAPTERIMPORT-1, ADAPTERIMPORT-2: only a `forbidden` contract with the id answers R11."""
+    repo = build_repo(configured(config, text, {CORE_TEST: ADAPTER_IMPORT}))
+    (finding,) = adapter_findings(repo)
+    assert (finding.location, finding.event) == (config, FindingEvent.MISSING)
+    assert all(part in finding.fact for part in (architecture.ADAPTER_CONTRACT_ID, "R11"))
+    assert config in finding.fix
+    code, output = check_output(capsys, repo)
+    assert (code, "1 finding in 1 area" in output.splitlines()[-1], "0 contracts" in output) == (1, True, False)
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({CORE_TEST: ADAPTER_IMPORT, "tests/test_main.py": ADAPTER_IMPORT}, id="tests that reach an adapter"),
+        pytest.param({CORE_TEST: ADAPTER_IMPORT, BASELINE_PATH: "[adapter_imports\n"}, id="an unreadable baseline"),
+        pytest.param({CORE_TEST: "def broken(:\n"}, id="a test module Python cannot parse"),
+    ],
+)
+def test_without_the_contract_the_missing_finding_is_all_the_imports_rules_say(build_repo, files):
+    """ADAPTERIMPORT-2, INTEGRATION-1: the finding reads no test and no baseline, and `integration-marker` stays silent."""
+    repo = build_repo(shop_with_adapters(files, adapter_split()))
+    result = check_result(repo, named=[Area.IMPORTS])
+    assert [verdict.refusal for verdict in result.verdicts if verdict.refusal is not None] == []
+    assert [(finding.rule, finding.event) for verdict in result.verdicts for finding in verdict.findings] == [
+        (Rule.ADAPTER_IMPORT, FindingEvent.MISSING),
+    ]
+
+
+def test_the_fix_writes_no_contract_and_the_missing_finding_stands(build_repo, capsys):
+    """ADAPTERIMPORT-2, ADAPTERIMPORT-27: which modules are the core is the repository's decision."""
+    held = {BASELINE_PATH: adapter_table({"tests/core": 5})}
+    repo = build_repo({**shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}, adapter_split()), **held})
+    before = (repo / "pyproject.toml").read_bytes()
+    code, out, _ = fixed(capsys, repo, CHECK_WORD, "--fix")
+    assert (code, architecture.ADAPTER_CONTRACT_ID in out, (repo / "pyproject.toml").read_bytes()) == (1, True, before)
+    assert load_baseline((repo / BASELINE_PATH).read_text(encoding="utf-8")).adapter_imports == {"tests/core": 5}
+
+
+def test_a_broken_contract_and_the_missing_one_are_both_found(build_repo):
+    """ADAPTERIMPORT-2: the missing contract hides no broken one."""
+    repo = build_repo(shop_with_adapters({}) | {"pyproject.toml": contracts_toml({"guard": adapter_split(), "broken": BROKEN_CONTRACT})})
+    result = check_result(repo, named=[Area.IMPORTS])
+    assert [finding.event for verdict in result.verdicts for finding in verdict.findings] == [FindingEvent.BROKEN, FindingEvent.MISSING]
 
 
 CORE_IMPORTS = [
@@ -530,10 +588,16 @@ def test_a_module_that_does_not_parse_makes_the_imports_row_not_checked(build_re
     assert (code, f"{refusal_row('imports')}{path} is not valid Python (" in output) == (2, True)
 
 
-def test_a_config_that_cannot_be_read_refuses_every_rule_of_the_area_with_one_row(build_repo, capsys):
+@pytest.mark.parametrize(
+    ("contract", "files"),
+    [
+        pytest.param(adapter_contract(type="custom"), {}, id="a contract of a type quality cannot read"),
+        pytest.param(adapter_split(), {".importlinter": contracts_ini({"guard": adapter_split()})}, id="two configs"),
+    ],
+)
+def test_a_config_that_cannot_be_read_refuses_every_rule_of_the_area_with_one_row(build_repo, capsys, contract, files):
     """ADAPTERIMPORT-20: a read that cannot judge refuses every rule of the area, and the area says it once."""
-    contract = adapter_contract(type="custom")
-    repo = build_repo(shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}, contract))
+    repo = build_repo(shop_with_adapters({CORE_TEST: ADAPTER_IMPORT}, contract) | files)
     result = check_result(repo, named=[Area.IMPORTS])
     refusals = {verdict.rule: str(verdict.refusal) for verdict in result.verdicts if verdict.refusal is not None}
     assert set(refusals) == {Rule.IMPORT_CONTRACT, Rule.ADAPTER_IMPORT, Rule.INTEGRATION_MARKER}
@@ -693,7 +757,7 @@ def test_new_debt_and_grew_name_the_fix_that_fits_whether_the_file_holds_a_table
 def test_without_the_contract_the_table_is_neither_judged_nor_changed(red):
     """ADAPTERIMPORT-27: marked modules and a held table are ignored where no contract carries the id."""
     held = {BASELINE_PATH: adapter_table({"tests/core": 5})}
-    assert red({CORE_TEST: MARKED}, adapter_split(), extra=held, markers=REGISTERED) == []
+    assert red({CORE_TEST: MARKED}, adapter_split(), extra=held, markers=REGISTERED) == ["pyproject.toml"]
 
 
 def test_a_baseline_that_cannot_be_read_refuses_the_rule_while_the_contract_carries_the_id(build_repo):

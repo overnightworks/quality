@@ -12,7 +12,7 @@ from quality import check, cli
 from quality.output import SEPARATOR, Glyph
 from quality.report import NoteEvent, printable
 from quality.rules import Area, Rule
-from tests.support.architecture import FORBIDDEN, KEPT_CONTRACT, SHOP, SHOP_DB_IMPORTS_WEB, contracts_ini, toml
+from tests.support.architecture import FORBIDDEN, KEPT_CONTRACT, SHOP, SHOP_DB_IMPORTS_WEB, kept_ini, kept_toml
 from tests.support.check import (
     BlockLine,
     FindingLine,
@@ -61,7 +61,7 @@ def test_a_broken_contract_named_like_a_command_keeps_its_chain_under_its_row(bu
     """ROW-5, MASK-2, MASK-12: a contract named like a workflow command prints its name in the row's fact, and the
     import chain stays a detail line of its own."""
     name = "guarded ::error::c"
-    _, block, repo = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": toml({**FORBIDDEN, "name": name})}, build_repo)
+    _, block, repo = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": kept_toml({**FORBIDDEN, "name": name})}, build_repo)
     (finding,) = rule_findings(repo, Rule.IMPORT_CONTRACT)
     row = only_finding(block).row
     assert (row.fact, row.detail) == (printable(finding.fact), tuple(printable(line) for line in finding.detail))
@@ -71,7 +71,7 @@ def test_a_broken_contract_named_like_a_command_keeps_its_chain_under_its_row(bu
 
 def test_a_long_module_name_import_linter_would_wrap_cannot_forge_a_matcher_pair(build_repo, capsys):
     """MASK-11, MASK-12: a long module name stays one detail line and forges no matcher pair at the line start."""
-    files = {**SHOP, f"src/shop/{WRAPPED_MODULE_NAME}.py": "", "pyproject.toml": toml(EXHAUSTIVE_LAYERS)}
+    files = {**SHOP, f"src/shop/{WRAPPED_MODULE_NAME}.py": "", "pyproject.toml": kept_toml(EXHAUSTIVE_LAYERS)}
     _, block, _ = broken_block(capsys, files, build_repo)
     assert f"- shop.{WRAPPED_MODULE_NAME}" in only_finding(block).row.detail
 
@@ -81,7 +81,7 @@ def test_contract_guidance_with_several_lines_is_judged_and_printed_under_the_ro
     """ROW-5, MASK-13: a contract's guidance of several lines, as a list or as text with line feeds, is judged and each
     of its lines stands as a detail line under the row."""
     contract = {**INDEPENDENT_SHOP, "broken_contract_guidance": guidance}
-    _, block, _ = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": toml(contract)}, build_repo)
+    _, block, _ = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": kept_toml(contract)}, build_repo)
     assert all(line in only_finding(block).row.detail for line in FORGED_MATCHER_PAIR)
 
 
@@ -95,21 +95,21 @@ def test_a_module_name_with_a_line_feed_is_judged_and_its_second_line_stays_a_de
 ):
     """MASK-11, MASK-13: a tracked source name with a line feed is judged, its second line stays a detail line, and it forges no line."""
     files = {**SHOP_DB_IMPORTS_WEB, f"src/shop/{name}.py": "import shop.web\n",
-             "pyproject.toml": toml({**FORBIDDEN, "source_modules": ["shop.*"]})}
+             "pyproject.toml": kept_toml({**FORBIDDEN, "source_modules": ["shop.*"]})}
     _, block, _ = broken_block(capsys, files, build_repo)
     assert any(detail.startswith(text_after_the_line_feed) for detail in only_finding(block).row.detail)
 
 
 def test_a_source_directory_with_a_line_feed_is_judged_without_a_forged_line(build_repo, capsys):
     """A package directory name with a line feed is judged like a file name."""
-    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/a\n::error::x/__init__.py": "", "pyproject.toml": toml(FORBIDDEN)}
+    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/a\n::error::x/__init__.py": "", "pyproject.toml": kept_toml(FORBIDDEN)}
     broken_block(capsys, files, build_repo)
 
 
 @pytest.mark.parametrize("name", ["guarded\n::error::c", "guarded\x1b[31m", "guarded\u202e"], ids=["line feed", "escape", "format character"])
 def test_a_contract_name_with_a_control_or_format_character_is_judged_and_prints_escaped_in_the_fact(build_repo, capsys, name):
     """MASK-2, MASK-6, MASK-7: the name prints escaped in the row's fact; the format character prints as the visible `\\u202e`."""
-    lines, block, _ = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": toml({**FORBIDDEN, "name": name})}, build_repo)
+    lines, block, _ = broken_block(capsys, {**SHOP_DB_IMPORTS_WEB, "pyproject.toml": kept_toml({**FORBIDDEN, "name": name})}, build_repo)
     assert printable(name) in only_finding(block).row.fact
     assert printable(name) != name
     assert all(name not in line for line in lines)
@@ -117,7 +117,7 @@ def test_a_contract_name_with_a_control_or_format_character_is_judged_and_prints
 
 def test_a_module_name_with_a_format_character_prints_escaped_in_the_detail(build_repo, capsys):
     """MASK-2, MASK-7: the module name prints as the visible `\\u202e` in the detail."""
-    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/m\u202e.py": "import shop.web\n", "pyproject.toml": toml({**FORBIDDEN, "source_modules": ["shop.*"]})}
+    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/m\u202e.py": "import shop.web\n", "pyproject.toml": kept_toml({**FORBIDDEN, "source_modules": ["shop.*"]})}
     _, block, _ = broken_block(capsys, files, build_repo)
     assert any(printable("shop.m\u202e") in detail for detail in only_finding(block).row.detail)
 
@@ -125,7 +125,7 @@ def test_a_module_name_with_a_format_character_prints_escaped_in_the_detail(buil
 def test_two_broken_contracts_stand_in_config_order_with_their_lines_and_one_fix(build_repo, capsys):
     """ROW-19, ROW-3, ROW-5: two broken contracts stand in config order, each row with its import-linter lines directly
     under it, and the shared fix follows the second row's lines."""
-    files = {**SHOP_DB_IMPORTS_WEB, ".importlinter": contracts_ini({"first": FORBIDDEN, "second": INDEPENDENT_SHOP})}
+    files = {**SHOP_DB_IMPORTS_WEB, ".importlinter": kept_ini({"first": FORBIDDEN, "second": INDEPENDENT_SHOP})}
     _, block, repo = broken_block(capsys, files, build_repo)
     findings = rule_findings(repo, Rule.IMPORT_CONTRACT)
     assert_block_prints(block, findings, [])
@@ -139,7 +139,7 @@ def test_two_broken_contracts_stand_in_config_order_with_their_lines_and_one_fix
 def test_a_broken_and_an_unused_finding_keep_their_own_fixes(build_repo, capsys):
     """ROW-3, ROW-5: a broken and an unused finding with different fixes keep a `fix:` line each, and only the broken
     one has import-linter lines."""
-    files = {**SHOP_DB_IMPORTS_WEB, ".importlinter": contracts_ini({"broken": FORBIDDEN, "stale": STALE})}
+    files = {**SHOP_DB_IMPORTS_WEB, ".importlinter": kept_ini({"broken": FORBIDDEN, "stale": STALE})}
     _, block, repo = broken_block(capsys, files, build_repo)
     assert_block_prints(block, rule_findings(repo, Rule.IMPORT_CONTRACT), [])
     fix_lines = [line for line in block if isinstance(line, FixLine)]
@@ -153,7 +153,7 @@ def test_the_notes_follow_the_final_fix_in_the_shared_columns_grimp_first(build_
     last `fix:` and in the findings' columns."""
     warned = {"unmatched_ignore_imports_alerting": "warn"}
     contracts = {"broken": FORBIDDEN, "first": {**STALE, **warned}, "second": {**STALE, **warned}}
-    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/some.module.py": "", ".importlinter": contracts_ini(contracts)}
+    files = {**SHOP_DB_IMPORTS_WEB, "src/shop/some.module.py": "", ".importlinter": kept_ini(contracts)}
     _, block, repo = broken_block(capsys, files, build_repo)
     notes = rule_notes(repo, Rule.IMPORT_CONTRACT)
     note_events = [note.event for note in notes]
@@ -169,7 +169,7 @@ def test_warnings_stand_in_order_when_every_contract_is_kept(build_repo, capsys)
     notes in config order; the exit stays 0."""
     warned = {"unmatched_ignore_imports_alerting": "warn"}
     files = {**SHOP, "src/shop/some.module.py": "",
-             ".importlinter": contracts_ini({"first": {**STALE, **warned}, "second": {**STALE, **warned}})}
+             ".importlinter": kept_ini({"first": {**STALE, **warned}, "second": {**STALE, **warned}})}
     repo = build_repo(files)
     code, printed = check_output(capsys, repo)
     notes = rule_notes(repo, Rule.IMPORT_CONTRACT)
@@ -184,8 +184,8 @@ def test_warnings_stand_in_order_when_every_contract_is_kept(build_repo, capsys)
     "files",
     [
         SHOP,
-        {**SHOP, ".importlinter": contracts_ini({"stale": {**STALE, "unmatched_ignore_imports_alerting": "warn"}})},
-        {**SHOP, "src/shop/some.module.py": "", ".importlinter": contracts_ini({"guarded": FORBIDDEN})},
+        {**SHOP, ".importlinter": kept_ini({"stale": {**STALE, "unmatched_ignore_imports_alerting": "warn"}})},
+        {**SHOP, "src/shop/some.module.py": "", ".importlinter": kept_ini({"guarded": FORBIDDEN})},
     ],
     ids=["without a config", "a warn note", "a grimp warning"],
 )
@@ -208,7 +208,7 @@ def unlink_config(repo: Path) -> None:
 
 @pytest.mark.parametrize(
     ("files", "arrange"),
-    [(SHOP, None), ({**SHOP, ".importlinter": contracts_ini({"guarded": FORBIDDEN})}, unlink_config)],
+    [(SHOP, None), ({**SHOP, ".importlinter": kept_ini({"guarded": FORBIDDEN})}, unlink_config)],
     ids=["no config", "a tracked config deleted from disk"],
 )
 def test_without_an_import_linter_config_the_row_is_a_grey_note_and_the_verdict_names_it(build_repo, capsys, files, arrange):

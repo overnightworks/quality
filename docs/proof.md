@@ -1,6 +1,6 @@
 # Proof and CI time
 
-Reference for the engineer or head who adds tests or a CI job in a covered repository and asks what proof the repository owes and how fast its CI must be. The standard binds every repository that has tests; quality owns it and judges it: the rules in [rules.md](rules.md) on every pull request, the numbers in the weekly report ([commands.md](commands.md)). Each rule takes effect with the quality release that carries it, the one its section in rules.md names under "first ships"; a gate pinned below that release shows `not in <tag>` in the fleet matrix.
+Reference for the engineer or head who adds tests or a CI job in a covered repository and asks what proof the repository owes and how fast its CI must be. The standard binds every repository that has tests; quality owns it and judges it: the rules in [rules.md](rules.md) on every pull request, the numbers in the weekly report ([commands.md](commands.md)). Each rule takes effect with the quality release that carries it, the one its section in rules.md names under "first ships"; a gate pinned below that release shows `not in <tag>` in the fleet matrix. R11 takes effect in two steps: from v0.27.0 on where the contract stands, and from the release `SwitchChange` names for `adapter-import` in `src/quality/rules.py` on a missing contract is red too; a gate pinned between the two shows `no adapter contract` where it is missing (ADAPTERIMPORT-69).
 
 ## The layers
 
@@ -36,6 +36,7 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R8 | every pytest configuration lists each test phase slower than the unit layer's limit in the CI log: `--durations=0` and a `--durations-min` of at most that limit in `addopts` | `pytest-durations` (DURATIONS-1 and on) |
 | R9 | every coverage.py configuration holds its floor as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
 | R10 | a job that joins coverage data and reports it is a mandatory job (Joined coverage, rule 3) | `coverage-join` (COVJOIN-1 and on); its other clauses and rule 2 are judged by the `tests` lens |
+| R11 | every repository whose import-linter config quality reads declares one `forbidden` contract with the `id` `core-imports-no-adapter`, its `source_modules` the core and its `forbidden_modules` the adapters, and a core unit test imports no adapter except through the registered `imports_adapter` marker counted per test directory | `adapter-import` (ADAPTERIMPORT-1 and on) |
 
 ## The rules only judgement sees
 
@@ -82,7 +83,7 @@ A breach reaches the operator only as a mail through the platform's alert route,
 
 ## Where the standard bends
 
-Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4).
+Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4). R11 has no exemption: a library without adapters declares the contract against the external packages that do IO, and a core test's one exception is the counted imports_adapter marker (ADAPTERIMPORT-22, ADAPTERIMPORT-24).
 
 ## Covered repositories
 
