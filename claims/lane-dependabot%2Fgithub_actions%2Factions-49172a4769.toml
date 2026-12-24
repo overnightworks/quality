@@ -1,7 +1,0 @@
-claim_id = "68eabdaa76b242f7a17d5aba0aecd93a"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "d83ccad3f2c32ba6aa9a43431e7c0ded05b27af6"
-branch = "dependabot/github_actions/actions-49172a4769"
-scope = [".github/actions/install/action.yml", ".github/workflows/gate.yml", ".github/workflows/report.yml"]
-opened_commit = "593be43503569405a3f891066b0c79eacef68bb7"
