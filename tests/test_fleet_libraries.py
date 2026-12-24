@@ -163,15 +163,16 @@ def test_a_class_member_is_used_by_its_last_part_alone(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("others", "importers"),
-    [({}, "0"), ({"o/app": {"src/app.py": "import lib\n"}}, "1")],
+    ("others", "importers", "needing"),
+    [({}, "0", "1 row needs action"), ({"o/app": {"src/app.py": "import lib\n"}}, "1", "0 rows need action")],
     ids=["nobody imports it", "one repository imports it"],
 )
-def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_path, others, importers):
-    """FLEET-169: such a library still has its row, with its importers. FLEET-164: the heading counts it as no name."""
+def test_a_library_without_a_name_to_list_has_one_row_with_its_importers(tmp_path, others, importers, needing):
+    """FLEET-169: such a library still has its row, with its importers. FLEET-164: the heading counts it as no name.
+    FLEET-177: the row needs action only when nothing imports the library."""
     found = library_rows(tmp_path, {"o/lib": library(""), **others})
     assert [row.cells for row in found] == [empty_row(importers)]
-    assert " · 0 names · " in fleet_libraries.heading(found, 1, 1)
+    assert f" · 0 names · {needing} · " in fleet_libraries.heading(found, 1, 1)
 
 
 def test_rows_that_cannot_be_judged_stand_first_then_the_unused_then_the_rest(tmp_path):
