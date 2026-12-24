@@ -510,7 +510,7 @@ def test_the_adapter_contract_cells_follow_the_config(fleet_report, gate_clone, 
 
 @ADAPTER_CONTRACT_COLUMNS
 def test_the_adapter_contract_cells_say_not_in_the_tag_under_a_pin_below_their_release(fleet_report, public, column):
-    """FLEET-18, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
+    """FLEET-18, ADAPTERIMPORT-69, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
     _, output = fleet_report(public("tagged", pinned_gate(NEWEST)), tags=first_releases())
     assert cell(output, "o/tagged", column) == "not in v0.3.1"
 
