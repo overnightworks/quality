@@ -1,8 +1,0 @@
-claim_id = "52b111b78b944e04808bf69fcf6456f8"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "d6239bdd25e00218728446e9aa8778eb625a8a4d"
-branch = "claude/issue-1256-one-exit-code-enum"
-scope = ["docs/ARCHITECTURE.md", "src/quality/advisories.py", "src/quality/cli.py", "src/quality/fleet.py", "src/quality/fleet_suites.py", "src/quality/fleet_twins.py", "src/quality/gate_switch.py", "src/quality/handed_files.py", "src/quality/merge.py", "src/quality/output.py", "src/quality/scanners.py", "src/quality/sonar.py", "src/quality/sonar_properties.py", "src/quality/sonar_scanner.py", "src/quality/verdict.py", "tests/test_cli_live_line.py", "tests/test_fleet.py"]
-opened_commit = "65e6084319be9f7e6388e9a7a557d5497039569f"
-whole_reason = "One owner for each of the three decisions, and every caller of it."
