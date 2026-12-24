@@ -1,8 +1,0 @@
-claim_id = "3564a55b17c14685a5f280460f9768ec"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "c3cb51d589aeae0f6089c385f9a605254b975051"
-branch = "claude/issue-1518-the-library-table-of-the-fleet-report-li"
-scope = ["docs/commands.md", "src/quality/fleet.py", "src/quality/fleet_libraries.py", "tests/test_fleet_libraries.py", "tests/test_fleet_report.py"]
-opened_commit = "1464dbbd94d293f3388cbfbbc267e583bdbe44c2"
-whole_reason = "One table's rows, its heading and the sentences that describe them change together."
