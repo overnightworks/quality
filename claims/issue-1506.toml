@@ -1,8 +1,0 @@
-claim_id = "08db47b76f8f4cea8af19b6e19a46f7e"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
-role = "builder"
-base = "05349216ac8e8d0f693cd249a361c4627345a7c7"
-branch = "claude/issue-1506-a-stalled-command-s-test-does-not-race-t"
-scope = ["tests/support/processes.py", "tests/test_check.py", "tests/test_process.py", "tests/test_verdict_renames.py", "tests/test_verdict_struck.py"]
-opened_commit = "d75f942ff26afec58f9b49f8fb39932c8d90328f"
-whole_reason = "One arrangement with one owner and its five users."
