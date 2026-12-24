@@ -484,28 +484,33 @@ def test_the_import_contract_cell_follows_the_import_linter_config(fleet_report,
 ADAPTER_CONTRACT_COLUMNS = pytest.mark.parametrize("column", ["adapter-import", "integration-marker"])
 
 
-@ADAPTER_CONTRACT_COLUMNS
 @pytest.mark.parametrize(
-    ("files", "code", "cell_words"),
+    ("files", "code", "adapter_import", "integration_marker"),
     [
-        ({"pyproject.toml": toml(adapter_contract())}, 0, "enforced"),
-        ({"pyproject.toml": toml(FORBIDDEN)}, 0, "no adapter contract"),
-        ({}, 0, "no adapter contract"),
-        (TWO_IMPORT_CONFIGS, 2, "cannot read import-linter config"),
-        ({"pyproject.toml": contracts_toml({"a": adapter_contract(), "b": adapter_contract()})}, 2, "cannot read import-linter config"),
+        ({"pyproject.toml": toml(adapter_contract())}, 0, "enforced", "enforced"),
+        ({"pyproject.toml": toml(FORBIDDEN)}, 0, "enforced", "no adapter contract"),
+        ({}, 0, "report-only", "no adapter contract"),
+        (TWO_IMPORT_CONFIGS, 2, "cannot read import-linter config", "cannot read import-linter config"),
+        (
+            {"pyproject.toml": contracts_toml({"a": adapter_contract(), "b": adapter_contract()})},
+            2, "cannot read import-linter config", "cannot read import-linter config",
+        ),
     ],
     ids=["the contract with the id", "a contract without it", "no config", "two configs", "two contracts with the id"],
 )
-def test_the_adapter_contract_cells_follow_the_contract_the_config_holds(fleet_report, gate_clone, files, code, cell_words, column):
-    """FLEET-13, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: on main the cell reads enforced when the config holds the contract with the id."""
+def test_the_adapter_contract_cells_follow_the_config(fleet_report, gate_clone, files, code, adapter_import, integration_marker):
+    """FLEET-13, FLEET-16, FLEET-136, ADAPTERIMPORT-21, INTEGRATION-11: on main `adapter-import` follows the config and
+    `integration-marker` the contract with the id."""
     result, output = fleet_report(gate_clone({**caller("./.github/workflows/gate.yml"), **files}), tags=first_releases())
     assert result == code, output
-    assert cell(output, GATE_REPOSITORY, column) == cell_words
+    assert (cell(output, GATE_REPOSITORY, "adapter-import"), cell(output, GATE_REPOSITORY, "integration-marker")) == (
+        adapter_import, integration_marker,
+    )
 
 
 @ADAPTER_CONTRACT_COLUMNS
 def test_the_adapter_contract_cells_say_not_in_the_tag_under_a_pin_below_their_release(fleet_report, public, column):
-    """FLEET-18, ADAPTERIMPORT-21, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
+    """FLEET-18, ADAPTERIMPORT-69, INTEGRATION-11: a gate pinned below the release that names the rule has no such rule."""
     _, output = fleet_report(public("tagged", pinned_gate(NEWEST)), tags=first_releases())
     assert cell(output, "o/tagged", column) == "not in v0.3.1"
 

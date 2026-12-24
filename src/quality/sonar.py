@@ -43,6 +43,11 @@ FINISHED_TASK_STATUS = "SUCCESS"
 ABANDONED_TASK_STATUSES = ("FAILED", "CANCELED")
 GATE_PASSED = "OK"
 GATE_FAILED = "ERROR"
+
+ORDINARY_FIX = "fix it in the code; an accepted or false-positive mark in SonarCloud still counts"
+MISREAD_REPLACE_TYPE = "DataclassInstance"
+MISREAD_REPLACE_FIX = "call copy.replace instead of dataclasses.replace, whose type Sonar misreads"
+
 # SonarCloud's comparator names for a failed condition, and how the gate's demand reads.
 COMPARATOR_DEMANDS = {"LT": "at least", "GT": "at most"}
 IGNORED_CONDITIONS = "coverage and duplication not judged: fewer than 20 new lines"
@@ -646,11 +651,12 @@ def finding_from_issue(issue: dict) -> Finding:
     _, separator, file_path = issue["component"].partition(":")
     if not separator:
         raise CannotJudge(f"SonarCloud reported a finding whose component {issue['component']!r} carries no file path")
+    fix = MISREAD_REPLACE_FIX if MISREAD_REPLACE_TYPE in issue["message"] else ORDINARY_FIX
     return Finding(
         rule=RULE,
         path=file_path,
         line=issue.get("line"),
         fact=f"{issue['rule']}: {issue['message']}",
-        fix="fix it in the code; an accepted or false-positive mark in SonarCloud still counts",
+        fix=fix,
         event=FindingEvent.OPEN,
     )
