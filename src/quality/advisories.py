@@ -64,19 +64,32 @@ REQUIREMENTS_KIND = LockKind(
 
 
 @dataclass(frozen=True)
+class Floor:
+    """What a command that names a floor is made of: `package` as the lock lists it, at `version` or newer."""
+
+    package: str
+    version: str
+
+    @property
+    def word(self) -> str | None:
+        return shell_word(f"{self.package}>={self.version}")
+
+
+@dataclass(frozen=True)
 class Affected:
     """One advisory group that affects one package in one tracked lock file; `ids` are every id and alias of the
-    group, `fact` is the finding's row."""
+    group, `fact` is the finding's row and `fix` what a person does, a `Floor` where the command is written only once
+    the printed findings of its package are known."""
 
     lock: str
     ecosystem: str
     ids: frozenset[str]
     fact: str
-    fix: str
+    fix: str | Floor
 
-    def finding(self, *later_facts: str) -> Finding:
+    def finding(self, fix: str, *later_facts: str) -> Finding:
         return Finding(
-            Rule.ADVISORY, self.lock, None, SEPARATOR.join((self.fact, *later_facts)), self.fix, event=FindingEvent.AFFECTED
+            Rule.ADVISORY, self.lock, None, SEPARATOR.join((self.fact, *later_facts)), fix, event=FindingEvent.AFFECTED
         )
 
 
@@ -146,7 +159,7 @@ def apply_allowances(
     by_lock: dict[str, list[AdvisoryAllowance]] = {}
     for allowance in allowances:
         by_lock.setdefault(allowance.lock, []).append(allowance)
-    findings: list[Finding] = []
+    printed: list[tuple[Affected, tuple[str, ...]]] = []
     notes: list[Note] = []
     used: set[AdvisoryAllowance] = set()
     conflicts: dict[tuple[AdvisoryAllowance, ...], None] = {}
@@ -156,14 +169,33 @@ def apply_allowances(
         if len(matching) > 1:
             conflicts.setdefault(matching, None)
         if len(matching) != 1:
-            findings.append(group.finding())
+            printed.append((group, ()))
         elif matching[0].ran_out(today):
-            findings.append(group.finding(f"allowance ran out on {matching[0].until} ({matching[0].item})"))
+            printed.append((group, (f"allowance ran out on {matching[0].until} ({matching[0].item})",)))
         else:
             notes.append(_allowed_note(group, matching[0]))
+    findings = _affected_findings(printed)
     findings += [_conflict(entries) for entries in conflicts]
     findings += [_orphan(allowance) for allowance in allowances if allowance not in used]
     return RuleResult(findings, extent, False, tuple(notes))
+
+
+def _affected_findings(printed: Sequence[tuple[Affected, tuple[str, ...]]]) -> list[Finding]:
+    """The findings of the printed groups with their later facts. Those of one package and lock that need a floor stand
+    together under one command, at the highest of their floors."""
+    blocks: dict[tuple[str, str] | int, list[tuple[Affected, tuple[str, ...]]]] = {}
+    for position, (group, later_facts) in enumerate(printed):
+        key = (group.lock, _comparable(group.fix.package, group.ecosystem)) if isinstance(group.fix, Floor) else position
+        blocks.setdefault(key, []).append((group, later_facts))
+    findings = []
+    for block in blocks.values():
+        floors = [group.fix for group, _ in block if isinstance(group.fix, Floor)]
+        highest = max(floors, key=lambda floor: Version(floor.version), default=None)
+        findings += [
+            group.finding(_upgrade(group.lock, highest.word) if highest else group.fix, *later_facts)
+            for group, later_facts in block
+        ]
+    return findings
 
 
 def _allowed_note(group: Affected, allowance: AdvisoryAllowance) -> Note:
@@ -536,7 +568,9 @@ def _package_findings(lock: str, package: dict) -> list[Affected]:
     return groups
 
 
-def _remedy(lock: str, package: str, locked: str, advisory: str, ecosystem: str, records: list[dict]) -> tuple[str, str]:
+def _remedy(
+    lock: str, package: str, locked: str, advisory: str, ecosystem: str, records: list[dict]
+) -> tuple[str, str | Floor]:
     """What the row says of a fix (what osv lists), and the `fix:` (what a person does)."""
     entries = [
         entry for record in records for entry in _dicts(record.get("affected", []))
@@ -547,22 +581,35 @@ def _remedy(lock: str, package: str, locked: str, advisory: str, ecosystem: str,
     fixed = list(dict.fromkeys(version for entry in entries for version in _fixed_versions(entry)))
     if not fixed:
         return NO_FIXED_VERSION, f"remove or replace {package}; see {OSV_URL}{advisory}"
+    fact = f"fixed in {', '.join(fixed)}"
+    version = _floor_version(locked, fixed)
+    floor = Floor(package, version) if version else None
+    word = floor.word if floor else shell_word(package)
+    if not word:
+        return fact, _in_lock_directory(lock, f"see {OSV_URL}{advisory}")
+    if floor and "{package}" in lock_kind(lock).upgrade_hint:
+        return fact, floor
+    return fact, _upgrade(lock, word)
+
+
+def _upgrade(lock: str, word: str | None) -> str:
+    return _in_lock_directory(lock, lock_kind(lock).upgrade_hint.format(package=word))
+
+
+def _in_lock_directory(lock: str, action: str) -> str:
     directory = PurePosixPath(lock).parent
-    folder = "" if str(directory) == "." else f"in {directory}/: "
-    word = shell_word(_floored(package, locked, fixed))
-    hint = lock_kind(lock).upgrade_hint.format(package=word) if word else f"see {OSV_URL}{advisory}"
-    return f"fixed in {', '.join(fixed)}", f"{folder}{hint}"
+    return action if str(directory) == "." else f"in {directory}/: {action}"
 
 
-def _floored(package: str, locked: str, fixed: list[str]) -> str:
-    """`package` with the smallest version of `fixed` newer than `locked` as its floor, so a resolver that cannot reach it
-    fails; the bare name where none is newer or one of them cannot be compared."""
+def _floor_version(locked: str, fixed: list[str]) -> str | None:
+    """The smallest version of `fixed` newer than `locked`, so a resolver that cannot reach it fails; None where none is
+    newer or one of them cannot be compared."""
     try:
         current = Version(locked)
         newer = [version for version in fixed if Version(version) > current]
     except InvalidVersion:
-        return package
-    return f"{package}>={min(newer, key=Version)}" if newer else package
+        return None
+    return min(newer, key=Version) if newer else None
 
 
 def _dicts(value: object) -> list[dict]:

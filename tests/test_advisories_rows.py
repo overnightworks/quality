@@ -618,3 +618,93 @@ def test_an_allowed_advisory_with_control_characters_prints_escaped_and_forges_n
     assert (printable(identifier) in printed.row.fact, printable(reason) in printed.row.fact) == (True, True)
     assert_every_line_starts_with_the_door((run.out + run.err).splitlines())
     assert (len(run.area.notes), run.code, run.err) == (1, 0, "")
+
+
+HIGH_WORD = "'pyyaml>=6.0.10'"  # above `6.0.9` by version order and below it by text
+LOW_WORD = "'pyyaml>=6.0.9'"
+RAN_OUT = datetime.date(2000, 1, 1)
+
+
+def advisory_id(index: int) -> str:
+    return f"GHSA-0000-0000-000{index}"
+
+
+def fixed_in(found: dict, *fixed: str) -> None:
+    """The package's advisories replaced by one per entry of `fixed`, in that order, each fixed in that version."""
+    group, record = found["groups"][0], found["vulnerabilities"][0]
+    found["groups"] = [{**group, "ids": [advisory_id(index)], "aliases": []} for index in range(len(fixed))]
+    found["vulnerabilities"] = [{**copy.deepcopy(record), "id": advisory_id(index), "aliases": []} for index in range(len(fixed))]
+    for vulnerability, version in zip(found["vulnerabilities"], fixed, strict=True):
+        vulnerability["affected"][0]["ranges"][0]["events"][-1] = {"fixed": version}
+
+
+def ids_and_fixes(run: AdvisoryRun) -> list[tuple[str, str]]:
+    return [(finding.fact.split(SEPARATOR)[1], finding.fix) for finding in run.area.findings]
+
+
+@pytest.mark.parametrize(
+    ("fixed", "config", "rows"),
+    [
+        (("5.4", "6.0.10", "6.0.9"), "", [(0, HIGH_WORD), (1, HIGH_WORD), (2, HIGH_WORD)]),
+        (("5.4", "6.0.10", "6.0.9"), entry(advisory_id(1)), [(0, LOW_WORD), (2, LOW_WORD)]),
+        (("5.4", "6.0.10", "6.0.9"), entry(advisory_id(1), until=RAN_OUT), [(0, HIGH_WORD), (1, HIGH_WORD), (2, HIGH_WORD)]),
+        (("5.4", "not-a-version", "6.0.9"), "", [(0, LOW_WORD), (2, LOW_WORD), (1, PACKAGE_NAME)]),
+    ],
+    ids=["the highest floor by version order", "the highest one allowed", "its allowance run out", "one without a comparable version"],
+)
+def test_the_findings_of_one_package_share_the_command_of_their_highest_floor(drive_advisories, edited_report, fixed, config, rows):
+    """ADVISORY-48: one command per package and lock, whose floor is the highest the printed findings need; each row
+    keeps its own facts."""
+    edit = lambda report: fixed_in(package_of(report), *fixed)
+    run = drive_advisories({"uv.lock": uv_lock(), "quality/config.toml": config}, edited_report("osv-scanner-finding.json", edit))
+    assert ids_and_fixes(run) == [(advisory_id(index), upgrade_fix(package=word)) for index, word in rows]
+    for finding, (index, _) in zip(run.area.findings, rows, strict=True):
+        assert_in_order(finding.fact, advisory_id(index), fixed[index])
+    block = area_block(run.out, Area.DEPENDENCIES)
+    assert_block_prints(block, run.area.findings, run.area.notes)
+    assert rows_and_fixes_of(block) == (len(rows), len({word for _, word in rows}))
+    assert (run.code, run.err) == (1, "")
+
+
+def test_each_lock_has_its_own_floor_and_names_its_own_directory(drive_advisories, build_repo):
+    """ADVISORY-48: the same package in two locks is two commands."""
+    other = "speech/uv.lock"
+    repo = build_repo({"uv.lock": uv_lock(), other: uv_lock()})
+
+    def two_locks(report: dict) -> None:
+        second = copy.deepcopy(package_of(report))
+        fixed_in(package_of(report), "6.0.9", "6.0.10")
+        fixed_in(second, "5.4", "6.0.9")
+        report["results"].append({"source": {"path": str((repo / other).resolve()), "type": "lockfile"}, "packages": [second]})
+
+    run = drive_advisories(repo, report_naming(repo, "uv.lock", two_locks))
+    fixes = [(finding.location, finding.fix) for finding in run.area.findings]
+    assert fixes[:2] == [("uv.lock", upgrade_fix(package=HIGH_WORD))] * 2
+    assert [(location, fix.endswith(upgrade_fix(other, LOW_WORD)), "speech/" in fix) for location, fix in fixes[2:]] == [(other, True, True)] * 2
+    assert (rows_and_fixes_of(area_block(run.out, Area.DEPENDENCIES)), run.code, run.err) == ((4, 2), 1, "")
+
+
+def two_versions(report: dict) -> None:
+    copy_listed_as(version="5.3")(report)
+    first, second = report["results"][0]["packages"]
+    fixed_in(second, "5.4", "6.0.10")
+    fixed_in(first, "6.0.9", "5.4")
+
+
+def two_packages(report: dict) -> None:
+    add_second_package(report)
+    first, second = report["results"][0]["packages"]
+    fixed_in(first, "5.4", "6.0.10")
+    fixed_in(second, "6.0.9", "5.4")
+
+
+@pytest.mark.parametrize(
+    ("edit", "words"),
+    [(two_versions, [HIGH_WORD] * 4), (two_packages, [HIGH_WORD] * 2 + [f"'{OTHER_PACKAGE}>=6.0.9'"] * 2)],
+    ids=["one package at two versions", "two packages"],
+)
+def test_a_command_covers_one_package_of_a_lock_at_every_version(drive_advisories, edited_report, edit, words):
+    """ADVISORY-48: the floor applies to each version of a package, and another package has its own."""
+    run = drive_advisories({"uv.lock": uv_lock()}, edited_report("osv-scanner-finding.json", edit))
+    assert [finding.fix for finding in run.area.findings] == [upgrade_fix(package=word) for word in words]
+    assert (rows_and_fixes_of(area_block(run.out, Area.DEPENDENCIES)), run.code, run.err) == ((4, len(set(words))), 1, "")
