@@ -39,6 +39,9 @@ jobs:
       - name: Ruff
         run: uv run --locked ruff check
 
+      - name: Pyright
+        run: uv run --locked pyright
+
       - name: Pytest
         run: uv run --locked pytest -n auto --cov --cov-report=xml --cov-report=term-missing:skip-covered
 
