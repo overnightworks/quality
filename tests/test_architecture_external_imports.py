@@ -44,7 +44,7 @@ TYPE_CHECKED = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from ag
     "a statement that also names another package and a relative import",
 ])
 def test_the_core_importing_only_the_named_submodules_is_clean(tmp_path, core):
-    """IMPORT-29, IMPORT-30: an import held at a submodule the contract's ignore_imports name is ignored; a module
+    """IMPORT-29, IMPORT-30: an import held at a submodule the contract's ignored imports name is ignored; a module
     below it is held at it."""
     result = judged_core(tmp_path, core)
     assert (result.findings, result.notes) == ([], ())

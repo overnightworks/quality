@@ -520,7 +520,8 @@ def test_a_listing_finding_fails_the_check_and_prints_as_its_kind(build_repo, ca
     ],
 )
 def test_a_forbidden_module_that_overlaps_the_core_is_refused_at_the_config(build_repo, forbidden, as_packages, overlapping):
-    """ADAPTERIMPORT-36: import-linter skips an overlapping pair, so the module would leave the core unseen."""
+    """ADAPTERIMPORT-36: import-linter skips a pair of one module and allows the imports within another's overlap, so
+    those imports would leave the core unseen."""
     contract = adapter_contract(forbidden=forbidden, as_packages=as_packages)
     repo = build_repo(shop_plus({"src/shop/core/foo.py": ""}, contract=contract))
     refused = [finding for finding in adapter_findings(repo) if finding.event is FindingEvent.CONFLICT]
@@ -983,7 +984,7 @@ QUERIES = {"src/shop/adapters/queries.py": ""}
         pytest.param(ADMITTING_RENAMED, ADAPTER_IMPORT, [], id="a line under ignored_imports admits the module to its subject"),
     ],
 )
-def test_an_ignored_edge_carries_no_reach(red, contract, content, expected):
+def test_an_ignored_edge_carries_no_reach_and_admits_its_module(red, contract, content, expected):
     """ADAPTERIMPORT-60, ADAPTERIMPORT-61: the reach leaves out an edge a line of the contract's ignored imports
     matches, and the line admits the module to its subject, under either name of the option."""
     assert red({CORE_TEST: content}, contract, ADMITTED_CORE) == expected
