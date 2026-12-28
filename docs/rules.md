@@ -181,9 +181,10 @@ It applies these rules:
   - A function written in Svelte or Vue markup is not measured.
   - A callback no named function holds counts nowhere, and nothing holds it.
   - An arrow under a quoted or computed key reads as anonymous.
-  - Three misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
-    whose parameters, or a function whose type parameters, span lines starts at their last line (both read short).
-    In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low).
+  - Four misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
+    whose parameters, or a function whose type parameters, span lines starts at their last line (each reads short).
+    In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low). An
+    expression body that ends its line with `!` and no semicolon runs one statement on (reads long).
   - A byte order mark and a carriage return in a script file are unproven readings, and so are minified and built files,
     which are measured like any other file unless declared (GENERATED-1).
   - An optional chain is no decision for lizard.

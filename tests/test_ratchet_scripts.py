@@ -39,7 +39,7 @@ FIXED_DEFECTS = [
     pytest.param(
         "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!.slice(0, 3).map(Number) as [number, number, number]\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
         [("read", 1, 4, 2), ("channels", 2, 1, 1)],
-        id="an expression body ends at its line after a regex literal before !",
+        id="an expression body ends at its line after a regex literal before ! that a member call follows",
     ),
 ]
 
@@ -63,6 +63,11 @@ OPEN_MISREADINGS = [
         "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n",
         [("table", 1, 5, 2)],
         id="a call named like its object key in a ternary branch loses the decisions of its object argument",
+    ),
+    pytest.param(
+        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
+        [("read", 1, 4, 1), ("channels", 2, 2, 2)],
+        id="an expression body that ends its line with ! and no semicolon runs one statement on",
     ),
 ]
 
