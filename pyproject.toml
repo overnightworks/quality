@@ -109,7 +109,7 @@ layers = [
     "pin_lag",
     "python_lint",
     "program_owners",
-    "kit_imports | private_names",
+    "kit_imports | private_names | type_check",
     "dead_code",
     "dead_reach",
     "literal_text | locator_text | logging_rule",
@@ -125,7 +125,7 @@ layers = [
     "pytest_marks | pytest_fixtures",
     "root_layout",
     "fleet_twins_index",
-    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency",
+    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency | type_check_table",
     "dependabot_entries",
     "comment_citations | coverage_config | gate_calls | run_script_rule",
     "makefile | marker_expression | pytest_options | workflow_document",
@@ -223,6 +223,7 @@ source_modules = [
     "quality.read_attributes",
     "quality.rules",
     "quality.run_script",
+    "quality.type_check_table",
     "quality.typescript_tokens",
 ]
 forbidden_modules = [

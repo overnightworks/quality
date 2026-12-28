@@ -1,0 +1,281 @@
+"""What `type-check` decides: the form of each `[tool.pyright]` table, the files it covers and the lock that pins pyright."""
+
+import itertools
+from collections.abc import Callable
+
+import pytest
+
+from quality.report import FindingEvent
+from quality.rules import Area, Rule, Switch
+from tests.support.check import area_finding_rows, check_streams, refusals, rule_findings, rule_verdict
+from tests.support.git_repositories import make_repo
+from tests.support.uv_locks import lock_of
+
+pytestmark = pytest.mark.integration
+
+RULE = Rule.TYPE_CHECK
+PYPROJECT = "pyproject.toml"
+UV_LOCK = "uv.lock"
+PNPM_LOCK = "pnpm-lock.yaml"
+FIX = "follow Type checking in overnightworks/quality docs/proof.md"
+SKIPS = "pyright skips it although [tool.pyright] covers it"
+READS_INSTEAD = "pyright reads it instead of [tool.pyright]"
+NO_FILE = "[tool.pyright] checks no tracked file"
+NO_LOCK = "no lock holds pyright"
+NOT_ENTRIES = "[tool.pyright] executionEnvironments is not a list of entries"
+HOLDING_PYRIGHT = lock_of({"pyright": 'registry = "https://pypi.org/simple"'})
+WITHOUT_PYRIGHT = lock_of({"ruff": 'registry = "https://pypi.org/simple"'})
+# pnpm writes two YAML documents into one lock file.
+PNPM_DOCUMENTS = (
+    "---\nlockfileVersion: '9.0'\n\nimporters:\n  .:\n    packageManagerDependencies: {}\n"
+    "---\nlockfileVersion: '9.0'\n\nimporters:\n  .:\n    devDependencies:\n      pyright:\n        version: 1.1.414\n\n"
+    "packages:\n\n  pyright@1.1.414:\n    resolution: {integrity: sha512-x}\n\nsnapshots:\n\n  pyright@1.1.414: {}\n"
+)
+PNPM_OVERRIDE_ONLY = "lockfileVersion: '9.0'\n\noverrides:\n  pyright@1.1.400: 1.1.414\n"
+SOURCES = {"src/shop/__init__.py": "", "src/shop/a.py": ""}
+
+type Row = tuple[str, int | None, FindingEvent, str]
+type Judging = Callable[[dict[str, str]], list[Row]]
+
+
+def table(*lines: str) -> str:
+    """A pyproject whose pyright table, its heading on line 1, holds `lines`."""
+    return "".join(f"{line}\n" for line in ("[tool.pyright]", *lines))
+
+
+GREEN_TABLE = table('typeCheckingMode = "strict"', 'include = ["src"]')
+
+
+def shop(*lines: str, **files: str) -> dict[str, str]:
+    """A repository with a lock that holds pyright and a table over `src/`, of `lines` in place of the clean ones."""
+    project = table(*lines) if lines else GREEN_TABLE
+    return {PYPROJECT: project, UV_LOCK: HOLDING_PYRIGHT, **SOURCES, **files}
+
+
+@pytest.fixture
+def rows(tmp_path) -> Judging:
+    """The rule's findings over a repository of its own for each call, so a twin and its edit never share a tree."""
+    made = itertools.count()
+
+    def judged(files: dict[str, str]) -> list[Row]:
+        directory = tmp_path / str(next(made))
+        directory.mkdir()
+        found = rule_findings(make_repo(directory, files), RULE)
+        assert {finding.fix for finding in found} <= {FIX}
+        return [(finding.path, finding.line, finding.event, finding.fact) for finding in found]
+
+    return judged
+
+
+def invalid(fact: str, line: int | None = 1, path: str = PYPROJECT) -> Row:
+    return (path, line, FindingEvent.INVALID, fact)
+
+
+def not_listed(key: str, line: int) -> Row:
+    return invalid(f"[tool.pyright] {key} is not one the standard lists", line)
+
+
+def test_the_rule_stands_in_the_code_area_and_counts_the_files_its_tables_check(build_repo):
+    """TYPECHECK-1: a clean table is judged in the `code` area, and the extent counts the files it checks."""
+    verdict = rule_verdict(build_repo(shop()), RULE)
+    assert (RULE.area, RULE.release.first_release, RULE.release.switch) == (Area.CODE, None, Switch.ALWAYS)
+    assert (verdict.findings, verdict.refusal, verdict.extent) == ((), None, len(SOURCES))
+
+
+def test_each_projects_table_is_judged_on_its_own(rows):
+    """TYPECHECK-1: the table of every Python project is judged."""
+    files = shop(**{"sub/pyproject.toml": table("ignore = []"), "sub/x.py": ""})
+    assert rows(files) == [("sub/pyproject.toml", 2, FindingEvent.INVALID, "[tool.pyright] ignore is not one the standard lists")]
+
+
+def test_a_repository_without_a_table_has_only_the_other_files_finding(rows):
+    """TYPECHECK-1, TYPECHECK-13: without a table, only a tracked `pyrightconfig.json` is a finding, and no lock is asked for."""
+    files = {PYPROJECT: "[project]\nname = 'shop'\n", "pyrightconfig.json": "{}\n", **SOURCES}
+    assert rows(files) == [invalid(READS_INSTEAD, None, "pyrightconfig.json")]
+
+
+OTHER_TABLE = {"src/other/pyproject.toml": table('include = ["."]'), "src/other/x.py": ""}
+EXCLUDING = ('typeCheckingMode = "strict"', 'include = ["src"]', 'exclude = ["src/other"]')
+HIDDEN = {"src/.x/a.py": ""}
+
+
+@pytest.mark.parametrize(
+    ("twin", "files", "expected"),
+    [
+        pytest.param(
+            shop(*EXCLUDING, **OTHER_TABLE),
+            shop(*EXCLUDING, **{"src/other/x.py": ""}),
+            [invalid('exclude "src/other" leaves 1 Python files unchecked', 4)],
+            id="the other table checks the excluded file",
+        ),
+        pytest.param(
+            shop(**HIDDEN, **{"tools/pyproject.toml": table('include = ["../src"]')}),
+            shop(**HIDDEN),
+            [invalid(SKIPS, None, "src/.x")],
+            id="the other table checks the skipped file",
+        ),
+    ],
+)
+def test_a_file_another_table_checks_is_no_finding(rows, twin, files, expected):
+    """TYPECHECK-5, TYPECHECK-11: a skipped or excluded file counts only where no other table checks it."""
+    assert rows(twin) == []
+    assert rows(files) == expected
+
+
+def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(rows):
+    """TYPECHECK-5: one finding at the marker, else at the skipped folder or file, once for each."""
+    files = shop(**{
+        "src/shop/pyvenv.cfg": "",
+        "src/shop/b.py": "",
+        "src/ok.py": "",
+        "src/.h/a.py": "",
+        "src/.h/b.py": "",
+        "src/pyproject.toml": table('include = ["."]'),
+    })
+    assert rows(files) == [invalid(SKIPS, None, "src/.h"), invalid(SKIPS, None, "src/shop/pyvenv.cfg")]
+
+
+@pytest.mark.parametrize(
+    ("twin", "lines", "expected"),
+    [
+        pytest.param((), ("ignore = []",), [not_listed("ignore", 3)], id="a key off the list"),
+        pytest.param(
+            ('reportPrivateUsage = "error"',),
+            ('reportPrivateUsage = "warning"',),
+            [invalid('[tool.pyright] reportPrivateUsage is not "error"', 3)],
+            id="a report that is not an error",
+        ),
+        pytest.param((), ('strict = ["src"]',), [], id="strict is allowed"),
+        pytest.param(
+            ('executionEnvironments = [{ root = "src" }]',),
+            ('executionEnvironments = [{ root = "src", reportPrivateUsage = "error" }]',),
+            [not_listed("executionEnvironments.reportPrivateUsage", 1)],
+            id="a report key in an environment",
+        ),
+        pytest.param((), ('executionEnvironments = [{ root = "src", extraPaths = ["lib"] }]',), [], id="root and extraPaths are allowed"),
+        pytest.param(
+            ('executionEnvironments = [{ root = "src" }]',),
+            ('executionEnvironments = { root = "src" }',),
+            [invalid(NOT_ENTRIES, 3)],
+            id="environments that are no list",
+        ),
+    ],
+)
+def test_a_table_holds_only_the_keys_and_reports_the_standard_lists(rows, twin, lines, expected):
+    """TYPECHECK-6, TYPECHECK-7, TYPECHECK-8: the keys, the report values and the entries of the environments."""
+    assert rows(shop('include = ["src"]', *twin)) == []
+    assert rows(shop('include = ["src"]', *lines)) == expected
+
+
+def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
+    """TYPECHECK-6, TYPECHECK-8: a key of an environment's own heading stands at its line, one of a table without a readable line at the table's."""
+    files = shop(
+        'include = ["src"]',
+        "[[tool.pyright.executionEnvironments]]",
+        'root = "src"',
+        'venv = "x"',
+        "[tool.pyright.defineConstant]",
+        "DEBUG = true",
+    )
+    assert rows(files) == [not_listed("defineConstant", 1), not_listed("executionEnvironments.venv", 5)]
+
+
+def not_paths(key: str) -> Row:
+    return invalid(f"[tool.pyright] {key} is not a list of relative paths without a pattern", 2)
+
+
+NOT_A_MODE = invalid("[tool.pyright] typeCheckingMode is not strict, standard or basic", 2)
+
+
+@pytest.mark.parametrize(
+    ("twin", "line", "expected"),
+    [
+        pytest.param('include = ["src"]', 'include = "lib"', [not_paths("include")], id="a string"),
+        pytest.param('strict = ["src"]', 'strict = ["src/*"]', [not_paths("strict")], id="a pattern"),
+        pytest.param('include = ["src/shop"]', "include = ['src\\shop']", [not_paths("include")], id="a backslash"),
+        pytest.param('include = ["src"]', 'include = ["/src"]', [not_paths("include")], id="an absolute path"),
+        pytest.param('typeCheckingMode = "strict"', 'typeCheckingMode = "Strict"', [NOT_A_MODE], id="the mode Strict"),
+        pytest.param('typeCheckingMode = "basic"', 'typeCheckingMode = "off"', [NOT_A_MODE], id="the mode off"),
+    ],
+)
+def test_a_value_pyright_would_skip_or_misread_is_refused_and_counts_as_absent(rows, twin, line, expected):
+    """TYPECHECK-9, TYPECHECK-10, TYPECHECK-17: a path list or mode of the wrong form is one finding, and no other finding reads it."""
+    assert rows(shop(twin)) == []
+    assert rows(shop(line)) == expected
+
+
+@pytest.mark.parametrize(
+    ("twin", "files", "expected"),
+    [
+        pytest.param(
+            shop('include = ["src"]', 'exclude = ["src/shop/old"]'),
+            shop('include = ["src"]', 'exclude = ["src/shop/old"]', **{"src/shop/old/a.py": "", "src/shop/old/b.pyi": ""}),
+            [invalid('exclude "src/shop/old" leaves 2 Python files unchecked', 3)],
+            id="an exclusion hole",
+        ),
+        pytest.param(shop('include = ["src"]'), shop('include = ["gone"]'), [invalid(NO_FILE)], id="an empty table"),
+        pytest.param(shop('include = ["src"]'), shop('include = ["src", "gone"]'), [], id="a stale entry beside a live one"),
+        pytest.param(
+            shop(),
+            shop(**{"pyrightconfig.json": "{}\n"}),
+            [invalid(READS_INSTEAD, None, "pyrightconfig.json")],
+            id="another file beside a table",
+        ),
+        pytest.param(
+            {PYPROJECT: "", **SOURCES},
+            {PYPROJECT: "", **SOURCES, "sub/pyrightconfig.json": "{}\n"},
+            [invalid(READS_INSTEAD, None, "sub/pyrightconfig.json")],
+            id="another file without a table",
+        ),
+    ],
+)
+def test_the_files_a_table_checks_and_the_files_pyright_reads_instead(rows, twin, files, expected):
+    """TYPECHECK-1, TYPECHECK-11, TYPECHECK-12, TYPECHECK-13: exclusion holes, empty tables and another configuration file."""
+    assert rows(twin) == []
+    assert rows(files) == expected
+
+
+@pytest.mark.parametrize(
+    ("locks", "expected"),
+    [
+        pytest.param({UV_LOCK: HOLDING_PYRIGHT}, [], id="uv.lock"),
+        pytest.param({PNPM_LOCK: PNPM_DOCUMENTS}, [], id="pnpm-lock.yaml with pnpm's two documents"),
+        pytest.param(
+            {PNPM_LOCK: PNPM_OVERRIDE_ONLY, UV_LOCK: WITHOUT_PYRIGHT},
+            [(PYPROJECT, 1, FindingEvent.UNPINNED, NO_LOCK)],
+            id="pyright only under overrides",
+        ),
+        pytest.param({}, [(PYPROJECT, 1, FindingEvent.UNPINNED, NO_LOCK)], id="no lock"),
+    ],
+)
+def test_a_table_needs_a_lock_that_holds_pyright(rows, locks, expected):
+    """TYPECHECK-14, TYPECHECK-15: a table without a tracked lock that holds pyright is one unpinned finding at the first table."""
+    files = {PYPROJECT: GREEN_TABLE, "sub/pyproject.toml": table('include = ["."]'), "sub/x.py": "", **SOURCES, **locks}
+    assert rows(files) == expected
+
+
+@pytest.mark.parametrize(
+    ("files", "refused"),
+    [
+        pytest.param(shop(**{PYPROJECT: "[tool\n"}), "pyproject.toml is not UTF-8 TOML", id="an unreadable pyproject.toml"),
+        pytest.param(shop(**{UV_LOCK: "[[package\n"}), "uv.lock is not UTF-8 TOML", id="an unreadable lock"),
+    ],
+)
+def test_a_pyproject_or_lock_that_cannot_be_read_cannot_be_judged(build_repo, files, refused):
+    """TYPECHECK-17: the refusal names the file."""
+    repo = build_repo(files)
+    assert refused in refusals(repo)[RULE]
+
+
+def test_without_a_table_no_lock_is_read(build_repo):
+    """TYPECHECK-17: an unreadable lock is no refusal where no table needs a pin."""
+    verdict = rule_verdict(build_repo({PYPROJECT: "", UV_LOCK: "[[package\n", **SOURCES}), RULE)
+    assert (verdict.findings, verdict.refusal) == ((), None)
+
+
+def test_no_comment_clears_a_finding(build_repo, capsys):
+    """TYPECHECK-16, TYPECHECK-18: the door prints the finding with its fix, though a comment on the key's line asks to be ignored."""
+    repo = build_repo(shop('include = ["src"]', "ignore = []  # quality: ignore type-check  # noqa"))
+    code, out, _ = check_streams(capsys, repo)
+    printed = [(location, row.fix) for location, row in area_finding_rows(out, Area.CODE)]
+    assert (code, printed) == (1, [(f"{PYPROJECT}:3", FIX)])

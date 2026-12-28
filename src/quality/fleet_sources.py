@@ -82,6 +82,11 @@ def locks_by_file(root: Path, tracked: Sequence[str]) -> dict[Path, str]:
     return locks
 
 
+def read_locks(root: Path, tracked: Sequence[str]) -> list[dict]:
+    """The tables of each tracked `uv.lock`, a lock tracked under several names once."""
+    return [read_lock(root, name) for name in locks_by_file(root, tracked).values()]
+
+
 def read_lock(root: Path, name: str) -> dict:
     """The tables of the lock `name`; one that is no TOML or whose packages are no list of tables cannot be judged."""
     content = checkout.judged(repository.read_bytes, root, name)
