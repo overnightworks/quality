@@ -16,9 +16,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import PurePosixPath
 
+import lizard
+
 from quality import clones, layout, ratchet, ratchet_scripts
 
-EXTRACTOR_SPEC = "twins-index-v2:py-ast-lex+body-hash+lizard-script:min-loc=12:min-tok=20"
+EXTRACTOR_SPEC = f"twins-index-v2:py-ast-lex+body-hash+lizard-{lizard.version}-script:min-loc=12:min-tok=20"
 
 MIN_BODY_LINES = 12
 MIN_TOKENS = 20
