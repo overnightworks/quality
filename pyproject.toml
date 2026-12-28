@@ -94,6 +94,7 @@ include = [
     "src/quality/sonar_properties.py",
     "src/quality/spec_length.py",
     "src/quality/suites.py",
+    "src/quality/type_check_table.py",
     "src/quality/typescript_tokens.py",
     "tests/support/baselines.py",
     "tests/support/clock.py",
