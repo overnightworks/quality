@@ -83,8 +83,8 @@ def reading(suffix: str, code: str) -> list[tuple[str, int, int, int]]:
     [
         pytest.param(
             "export function mount<P>(c: C<P>, p: P): R;\nexport function mount(c: C): R;\nexport function mount(c: C, p?: unknown): R {\n  return go(c, p);\n}\n",
-            [("mount", 1, 1, 1), ("mount#2", 2, 1, 1), ("mount#3", 3, 3, 1)],
-            id="each overload signature reads as a function of its own",
+            [("mount", 3, 3, 1)],
+            id="overload signatures are no entries and take no number from the implementation",
         ),
         pytest.param(
             "class A {\n  render() {\n    return 1;\n  }\n}\nclass B {\n  render() {\n    return 2;\n  }\n}\n",

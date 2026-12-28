@@ -169,7 +169,7 @@ It applies these rules:
 
   - SIZE-4: Functions are measured as follows.
 
-  lizard 1.26.1 is pinned exactly, and quality's suffix table names the
+  lizard 1.26.2 is pinned exactly, and quality's suffix table names the
   reader, never lizard's fallback to C: `.ts` is read by lizard's TypeScript reader, `.js` and `.mjs` by its JavaScript
   reader, `.svelte` and `.vue` by its Vue reader, which reads their `<script>` blocks as TypeScript at the lines of the
   file. A function lizard gives no name (a callback passed to a call, an anonymous default export, an arrow under a
@@ -181,12 +181,9 @@ It applies these rules:
   - A function written in Svelte or Vue markup is not measured.
   - A callback no named function holds counts nowhere, and nothing holds it.
   - An arrow under a quoted or computed key reads as anonymous.
-  - Six misreadings of lizard stand: a statement that calls a function named `type` ends the function there; `as` with an
-    object type over several lines ends an expression-bodied arrow there; an arrow whose parameters, or a function whose
-    type parameters, span lines starts at their last line (all three read short); a function type as a type argument and
-    each overload signature read as a function of their own, which shifts the `#n` of the same name; a call in a
-    ternary branch reads as a function and takes its holder's branches (reads low); a regex literal before `!` in an
-    expression body runs one statement on (reads long).
+  - Three misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
+    whose parameters, or a function whose type parameters, span lines starts at their last line (both read short).
+    In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low).
   - A byte order mark and a carriage return in a script file are unproven readings, and so are minified and built files,
     which are measured like any other file unless declared (GENERATED-1).
   - An optional chain is no decision for lizard.

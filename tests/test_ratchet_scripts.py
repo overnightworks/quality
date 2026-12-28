@@ -31,6 +31,16 @@ FIXED_DEFECTS = [
         [("first", 1, 5, 2), ("second", 6, 3, 1)],
         id="the identifier type in a nested for-of",
     ),
+    pytest.param(
+        "function read() {\n  const capturing = () => page.evaluate(() => (window as unknown as {\n    x: number\n  }).x)\n  return capturing\n}\n",
+        [("read", 1, 6, 1), ("capturing", 2, 3, 1)],
+        id="an expression-bodied arrow runs over as with an object type over lines",
+    ),
+    pytest.param(
+        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!.slice(0, 3).map(Number) as [number, number, number]\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
+        [("read", 1, 4, 2), ("channels", 2, 1, 1)],
+        id="an expression body ends at its line after a regex literal before !",
+    ),
 ]
 
 OPEN_MISREADINGS = [
@@ -38,11 +48,6 @@ OPEN_MISREADINGS = [
         "async function created(): Promise<void> {\n  open();\n  type('name', 'talks');\n  await done();\n}\nfunction next() {\n  return 1;\n}\n",
         [("created", 1, 3, 1), ("next", 6, 3, 1)],
         id="a statement calling a function named type ends the function there",
-    ),
-    pytest.param(
-        "function read() {\n  const capturing = () => page.evaluate(() => (window as unknown as {\n    x: number\n  }).x)\n  return capturing\n}\n",
-        [("read", 1, 6, 1), ("capturing", 2, 1, 1)],
-        id="as with an object type over lines ends an expression-bodied arrow there",
     ),
     pytest.param(
         "const seated = (\n  first: number,\n  second: number,\n) => {\n  go(first, second);\n};\n",
@@ -55,19 +60,9 @@ OPEN_MISREADINGS = [
         id="type parameters that span lines start at their last line",
     ),
     pytest.param(
-        "const handlers = new Map<string, (frame: never) => void>();\n",
-        [("handlers", 1, 1, 1)],
-        id="a function type as a type argument reads as a function",
-    ),
-    pytest.param(
         "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n",
-        [("table", 1, 5, 2), ("playing", 3, 2, 3)],
-        id="a call in a ternary branch reads as a function and takes its holder's branches",
-    ),
-    pytest.param(
-        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!.slice(0, 3).map(Number) as [number, number, number]\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
-        [("read", 1, 4, 1), ("channels", 2, 2, 2)],
-        id="a regex literal before ! runs an expression body one statement on",
+        [("table", 1, 5, 2)],
+        id="a call named like its object key in a ternary branch loses the decisions of its object argument",
     ),
 ]
 
@@ -79,6 +74,11 @@ NAMED_ONLY = [
         "describe('x', () => {\n  it('y', () => {\n    go();\n  });\n  function setup() {\n    if (a) go();\n  }\n});\n",
         [("setup", 5, 3, 2)],
         id="a named function inside a callback is its own entry",
+    ),
+    pytest.param(
+        "const handlers = new Map<string, (frame: never) => void>();\n",
+        [],
+        id="a function type as a type argument is no entry",
     ),
 ]
 
