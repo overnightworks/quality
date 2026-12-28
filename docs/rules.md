@@ -2794,8 +2794,8 @@ table and no configuration; the rules it counts are the ones CITE-1 defines. It 
   link by its visible words, a bold title as written. The ID, list markers, pipes and `·` count none.
 - SPECLENGTH-7: **No merge base.** A tree with a live rule over 40 words, where `HEAD` has no merge base with `origin/main`, is exit
   `2`: `spec rule length cannot be judged, HEAD has no merge base with origin/main`.
-- SPECLENGTH-8: **The next step.** It is `git fetch origin main`, or `git fetch --unshallow` where `origin/main` is here and the
-  clone is shallow.
+- SPECLENGTH-8: **The next step.** It is `git fetch origin +main:refs/remotes/origin/main`, or `git fetch --unshallow` where
+  `origin/main` is here and the clone is shallow.
 - SPECLENGTH-9: **Git is asked only where needed.** A tree with no live rule over 40 words is clean without `origin/main`, and a
   depth-1 clone on main's own commit has `HEAD` as its base.
 - SPECLENGTH-10: **No switch.** The rule is red with and without `quality/baseline.toml`, whatever tables it holds, and it adds

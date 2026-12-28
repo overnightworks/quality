@@ -221,8 +221,9 @@ rows, by area:
   `spec-length` finding is `too long` at the rule's definition, one row per rule, as in
   `! docs/spec.md:12  too long  spec rule ST-02 has 57 words · limit 40` over the fix `shorten it, or split it into rules that
   each have an ID and a citing test` (SPECLENGTH-1). Where `HEAD` has no merge base with `origin/main` the rule refuses, `spec rule
-  length cannot be judged, HEAD has no merge base with origin/main`, with the next step `git fetch origin main` or, in a shallow
-  clone, `git fetch --unshallow` ([refusals](#refusals), SPECLENGTH-7, SPECLENGTH-8).
+  length cannot be judged, HEAD has no merge base with origin/main`, with the next step
+  `git fetch origin +main:refs/remotes/origin/main` or, in a shallow clone, `git fetch --unshallow`
+  ([refusals](#refusals), SPECLENGTH-7, SPECLENGTH-8).
 
 The `env-file` fix's own wording stands in [rules](rules.md).
 

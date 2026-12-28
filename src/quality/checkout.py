@@ -43,7 +43,8 @@ QUALITY_REMOTE = re.compile(
 ORIGIN_REMOTE = "origin"
 REMOTE_DEFAULT_BRANCH = f"{ORIGIN_REMOTE}/{DEFAULT_BRANCH}"
 DEFAULT_BRANCH_REF = f"refs/remotes/{REMOTE_DEFAULT_BRANCH}"
-FETCH_DEFAULT_BRANCH_STEP = Command(f"git fetch {ORIGIN_REMOTE} {DEFAULT_BRANCH}")
+# the refspec creates the ref in a single-branch clone too, where a bare branch name fetches without one
+FETCH_DEFAULT_BRANCH_STEP = Command(f"git fetch {ORIGIN_REMOTE} +{DEFAULT_BRANCH}:{DEFAULT_BRANCH_REF}")
 
 
 class OutsideWorkTree(CannotJudge):

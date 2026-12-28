@@ -1,4 +1,6 @@
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -326,6 +328,20 @@ def test_a_long_rule_and_no_merge_base_with_origin_main_cannot_be_judged_and_nam
     repo = start(build_repo, elsewhere)
     refusal = next(verdict.refusal for verdict in check_result(repo, named=DEBT).verdicts if verdict.rule is Rule.SPEC_LENGTH)
     assert (door_in(repo, CHECK_WORD, Area.DEBT.value), refusal.reason.fact, refusal.reason.next_steps) == (2, spec_length.NO_BASE_FACT, (step,))
+
+
+def test_running_the_printed_fetch_step_in_a_single_branch_clone_lets_the_next_run_judge(build_repo, elsewhere):
+    """SPECLENGTH-8: a single-branch clone has no refspec that creates `origin/main`, so the printed step names that ref."""
+    origin = build_repo(spec_with(SHORT))
+    git(origin, "branch", "-M", "main")
+    git(origin, "checkout", "-q", "-b", "feature")
+    change(origin, spec_with(SHORT, rule("X-1", OVER)))
+    clone = elsewhere / "single-branch"
+    git(origin, "clone", "-q", "--single-branch", "--branch", "feature", f"file://{origin}", str(clone))
+    refusal = next(verdict.refusal for verdict in check_result(clone, named=DEBT).verdicts if verdict.rule is Rule.SPEC_LENGTH)
+    (step,) = refusal.reason.next_steps
+    subprocess.run(shlex.split(step.text), cwd=clone, check=True, capture_output=True, timeout=60)
+    assert door_in(clone, CHECK_WORD, Area.DEBT.value) == 1
 
 
 @pytest.mark.parametrize(
