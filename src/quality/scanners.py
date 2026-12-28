@@ -92,10 +92,14 @@ class PinnedTool:
     version: str
 
 
-def pinned_tool(name: str) -> PinnedTool:
+def pinned_tools() -> dict[str, PinnedTool]:
+    """Every tool of the manifest by its scanner name, the last part of mise's key."""
     tools = parse_toml((MANIFEST_DIRECTORY / MANIFEST_FILE).read_text(encoding="utf-8"))["tools"]
-    (key,) = (key for key in tools if key.rsplit("/", 1)[-1] == name)
-    return PinnedTool(key, tools[key])
+    return {key.rsplit("/", 1)[-1]: PinnedTool(key, version) for key, version in tools.items()}
+
+
+def pinned_tool(name: str) -> PinnedTool:
+    return pinned_tools()[name]
 
 
 def install_command() -> str:
