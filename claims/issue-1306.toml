@@ -1,0 +1,7 @@
+claim_id = "69a945bb0a2b4bd18c136b7ce7a22886"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "dc0e53e95f866439318d7923ac981790d675b9a1"
+branch = "claude/issue-1306-type-checking-standard"
+scope = ["AGENTS.md", "docs/proof.md"]
+opened_commit = "65553cd62ab17217f162f88e93d69ef13b99ab25"
