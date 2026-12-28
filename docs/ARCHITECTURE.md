@@ -119,7 +119,7 @@ install action `.github/actions/install` of the same commit through `$/`, which 
 its hashes and the three mise scanners from `src/quality/mise/`; quality's own gate, release gate and CI install their
 checkout from its lock instead. `codeql.yml` is the reusable CodeQL workflow,
 with its caller contract in [codeql](codeql.md), and `code-scanning.yml` quality's own caller of it. quality's CI runs
-its suite with coverage and calls its local `gate.yml`. `report.yml` runs the fleet report weekly and lists the organizations' public repositories with the job's read-only token. The
+pyright over the files `[tool.pyright]` includes, runs its suite with coverage and calls its local `gate.yml`. `report.yml` runs the fleet report weekly and lists the organizations' public repositories with the job's read-only token. The
 report writes no repository and opens no issue: its measuring job holds `contents: read`, and a second job deploys the weekly
 CI-time file to the repository's GitHub Pages with `pages: write` and `id-token: write`, on the default branch only. `release.yml`, dispatched with a version, calls the reusable `release-gate.yml`, which judges the commit's dependencies
 on the day of the release, then builds the release's wheel set

@@ -4,6 +4,7 @@
 
 - `uv sync --locked`: install the locked dependencies; needs uv.
 - `uv run ruff check`: lint; run after `uv sync --locked`.
+- `uv run pyright`: strict type check of the files `[tool.pyright]` includes; run after `uv sync --locked`.
 - `uv run pytest tests/test_<module>.py`: the tests of the module you changed; run after `uv sync --locked`.
 - `mise --cd src/quality/mise install --locked`: install the scanners `src/quality/mise/mise.toml` pins; needs mise; run on a fresh machine and after each change of that file.
 - `uv run quality check`: quality's own gate on this checkout; needs those scanners and network, since every run asks
