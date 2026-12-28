@@ -100,7 +100,8 @@ def main(arguments: list[str]) -> int:
     repository = os.environ["GITHUB_REPOSITORY"]
     notices = notices_of(repository)
     code = 0
-    for tool, pinned in scanners.pinned_tools().items():
+    for pinned in scanners.pinned_tools():
+        tool = pinned.name
         try:
             release = latest_release(pinned.key)
         except (NoRelease, process.ProcessError) as error:
