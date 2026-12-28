@@ -32,7 +32,7 @@
 - `docs/codeql.md`: read when you change `codeql.yml` or its caller contract.
 - `docs/release.md`: read when you change a release workflow, the image build or how quality releases itself.
 - `docs/naming.md`: read when you name a package or rename a repository, or change a Sonar key.
-- `docs/proof.md`: read when you add tests or a CI job, or change a proof or CI-time rule or number.
+- `docs/proof.md`: read when you add tests or a CI job, change a pyright setting or call, or change a proof or CI-time rule or number.
 - `docs/sonar.md`: read when you change `sonar findings`, coverage on new code or the Sonar gate.
 - `docs/protective-checks.md`: read when you plan or judge a trial, or change a check it lists.
 - `docs/runbooks/`: read when a pull request is red and no change can turn it green, or the `door-merges` audit is due; the files are named by their task.
