@@ -40,12 +40,14 @@ Run in a quality checkout, in this order:
 
    ```sh
    since='<the value step 1 printed>'
-   repositories=$(gh api --paginate 'orgs/overnightworks/repos?type=all&per_page=100' --jq '.[].full_name') &&
+   repositories=$(gh api --paginate 'orgs/overnightworks/repos?type=all&per_page=100' --jq '.[].full_name') ||
+     { echo 'repository listing failed' >&2; false; } &&
    printf '%s\n' "$repositories" | (while read -r repository; do
      gh api --paginate "repos/$repository/issues/comments?since=$since&per_page=100" \
        --jq '.[] | select(.author_association == "MEMBER" or .author_association == "OWNER")
          | select(.body | test("^quality merge run by .*head [0-9a-f]{40}.*→ merge( state unknown)? →"))
-         | "\(.issue_url | sub(".*/repos/"; "") | sub("/issues/"; "#")) \(.body)"' || exit 1
+         | "\(.issue_url | sub(".*/repos/"; "") | sub("/issues/"; "#")) \(.body)"' ||
+       { echo "comment listing failed: $repository" >&2; exit 1; }
    done)
    ```
 
