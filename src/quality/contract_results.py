@@ -1,5 +1,5 @@
 """Words one import-linter contract's result as findings and notes: a broken contract with the lines import-linter renders
-for it, an unmatched `ignore_imports` entry, and the warnings a contract gives."""
+for it, an unmatched `ignored_imports` entry, and the warnings a contract gives."""
 
 import re
 
@@ -13,7 +13,7 @@ from quality.rules import Rule
 UNMATCHED_IGNORE = re.compile(r"No matches for ignored import (?P<expression>.+)\.")
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 BROKEN_FIX = "change the import or the contract"
-STALE_IGNORE_FIX = "delete it from the contract's ignore_imports"
+STALE_IGNORE_FIX = "delete it from the contract's ignored imports"
 
 
 def unmatched_ignores(contract_name: str, config_name: str, stale: MissingImport) -> RuleResult:

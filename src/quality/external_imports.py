@@ -5,13 +5,13 @@ are the same edge into `agents`. The tracked import statements say which submodu
 puts the edges back at the longest name the contract names, and at the package for every other import.
 """
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
 import grimp
 from importlinter.contracts.forbidden import ForbiddenContract
 from importlinter.contracts.protected import ProtectedContract
 from importlinter.domain.contract import Contract
-from importlinter.domain.imports import Module
+from importlinter.domain.imports import ImportExpression, Module
 
 from quality import python_imports
 from quality.python_imports import Statement
@@ -25,6 +25,11 @@ class SubmoduleForbiddenContract(ForbiddenContract):
         if self._graph_was_built_with_externals():
             external_forbidden_modules = [module for module in external_forbidden_modules if module.root_package_name == module.name]
         super()._validate_external_forbidden_modules(external_forbidden_modules)
+
+
+def ignored_imports(contract: Contract) -> Collection[ImportExpression]:
+    """The ignore lines of a contract of a built-in type, under whichever name its config gives the option."""
+    return contract.ignored_imports or ()
 
 
 def named_submodules(contract: Contract, roots: Iterable[str]) -> dict[str, frozenset[str]]:
@@ -51,7 +56,7 @@ def unjudgeable_wildcards(contract: Contract, roots: Iterable[str]) -> list[str]
 def _named_expressions(contract: Contract) -> Iterator[str]:
     if not isinstance(contract, ForbiddenContract | ProtectedContract):
         return
-    for ignore in contract.ignore_imports or ():
+    for ignore in ignored_imports(contract):
         yield ignore.imported.expression
     yield from _listed_expressions(contract)
 
