@@ -1,5 +1,5 @@
 claim_id = "4a714f43f5d54824b6bc0c1407a9252e"
-agent = "Claude 12e251b7-a562-4cbb-b0df-04ce81489606"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
 role = "builder"
 base = "efe6d15ae2e90a562d4db570a98fdbabe7484315"
 branch = "claude/issue-1526-unread-advisory-record-is-never-clean"
