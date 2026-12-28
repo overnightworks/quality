@@ -355,14 +355,15 @@ def test_the_release_the_gate_pins_is_asked_for_before_anything_is_judged(capsys
     assert capsys.readouterr().out == ""
 
 
-def test_it_fetches_nothing_and_asks_no_server(capsys, pull_request, fake_git):
+def test_it_fetches_nothing_and_asks_no_server(capsys, pull_request, fake_git, elsewhere):
     """LOOSENINGS-11."""
     repo, _ = pull_request
     committed_base(pull_request, BASE)
     committed_head(repo, {"pyproject.toml": LOWERED})
-    fake_git('for word in "$@"; do case "$word" in fetch|ls-remote) exit 97;; esac; done')
+    asked = elsewhere / "asked"
+    fake_git(f'for word in "$@"; do case "$word" in fetch|ls-remote) echo "$word" >> {asked}; exit 97;; esac; done')
     code, out, err = loosenings(capsys, repo)
-    assert (code, LAYERS_LINE in out, err) == (1, True, "")
+    assert (code, LAYERS_LINE in out, err, asked.exists()) == (1, True, "", False)
 
 
 def test_a_head_git_cannot_name_is_no_answer(capsys, pull_request, fake_git):
