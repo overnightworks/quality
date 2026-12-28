@@ -152,3 +152,13 @@ def test_the_script_exits_2_for_an_unexpected_command_line_argument():
         [sys.executable, "-I", str(SCRIPT), "osv-scanner"], capture_output=True, text=True, check=False
     )
     assert (done.returncode, done.stdout) == (2, "")
+
+
+def test_the_script_exits_1_when_mise_answers_no_release(tmp_path, monkeypatch, use_mise):
+    use_mise("true")
+    gh = FakeGh(tmp_path / "gh", {BOT_LISTING: Answer([[]])})
+    monkeypatch.setenv("PATH", f"{gh.directory}:{os.environ['PATH']}")
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPOSITORY)
+    done = subprocess.run([sys.executable, "-I", str(SCRIPT)], capture_output=True, text=True, check=False)
+    assert (done.returncode, gh.inputs()) == (1, [])
+    assert done.stdout.startswith("FAIL ")
