@@ -23,7 +23,7 @@ from quality.gh import run_gh
 
 MINIMUM_RELEASE_AGE = "7d"
 MISE_TIMEOUT_SECONDS = 60
-RELEASE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+RELEASE = re.compile(r"\d+\.\d+\.\d+", re.ASCII)
 NOTICE_TITLE = "{tool} {release} is out; quality pins {pin}"
 NOTICE = re.compile(r"(?P<tool>\S+) (?P<release>\S+) is out; quality pins \S+")
 # The list endpoint, not search, whose index lags. GitHub filters by creator: the repository is public, so an issue by
