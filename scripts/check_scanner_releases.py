@@ -31,15 +31,15 @@ NOTICE = re.compile(r"(?P<tool>\S+) (?P<release>\S+) is out; quality pins \S+")
 NOTICES_PATH = "repos/{repository}/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100"
 BODY = """## Problem
 
-`src/quality/mise/mise.toml` pins {tool} {pin}, and {release} has been out for at least seven days. No dependency \\
+`src/quality/mise/mise.toml` pins {tool} {pin}, and {release} has been out for at least seven days. No dependency \
 updater reads that file, and a scanner that ages misses findings in every calling repository.
 
 Closing this issue is a decision: the next notice for {tool} comes with a newer release.
 
 ## Caller
 
-`docs/VISION.md`: quality judges each repository against the fleet's shared rules for "secrets, dependency risks and \\
-automation" and "asks for little upkeep"; a scanner that ages without a sign breaks the first, and looking by hand \\
+`docs/VISION.md`: quality judges each repository against the fleet's shared rules for "secrets, dependency risks and \
+automation" and "asks for little upkeep"; a scanner that ages without a sign breaks the first, and looking by hand \
 breaks the second. #1535 is an example of such an update.
 
 ```aco
@@ -72,7 +72,7 @@ def latest_release(key: str) -> str:
         raise NoRelease(f"mise latest exited {asked.returncode}{process.stderr_tail(asked.stderr)}")
     answer = asked.stdout.strip()
     if not RELEASE.fullmatch(answer):
-        raise NoRelease(f"mise latest answered {answer!r}, not a release")
+        raise NoRelease(f"mise latest answered {answer!r}, not a release{process.stderr_tail(asked.stderr)}")
     return answer
 
 

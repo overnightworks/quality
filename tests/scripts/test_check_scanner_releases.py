@@ -92,6 +92,11 @@ def test_the_opened_issue_is_a_work_item_that_scopes_the_manifest_and_its_lock(w
     assert item["now"] and item["next"] and item["done_when"]
 
 
+def test_the_opened_issue_breaks_no_sentence_with_a_backslash(watch):
+    (opened,) = watch({"osv-scanner": "echo 2.8.1"}).opened
+    assert not [line for line in opened["body"].splitlines() if line.endswith("\\")]
+
+
 @pytest.mark.parametrize(
     "answers",
     [{}, {"osv-scanner": "echo 2.6.9", "gitleaks": "echo 8.9.0"}],
@@ -109,8 +114,9 @@ def test_nothing_is_opened_without_a_higher_release(watch, answers):
         ("echo latest", "not a release"),
         ("echo 2.8", "not a release"),
         ("echo 2.9.0; exit 1", "exited 1"),
+        ("echo Connection refused >&2", "Connection refused"),
     ],
-    ids=["an empty answer", "no version", "two numbers", "mise fails"],
+    ids=["an empty answer", "no version", "two numbers", "mise fails", "mise names the cause"],
 )
 def test_a_tool_mise_cannot_answer_for_fails_by_name_and_opens_nothing_for_it(watch, answer, failure):
     result = watch({"gitleaks": answer, "osv-scanner": "echo 2.8.1"})
