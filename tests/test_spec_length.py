@@ -12,7 +12,13 @@ from quality.rules import Area, Rule
 from tests.support.baselines import DEBT_BASELINE_STATES, spec_table
 from tests.support.check import assert_row_prints_finding, check_result, finding_rows, rule_findings
 from tests.support.door import CHECK_WORD, door_in
-from tests.support.git_repositories import git, put, shallow_clone
+from tests.support.git_repositories import (
+    as_default_branch,
+    git,
+    put,
+    shallow_clone,
+    shallow_clone_short_of_merge_base,
+)
 from tests.support.specs import SPEC, spec_with
 
 pytestmark = pytest.mark.integration
@@ -70,8 +76,7 @@ def branched(build_repo):
     `changes` (a name to its new text, None to delete it) committed on top or, where `committed` is False, left in the work tree."""
 
     def build(base: dict[str, str], changes: dict[str, str | None] | None = None, committed: bool = True) -> Path:
-        repo = build_repo(base)
-        git(repo, "update-ref", ORIGIN_MAIN, "HEAD")
+        repo = as_default_branch(build_repo(base))
         if changes and committed:
             change(repo, changes)
         for name, content in ({} if committed else {**(changes or {}), **citing(changes or {})}).items():
@@ -298,16 +303,11 @@ def test_what_main_changed_after_the_branch_point_is_not_counted_and_the_branchs
 
 
 def a_shallow_clone_that_does_not_reach_the_merge_base(build_repo, elsewhere) -> Path:
-    origin = build_repo(spec_with(SHORT))
-    git(origin, "branch", "-M", "main")
-    git(origin, "checkout", "-q", "-b", "feature")
-    change(origin, spec_with(SHORT, rule("X-1", OVER)))
-    git(origin, "checkout", "-q", "main")
-    change(origin, spec_with(SHORT, "- Y-2: short."))
-    git(origin, "checkout", "-q", "feature")
-    clone = shallow_clone(origin, elsewhere)
-    git(clone, "fetch", "-q", "--depth", "1", "origin", f"main:{ORIGIN_MAIN}")
-    return clone
+    return shallow_clone_short_of_merge_base(
+        build_repo(spec_with(SHORT)), elsewhere,
+        lambda origin: change(origin, spec_with(SHORT, rule("X-1", OVER))),
+        lambda origin: change(origin, spec_with(SHORT, "- Y-2: short.")),
+    )
 
 
 def a_shallow_clone_on_main_itself(build_repo, elsewhere) -> Path:

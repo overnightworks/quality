@@ -28,7 +28,7 @@ from tests.support.fleet import (
     dated,
     write_fleet,
 )
-from tests.support.git_repositories import make_repo
+from tests.support.git_repositories import as_default_branch, make_repo
 from tests.support.github_remote import with_github_remote
 from tests.support.scanners import CLEAN_SCANS, OUTPUTS, fake_scanner, serving, write_mise
 from tests.support.secrets import FAKE_KEY
@@ -199,9 +199,13 @@ def fixture_origin() -> str | None:
 
 
 @pytest.fixture
-def build_repo(tmp_path: Path, fixture_origin: str | None) -> RepoBuilder:
+def build_repo(request, tmp_path: Path, fixture_origin: str | None) -> RepoBuilder:
+    on_default_branch = request.node.get_closest_marker("on_default_branch") is not None
+
     def build(files: dict[str, str]) -> Path:
         repo = make_repo(tmp_path, files)
+        if on_default_branch:
+            as_default_branch(repo)
         return repo if fixture_origin is None else with_github_remote(repo, fixture_origin)
 
     return build

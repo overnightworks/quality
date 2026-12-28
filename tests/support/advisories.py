@@ -5,6 +5,7 @@ import json
 import secrets
 import shlex
 import subprocess
+import sys
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from pathlib import Path
 from quality import advisories, scanners
 
 OSV = scanners.OSV_SCANNER
+LOCK_SCANNER = Path(__file__).with_name("lock_scanner.py")
 ADVISORY_ID = "GHSA-aaaa-bbbb-cccc"
 UV_LOCK_ALLOWANCE = {"identifier": ADVISORY_ID, "lock": "uv.lock", "item": "#116", "reason": "fixture"}
 ADVISORY_LINK = f"{advisories.OSV_URL}{ADVISORY_ID}"
@@ -43,18 +45,21 @@ VIRTUAL_ROOT_ONLY = 'version = 1\n\n[[package]]\nname = "demo"\nversion = "0.1.0
 
 def advisory(
     identifier=ADVISORY_ID, *, fixed=("5.4",), aliases=("CVE-2020-1",), also_affected=(), package="pyyaml", ecosystem="PyPI",
-    versions=(),
+    versions=(), cwes=(),
 ) -> dict:
-    """An osv record; `versions` are the exact versions it lists beside its ranges."""
+    """An osv record; `versions` are the exact versions it lists beside its ranges, `cwes` the weaknesses it names."""
     ranges = [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": version}]} for version in fixed]
     ranges = ranges or [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]
     affected = {"package": {"name": package, "ecosystem": ecosystem}, "ranges": ranges}
     if versions:
         affected["versions"] = list(versions)
-    return {
+    record = {
         "schema_version": "1.9.0", "id": identifier, "modified": "2026-01-01T00:00:00Z", "aliases": list(aliases),
         "affected": [affected, *also_affected],
     }
+    if cwes:
+        record["database_specific"] = {"cwe_ids": list(cwes)}
+    return record
 
 
 def zipped(entries: dict[str, str]) -> bytes:
@@ -71,6 +76,11 @@ def reporting(report: Path, exit_code: int, stderr: str = "") -> str:
         f'for argument; do lock="${{argument#--lockfile=*:}}"; done\n'
         f'sed "s|@LOCK@|$lock|" {shlex.quote(str(report))}\necho {shlex.quote(stderr)} >&2\nexit {exit_code}'
     )
+
+
+def reporting_by_content(table: Path) -> str:
+    """Shell for a fake osv-scanner that answers by what each lock it is passed lists, after the table at `table`."""
+    return f'exec {shlex.quote(sys.executable)} {shlex.quote(str(LOCK_SCANNER))} {shlex.quote(str(table))} "$@"'
 
 
 def package_of(report: dict) -> dict:

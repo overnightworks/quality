@@ -1,9 +1,11 @@
 import os
 import subprocess
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from quality.baseline_file import BASELINE_PATH
+from quality.checkout import DEFAULT_BRANCH, DEFAULT_BRANCH_REF
 
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 
@@ -30,6 +32,37 @@ def build_repo_with_source(build_repo, files: dict[str, str], name: str, source:
 
 def git(repo: Path, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(repo), *GIT_IDENTITY, *arguments], check=check, capture_output=True, text=True, timeout=60)
+
+
+def as_default_branch(repo: Path) -> Path:
+    """Makes the commit HEAD names the default branch's tip: HEAD on `main`, `origin/main` at it."""
+    git(repo, "branch", "-M", DEFAULT_BRANCH)
+    git(repo, "update-ref", DEFAULT_BRANCH_REF, "HEAD")
+    return repo
+
+
+def commit(repo: Path, files: dict[str, str | None]) -> None:
+    """Writes `files` into `repo` (None deletes one) and commits the whole tree."""
+    for name, content in files.items():
+        put(repo / name, content)
+    git(repo, "add", "-A", "-f")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "change")
+
+
+def shallow_clone_short_of_merge_base(
+    origin: Path, elsewhere: Path, on_feature: Callable[[Path], None], on_main: Callable[[Path], None]
+) -> Path:
+    """A depth-1 clone of a branch of `origin` with `origin/main` fetched at depth 1 too, both moved on from their
+    common commit, so the clone holds no merge base."""
+    git(origin, "branch", "-M", DEFAULT_BRANCH)
+    git(origin, "checkout", "-q", "-b", "feature")
+    on_feature(origin)
+    git(origin, "checkout", "-q", DEFAULT_BRANCH)
+    on_main(origin)
+    git(origin, "checkout", "-q", "feature")
+    clone = shallow_clone(origin, elsewhere)
+    git(clone, "fetch", "-q", "--depth", "1", "origin", f"{DEFAULT_BRANCH}:{DEFAULT_BRANCH_REF}")
+    return clone
 
 
 def stage(repo: Path, files: dict[str, str]) -> None:

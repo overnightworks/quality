@@ -313,10 +313,10 @@ def _failures_as_process_errors(command: list[str]) -> Iterator[None]:
 
 def run(
     command: list[str], cwd: Path | None = None, env: dict[str, str] | None = None, timeout: float | None = None,
-    encoding: str | None = "utf-8", *, input_text: str | None = None,
+    encoding: str | None = "utf-8", *, input_text: str | bytes | None = None,
 ) -> subprocess.CompletedProcess:
     """`command`'s exit and output, decoded as UTF-8 whatever the locale; `encoding=None` keeps the bytes; `input_text`
-    is written to its stdin."""
+    is written to its stdin, bytes where `encoding=None`."""
     with _failures_as_process_errors(command):
         try:
             return subprocess.run(

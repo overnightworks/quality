@@ -46,7 +46,7 @@ from quality.check import (
     judge_repository,
     judge_staged_change,
 )
-from quality.checkout import COMMIT_SHA, OutsideWorkTree
+from quality.checkout import COMMIT_SHA, DEFAULT_BRANCH, OutsideWorkTree
 from quality.config_entries import REPOSITORY_NAME
 from quality.gate_calls import gate_pin
 from quality.gate_switch import RESTORE_COMMAND, run_restore
@@ -614,7 +614,11 @@ def area_row(verdict: AreaVerdict, extent: str) -> Row:
     if verdict.outcome is Outcome.MEASURED_ONLY:
         return _measured_row(verdict, extent)
     allowed = sum(note.event is NoteEvent.ALLOWED for note in verdict.notes)
-    facts = [extent, f"{allowed} {NoteEvent.ALLOWED}" if allowed else ""]
+    affected = sum(note.event is NoteEvent.AFFECTED for note in verdict.notes)
+    facts = [
+        extent, f"{allowed} {NoteEvent.ALLOWED}" if allowed else "",
+        f"{affected} {NoteEvent.AFFECTED} on {DEFAULT_BRANCH}" if affected else "",
+    ]
     return Row(Glyph.CLEAN, verdict.area, AreaEvent.CLEAN, SEPARATOR.join(fact for fact in facts if fact))
 
 

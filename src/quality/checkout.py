@@ -21,6 +21,9 @@ WORKFLOW_DIRECTORY = PurePosixPath(".github/workflows")
 YAML_SUFFIXES = frozenset({".yml", ".yaml"})
 ACTION_FILES = frozenset({"action.yml", "action.yaml"})
 INDEX_MODE = re.compile(r"[0-7]{6}")
+BLOB_ANSWER = re.compile(rb"([0-9a-f]+) blob [0-9]+")  # `cat-file --batch-check` of a name that resolves to a file
+LINK_OUT_ANSWER = b"symlink "  # and of one a link leads out of the commit
+BRANCH_PREFIX = "refs/heads/"
 # git's sentence when the search up from the path finds no repository, read in the C locale; a git that words it
 # differently leaves the refusal general, which stays true.
 NO_REPOSITORY_SENTENCE = b"fatal: not a git repository (or any"
@@ -67,11 +70,17 @@ def _refusal_without_git(path: Path, what: str, reason: object) -> CannotJudge:
     return CannotJudge(f"{path} is not a readable git repository: {what} ({reason})")
 
 
-def _git_listing(path: Path, command: list[str], answers: frozenset[int] = frozenset({0})) -> subprocess.CompletedProcess:
-    """git's answer for the repository at `path`, asked in the C locale so its words read the same everywhere; one that
-    refuses with an exit outside `answers`, or does not run, is a repository git cannot read."""
+def _git_listing(
+    path: Path, command: list[str], answers: frozenset[int] = frozenset({0}), *, input_bytes: bytes | None = None
+) -> subprocess.CompletedProcess:
+    """git's answer for the repository at `path`, asked in the C locale so its words read the same everywhere, with
+    `input_bytes` on its stdin; one that refuses with an exit outside `answers`, or does not run, is a repository git
+    cannot read."""
     try:
-        done = process.run(["git", "-C", str(path.absolute()), *command], env={**os.environ, "LC_ALL": "C"}, encoding=None)
+        done = process.run(
+            ["git", "-C", str(path.absolute()), *command], env={**os.environ, "LC_ALL": "C"}, encoding=None,
+            input_text=input_bytes,
+        )
     except OSError as error:
         raise _refusal_without_git(path, "the working directory cannot be read", repository.os_error_reason(error)) from error
     except process.ProcessError as error:
@@ -154,6 +163,26 @@ def blobs_of(root: Path, name: str) -> tuple[str, ...]:
 
 def blob(root: Path, revision: str) -> bytes:
     return _git_listing(root, ["cat-file", "blob", revision]).stdout
+
+
+def file_at(root: Path, commit: str, name: str, link_leaves: str) -> bytes | None:
+    """The bytes `name` holds at `commit`, links followed inside that commit; None where it holds no file there, a link
+    that leads to nothing included. A link that leads out of the commit cannot be judged: `CannotJudge` with
+    `link_leaves`."""
+    command = ["cat-file", "--batch-check", "--follow-symlinks", "-z"]
+    answer = _git_listing(root, command, input_bytes=os.fsencode(f"{commit}:{name}") + b"\0").stdout
+    header = answer.partition(b"\n")[0]
+    if header.startswith(LINK_OUT_ANSWER):
+        raise CannotJudge(link_leaves)
+    resolved = BLOB_ANSWER.fullmatch(header)
+    return blob(root, resolved[1].decode()) if resolved else None
+
+
+def checked_out_branch(root: Path) -> str | None:
+    """The branch HEAD names, None where HEAD is detached."""
+    # git's quiet answer for a detached HEAD is exit 1
+    done = _git_listing(root, ["symbolic-ref", "--quiet", "HEAD"], frozenset({0, 1}))
+    return os.fsdecode(done.stdout).strip().removeprefix(BRANCH_PREFIX) if done.returncode == 0 else None
 
 
 @dataclass(frozen=True)

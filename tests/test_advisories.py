@@ -11,7 +11,7 @@ from quality import advisories, deadline, process, scanners
 from quality.config import AdvisoryAllowance
 from quality.config_entries import CONFIG_PATH
 from quality.output import SEPARATOR
-from quality.report import FindingEvent, LockExtent, NoteEvent
+from quality.report import FindingEvent, NoteEvent
 from quality.rules import Area
 from tests.support.advisories import (
     ADVISORY_ID,
@@ -24,6 +24,7 @@ from tests.support.advisories import (
     advisory,
     allowance_config,
     linked_lock_repo,
+    listing_only,
     package_of,
     reporting,
     tracked_lock_repo,
@@ -41,7 +42,7 @@ from tests.support.check import (
 from tests.support.door import check_door
 from tests.support.scanners import OUTPUTS, fake_scanner, lacking
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.on_default_branch]
 
 # ---- the real osv-scanner against a fake file:// database (CI runs these; they download the binary) ----
 
@@ -574,6 +575,18 @@ def test_a_listed_and_reported_advisory_that_is_allowed_is_a_note(build_repo, se
     assert (code, [row.event for row in note_rows(output, "uv.lock")]) == (0, [NoteEvent.ALLOWED]), output
 
 
+def test_an_allowed_record_osv_scanner_does_not_report_is_still_cannot_judge(
+    build_repo, served_scanners, run_gate, publish_database, edited_report
+):
+    """ADVISORY-18: an allowance does not clear a listed record the report lacks, since quality cannot judge there."""
+    publish_database([advisory(versions=("5.3.1",))])
+    config = allowance_config(**UV_LOCK_ALLOWANCE, until=datetime.date(2999, 12, 31))
+    report = edited_report("osv-scanner-clean.json", listing_only(("pyyaml", "5.3.1")))
+    fake_scanner(served_scanners, OSV, reporting(report, 0))
+    code, output = run_gate(build_repo({"uv.lock": uv_lock(), "quality/config.toml": config}))
+    assert (code, f"{OSV} did not report {ADVISORY_ID} for pyyaml 5.3.1 in uv.lock" in output) == (2, True), output
+
+
 # ---- the allowances, applied by the rule ----
 
 TODAY = datetime.date(2027, 1, 31)
@@ -582,7 +595,7 @@ QWEN = "speech/providers/qwen/uv.lock"
 
 def affected(lock=QWEN, ids=("GHSA-462x-pgg6-55fp", "CVE-2026-112395"), fact=None) -> advisories.Affected:
     fact = fact or SEPARATOR.join(("pillow 12.3.0", "GHSA-462x-pgg6-55fp"))
-    return advisories.Affected(lock, advisories.PYTHON_ECOSYSTEM, frozenset(ids), fact, "upgrade pillow")
+    return advisories.Affected(lock, advisories.PYTHON_ECOSYSTEM, "pillow", frozenset(ids), fact, "upgrade pillow", False)
 
 
 def torch() -> advisories.Affected:
@@ -639,12 +652,12 @@ def test_an_allowance_allows_its_advisory_in_its_lock_until_its_date(groups, all
     """ALLOW-2, ALLOW-4, ALLOW-5, ALLOW-6, ALLOW-7, ALLOW-8, ALLOW-9, ROW-34, ROW-35: an allowance matching any id of a group
     in its lock allows it until `until` (inclusive), then it is red with its date and item; one matching nothing is
     red, and two on one group are a finding at the config and allow it for neither."""
-    extent = LockExtent(1, 1)
-    judged = advisories.apply_allowances(groups, allowances, TODAY, extent)
-    assert [(finding.location, finding.event) for finding in judged.findings] == [found[:2] for found in findings]
+    judged = advisories.apply_allowances(groups, allowances, TODAY)
+    red_groups, _ = advisories.judge_unallowed(judged.unallowed, ())
+    found_red = [*red_groups, *judged.findings]
+    assert [(finding.location, finding.event) for finding in found_red] == [found[:2] for found in findings]
     assert [(note.location, note.event) for note in judged.notes] == [found[:2] for found in notes]
-    assert judged.extent == extent
-    for finding, (_, _, words) in zip(judged.findings, findings, strict=True):
+    for finding, (_, _, words) in zip(found_red, findings, strict=True):
         assert all(word in finding.fact for word in words)
     for note, (_, _, words) in zip(judged.notes, notes, strict=True):
         positions = [note.fact.index(word) for word in words]

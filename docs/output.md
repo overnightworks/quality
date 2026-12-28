@@ -294,7 +294,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `open` (test-twin),
+- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `affected` (dependencies, ROW-44), `open` (test-twin),
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.
@@ -310,6 +310,9 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
     · scripts/sync.py  allowed  one-file program
     · src/shop/hash.py:9  allowed  S324 · until 2027-06-30 (#768) · the advisory server states only md5
 ```
+
+- ROW-44: An advisory that ADVISORY-57 makes a note is an `affected` row, its fact the finding's, ending in `already on
+  main`; a clean dependencies row counts such notes last, as ` · K affected on main`.
 
 The verdict's `time` row is a note whose events are `measured` and `not measured` ([the gate](gate.md)).
 

@@ -159,7 +159,9 @@ only after the same ask, and a wheel from any other address never does. The door
 pin through `gh` at the pull request's merge commit and checks every listed name before it shapes a request; for
 quality itself it runs the installed quality, never the pull request's own code. The Sonar token's boundary stands in
 [sonar](sonar.md#quality-sonar-findings); a value of the caller's `quality/config.toml` enters the scan's argument line only as an exact tracked path of `A-Za-z0-9._/@+-` and a `<repository>:S<digits>` key. The advisory archive is an unsigned zip over TLS; a local copy is used only
-when the server's ETag and the copy's own md5 agree ([rules](rules.md)). Agents are cooperative and share the operator's
+when the server's ETag and the copy's own md5 agree ([rules](rules.md)). A change is compared with the commit it shares with
+`origin/main`, as the checkout fetched it: CI fetches that ref itself, and a local ref someone moved misleads only that
+checkout's own run. Agents are cooperative and share the operator's
 `gh` login, so the door is the agreed path, not a lock; a real lock (agents acting under identities
 of their own) belongs to the machine's setup, not to quality.
 
