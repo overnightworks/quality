@@ -1,0 +1,8 @@
+claim_id = "cda8dddf416a45ba8819b5041a27bfdb"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "339efbc5f9c140457c5f23d95b7d117dc12401c4"
+branch = "claude/issue-1434-red-only-for-added-advisories"
+scope = ["docs/ARCHITECTURE.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "src/quality/advisories.py", "src/quality/check.py", "src/quality/checkout.py", "src/quality/cli.py", "src/quality/report.py", "tests/conftest.py", "tests/support/advisories.py", "tests/support/git_repositories.py", "tests/test_advisories.py", "tests/test_advisories_cache.py", "tests/test_advisories_locks.py", "tests/test_advisories_retry.py", "tests/test_advisories_rows.py", "tests/test_check.py", "tests/test_checkout.py", "tests/test_cli_area_row.py", "tests/test_cli_areas.py", "tests/test_cli_live_line.py", "tests/test_cli_raw_output.py", "tests/test_cli_stream.py", "tests/test_scanners.py", "tests/test_scanners_vet.py", "tests/test_spec_length.py"]
+opened_commit = "ccc2b347517747895fa3a2f27bf589fa5d4462b7"
+whole_reason = "A cut leaves the note without the malicious rule or without exit 2, a loosening nobody ruled, or the new git reader without a caller."
