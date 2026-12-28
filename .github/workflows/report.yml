@@ -1,6 +1,7 @@
 name: report
 
-# The run writes to no repository and opens no issue: its tables stand in the run summary, and the weekly CI-time file goes to the repository's GitHub Pages from the publish job alone, which holds the Pages permissions and deploys only from the default branch.
+# The report writes to no repository and opens no issue: its tables stand in the run summary, and the weekly CI-time file goes to the repository's GitHub Pages from the publish job alone, which holds the Pages permissions and deploys only from the default branch.
+# The scanner-releases job alone holds issues: write: it opens an issue on this board for each scanner release newer than its pin.
 on:
   workflow_dispatch:
   schedule:
@@ -67,3 +68,28 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A job of its own, so only it holds the right to open issues. mise needs the token once GitHub's anonymous limit is spent.
+  scanner-releases:
+    name: scanner releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # opens the issue for a newer scanner release
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install quality
+        uses: $/.github/actions/install
+        with:
+          from: checkout
+
+      - name: Open an issue for each newer scanner release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .venv/bin/python scripts/check_scanner_releases.py

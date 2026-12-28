@@ -792,6 +792,11 @@ gitleaks, actionlint and osv-scanner are not quality's to install: they come thr
 
 - SCANNER-1: `quality/mise/mise.toml` holds the one version of each scanner, `quality/mise/mise.lock` the sha256 of its
   release asset (linux x64 only, written by `mise lock --platform linux-x64`, never by hand).
+- No dependency updater reads `mise.toml`, so `.github/workflows/report.yml` runs `scripts/check_scanner_releases.py`
+  every Monday at 05:17 UTC and on dispatch, in a job of its own. It asks `mise latest` for each tool with a release age
+  of seven days; an answer higher than the pin opens one issue per tool and release on quality's board, titled
+  `<tool> <release> is out; quality pins <pin>`. It opens none while the workflow's bot has an open issue for that tool,
+  or has an open or closed one for that release. A tool mise names no release for fails the run.
 
 The command that installs
 them from the lock (SCANNER-2) is

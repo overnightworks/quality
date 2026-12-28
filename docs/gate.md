@@ -417,7 +417,7 @@ It has one input, `from`, and no outputs.
 - INSTALL-2: It installs only the wheels that release's `requirements.txt` names, each checked against its hash there, with `uv pip install --no-deps --no-build --require-hashes`, so no build code runs in the caller's job.
 - INSTALL-3: In release mode the uv setup and every uv call work outside the workspace, and mise reads only the installed manifest's directory, so no file of the caller's checkout or artifact is read as configuration or run.
 - INSTALL-4: For later steps it adds only mise's directory, which also holds a link to `quality`, to `PATH`; its uv stays off it. It changes no variable the caller set; those it adds are no `SONAR_` name and not `UV_PYTHON`.
-- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate, release gate and CI; that checkout needs its tags, since quality's version comes from them.
+- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate, release gate, CI and the `scanner-releases` job of `report.yml`; that checkout needs its tags, since quality's version comes from them.
 - INSTALL-6: Any other `from` is refused before anything is installed: `Refused: from is <value>, not release or checkout.`
 - INSTALL-7: The action names its release in one line, which the release pull request moves to the tag being cut.
 
