@@ -181,7 +181,7 @@ It applies these rules:
   - A function written in Svelte or Vue markup is not measured.
   - A callback no named function holds counts nowhere, and nothing holds it.
   - An arrow under a quoted or computed key reads as anonymous.
-  - Four misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
+  - Five misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
     whose parameters, or a function whose type parameters, span lines starts at their last line (each reads short).
     In the first branch of a ternary, a call named like its object key can lose the decisions of its arguments (reads
     low). In `.js`, `.mjs` and a `<script>` read as JavaScript, that call can also read as a function of its own. In a
