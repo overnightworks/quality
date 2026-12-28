@@ -36,7 +36,6 @@ from tests.support.terminal import PseudoTerminal
 from tests.support.verdict import BaseCommitter, set_gate_variables
 from tests.support.workflow_scripts import BLOCK_LINE, QUOTED_LINE, block_run, quoted_run
 
-REAL_DATABASE_ROOT = advisories.DATABASE_ROOT
 MISE_DIRECTORIES = (
     ("MISE_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
     ("MISE_CACHE_DIR", "XDG_CACHE_HOME", ".cache"),
@@ -291,12 +290,6 @@ def installed_scanners(served_scanners, monkeypatch) -> None:
     for variable, xdg_variable, fallback in MISE_DIRECTORIES:
         default = Path(REAL_XDG_VARIABLES[xdg_variable] or Path.home() / fallback) / "mise"
         monkeypatch.setenv(variable, os.environ.get(variable, str(default)))
-
-
-@pytest.fixture
-def live_database(monkeypatch) -> None:
-    """The advisory database the gate reads is the real one, over the network."""
-    monkeypatch.setattr(advisories, "DATABASE_ROOT", REAL_DATABASE_ROOT)
 
 
 @pytest.fixture

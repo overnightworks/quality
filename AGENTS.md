@@ -4,6 +4,7 @@
 
 - `uv sync --locked`: install the locked dependencies; needs uv.
 - `uv run ruff check`: lint; run after `uv sync --locked`.
+- `uv run pyright`: strict type check of the files `[tool.pyright]` includes; run after `uv sync --locked`.
 - `uv run pytest tests/test_<module>.py`: the tests of the module you changed; run after `uv sync --locked`.
 - `mise --cd src/quality/mise install --locked`: install the scanners `src/quality/mise/mise.toml` pins; needs mise; run on a fresh machine and after each change of that file.
 - `uv run quality check`: quality's own gate on this checkout; needs those scanners and network, since every run asks
@@ -32,7 +33,7 @@
 - `docs/codeql.md`: read when you change `codeql.yml` or its caller contract.
 - `docs/release.md`: read when you change a release workflow, the image build or how quality releases itself.
 - `docs/naming.md`: read when you name a package or rename a repository, or change a Sonar key.
-- `docs/proof.md`: read when you add tests or a CI job, or change a proof or CI-time rule or number.
+- `docs/proof.md`: read when you add tests or a CI job, change a pyright setting or call, or change a proof or CI-time rule or number.
 - `docs/sonar.md`: read when you change `sonar findings`, coverage on new code or the Sonar gate.
 - `docs/protective-checks.md`: read when you plan or judge a trial, or change a check it lists.
 - `docs/runbooks/`: read when a pull request is red and no change can turn it green, or the `door-merges` audit is due; the files are named by their task.

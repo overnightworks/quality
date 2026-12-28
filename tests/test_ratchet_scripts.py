@@ -31,18 +31,25 @@ FIXED_DEFECTS = [
         [("first", 1, 5, 2), ("second", 6, 3, 1)],
         id="the identifier type in a nested for-of",
     ),
+    pytest.param(
+        "function read() {\n  const capturing = () => page.evaluate(() => (window as unknown as {\n    x: number\n  }).x)\n  return capturing\n}\n",
+        [("read", 1, 6, 1), ("capturing", 2, 3, 1)],
+        id="an expression-bodied arrow runs over as with an object type over lines",
+    ),
+    pytest.param(
+        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!.slice(0, 3).map(Number) as [number, number, number]\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
+        [("read", 1, 4, 2), ("channels", 2, 1, 1)],
+        id="an expression body ends at its line after a regex literal before ! that a member call follows",
+    ),
 ]
+
+KEY_NAMED_CALL = "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n"
 
 OPEN_MISREADINGS = [
     pytest.param(
         "async function created(): Promise<void> {\n  open();\n  type('name', 'talks');\n  await done();\n}\nfunction next() {\n  return 1;\n}\n",
         [("created", 1, 3, 1), ("next", 6, 3, 1)],
         id="a statement calling a function named type ends the function there",
-    ),
-    pytest.param(
-        "function read() {\n  const capturing = () => page.evaluate(() => (window as unknown as {\n    x: number\n  }).x)\n  return capturing\n}\n",
-        [("read", 1, 6, 1), ("capturing", 2, 1, 1)],
-        id="as with an object type over lines ends an expression-bodied arrow there",
     ),
     pytest.param(
         "const seated = (\n  first: number,\n  second: number,\n) => {\n  go(first, second);\n};\n",
@@ -55,19 +62,19 @@ OPEN_MISREADINGS = [
         id="type parameters that span lines start at their last line",
     ),
     pytest.param(
-        "const handlers = new Map<string, (frame: never) => void>();\n",
-        [("handlers", 1, 1, 1)],
-        id="a function type as a type argument reads as a function",
+        KEY_NAMED_CALL,
+        [("table", 1, 5, 2)],
+        id="a call named like its object key in a ternary branch loses the decisions of its object argument",
     ),
     pytest.param(
-        "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n",
-        [("table", 1, 5, 2), ("playing", 3, 2, 3)],
-        id="a call in a ternary branch reads as a function and takes its holder's branches",
-    ),
-    pytest.param(
-        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!.slice(0, 3).map(Number) as [number, number, number]\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
+        "function read() {\n  const channels = (color: string) => color.match(/[\\d.]+/g)!\n  return { track: channels(a), fault: b === null ? null : channels(b) }\n}\n",
         [("read", 1, 4, 1), ("channels", 2, 2, 2)],
-        id="a regex literal before ! runs an expression body one statement on",
+        id="an expression body that ends its line with ! and no semicolon runs one statement on",
+    ),
+    pytest.param(
+        "function table(has, c, render) {\n  render = has ? render({ a: c.a ?? [] }) : null;\n  return render;\n}\n",
+        [("table", 1, 4, 2), ("render", 2, 1, 2)],
+        id="a call named like the variable assigned in a ternary branch reads as a function of its own",
     ),
 ]
 
@@ -79,6 +86,11 @@ NAMED_ONLY = [
         "describe('x', () => {\n  it('y', () => {\n    go();\n  });\n  function setup() {\n    if (a) go();\n  }\n});\n",
         [("setup", 5, 3, 2)],
         id="a named function inside a callback is its own entry",
+    ),
+    pytest.param(
+        "const handlers = new Map<string, (frame: never) => void>();\n",
+        [],
+        id="a function type as a type argument is no entry",
     ),
 ]
 
@@ -134,6 +146,19 @@ def test_a_typescript_file_yields_its_named_functions_with_span_ccn_including_ca
 @pytest.mark.parametrize("suffix", [".js", ".mjs"])
 def test_javascript_files_are_read_by_the_javascript_reader(suffix):
     assert reading(suffix, "function a() {\n  if (x) y();\n}\nexport const b = () => {\n  go();\n};\n") == [("a", 1, 3, 2), ("b", 4, 3, 1)]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "code", "first_line"),
+    [
+        pytest.param(".js", KEY_NAMED_CALL, 1, id="js"),
+        pytest.param(".mjs", KEY_NAMED_CALL, 1, id="mjs"),
+        pytest.param(".svelte", f"<script>\n{KEY_NAMED_CALL}</script>\n", 2, id="svelte without lang"),
+        pytest.param(".vue", f"<script>\n{KEY_NAMED_CALL}</script>\n", 2, id="vue without lang"),
+    ],
+)
+def test_javascript_reads_a_call_named_like_its_object_key_as_a_function_of_its_own(suffix, code, first_line):
+    assert reading(suffix, code) == [("table", first_line, 5, 2), ("playing", first_line + 2, 2, 3)]
 
 
 @pytest.mark.parametrize("suffix", [".svelte", ".vue"])
