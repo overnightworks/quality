@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import grimp
@@ -164,6 +165,27 @@ def test_the_import_contract_rule_judges_the_contracts(build_repo, capsys, files
     assert code == expected_code, output
     assert [line for line in expected_lines if line not in output] == [], output
     assert (str(repo) in output, "Traceback" in output) == (False, False), output
+
+
+NO_BOOLEAN_SESSION_OPTION = {"pyproject.toml": contracts_toml(one(FORBIDDEN), include_external_packages="yes")}
+NO_BOOLEAN_REFUSAL = ("the config pyproject.toml cannot be judged: InvalidUserOptions:"
+                      " Invalid 'include_external_packages' in pyproject.toml: Could not parse a boolean from 'yes'.")
+
+
+def test_a_session_option_that_is_no_boolean_is_refused_naming_the_config_by_its_repository_path(build_repo, capsys):
+    """IMPORT-13, IMPORT-26: import-linter names the file it reads relative to the working directory, and the refusal
+    names the repository path all the same."""
+    code, output = run(capsys, build_repo({**SHOP, **NO_BOOLEAN_SESSION_OPTION}))
+    assert (code, f"{REFUSED}{NO_BOOLEAN_REFUSAL}" in output.splitlines()) == (2, True), output
+
+
+def test_a_refusal_read_from_beside_the_private_copy_names_the_config_by_its_repository_path(monkeypatch):
+    """IMPORT-13, IMPORT-26: the verdict and the door read the contracts from any directory, also the one that holds
+    the private copy."""
+    monkeypatch.chdir(tempfile.gettempdir())
+    with pytest.raises(architecture.ContractError) as refused:
+        architecture.contracts_of(NO_BOOLEAN_SESSION_OPTION)
+    assert str(refused.value) == NO_BOOLEAN_REFUSAL
 
 
 def judged_package(name: str, directory: str) -> dict[str, str]:

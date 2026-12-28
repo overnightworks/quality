@@ -233,7 +233,8 @@ def _read_config(name: str, text: str) -> Config | None:
     with tempfile.TemporaryDirectory() as scratch:
         scratch_copy = Path(scratch, PurePosixPath(name).name)
         scratch_copy.write_text(text, encoding="utf-8")
-        with _judging(f"the config {name}", scratch):
+        # import-linter names the file it reads by an absolute path or relative to the working directory
+        with _judging(f"the config {name}", scratch, os.path.relpath(os.path.realpath(scratch))):
             try:
                 return Config(name, use_cases.read_user_options(str(scratch_copy)))
             except FileNotFoundError:
@@ -825,19 +826,20 @@ def _check(contract: Contract, read: ContractsRead, repository: str) -> RuleResu
 
 
 @contextmanager
-def _judging(subject: str, place: str) -> Iterator[None]:
-    """Any other error of import-linter or grimp is cannot judge, never a traceback, and names no path under `place`."""
+def _judging(subject: str, *places: str) -> Iterator[None]:
+    """Any other error of import-linter or grimp is cannot judge, never a traceback, and names no path under `places`."""
     try:
         yield
     except ContractError:
         raise
     except SourceSyntaxError as error:
-        raise UnparsableModule(cut(_relative(str(error), place))) from error
+        raise UnparsableModule(cut(_relative(str(error), *places))) from error
     except Exception as error:  # every error import-linter or grimp raises is caller-facing: none may escape as a crash
-        raise ContractError(f"{subject} cannot be judged: {type(error).__name__}: {_relative(str(error), place)}") from error
+        raise ContractError(f"{subject} cannot be judged: {type(error).__name__}: {_relative(str(error), *places)}") from error
 
 
-def _relative(message: str, place: str) -> str:
-    if not place:
-        return message
-    return message.replace(place + os.sep, "").replace(place, ".")
+def _relative(message: str, *places: str) -> str:
+    """`message` without the directories `places` names, the longest first so that none leaves a part of another."""
+    for place in sorted(filter(None, places), key=len, reverse=True):
+        message = message.replace(place + os.sep, "").replace(place, ".")
+    return message

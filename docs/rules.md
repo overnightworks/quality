@@ -448,7 +448,8 @@ It applies these rules:
   - IMPORT-25: a warning grimp gives while building the graph is a
     [note row](output.md#notes) `· <config>  warning  <grimp's message>`, before the contracts' notes.
 
-  - IMPORT-26: No message quality writes names an absolute local path; grimp's own panic text is the named gap below.
+  - IMPORT-26: No message quality writes names an absolute local path, and a refusal names the config by its repository
+    path, never the private copy; grimp's own panic text is the named gap below.
 
   Named gaps, waiting for usage evidence: when grimp panics, its native panic text, which names an absolute path, reaches
   stderr before quality's refusal; #1066 owns it, and it ends when quality captures that descriptor during the build
