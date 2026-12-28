@@ -1,8 +1,0 @@
-claim_id = "a9c69d004436467ea9a395a937fbdd01"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "7810f6420ec62b13898f2744761470293f9d475d"
-branch = "claude/issue-1532-import-linter-2-18"
-scope = ["docs/rules.md", "pyproject.toml", "src/quality/adapter_imports.py", "src/quality/architecture.py", "src/quality/contract_results.py", "src/quality/external_imports.py", "tests/support/architecture.py", "tests/test_adapter_imports.py", "tests/test_architecture.py", "tests/test_architecture_external_imports.py", "tests/test_architecture_loosening.py", "tests/test_architecture_output.py", "tests/test_architecture_struck.py", "tests/test_verdict_loosenings.py", "tests/test_verdict_reread.py", "uv.lock"]
-opened_commit = "7548a24ddbfb4a1961a357e3b30a488f7e467380"
-whole_reason = "The pin, the readers of its renamed field, the overlap rule and the refusal path that 2.18 makes wrong, and the texts and tests that state them cannot land apart."
