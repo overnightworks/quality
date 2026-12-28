@@ -36,26 +36,29 @@ def read_table(folder: str, settings: Mapping[str, object], paths: Collection[st
     """What the table of `folder` ("." for the root) holding `settings` does with the tracked `paths`; an `include` or
     `exclude` that is no list of relative paths without a pattern counts as absent."""
     home = PurePosixPath(folder)
+    python = sorted(path for path in paths if path.endswith(PYTHON_SUFFIXES))
+    excluded = {entry: _files_under(python, _resolved(home, entry)) for entry in path_list(settings.get("exclude")) or ()}
     includes = [_resolved(home, entry) for entry in path_list(settings.get("include")) or ()] or [home]
-    excludes = {entry: _resolved(home, entry) for entry in path_list(settings.get("exclude")) or ()}
     present = _with_folders(paths)
-    checked: set[str] = set()
-    skipped: dict[str, str] = {}
-    excluded: dict[str, list[str]] = {entry: [] for entry in excludes}
-    for path in sorted(path for path in paths if path.endswith(PYTHON_SUFFIXES)):
-        file = PurePosixPath(path)
-        holding = [entry for entry, target in excludes.items() if file.is_relative_to(target)]
-        for entry in holding:
-            excluded[entry].append(path)
-        starts = [start for start in includes if file.is_relative_to(start)]
-        if holding or not starts:
-            continue
-        skipped_at = _marker_on_every_way(starts, file, present) or _skipped_name(home, file)
-        if skipped_at is None:
-            checked.add(path)
-        else:
-            skipped[path] = str(skipped_at)
-    return Reading(frozenset(checked), skipped, {entry: tuple(files) for entry, files in excluded.items()})
+    reached = {
+        path: _marker_on_every_way(starts, PurePosixPath(path), present) or _skipped_name(home, PurePosixPath(path))
+        for path, starts in _covered(python, includes, excluded).items()
+    }
+    checked = frozenset(path for path, skipped_at in reached.items() if skipped_at is None)
+    return Reading(checked, {path: str(skipped_at) for path, skipped_at in reached.items() if skipped_at is not None}, excluded)
+
+
+def _files_under(python: list[str], folder: PurePosixPath) -> tuple[str, ...]:
+    return tuple(path for path in python if PurePosixPath(path).is_relative_to(folder))
+
+
+def _covered(
+    python: list[str], includes: list[PurePosixPath], excluded: Mapping[str, tuple[str, ...]]
+) -> dict[str, list[PurePosixPath]]:
+    """Each Python file under an `include` entry and no `exclude` entry, with the entries it is under."""
+    left_out = {path for held in excluded.values() for path in held}
+    under = {path: [start for start in includes if PurePosixPath(path).is_relative_to(start)] for path in python}
+    return {path: starts for path, starts in under.items() if starts and path not in left_out}
 
 
 def _is_plain_relative(entry: str) -> bool:

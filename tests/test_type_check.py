@@ -99,29 +99,6 @@ EXCLUDING = ('typeCheckingMode = "strict"', 'include = ["src"]', 'exclude = ["sr
 HIDDEN = {"src/.x/a.py": ""}
 
 
-@pytest.mark.parametrize(
-    ("twin", "files", "expected"),
-    [
-        pytest.param(
-            shop(*EXCLUDING, **OTHER_TABLE),
-            shop(*EXCLUDING, **{"src/other/x.py": ""}),
-            [invalid('exclude "src/other" leaves 1 Python files unchecked', 4)],
-            id="the other table checks the excluded file",
-        ),
-        pytest.param(
-            shop(**HIDDEN, **{"tools/pyproject.toml": table('include = ["../src"]')}),
-            shop(**HIDDEN),
-            [invalid(SKIPS, None, "src/.x")],
-            id="the other table checks the skipped file",
-        ),
-    ],
-)
-def test_a_file_another_table_checks_is_no_finding(rows, twin, files, expected):
-    """TYPECHECK-5, TYPECHECK-11: a skipped or excluded file counts only where no other table checks it."""
-    assert rows(twin) == []
-    assert rows(files) == expected
-
-
 def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(rows):
     """TYPECHECK-5: one finding at the marker, else at the skipped folder or file, once for each."""
     files = shop(**{
@@ -208,6 +185,18 @@ def test_a_value_pyright_would_skip_or_misread_is_refused_and_counts_as_absent(r
     ("twin", "files", "expected"),
     [
         pytest.param(
+            shop(*EXCLUDING, **OTHER_TABLE),
+            shop(*EXCLUDING, **{"src/other/x.py": ""}),
+            [invalid('exclude "src/other" leaves 1 Python files unchecked', 4)],
+            id="the other table checks the excluded file",
+        ),
+        pytest.param(
+            shop(**HIDDEN, **{"tools/pyproject.toml": table('include = ["../src"]')}),
+            shop(**HIDDEN),
+            [invalid(SKIPS, None, "src/.x")],
+            id="the other table checks the skipped file",
+        ),
+        pytest.param(
             shop('include = ["src"]', 'exclude = ["src/shop/old"]'),
             shop('include = ["src"]', 'exclude = ["src/shop/old"]', **{"src/shop/old/a.py": "", "src/shop/old/b.pyi": ""}),
             [invalid('exclude "src/shop/old" leaves 2 Python files unchecked', 3)],
@@ -229,8 +218,9 @@ def test_a_value_pyright_would_skip_or_misread_is_refused_and_counts_as_absent(r
         ),
     ],
 )
-def test_the_files_a_table_checks_and_the_files_pyright_reads_instead(rows, twin, files, expected):
-    """TYPECHECK-1, TYPECHECK-11, TYPECHECK-12, TYPECHECK-13: exclusion holes, empty tables and another configuration file."""
+def test_the_files_the_tables_check_and_the_files_pyright_reads_instead(rows, twin, files, expected):
+    """TYPECHECK-1, TYPECHECK-5, TYPECHECK-11, TYPECHECK-12, TYPECHECK-13: a skipped or excluded file counts only where no
+    other table checks it; exclusion holes, empty tables and another configuration file."""
     assert rows(twin) == []
     assert rows(files) == expected
 
