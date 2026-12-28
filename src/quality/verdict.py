@@ -527,7 +527,7 @@ def read_sides(run: GateRun) -> tuple[BaseSide | None, Side]:
     return base, read_side(partial(read_head, Path(".")), PUSH_THE_FIX)
 
 
-def read_side[Held: BaseSide](read: Callable[[], Held], fix: Step) -> Held:
+def read_side[Held](read: Callable[[], Held], fix: Step) -> Held:
     """The side `read` reads; a config it cannot read is its fact and example with `fix`, the step of that side."""
     try:
         return read()
