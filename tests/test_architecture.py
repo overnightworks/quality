@@ -50,6 +50,7 @@ INDEPENDENCE = {"type": "independence", "modules": ["shop.web", "shop.db"]}
 ACYCLIC_SIBLINGS = {"type": "acyclic_siblings", "ancestors": ["shop"]}
 STALE_IGNORE = {**FORBIDDEN, "ignore_imports": ["shop.db -> shop.api"]}
 REFUSED = f"{refusal_row('imports')}"
+NO_TABLE_REFUSAL = f"{REFUSED}pyproject.toml has a tool or tool.importlinter that is no table"
 
 
 def ini(contract: dict, roots: tuple[str, ...] = ("shop",), **session: str | list[str]) -> str:
@@ -139,6 +140,9 @@ def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, 
         ({**SHOP, ".importlinter": ini({**STALE_IGNORE, "ignored_imports": ["shop.db -> shop.web"]})}, 2,
          [(f"{REFUSED}contract guarded in .importlinter has invalid options"
            " (ignore_imports: Deprecated; it cannot be used together with 'ignored_imports'.)")]),
+        ({**SHOP, "pyproject.toml": '[[tool.importlinter]]\nroot_packages = ["shop"]\n'}, 2, [NO_TABLE_REFUSAL]),
+        ({**SHOP, "pyproject.toml": '[tool]\nimportlinter = "x"\n'}, 2, [NO_TABLE_REFUSAL]),
+        ({**SHOP, "pyproject.toml": 'tool = "x"\n'}, 2, [NO_TABLE_REFUSAL]),
     ],
     ids=[
         "a kept forbidden contract",
@@ -153,13 +157,16 @@ def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, 
         "a contract without a name",
         "a boolean option that is a number",
         "both names of the ignore option",
+        "an import-linter section that is an array of tables",
+        "an import-linter section that is a string",
+        "a tool key that is a string",
     ],
 )
 def test_the_import_contract_rule_judges_the_contracts(build_repo, capsys, files, expected_code, expected_lines):
-    """IMPORT-1, IMPORT-7, IMPORT-9, IMPORT-11, IMPORT-12, IMPORT-26: kept contracts are clean; a root package needs
-    exactly one tracked production directory and a copy under the tests does not count; two configs, a contract type
-    that is not built in and invalid contract options are exit 2 naming why; every printed path is
-    repository-relative."""
+    """IMPORT-1, IMPORT-7, IMPORT-9, IMPORT-11, IMPORT-12, IMPORT-26, IMPORT-40: kept contracts are clean; a root package
+    needs exactly one tracked production directory and a copy under the tests does not count; two configs, a contract
+    type that is not built in, invalid contract options and a section that is no table are exit 2 naming why; every
+    printed path is repository-relative."""
     repo = build_repo(files)
     code, output = run(capsys, repo)
     assert code == expected_code, output

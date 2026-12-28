@@ -238,7 +238,17 @@ def _read_config(name: str, text: str) -> Config | None:
             try:
                 return Config(name, use_cases.read_user_options(str(scratch_copy)))
             except FileNotFoundError:
+                if name.endswith(".toml"):
+                    _refuse_no_table(name, text)
                 return None
+
+
+def _refuse_no_table(name: str, text: str) -> None:
+    """import-linter reads a `tool` or `tool.importlinter` that is no table as no config, which would switch every
+    contract off unseen."""
+    tool = checkout_files.parse_toml(text).get("tool", {})
+    if not isinstance(tool, dict) or not isinstance(tool.get("importlinter", {}), dict):
+        raise ContractError(f"{name} has a tool or tool.importlinter that is no table")
 
 
 def contracts_of(configs: Mapping[str, str]) -> SideContracts:

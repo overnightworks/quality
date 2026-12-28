@@ -420,6 +420,7 @@ It applies these rules:
   - IMPORT-11: a type other than forbidden, layers, independence,
     protected and acyclic_siblings,
   - IMPORT-12: invalid contract options, a value its option cannot parse and both names of one option included,
+  - IMPORT-40: a `tool` or `tool.importlinter` in `pyproject.toml` that is no table, which import-linter would read as no config,
   - IMPORT-13: any other error of import-linter or grimp (`contract <name> in pyproject.toml cannot be judged: ...` or
     `the config pyproject.toml cannot be judged: ...`) or a panic of grimp at a source IMPORT-17 to IMPORT-23 do not refuse
     (`grimp panicked while reading the root packages; ...`),
