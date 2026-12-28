@@ -183,8 +183,9 @@ It applies these rules:
   - An arrow under a quoted or computed key reads as anonymous.
   - Four misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
     whose parameters, or a function whose type parameters, span lines starts at their last line (each reads short).
-    In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low). An
-    expression body that ends its line with `!` and no semicolon runs one statement on (reads long).
+    In a ternary branch, a call named like its object key loses the decisions of its object argument, and one named like
+    the variable assigned reads as a function of its own (both read low). An expression body that ends its line with `!`
+    and no semicolon runs one statement on (reads long).
   - A byte order mark and a carriage return in a script file are unproven readings, and so are minified and built files,
     which are measured like any other file unless declared (GENERATED-1).
   - An optional chain is no decision for lizard.

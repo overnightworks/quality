@@ -69,6 +69,11 @@ OPEN_MISREADINGS = [
         [("read", 1, 4, 1), ("channels", 2, 2, 2)],
         id="an expression body that ends its line with ! and no semicolon runs one statement on",
     ),
+    pytest.param(
+        "function table(has, c, render) {\n  render = has ? render({ a: c.a ?? [] }) : null;\n  return render;\n}\n",
+        [("table", 1, 4, 2), ("render", 2, 1, 2)],
+        id="a call named like the variable assigned in a ternary branch reads as a function of its own",
+    ),
 ]
 
 NAMED_ONLY = [
