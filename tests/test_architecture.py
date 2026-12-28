@@ -24,6 +24,7 @@ from tests.support.architecture import (
     SHOP_DB_IMPORTS_WEB,
     carried,
     contracts_toml,
+    ignoring_under,
     kept_ini,
     one,
     toml,
@@ -99,10 +100,10 @@ FINDING_CELLS = [
     ],
 )
 def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, capsys, files, location, named, chain):
-    """IMPORT-1, IMPORT-2, IMPORT-6, IMPORT-7, IMPORT-26: a broken contract in any of the three config files, and an
-    unmatched ignore at the default `error`, is exit 1 and one finding at the config naming the contract or the entry,
-    its chain within the lines import-linter rendered, and no absolute path; the root packages may stand in different
-    directories."""
+    """IMPORT-1, IMPORT-2, IMPORT-6, IMPORT-7, IMPORT-26, IMPORT-39: a broken contract in any of the three config files,
+    and an unmatched ignore at the default `error` under either name of the option, is exit 1 and one finding at the config
+    naming the contract or the entry, its chain within the lines import-linter rendered, and no absolute path; the root
+    packages may stand in different directories."""
     repo = build_repo(files)
     code, output = run(capsys, repo)
     (finding,) = rule_findings(repo, Rule.IMPORT_CONTRACT)
@@ -231,6 +232,9 @@ KIND_CELLS = [
     pytest.param({**SHOP, ".importlinter": ini(STALE_IGNORE)}, [FindingEvent.UNUSED], [], id="an unmatched ignore at error"),
     pytest.param({**SHOP, ".importlinter": ini({**STALE_IGNORE, "unmatched_ignore_imports_alerting": "warn"})}, [],
                  [NoteEvent.UNUSED], id="an unmatched ignore at warn"),
+    pytest.param({**SHOP, ".importlinter": ini({**ignoring_under("ignored_imports", STALE_IGNORE),
+                                               "unmatched_ignored_imports_alerting": "warn"})}, [],
+                 [NoteEvent.UNUSED], id="an unmatched ignore at warn under the new option names"),
     pytest.param({**SHOP, ".importlinter": ini({**STALE_IGNORE, "unmatched_ignore_imports_alerting": "none"})}, [], [],
                  id="an unmatched ignore at none"),
     pytest.param({**SHOP, "src/shop/some.module.py": "", ".importlinter": ini(FORBIDDEN)}, [], [NoteEvent.WARNING],
@@ -242,9 +246,9 @@ KIND_CELLS = [
 def test_each_kind_of_import_contract_result_carries_its_event_at_the_config(
     build_repo, files, finding_events, note_events
 ):
-    """ROW-23, IMPORT-1, IMPORT-6, ROW-7, ROW-14: a broken contract and an unmatched ignore at `error` are findings of
-    their own event, one at `warn` or a grimp warning is a note of its own, `none` is nothing; a finding's location is
-    the config, and its fact and fix carry no rule id and no full stop."""
+    """ROW-23, IMPORT-1, IMPORT-6, IMPORT-39, ROW-7, ROW-14: a broken contract and an unmatched ignore at `error` are
+    findings of their own event, one at `warn`, under either name of the options, or a grimp warning is a note of its own,
+    `none` is nothing; a finding's location is the config, and its fact and fix carry no rule id and no full stop."""
     repo = build_repo(files)
     findings, notes = rule_findings(repo, Rule.IMPORT_CONTRACT), rule_notes(repo, Rule.IMPORT_CONTRACT)
     assert ([finding.event for finding in findings], [note.event for note in notes]) == (finding_events, note_events)
