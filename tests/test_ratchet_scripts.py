@@ -43,6 +43,8 @@ FIXED_DEFECTS = [
     ),
 ]
 
+KEY_NAMED_CALL = "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n"
+
 OPEN_MISREADINGS = [
     pytest.param(
         "async function created(): Promise<void> {\n  open();\n  type('name', 'talks');\n  await done();\n}\nfunction next() {\n  return 1;\n}\n",
@@ -60,7 +62,7 @@ OPEN_MISREADINGS = [
         id="type parameters that span lines start at their last line",
     ),
     pytest.param(
-        "function table(has, c) {\n  return { playing: has\n    ? playing({ a: c.a ?? [], b: c.b ?? null })\n    : null };\n}\n",
+        KEY_NAMED_CALL,
         [("table", 1, 5, 2)],
         id="a call named like its object key in a ternary branch loses the decisions of its object argument",
     ),
@@ -144,6 +146,19 @@ def test_a_typescript_file_yields_its_named_functions_with_span_ccn_including_ca
 @pytest.mark.parametrize("suffix", [".js", ".mjs"])
 def test_javascript_files_are_read_by_the_javascript_reader(suffix):
     assert reading(suffix, "function a() {\n  if (x) y();\n}\nexport const b = () => {\n  go();\n};\n") == [("a", 1, 3, 2), ("b", 4, 3, 1)]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "code", "first_line"),
+    [
+        pytest.param(".js", KEY_NAMED_CALL, 1, id="js"),
+        pytest.param(".mjs", KEY_NAMED_CALL, 1, id="mjs"),
+        pytest.param(".svelte", f"<script>\n{KEY_NAMED_CALL}</script>\n", 2, id="svelte without lang"),
+        pytest.param(".vue", f"<script>\n{KEY_NAMED_CALL}</script>\n", 2, id="vue without lang"),
+    ],
+)
+def test_javascript_reads_a_call_named_like_its_object_key_as_a_function_of_its_own(suffix, code, first_line):
+    assert reading(suffix, code) == [("table", first_line, 5, 2), ("playing", first_line + 2, 2, 3)]
 
 
 @pytest.mark.parametrize("suffix", [".svelte", ".vue"])
