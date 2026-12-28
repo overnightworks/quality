@@ -64,7 +64,7 @@ def latest_release(key: str) -> str:
     """The newest release of mise's tool `key` that is old enough; offline or past GitHub's rate limit mise prints
     nothing and exits 0."""
     asked = process.run(
-        ["mise", "latest", key],
+        [scanners.MISE, "latest", key],
         env=os.environ | {"MISE_MINIMUM_RELEASE_AGE": MINIMUM_RELEASE_AGE},
         timeout=MISE_TIMEOUT_SECONDS,
     )

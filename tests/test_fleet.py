@@ -612,7 +612,7 @@ def pinned_actions(document: dict) -> set[str]:
     return {step["uses"] for job in document["jobs"].values() for step in job.get("steps", []) if "uses" in step}
 
 
-def test_the_workflow_measures_read_only_and_only_the_publish_job_writes_pages():
+def test_the_workflow_measures_read_only_and_only_publish_writes_pages_and_only_the_watch_writes_issues():
     """FLEET-50, FLEET-111: contents: read for the workflow, the report job's token in the measuring step alone, no
     persisted credentials, pinned actions, timeouts, concurrency; Pages and id-token write in the publish job alone,
     which deploys only from the default branch; issues write in the scanner-releases job alone."""
