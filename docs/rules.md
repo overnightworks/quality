@@ -185,9 +185,8 @@ It applies these rules:
     whose parameters, or a function whose type parameters, span lines starts at their last line (each reads short).
     In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low). In
     `.js`, `.mjs` and a component `<script>` without `lang="ts"`, that call also reads as a function of its own. In a
-    ternary branch, one with an object argument in the first branch, named like the variable assigned, reads as a function
-    of its own (reads low). An expression body that ends its line with `!` and no semicolon runs one statement on (reads
-    long).
+    ternary branch, one named like the variable assigned can read as a function of its own (reads low). An expression
+    body that ends its line with `!` and no semicolon runs one statement on (reads long).
   - A byte order mark and a carriage return in a script file are unproven readings, and so are minified and built files,
     which are measured like any other file unless declared (GENERATED-1).
   - An optional chain is no decision for lizard.
