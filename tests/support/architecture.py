@@ -86,6 +86,14 @@ def calling_and_member() -> list[str]:
     return ["skat.table.** -> agents.calling", "skat.table.** -> agents.member"]
 
 
+IGNORE_OPTIONS = ("ignore_imports", "ignored_imports")
+
+
+def ignoring_under(option: str, contract: dict) -> dict:
+    """`contract` with its ignore lines written under `option`, one of `IGNORE_OPTIONS`."""
+    return {option if key == "ignore_imports" else key: value for key, value in contract.items()}
+
+
 def core_keeps_to_two_of_agents(**options) -> dict:
     """A forbidden contract that keeps `skat.table` off `agents` but for `agents.calling` and `agents.member`, with `options` over it."""
     contract = {"type": "forbidden", "source_modules": ["skat.table"], "forbidden_modules": ["agents"], "ignore_imports": calling_and_member()}
