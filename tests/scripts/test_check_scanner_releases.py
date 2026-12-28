@@ -88,7 +88,9 @@ def test_the_opened_issue_is_a_work_item_that_scopes_the_manifest_and_its_lock(w
     assert item["size"] == "S"
     assert item["caller"] == {"kind": "ruling"}
     assert item["scope"] == ["src/quality/mise/mise.toml", "src/quality/mise/mise.lock"]
-    assert item["now"] and item["next"] and item["done_when"]
+    assert item["now"]
+    assert item["next"]
+    assert item["done_when"]
 
 
 def test_the_opened_issue_breaks_no_sentence_with_a_backslash(watch):
