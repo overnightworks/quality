@@ -17,7 +17,7 @@ from quality.config_entries import REPOSITORY_NAME
 from quality.gate_calls import CALLER_JOB
 from quality.loosenings import Loosening, collect_loosenings, removal, renames_can_change
 from quality.output import SEPARATOR, ExitCode, Glyph, Row, SubLine, counted, format_duration
-from quality.ratchet import Renames
+from quality.ratchet import NO_RENAMES, Renames
 from quality.report import (
     FIX_THEN_RERUN,
     PUSH_THE_FIX,
@@ -523,15 +523,26 @@ def read_sides(run: GateRun) -> tuple[BaseSide | None, Side]:
     if run.pull_request is not None:
         ref = run.pull_request.base_ref
         fix = Instruction(f"fix it on {ref} first, then update the pull request's branch with {ref}")
-        base = _side(partial(read_base, Path("."), run.pull_request.base_sha), fix)
-    return base, _side(partial(read_head, Path(".")), PUSH_THE_FIX)
+        base = read_side(partial(read_base, Path("."), run.pull_request.base_sha), fix)
+    return base, read_side(partial(read_head, Path(".")), PUSH_THE_FIX)
 
 
-def _side[Held: BaseSide](read: Callable[[], Held], fix: Step) -> Held:
+def read_side[Held: BaseSide](read: Callable[[], Held], fix: Step) -> Held:
+    """The side `read` reads; a config it cannot read is its fact and example with `fix`, the step of that side."""
     try:
         return read()
     except UnusableConfig as unusable:
         raise config_refusal(unusable.error, fix) from unusable
+
+
+def changed_files(repo: Path, base: BaseSide | None, head: Side, base_sha: str) -> tuple[PullTree | None, Renames]:
+    """The files and renames between a base commit and `HEAD`, as far as the judgement of the two sides reads them."""
+    return pull_files(
+        base, head,
+        lambda marks: read_pull_tree(repo, base_sha, "HEAD", marks=marks),
+        lambda marks: read_renames(repo, base_sha, "HEAD", marks=marks),
+        renames_can_change(base, head),
+    )
 
 
 def run_verdict(
@@ -545,12 +556,8 @@ def run_verdict(
     try:
         run = read_gate_run(environment, partial(commit_parents, Path(".")))
         base, head = read_sides(run)
-        pull_tree, renames = pull_files(
-            base, head,
-            lambda marks: read_pull_tree(Path("."), run.pull_request.base_sha, "HEAD", marks=marks),
-            lambda marks: read_renames(Path("."), run.pull_request.base_sha, "HEAD", marks=marks),
-            renames_can_change(base, head),
-        )
+        pull = run.pull_request
+        pull_tree, renames = (None, NO_RENAMES) if pull is None else changed_files(Path("."), base, head, pull.base_sha)
         fetch = fetcher_for(run.token)
         settled = read_settled(
             lambda: read_jobs(run.repository, run.run_id, fetch),
@@ -597,10 +604,7 @@ def verdict_rows(verdict: Verdict | None, run: GateRun, reads: int, first: str |
         rows += (Row(Glyph.CLEAN if job.green else Glyph.NEEDS_YOU, job.subject, job.event, job.fact) for job in verdict.jobs)
     rows.append(_time_row(verdict.time))
     if pull is not None:
-        rows.append(_loosenings_row(verdict))
-    if verdict.stale:
-        unmatched = tuple(map(declaration_line, verdict.stale))
-        rows.append(Row(Glyph.NEEDS_YOU, "declarations", VerdictEvent.UNMATCHED, count=len(unmatched), sub_lines=unmatched, counts_plural=False))
+        rows += loosening_rows(verdict)
     return tuple(rows)
 
 
@@ -612,6 +616,15 @@ def _time_row(time: ci_time.CiTime | None) -> Row:
     chain = "longest chain not measured" if time.chain is None else f"longest chain {counted(time.chain.jobs, 'job')} {format_duration(time.chain.time.total_seconds())}"
     fact = SEPARATOR.join((f"{format_duration(time.wall.total_seconds())} wall", slowest, wait, chain))
     return Row(Glyph.NOTE, "time", VerdictEvent.MEASURED, fact)
+
+
+def loosening_rows(verdict: Verdict) -> tuple[Row, ...]:
+    """The loosenings, and the new declarations that match nothing."""
+    if not verdict.stale:
+        return (_loosenings_row(verdict),)
+    unmatched = tuple(map(declaration_line, verdict.stale))
+    declarations = Row(Glyph.NEEDS_YOU, "declarations", VerdictEvent.UNMATCHED, count=len(unmatched), sub_lines=unmatched, counts_plural=False)
+    return _loosenings_row(verdict), declarations
 
 
 def _loosenings_row(verdict: Verdict) -> Row:
@@ -639,14 +652,21 @@ def closing(verdict: Verdict, run: GateRun, seconds: float) -> tuple[Glyph, tupl
         return Glyph.NEEDS_YOU, ("red", "only declared loosenings", "only the door merges it", duration), (door,)
     failed_mandatory = _mandatory(verdict.failed)
     failed_gate = len(verdict.failed) - failed_mandatory
-    parts = (
+    jobs = (
         failed_mandatory and f"{failed_mandatory} of {counted(mandatory, 'mandatory job')} failed",
         failed_gate and f"{counted(failed_gate, 'gate job')} failed",
+    )
+    return Glyph.NEEDS_YOU, ("red", *(part for part in jobs if part), *loosening_counts(verdict), duration), ()
+
+
+def loosening_counts(verdict: Verdict) -> tuple[str, ...]:
+    """The closing line's counts of what the loosenings and declarations hold against a run, a zero left out."""
+    parts = (
         verdict.undeclared and counted(len(verdict.undeclared), "undeclared loosening"),
         verdict.stale and f"{counted(len(verdict.stale), 'declaration')} unmatched",
         verdict.declared and counted(len(verdict.declared), "declared loosening"),
     )
-    return Glyph.NEEDS_YOU, ("red", *(part for part in parts if part), duration), ()
+    return tuple(part for part in parts if part)
 
 
 def _shown(rows: tuple[Row, ...], glyph: Glyph, parts: tuple[str, ...], next_steps: tuple[Step, ...], channels: output.Channels) -> None:

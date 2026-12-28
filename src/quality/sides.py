@@ -22,6 +22,8 @@ FETCH_TIMEOUT_SECONDS = 120
 NO_BASE_SETTINGS = GateSettings((), LegacyMode.REPORT, sonar=False)
 HEAD = "the head"
 IMPORT_CONFIG = "import-linter config"
+# The gate's and import-linter's files a side is read from.
+SIDE_FILES = (CONFIG_PATH, BASELINE_PATH, *architecture.CONFIG_FILES)
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,7 @@ def read_base(repo: Path, base_sha: str) -> BaseSide:
     try:
         texts = {
             path: process.read_blob(repo, base_sha, path, f"cannot read {where}", f"cannot read {path} at {where}")
-            for path in (CONFIG_PATH, BASELINE_PATH, *architecture.CONFIG_FILES)
+            for path in SIDE_FILES
         }
     except process.ProcessError as error:
         raise CannotJudge(str(error)) from error

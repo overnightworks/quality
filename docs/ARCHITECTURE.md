@@ -6,7 +6,7 @@ constraints stand. The references ([gate](gate.md), [codeql](codeql.md), [sonar]
 
 ## 1. Context and Scope
 
-The engineer and the agent run `quality check` locally and in the commit hook, and `quality twins` to find, diff and cluster cross-repository twin functions and data shapes across local sibling clones. A fleet tool that has files to scan outside any
+The engineer and the agent run `quality check` locally and in the commit hook, `quality loosenings` before a pull request exists to list what it would loosen, and `quality twins` to find, diff and cluster cross-repository twin functions and data shapes across local sibling clones. A fleet tool that has files to scan outside any
 repository (marketplace's `/pc-security`) hands them to `quality secrets` on standard input. The operator rules the loosenings a pull
 request may declare; an agent runs the door (`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which
 runs the check, the SonarCloud job and the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the
@@ -48,7 +48,7 @@ the blocks, and `quality check` enforces it: a module imports only from the laye
 flowchart TB
     cli["cli.py: the one door; arguments, exit code"]
     door["merge.py, base_branch.py, gate_switch.py: the door past a red gate, what GitHub says about its base branch and the switch of the gate property"]
-    verdict["verdict.py, loosenings.py, sides.py: the pull request's verdict, what counts as a loosening, and the two sides it compares"]
+    verdict["verdict.py, loosenings.py, sides.py, branch_loosenings.py: the pull request's verdict, what counts as a loosening, the two sides it compares, and a branch's loosenings before its pull request exists"]
     reports["sonar_properties.py, sonar.py, fleet.py, fleet_twins.py: SonarCloud scan wiring and findings, fleet report, cross-repo twins"]
     check["check.py, staged.py, handed_files.py: areas in order, the commit hook, the files a fleet tool hands over"]
     fix["baseline_fix.py: the --fix recording of the baseline"]

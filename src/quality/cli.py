@@ -15,6 +15,7 @@ from typing import NoReturn, TextIO
 from quality import (
     __version__,
     baseline_file,
+    branch_loosenings,
     cli_help,
     fleet,
     fleet_twins,
@@ -168,6 +169,8 @@ def main(
         return handed_files.run_secrets(arguments.verbose, stdin, clock, channels)
     if arguments.command == "verdict":
         return run_verdict(fetcher_for, sleep, clock, channels, environment)
+    if arguments.command == "loosenings":
+        return _run_loosenings_door(ports, reexecute, environment, clock, channels)
     if arguments.command == "report":
         return fleet.run_report(release_tags, fetch_listing, clock, now(), channels, environment, arguments.ci_time_json)
     if arguments.command == "twins":
@@ -201,6 +204,14 @@ def _run_sonar_door(
     if arguments.sonar_command == "scanner":
         return sonar_scanner.run_scanner(environment, clock, channels)
     return sonar.run_findings(environment, transport, sleep, clock, channels)
+
+
+def _run_loosenings_door(
+    ports: DoorPorts, reexecute: Callable[..., NoReturn], environment: Mapping[str, str], clock: Callable[[], float], channels: Channels,
+) -> int:
+    command = branch_loosenings.COMMAND
+    answer = partial(branch_loosenings.write_comparison, Path("."), clock, clock(), channels)
+    return run_at_release(partial(ports.judging, Path("."), command, False, environment), partial(reexecute, command=command), command, answer, channels)
 
 
 def _run_check_door(
@@ -399,6 +410,9 @@ def build_parser() -> DoorParser:
     check_parser.add_argument("--fix", action="store_true")
     check_parser.add_argument(DRY_RUN_WORD, dest="dry_run", action="store_true")
     check_parser.add_argument("-v", dest="verbose", action="store_true")
+    loosenings_parser = commands.add_parser("loosenings", allow_abbrev=False)
+    loosenings_parser.ruled_help = cli_help.LOOSENINGS_HELP
+    loosenings_parser.add_argument("-v", dest="verbose", action="store_true")
     secrets_parser = commands.add_parser("secrets", allow_abbrev=False)
     secrets_parser.ruled_help = cli_help.SECRETS_HELP
     secrets_parser.add_argument("--files0-from", dest="names_source", required=True, type=named_names_source, metavar="-")
@@ -736,26 +750,41 @@ def refusal_steps(refusal: CannotJudge, command: str) -> tuple[Step, ...]:
     return refusal.reason.next_steps or (Instruction(f"fix what the error names, then run {command} again"),)
 
 
-def run_check(
-    judging: Callable[[], pin.JudgingRelease | pin.Reexecution], judged: Callable[[AreaReport, Running], CheckResult],
-    reexecute: Callable[[pin.Reexecution], NoReturn], command: str, clock: Callable[[], float], channels: Channels,
+def run_at_release(
+    judging: Callable[[], pin.JudgingRelease | pin.Reexecution], reexecute: Callable[[pin.Reexecution], NoReturn], command: str,
+    answer: Callable[[], int], channels: Channels,
 ) -> int:
-    """Runs `judged`, the repository's judging or the staged change's, after `judging` names the release that judges,
-    or becomes the release `judging` names through `reexecute` before any row; it writes the release row, its rows, its
-    verdict and its pair; `command` is what a person runs to ask again."""
-    started = clock()
+    """Writes the release row and runs `answer`, after `judging` names the release that judges, or becomes the release
+    `judging` names through `reexecute` before any row; it writes the pair of what it cannot judge; `command` is what a
+    person runs to ask again."""
     try:
         release = judging()
         if not isinstance(release, pin.JudgingRelease):
             reexecute(release)
         write_rows((release.row(),), channels.out)
-        result = judged(partial(write_area, channels.out), live_line(channels.err))
+        return answer()
     except OutsideWorkTree as error:
         write_pair(f"not inside a git work tree · {_spoken_folder(error.path.absolute())}", (Instruction(f"run {command} inside a repository"),), channels.err)
         return ExitCode.COULD_NOT_ANSWER
     except CannotJudge as error:
         write_pair(error.reason.fact, refusal_steps(error, command), channels.err)
         return ExitCode.COULD_NOT_ANSWER
+
+
+def run_check(
+    judging: Callable[[], pin.JudgingRelease | pin.Reexecution], judged: Callable[[AreaReport, Running], CheckResult],
+    reexecute: Callable[[pin.Reexecution], NoReturn], command: str, clock: Callable[[], float], channels: Channels,
+) -> int:
+    """Runs `judged`, the repository's judging or the staged change's, at the release `judging` names; it writes its
+    rows, its verdict and its pair."""
+    answer = partial(_checked, judged, command, clock, clock(), channels)
+    return run_at_release(judging, reexecute, command, answer, channels)
+
+
+def _checked(
+    judged: Callable[[AreaReport, Running], CheckResult], command: str, clock: Callable[[], float], started: float, channels: Channels,
+) -> int:
+    result = judged(partial(write_area, channels.out), live_line(channels.err))
     exit_code = CHECK_EXIT[result.worst]
     if exit_code == ExitCode.COULD_NOT_ANSWER:
         write_pair(refusal_error(result.areas), next_steps(result.areas, refused_next(command)), channels.err)
