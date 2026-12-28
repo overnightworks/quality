@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import grimp
@@ -23,6 +24,7 @@ from tests.support.architecture import (
     SHOP_DB_IMPORTS_WEB,
     carried,
     contracts_toml,
+    ignoring_under,
     kept_ini,
     one,
     toml,
@@ -49,6 +51,7 @@ INDEPENDENCE = {"type": "independence", "modules": ["shop.web", "shop.db"]}
 ACYCLIC_SIBLINGS = {"type": "acyclic_siblings", "ancestors": ["shop"]}
 STALE_IGNORE = {**FORBIDDEN, "ignore_imports": ["shop.db -> shop.api"]}
 REFUSED = f"{refusal_row('imports')}"
+NO_TABLE_REFUSAL = f"{REFUSED}pyproject.toml has a tool or tool.importlinter that is no table"
 
 
 def ini(contract: dict, roots: tuple[str, ...] = ("shop",), **session: str | list[str]) -> str:
@@ -73,6 +76,8 @@ FINDING_CELLS = [
     ({**THREE_ROOTS, ".importlinter": ini(ALPHA_NEVER_REACHES_GAMMA, roots=("alpha", "beta", "gamma"))}, ".importlinter", "guarded",
      ["alpha.top -> beta.mid (l.1)", "beta.mid -> gamma.low (l.1)"]),
     ({**SHOP, ".importlinter": ini(STALE_IGNORE)}, ".importlinter", "shop.db -> shop.api", []),
+    ({**SHOP, ".importlinter": ini({**FORBIDDEN, "ignored_imports": ["shop.db -> shop.api"]})}, ".importlinter",
+     "shop.db -> shop.api", []),
     ({**SHOP, "src/shop/db.py": "import sqlalchemy\n",
       ".importlinter": ini({**FORBIDDEN, "forbidden_modules": ["sqlalchemy"]}, include_external_packages="True")}, ".importlinter",
      "guarded", ["shop.db -> sqlalchemy (l.1)"]),
@@ -90,14 +95,15 @@ FINDING_CELLS = [
         "acyclic_siblings broken",
         "a chain across three source roots",
         "a stale ignore_imports entry",
+        "a stale ignored_imports entry",
         "an external forbidden module that is not installed",
     ],
 )
 def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, capsys, files, location, named, chain):
-    """IMPORT-1, IMPORT-2, IMPORT-6, IMPORT-7, IMPORT-26: a broken contract in any of the three config files, and an
-    unmatched ignore at the default `error`, is exit 1 and one finding at the config naming the contract or the entry,
-    its chain within the lines import-linter rendered, and no absolute path; the root packages may stand in different
-    directories."""
+    """IMPORT-1, IMPORT-2, IMPORT-6, IMPORT-7, IMPORT-26, IMPORT-39: a broken contract in any of the three config files,
+    and an unmatched ignore at the default `error` under either name of the option, is exit 1 and one finding at the config
+    naming the contract or the entry, its chain within the lines import-linter rendered, and no absolute path; the root
+    packages may stand in different directories."""
     repo = build_repo(files)
     code, output = run(capsys, repo)
     (finding,) = rule_findings(repo, Rule.IMPORT_CONTRACT)
@@ -129,6 +135,15 @@ def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, 
          [f"{REFUSED}contract guarded in .importlinter has invalid options (forbidden_modules: This is a required field.)"]),
         ({**SHOP, "pyproject.toml": toml(FORBIDDEN).replace('name = "guarded"\n', "")}, 2,
          [f"{REFUSED}contract 1 in pyproject.toml has no name"]),
+        ({**SHOP, "pyproject.toml": toml({**FORBIDDEN, "as_packages": 1})}, 2,
+         [(f"{REFUSED}contract guarded in pyproject.toml has invalid options"
+           " (as_packages: Could not parse a boolean from '1'.)")]),
+        ({**SHOP, ".importlinter": ini({**STALE_IGNORE, "ignored_imports": ["shop.db -> shop.web"]})}, 2,
+         [(f"{REFUSED}contract guarded in .importlinter has invalid options"
+           " (ignore_imports: Deprecated; it cannot be used together with 'ignored_imports'.)")]),
+        ({**SHOP, "pyproject.toml": '[[tool.importlinter]]\nroot_packages = ["shop"]\n'}, 2, [NO_TABLE_REFUSAL]),
+        ({**SHOP, "pyproject.toml": '[tool]\nimportlinter = "x"\n'}, 2, [NO_TABLE_REFUSAL]),
+        ({**SHOP, "pyproject.toml": 'tool = "x"\n'}, 2, [NO_TABLE_REFUSAL]),
     ],
     ids=[
         "a kept forbidden contract",
@@ -141,18 +156,44 @@ def test_a_contract_that_does_not_hold_is_one_finding_at_its_config(build_repo, 
         "an unknown contract type",
         "a required field missing",
         "a contract without a name",
+        "a boolean option that is a number",
+        "both names of the ignore option",
+        "an import-linter section that is an array of tables",
+        "an import-linter section that is a string",
+        "a tool key that is a string",
     ],
 )
 def test_the_import_contract_rule_judges_the_contracts(build_repo, capsys, files, expected_code, expected_lines):
-    """IMPORT-1, IMPORT-7, IMPORT-9, IMPORT-11, IMPORT-12, IMPORT-26: kept contracts are clean; a root package needs
-    exactly one tracked production directory and a copy under the tests does not count; two configs, a contract type
-    that is not built in and invalid contract options are exit 2 naming why; every printed path is
-    repository-relative."""
+    """IMPORT-1, IMPORT-7, IMPORT-9, IMPORT-11, IMPORT-12, IMPORT-26, IMPORT-40: kept contracts are clean; a root package
+    needs exactly one tracked production directory and a copy under the tests does not count; two configs, a contract
+    type that is not built in, invalid contract options and a section that is no table are exit 2 naming why; every
+    printed path is repository-relative."""
     repo = build_repo(files)
     code, output = run(capsys, repo)
     assert code == expected_code, output
     assert [line for line in expected_lines if line not in output] == [], output
-    assert str(repo) not in output
+    assert (str(repo) in output, "Traceback" in output) == (False, False), output
+
+
+NO_BOOLEAN_SESSION_OPTION = {"pyproject.toml": contracts_toml(one(FORBIDDEN), include_external_packages="yes")}
+NO_BOOLEAN_REFUSAL = ("the config pyproject.toml cannot be judged: InvalidUserOptions:"
+                      " Invalid 'include_external_packages' in pyproject.toml: Could not parse a boolean from 'yes'.")
+
+
+def test_a_session_option_that_is_no_boolean_is_refused_naming_the_config_by_its_repository_path(build_repo, capsys):
+    """IMPORT-13, IMPORT-26: import-linter names the file it reads relative to the working directory, and the refusal
+    names the repository path all the same."""
+    code, output = run(capsys, build_repo({**SHOP, **NO_BOOLEAN_SESSION_OPTION}))
+    assert (code, f"{REFUSED}{NO_BOOLEAN_REFUSAL}" in output.splitlines()) == (2, True), output
+
+
+def test_a_refusal_read_from_beside_the_private_copy_names_the_config_by_its_repository_path(monkeypatch):
+    """IMPORT-13, IMPORT-26: the verdict and the door read the contracts from any directory, also the one that holds
+    the private copy."""
+    monkeypatch.chdir(tempfile.gettempdir())
+    with pytest.raises(architecture.ContractError) as refused:
+        architecture.contracts_of(NO_BOOLEAN_SESSION_OPTION)
+    assert str(refused.value) == NO_BOOLEAN_REFUSAL
 
 
 def judged_package(name: str, directory: str) -> dict[str, str]:
@@ -191,6 +232,9 @@ KIND_CELLS = [
     pytest.param({**SHOP, ".importlinter": ini(STALE_IGNORE)}, [FindingEvent.UNUSED], [], id="an unmatched ignore at error"),
     pytest.param({**SHOP, ".importlinter": ini({**STALE_IGNORE, "unmatched_ignore_imports_alerting": "warn"})}, [],
                  [NoteEvent.UNUSED], id="an unmatched ignore at warn"),
+    pytest.param({**SHOP, ".importlinter": ini({**ignoring_under("ignored_imports", STALE_IGNORE),
+                                               "unmatched_ignored_imports_alerting": "warn"})}, [],
+                 [NoteEvent.UNUSED], id="an unmatched ignore at warn under the new option names"),
     pytest.param({**SHOP, ".importlinter": ini({**STALE_IGNORE, "unmatched_ignore_imports_alerting": "none"})}, [], [],
                  id="an unmatched ignore at none"),
     pytest.param({**SHOP, "src/shop/some.module.py": "", ".importlinter": ini(FORBIDDEN)}, [], [NoteEvent.WARNING],
@@ -202,9 +246,9 @@ KIND_CELLS = [
 def test_each_kind_of_import_contract_result_carries_its_event_at_the_config(
     build_repo, files, finding_events, note_events
 ):
-    """ROW-23, IMPORT-1, IMPORT-6, ROW-7, ROW-14: a broken contract and an unmatched ignore at `error` are findings of
-    their own event, one at `warn` or a grimp warning is a note of its own, `none` is nothing; a finding's location is
-    the config, and its fact and fix carry no rule id and no full stop."""
+    """ROW-23, IMPORT-1, IMPORT-6, IMPORT-39, ROW-7, ROW-14: a broken contract and an unmatched ignore at `error` are
+    findings of their own event, one at `warn`, under either name of the options, or a grimp warning is a note of its own,
+    `none` is nothing; a finding's location is the config, and its fact and fix carry no rule id and no full stop."""
     repo = build_repo(files)
     findings, notes = rule_findings(repo, Rule.IMPORT_CONTRACT), rule_notes(repo, Rule.IMPORT_CONTRACT)
     assert ([finding.event for finding in findings], [note.event for note in notes]) == (finding_events, note_events)
@@ -626,12 +670,11 @@ def test_a_grimp_panic_at_a_source_that_changed_after_the_walk_is_refused_withou
 @pytest.mark.parametrize(
     ("config", "subject"),
     [(toml({"type": ["forbidden"]}), "contract guarded in pyproject.toml"),
-     (toml({**FORBIDDEN, "as_packages": 1}), "contract guarded in pyproject.toml"),
      (toml(FORBIDDEN, roots=(1,)), "the config pyproject.toml")],
-    ids=["a type that is a list", "a boolean option that is a number", "a root package that is a number"],
+    ids=["a type that is a list", "a root package that is a number"],
 )
 def test_a_malformed_config_value_cannot_be_judged_without_a_traceback(build_repo, capsys, config, subject):
-    """IMPORT-13: a config value of the wrong type is exit 2 naming the contract or the config, never a traceback."""
+    """IMPORT-13: a value import-linter fails on is exit 2 naming the contract or the config, never a traceback."""
     code, output = run(capsys, build_repo({**SHOP, "pyproject.toml": config}))
     assert code == 2, output
     assert f"{REFUSED}{subject} cannot be judged: " in output
