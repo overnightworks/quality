@@ -33,20 +33,19 @@ Run in a quality checkout, in this order:
        --done-when "Every door merge in the window is judged, and each finding is reported to quality's head."
    ```
 
-3. Read the log comment of every door merge since then. The search also finds comments that only quote the command;
-   only one that names a full head and a merge counts. A comment without a head is out of scope, because the operator
-   typed that merge's yes himself:
+3. Read the log comment of every door merge since then. It lists the comments of every repository instead of searching
+   them, because GitHub's search index misses comments. Only a comment that names a full head and a merge counts, not one
+   that only quotes the command; a comment without a head is out of scope, because the operator typed that merge's yes
+   himself:
 
    ```sh
-   set -o pipefail
    since='<the value step 1 printed>'
-   gh search prs 'quality merge run by' --owner overnightworks --match comments --merged-at ">=$since" --limit 1000 \
-     --json repository,number --jq '.[] | "\(.repository.nameWithOwner) \(.number)"' |
-   while read -r repository number; do
-     gh api --paginate "repos/$repository/issues/$number/comments" \
-       --jq ".[] | select(.author_association == \"MEMBER\" or .author_association == \"OWNER\") | .body
-         | select(test(\"^quality merge run by .*head [0-9a-f]{40}.*→ merge( state unknown)? →\"))
-         | \"$repository#$number \" + ." || exit 1
+   repositories=$(gh api --paginate 'orgs/overnightworks/repos?type=all&per_page=100' --jq '.[].full_name') &&
+   for repository in $repositories; do
+     gh api --paginate "repos/$repository/issues/comments?since=$since&per_page=100" \
+       --jq '.[] | select(.author_association == "MEMBER" or .author_association == "OWNER")
+         | select(.body | test("^quality merge run by .*head [0-9a-f]{40}.*→ merge( state unknown)? →"))
+         | "\(.issue_url | sub(".*/repos/"; "") | sub("/issues/"; "#")) \(.body)"' || exit 1
    done
    ```
 
