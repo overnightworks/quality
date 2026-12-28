@@ -171,21 +171,21 @@ It applies these rules:
 
   lizard 1.26.2 is pinned exactly, and quality's suffix table names the
   reader, never lizard's fallback to C: `.ts` is read by lizard's TypeScript reader, `.js` and `.mjs` by its JavaScript
-  reader, `.svelte` and `.vue` by its Vue reader, which reads their `<script>` blocks as TypeScript at the lines of the
-  file. A function lizard gives no name (a callback passed to a call, an anonymous default export, an arrow under a
-  quoted or computed key) is no entry: its lines and its branches count in the smallest named function whose lines
-  hold it (of two on the same lines, the one lizard lists first), and a named function inside another adds nothing to
-  the outer one. The measurement has these limits. A test pins each of the first five, so a lizard release that changes
-  one fails the pull request that moves the pin; the last two are not pinned:
+  reader, `.svelte` and `.vue` by its Vue reader. That reader reads their `<script>` blocks as TypeScript or JavaScript
+  by their `lang`, at the lines of the file. A function lizard gives no name (a callback passed to a call, an anonymous
+  default export, an arrow under a quoted or computed key) is no entry: its lines and its branches count in the smallest
+  named function whose lines hold it (of two on the same lines, the one lizard lists first), and a named function inside
+  another adds nothing to the outer one. The measurement has these limits. A test pins each of the first five, so a
+  lizard release that changes one fails the pull request that moves the pin; the last two are not pinned:
   - `.tsx`, `.jsx`, `.mts`, `.cts` and `.cjs` are not measured.
   - A function written in Svelte or Vue markup is not measured.
   - A callback no named function holds counts nowhere, and nothing holds it.
   - An arrow under a quoted or computed key reads as anonymous.
   - Four misreadings of lizard stand: a statement that calls a function named `type` ends the function there; an arrow
     whose parameters, or a function whose type parameters, span lines starts at their last line (each reads short).
-    In a ternary branch, a call named like its object key loses the decisions of its object argument (reads low). In
-    `.js`, `.mjs` and a component `<script>` without `lang="ts"`, that call also reads as a function of its own. In a
-    ternary branch, one named like the variable assigned can read as a function of its own (reads low). An expression
+    In the first branch of a ternary, a call named like its object key can lose the decisions of its arguments (reads
+    low). In `.js`, `.mjs` and a `<script>` read as JavaScript, that call can also read as a function of its own. In a
+    ternary branch, a call named like the variable assigned can read as a function of its own (reads low). An expression
     body that ends its line with `!` and no semicolon runs one statement on (reads long).
   - A byte order mark and a carriage return in a script file are unproven readings, and so are minified and built files,
     which are measured like any other file unless declared (GENERATED-1).
