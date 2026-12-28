@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import hashlib
 import io
 import json
 import secrets
@@ -57,12 +58,22 @@ def advisory(
     }
 
 
-def zipped(entries: dict[str, str]) -> bytes:
+def zipped(entries: dict[str, str], compression: int = zipfile.ZIP_STORED) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, text in entries.items():
             archive.writestr(name, text)
     return buffer.getvalue()
+
+
+def etag_of(body: bytes) -> str:
+    """The fake server's ETag of `body`: quality reads an ETag as opaque, so any strong one of the body's own serves."""
+    return f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+
+
+def copy_file(etag: str, archive: bytes) -> bytes:
+    """What a copy holds: the ETag on its first line, the archive's bytes after it."""
+    return etag.encode() + b"\n" + archive
 
 
 def reporting(report: Path, exit_code: int, stderr: str = "") -> str:
@@ -139,15 +150,15 @@ class Asked:
 
 
 class PublishedDatabases:
-    """The advisory bucket: the files below `root` with their md5 as `ETag`, a 304 for an `If-None-Match` that names the
-    file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server.
+    """The advisory bucket: the files below `root` with `etag_of` their bytes as `ETag`, a 304 for an `If-None-Match`
+    that names the file's ETag, a 404 for a missing file. `respond` answers a request of a loopback server.
 
     `etag` and `not_modified` are what a test changes to play a server that contradicts itself."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
         self.asked: list[Asked] = []
-        self.etag: Callable[[bytes], str | None] = lambda body: f'"{advisories.md5_digest(body)}"'
+        self.etag: Callable[[bytes], str | None] = etag_of
         self.not_modified: Callable[[str | None, str | None], bool] = lambda sent, current: sent is not None and sent == current
 
     @property
