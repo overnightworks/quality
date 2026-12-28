@@ -1,6 +1,7 @@
 """What the pull request of the checked-out commit would loosen, asked from the branch alone before one exists: `HEAD`
 against its merge base with origin/main. What counts as a loosening is `loosenings.collect_loosenings`'s."""
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -44,13 +45,19 @@ def compare(folder: Path) -> Comparison:
     """`HEAD` against its merge base with origin/main as last fetched, so what main changed since is none of the
     branch's; the base is read first, so a refusal the branch inherits is named at the base."""
     root = checkout.work_tree_top(folder)
+    try:
+        head_sha = process.unborn_aware_head_commit(root, dict(os.environ))
+    except process.ProcessError as error:
+        raise CannotJudge(str(error)) from error
+    if head_sha is None:
+        raise CannotJudge(NO_BASE_FACT, (checkout.FETCH_DEFAULT_BRANCH_STEP,))
     _require_the_commit(root)
     base_sha = checkout.merge_base_with_default_branch(root, NO_BASE_FACT)
     base = read_side(partial(read_base, root, base_sha), FIX_ON_MAIN)
     head = read_side(partial(read_head, root), FIX_AND_COMMIT)
     pull_tree, renames = changed_files(root, base, head, base_sha)
     loosenings, stale = collect_loosenings(head, base, renames, pull_tree)
-    return Comparison(base_sha, _head_sha(root), Verdict(loosenings, stale, (), ()))
+    return Comparison(base_sha, head_sha, Verdict(loosenings, stale, (), ()))
 
 
 def _require_the_commit(root: Path) -> None:
@@ -61,13 +68,6 @@ def _require_the_commit(root: Path) -> None:
     lacking = checkout.on_disk(root, [name for name in SIDE_FILES if name not in tracked])
     if lacking:
         raise CannotJudge(f"{lacking[0]} is not in the checked-out commit", (COMMIT_FIRST,))
-
-
-def _head_sha(root: Path) -> str:
-    try:
-        return process.git(["-C", str(root.resolve()), "rev-parse", "HEAD"], "cannot read the checked-out commit").strip()
-    except process.ProcessError as error:
-        raise CannotJudge(str(error)) from error
 
 
 def _closing(verdict: Verdict) -> tuple[Glyph, tuple[str, ...]]:

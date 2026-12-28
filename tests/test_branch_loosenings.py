@@ -366,10 +366,29 @@ def test_it_fetches_nothing_and_asks_no_server(capsys, pull_request, fake_git, e
     assert (code, LAYERS_LINE in out, err, asked.exists()) == (1, True, "", False)
 
 
-def test_a_head_git_cannot_name_is_no_answer(capsys, pull_request, fake_git):
-    """LOOSENINGS-2: the row names both commits, so a head git cannot name is never guessed."""
+def unborn(repo: Path) -> None:
+    git(repo, "symbolic-ref", "HEAD", "refs/heads/unborn")
+
+
+def corrupt(repo: Path) -> None:
+    sha = head_commit(repo)
+    commit_object = repo / ".git/objects" / sha[:2] / sha[2:]
+    commit_object.chmod(0o644)
+    commit_object.write_bytes(b"garbage")
+
+
+@pytest.mark.parametrize(
+    ("damage", "refusal"),
+    [
+        (unborn, f"error: the loosenings cannot be compared, HEAD has no merge base with origin/main\nnext: {checkout.FETCH_DEFAULT_BRANCH_STEP}\n"),
+        (corrupt, "error: cannot resolve HEAD of .:"),
+    ],
+    ids=["a HEAD without a commit", "a commit git cannot read"],
+)
+def test_a_head_git_cannot_name_is_no_answer(capsys, pull_request, damage, refusal):
+    """LOOSENINGS-2, LOOSENINGS-4: the row names both commits, so a head git cannot name is never guessed."""
     repo, _ = pull_request
     committed_base(pull_request, BASE)
-    fake_git('case "$*" in *"rev-parse HEAD") exit 1;; esac')
+    damage(repo)
     code, out, err = loosenings(capsys, repo)
-    assert (code, out, "cannot read the checked-out commit" in err) == (2, "", True), err
+    assert (code, out, err.startswith(refusal)) == (2, "", True), err
