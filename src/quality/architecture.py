@@ -518,21 +518,23 @@ def _covered_by_ancestor(module: Module, listed: Iterable[Module], change: Field
 
 
 def _ancestor_checks_as_much(module: Module, package: Module, change: FieldChange) -> bool:
-    """Whether `package` in place of `module` leaves every check the base made. import-linter skips a forbidden
-    contract's (source, forbidden) pair when one module contains the other, so the package must overlap no module of the
-    other list that `module` did not; it treats an independence contract's modules as siblings, so the package must hold
-    no other module of the list. A wildcard among those modules is never judged."""
+    """Whether `package` in place of `module` leaves every check the base made. import-linter allows the imports within
+    the overlap of a forbidden contract's (source, forbidden) pair when one module contains the other, and skips a pair
+    of one module, so every module of the other list that the package overlaps must be `module` or lie inside it; it
+    treats an independence contract's modules as siblings, so the package must hold no other module of the list. A
+    wildcard among those modules is never judged."""
     others = change.base.fields[OTHER_LIST.get(change.option, change.option)]
     if any(expression.has_wildcard_expression() for expression in others):
         return False
     modules = {Module(expression.expression) for expression in others}
     if change.option in OTHER_LIST:
-        return not _overlapping(package, modules) - _overlapping(module, modules)
+        return all(other.is_in_package(module) for other in _overlapping(package, modules))
     return not any(other.is_in_package(package) for other in modules - {module})
 
 
 def _overlapping(module: Module, others: Iterable[Module]) -> set[Module]:
-    """The modules that import-linter's forbidden contract skips as a pair with `module`, as_packages being true."""
+    """The modules whose pair with `module` import-linter's forbidden contract checks only outside their overlap, or
+    skips when the two are one, as_packages being true."""
     return {other for other in others if other.is_in_package(module) or module.is_in_package(other)}
 
 

@@ -1584,9 +1584,9 @@ It applies these rules:
     expression of the same list names one of its ancestor packages: base `a.x`, `a.x.y` against head `a.x` is green;
   - LOOSE-40: that holds only while `as_packages` is true at both sides, as an `independence` contract's always is: with
     `false` at either side it stays a loosening;
-  - LOOSE-41: and in a `forbidden` contract only while the package overlaps no module of the other base list the
-    name does not, import-linter skipping overlapping pairs, and no wildcard is there: base `a.x`, `a.x.y` against head
-    `a.x` stays red beside `a.x.z`;
+  - LOOSE-41: and in a `forbidden` contract only while every module of the other base list the package overlaps is the
+    name itself or lies inside it, and no wildcard is there: base `a.x`, `a.x.y` against head `a.x` stays red beside
+    `a.x.z`;
   - LOOSE-42: and in an `independence` contract only while the package holds no other base module, and a wildcard
     among the base modules leaves no name covered;
   - LOOSE-29: and a module newly placed in a `layers` contract: the head's `layers` are compared with every module name

@@ -79,8 +79,8 @@ class Split:
         return any(subject == module or (self.as_packages and subject.startswith(f"{module}.")) for module in self.core)
 
     def overlaps(self) -> list[tuple[str, str]]:
-        """Each forbidden module with the core module it is, or with `as_packages` contains or lies inside, as
-        import-linter's forbidden contract skips such pairs."""
+        """Each forbidden module with the core module it is, or with `as_packages` contains or lies inside:
+        import-linter's forbidden contract skips a pair of one module and allows the imports within another's overlap."""
         return [
             (adapter, core) for adapter in self.adapters for core in self.core
             if adapter == core or (self.as_packages and (adapter.startswith(f"{core}.") or core.startswith(f"{adapter}.")))
