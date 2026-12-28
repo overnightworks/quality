@@ -5,7 +5,7 @@ its name mirrors, never by what it imports; its own import statements and those 
 judged against the one import graph the imports area builds. A core test imports no adapter, and a module marked
 `imports_adapter` is the one exception, which the baseline's `[adapter_imports]` table holds per test directory. Any other
 test module that reaches an adapter carries the registered `integration` mark in its module `pytestmark`. One pass reads both.
-An edge the contract's `ignore_imports` matches carries no reach, and a core test imports what a line admits to its subject."""
+An edge the contract's `ignored_imports` matches carries no reach, and a core test imports what a line admits to its subject."""
 
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -18,7 +18,7 @@ from importlinter.domain.contract import Contract
 from importlinter.domain.helpers import pop_imports, resolve_import_expressions
 from importlinter.domain.imports import ImportExpression
 
-from quality import architecture, layout, pytest_fixtures, pytest_marks, python_imports
+from quality import architecture, external_imports, layout, pytest_fixtures, pytest_marks, python_imports
 from quality.baseline_file import BASELINE_PATH, FIX_COMMAND, adapter_directory
 from quality.config_allowances import LayoutAllowance
 from quality.output import SEPARATOR, counted
@@ -62,7 +62,7 @@ class Split:
 
     @property
     def ignores(self) -> Collection[ImportExpression]:
-        return self.carrier.ignore_imports or ()
+        return external_imports.ignored_imports(self.carrier)
 
     def admits(self, importer: str, imported: str) -> bool:
         """Whether an ignore line matches this import, which grimp decides in a graph that holds it alone."""

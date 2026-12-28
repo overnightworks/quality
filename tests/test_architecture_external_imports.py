@@ -7,8 +7,10 @@ from quality import architecture
 from quality.report import FindingEvent
 from tests.support.architecture import (
     GUARDED_CHANGES,
+    IGNORE_OPTIONS,
     calling_and_member,
     core_keeps_to_two_of_agents,
+    ignoring_under,
     judged_core,
     judged_in,
     loosened,
@@ -98,12 +100,13 @@ def test_a_submodule_line_no_import_matches_is_unused(tmp_path, core, unused):
     assert {finding.event for finding in findings} == {FindingEvent.UNUSED}
 
 
-def test_an_import_is_held_at_the_longest_named_submodule_it_lies_under(tmp_path):
-    """IMPORT-30: with a submodule named beside one below it, each import is held at the longest name, so both lines
-    are used."""
-    contract = core_keeps_to_two_of_agents(ignore_imports=[
+@pytest.mark.parametrize("option", IGNORE_OPTIONS)
+def test_an_import_is_held_at_the_longest_named_submodule_it_lies_under(tmp_path, option):
+    """IMPORT-29, IMPORT-30: with a submodule named beside one below it, each import is held at the longest name, so
+    both lines are used, under either name of the option."""
+    contract = ignoring_under(option, core_keeps_to_two_of_agents(ignore_imports=[
         "skat.table.** -> agents.calling", "skat.table.** -> agents.calling.deep",
-    ])
+    ]))
     core = "from agents.calling.deep import x\nfrom agents.calling.other import y\n"
     assert judged_core(tmp_path, core, contract).findings == []
 

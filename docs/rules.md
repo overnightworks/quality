@@ -403,10 +403,12 @@ It applies these rules:
   renders for it (the chain, `shop.db -> shop.web (l.1)`, and the contract's guidance) under the [row](output.md#rows)
   behind `| `, fix `change the import or the contract`, exit `1`.
 
-  - IMPORT-6: An `ignore_imports` entry no import matches follows
-    the contract's `unmatched_ignore_imports_alerting`: `error` (the default) is a finding
-    `unused  contract <name> ignores a -> b`, fix `delete it from the contract's ignore_imports`, `warn` a
+  - IMPORT-6: An `ignored_imports` entry no import matches follows
+    the contract's `unmatched_ignored_imports_alerting`: `error` (the default) is a finding
+    `unused  contract <name> ignores a -> b`, fix `delete it from the contract's ignored imports`, `warn` a
     [note row](output.md#notes) `· <config>  unused  contract <name> ignores a -> b`, `none` nothing.
+  - IMPORT-39: A contract may write `ignored_imports` and `unmatched_ignored_imports_alerting` under the deprecated names
+    `ignore_imports` and `unmatched_ignore_imports_alerting`, with the same findings, notes and loosening lines.
   - IMPORT-7: Each root
     package is the one tracked `<dir>/<name>/__init__.py` outside the tests,
     and grimp reads it from there
@@ -417,8 +419,8 @@ It applies these rules:
   - IMPORT-10: a `contract_types` option (plugins would be imported),
   - IMPORT-11: a type other than forbidden, layers, independence,
     protected and acyclic_siblings,
-  - IMPORT-12: invalid contract options,
-  - IMPORT-13: a config value of the wrong type or
+  - IMPORT-12: invalid contract options, a value its option cannot parse and both names of one option included,
+  - IMPORT-13: a config value of the wrong type that IMPORT-12 does not cover, or
     any other error of import-linter or grimp (`contract <name> in pyproject.toml cannot be judged: ...` or
     `the config pyproject.toml cannot be judged: ...`) or a panic of grimp at a source IMPORT-17 to IMPORT-23 do not refuse
     (`grimp panicked while reading the root packages; ...`),
@@ -453,8 +455,12 @@ It applies these rules:
   without hiding grimp's own output, or when grimp raises an error instead of panicking. Names ending in `.py` that grimp
   skips (hidden ones, and ones with more than one dot) are still examined.
 
+  Two gaps wait for a caller: `import-contract` honours a forbidden contract's `allowed_imports`, but `adapter-import`
+  does not, a line naming an external submodule matches nothing and any change to it is a loosening; and
+  `importlinter.toml` is not read.
+
   - IMPORT-29: A contract that names a plain dotted submodule of an external package in its
-    `ignore_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
+    `ignored_imports`, `forbidden_modules` or `protected_modules` is checked on its own copy of the graph, where that
     package keeps the submodules the contract names.
   - IMPORT-37: Every other contract keeps grimp's squashed package; a root package line and a wildcard such as
     `-> agents.*` name no submodule.
@@ -467,11 +473,11 @@ It applies these rules:
 
   - IMPORT-34: A `protected` contract, and a `forbidden` contract's `forbidden_modules`, that name a plain dotted
     submodule of an external package are checked as IMPORT-29 says, and the name counts there as a line of
-    `ignore_imports` does.
+    `ignored_imports` does.
   - IMPORT-35: Each submodule such a contract names is a node of its copy even when no module imports it or the
     package, so the contract is judged and kept; the lists of `layers`, `independence` and `acyclic_siblings` stay as
     grimp reads them.
-  - IMPORT-36: IMPORT-13 does not cover a contract that names an external submodule in `ignore_imports`,
+  - IMPORT-36: IMPORT-13 does not cover a contract that names an external submodule in `ignored_imports`,
     `forbidden_modules` or `protected_modules`, which import-linter alone refuses.
 
   - IMPORT-30: Every import statement at a line grimp reports for an import of that
@@ -481,7 +487,7 @@ It applies these rules:
     `from agents import calling` is `agents.calling`, `from agents.calling.sub import x` is `agents.calling`, and
     `from agents import Standing`, `from agents.turn import T` and `import agents` are `agents`.
   - IMPORT-31: On that
-    copy an `ignore_imports` line naming the bare package matches only imports held at the package itself, and a line no
+    copy an `ignored_imports` line naming the bare package matches only imports held at the package itself, and a line no
     import matches follows IMPORT-6.
   - IMPORT-32: Every refining contract with `as_packages = false`, and a module grimp read
     that Python cannot parse, git does not track or whose tracked file the checkout does not hold, cannot be judged (exit `2`).
@@ -527,7 +533,7 @@ It applies these rules:
   - ADAPTERIMPORT-14: Reach is computed once per run on the contract's refined graph (IMPORT-30): the union of
     `find_downstream_modules(m, as_package=True)` over the forbidden modules `m` the graph holds; one nothing imports reaches nothing.
   - ADAPTERIMPORT-15: A name neither forbidden nor in the graph is clean.
-  - ADAPTERIMPORT-60: The reach leaves out each edge an `ignore_imports` line of this contract matches, as import-linter
+  - ADAPTERIMPORT-60: The reach leaves out each edge an `ignored_imports` line of this contract matches, as import-linter
     matches it (`*` one segment, `**` any number); other contracts' lines and unmatched edges stay.
   - ADAPTERIMPORT-61: A core test's own import of a module is clean where a line's imported side matches that module and
     its importer side matches the test's subject; a test with no subject, and support modules and fixtures, get none.
@@ -1532,7 +1538,7 @@ It applies these rules:
     names only modules the head no longer has and git does not read as renamed (below);
   - LOOSE-8: the base's config gone, whatever it held, or only its section gone from a file that stays, once:
     `import-linter config in .importlinter removed`;
-  - LOOSE-9: an `ignore_imports` expression the base does not hold, one line each, compared as parsed (spacing around
+  - LOOSE-9: an `ignored_imports` expression the base does not hold, one line each, compared as parsed (spacing around
     `->` does not count, a wildcard is a new expression): `import contract "domain" ignores app.domain -> app.web.*`;
   - LOOSE-10: any other field of a contract that differs, `broken_contract_guidance` excepted, unless the change only
     forbids more (below): `import contract "layers" changes allow_indirect_imports`
@@ -1595,7 +1601,7 @@ It applies these rules:
     or replaced expression (a wildcard narrowed or replaced by names included), an expression added and another removed
     in one field,
   - LOOSE-32: `allow_indirect_imports` turned from false to true,
-  - LOOSE-33: `as_packages`, `unmatched_ignore_imports_alerting`, `containers`, `exhaustive`, `exhaustive_ignores`
+  - LOOSE-33: `as_packages`, `unmatched_ignored_imports_alerting`, `containers`, `exhaustive`, `exhaustive_ignores`
   - LOOSE-34: and every `protected` or `acyclic_siblings` field in either direction, a reorder, a merge into `a | b`, a
     module moved to another layer, `a | b` turned into `a : b`, a required `a` made optional `(a)`, and session
     options in LOOSE-12's directions.
@@ -1603,7 +1609,7 @@ It applies these rules:
   No import graph of the repository is built.
 
   - LOOSE-13: A new contract,
-  - LOOSE-14: a removed `ignore_imports` entry,
+  - LOOSE-14: a removed `ignored_imports` entry,
   - LOOSE-15: a reworded `broken_contract_guidance` and adopting import contracts (the base has no config) are green.
   - LOOSE-16: Two contracts of one name on a side,
   - LOOSE-17: two config places holding a section,

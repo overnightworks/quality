@@ -78,7 +78,7 @@ TIGHTENINGS: Mapping[tuple[str, str], Tightening] = MappingProxyType({
 # The list of a forbidden contract that its pairs are made with.
 OTHER_LIST: Mapping[str, str] = MappingProxyType({"source_modules": "forbidden_modules", "forbidden_modules": "source_modules"})
 STRUCK_FIELDS = ("layers", "containers", "source_modules", "forbidden_modules", "modules", "protected_modules")
-UNCOMPARED_FIELDS = frozenset({"ignore_imports", "broken_contract_guidance"})
+UNCOMPARED_FIELDS = frozenset({"ignored_imports", "broken_contract_guidance"})
 SESSION_OPTIONS = ("root_packages", "include_external_packages", "exclude_type_checking_imports")
 # The (before, after) of a session option that only adds imports to the graph, so every contract judges what it judged
 # before; every other change of an option loosens.
@@ -560,7 +560,7 @@ _TIGHTENING_HOLDS: Mapping[Tightening, Callable[[FieldChange], bool]] = MappingP
 def _fields_of(contract: Contract, contract_type: str) -> ContractFields:
     """The parsed fields, never the raw options: the INI reader injects an `id` and spells booleans as it likes."""
     names = contract._get_field_names()
-    return ContractFields(contract_type, frozenset(getattr(contract, "ignore_imports", None) or ()),
+    return ContractFields(contract_type, frozenset(external_imports.ignored_imports(contract)),
                           {name: getattr(contract, name) for name in names if name not in UNCOMPARED_FIELDS})
 
 
