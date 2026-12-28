@@ -1,12 +1,13 @@
 import json
 import os
 import re
-import runpy
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from check_scanner_releases import main
 
 from quality import scanners
 from quality.repository import parse_toml
@@ -45,14 +46,13 @@ class Watch:
 
 @pytest.fixture
 def watch(tmp_path, monkeypatch, use_mise, capsys):
-    """`watch(answers, issues)` runs the script's entry point over the pins of `PINS`, with a `mise` that answers each
+    """`watch(answers, issues)` runs the script's `main` over the pins of `PINS`, with a `mise` that answers each
     tool's `latest` as `answers` says (shell, by tool name; the pin where unnamed) and only when asked with the
     seven-day age, and a `gh` over `issues` that filters by creator as GitHub's list endpoint does."""
     manifest = "".join(f'"{key}" = "{pin}"\n' for key, pin in PINS.items())
     (tmp_path / scanners.MANIFEST_FILE).write_text(f"[tools]\n{manifest}")
     monkeypatch.setattr(scanners, "MANIFEST_DIRECTORY", tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPOSITORY)
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
 
     def run(answers: dict[str, str], issues: tuple[Issue, ...] = ()) -> Watch:
         cases = "".join(
@@ -69,9 +69,8 @@ def watch(tmp_path, monkeypatch, use_mise, capsys):
             },
         )
         monkeypatch.setenv("PATH", f"{gh.directory}:{os.environ['PATH']}")
-        with pytest.raises(SystemExit) as exit_:
-            runpy.run_path(str(SCRIPT), run_name="__main__")
-        return Watch(exit_.value.code, capsys.readouterr().out, [json.loads(body) for body in gh.inputs()])
+        code = main([])
+        return Watch(code, capsys.readouterr().out, [json.loads(body) for body in gh.inputs()])
 
     return run
 
@@ -146,3 +145,10 @@ def test_a_notice_the_bot_already_holds_opens_nothing(watch, issue):
 def test_an_issue_that_is_no_notice_of_this_release_leaves_it_to_be_opened(watch, issue):
     result = watch({"osv-scanner": "echo 2.8.1"}, (issue,))
     assert (result.code, result.titles()) == (0, [NOTICE_281])
+
+
+def test_the_script_exits_2_for_an_unexpected_command_line_argument():
+    done = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "osv-scanner"], capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, done.stdout) == (2, "")
