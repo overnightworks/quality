@@ -163,14 +163,14 @@ class FakeGh:
         write_executable(directory / "gh", FAKE_GH.format(python=sys.executable))
 
     def calls(self) -> list[list[str]]:
-        return recorded_calls(self.directory / "calls.jsonl")
+        return json_lines(self.directory / "calls.jsonl")
 
     def inputs(self) -> list[str]:
-        record = self.directory / "inputs.jsonl"
-        return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
+        return json_lines(self.directory / "inputs.jsonl")
 
 
-def recorded_calls(record: Path) -> list[list[str]]:
+def json_lines(record: Path) -> list:
+    """What a fake tool recorded, one JSON value per line; nothing when it never ran."""
     return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
 
 
@@ -187,5 +187,5 @@ def run_step(script: str, cwd: Path, environment: dict[str, str], tools: Path) -
         timeout=60,
         check=False,
     )
-    return StepRun(completed.returncode, completed.stdout, completed.stderr, recorded_calls(tools / "calls.jsonl"), output.read_text())
+    return StepRun(completed.returncode, completed.stdout, completed.stderr, json_lines(tools / "calls.jsonl"), output.read_text())
 
