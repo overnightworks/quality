@@ -1,0 +1,8 @@
+claim_id = "11c72631ae544b41aca655f031b596b1"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "339efbc5f9c140457c5f23d95b7d117dc12401c4"
+branch = "claude/issue-1551-loosenings-command"
+scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/commands.md", "docs/gate.md", "pyproject.toml", "src/quality/branch_loosenings.py", "src/quality/cli.py", "src/quality/cli_help.py", "src/quality/sides.py", "src/quality/verdict.py", "tests/test_branch_loosenings.py", "tests/test_cli_help.py"]
+opened_commit = "e0e7e3743c9c9d30a595b2e41d7ab53ff6021d94"
+whole_reason = "One command, the four pieces it shares with the verdict and the texts that describe it are one behaviour."
