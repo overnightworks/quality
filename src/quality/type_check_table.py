@@ -42,12 +42,12 @@ def read_table(folder: str, settings: Mapping[str, object], paths: Collection[st
     excluded = {entry: _files_under(python, _resolved(home, entry)) for entry in path_list(settings.get("exclude")) or ()}
     includes = [_resolved(home, entry) for entry in path_list(settings.get("include")) or ()] or [home]
     present = _with_folders(paths)
-    reached = {
+    skip_points = {
         path: _marker_on_every_way(starts, PurePosixPath(path), present) or _skipped_name(home, PurePosixPath(path))
         for path, starts in _covered(python, includes, excluded).items()
     }
-    checked = frozenset(path for path, skipped_at in reached.items() if skipped_at is None)
-    return Reading(checked, {path: str(skipped_at) for path, skipped_at in reached.items() if skipped_at is not None}, excluded)
+    checked = frozenset(path for path, point in skip_points.items() if point is None)
+    return Reading(checked, {path: str(point) for path, point in skip_points.items() if point is not None}, excluded)
 
 
 def _files_under(python: list[str], folder: PurePosixPath) -> tuple[str, ...]:
