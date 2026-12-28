@@ -404,7 +404,7 @@ It applies these rules:
   behind `| `, fix `change the import or the contract`, exit `1`.
 
   - IMPORT-6: An `ignored_imports` entry no import matches follows
-    the contract's `unmatched_ignored_imports_alerting`: `error` (the default) is a finding
+    `unmatched_ignored_imports_alerting`: `error` (default) a finding
     `unused  contract <name> ignores a -> b`, fix `delete it from the contract's ignored imports`, `warn` a
     [note row](output.md#notes) `· <config>  unused  contract <name> ignores a -> b`, `none` nothing.
   - IMPORT-39: A contract may write `ignored_imports` and `unmatched_ignored_imports_alerting` under the deprecated names
@@ -420,8 +420,7 @@ It applies these rules:
   - IMPORT-11: a type other than forbidden, layers, independence,
     protected and acyclic_siblings,
   - IMPORT-12: invalid contract options, a value its option cannot parse and both names of one option included,
-  - IMPORT-13: a config value of the wrong type that IMPORT-12 does not cover, or
-    any other error of import-linter or grimp (`contract <name> in pyproject.toml cannot be judged: ...` or
+  - IMPORT-13: any other error of import-linter or grimp (`contract <name> in pyproject.toml cannot be judged: ...` or
     `the config pyproject.toml cannot be judged: ...`) or a panic of grimp at a source IMPORT-17 to IMPORT-23 do not refuse
     (`grimp panicked while reading the root packages; ...`),
   - IMPORT-14: a dotted root

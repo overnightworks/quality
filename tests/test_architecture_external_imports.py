@@ -102,7 +102,7 @@ def test_a_submodule_line_no_import_matches_is_unused(tmp_path, core, unused):
 
 @pytest.mark.parametrize("option", IGNORE_OPTIONS)
 def test_an_import_is_held_at_the_longest_named_submodule_it_lies_under(tmp_path, option):
-    """IMPORT-29, IMPORT-30: with a submodule named beside one below it, each import is held at the longest name, so
+    """IMPORT-29, IMPORT-30, IMPORT-39: with a submodule named beside one below it, each import is held at the longest name, so
     both lines are used, under either name of the option."""
     contract = ignoring_under(option, core_keeps_to_two_of_agents(ignore_imports=[
         "skat.table.** -> agents.calling", "skat.table.** -> agents.calling.deep",

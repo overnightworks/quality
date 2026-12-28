@@ -663,7 +663,7 @@ def test_a_grimp_panic_at_a_source_that_changed_after_the_walk_is_refused_withou
     ids=["a type that is a list", "a root package that is a number"],
 )
 def test_a_malformed_config_value_cannot_be_judged_without_a_traceback(build_repo, capsys, config, subject):
-    """IMPORT-13: a config value of the wrong type is exit 2 naming the contract or the config, never a traceback."""
+    """IMPORT-13: a value import-linter fails on is exit 2 naming the contract or the config, never a traceback."""
     code, output = run(capsys, build_repo({**SHOP, "pyproject.toml": config}))
     assert code == 2, output
     assert f"{REFUSED}{subject} cannot be judged: " in output
