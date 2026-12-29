@@ -278,7 +278,8 @@ def test_an_equal_or_later_date_loosens_nothing(kind, later_by):
 
 @pytest.mark.parametrize("change", LOOSENS_NOTHING.values(), ids=LOOSENS_NOTHING.keys())
 def test_a_stricter_value_a_changed_text_and_a_deletion_loosen_nothing(change):
-    """VERDICT-103, VERDICT-110: only a higher count, a lower floor and an entry the base lacks loosen."""
+    """VERDICT-103, VERDICT-110: a lower count, a higher floor, a changed reached_by, ends, reason or item, a later date
+    and a deletion loosen nothing."""
     base, head = change
     assert judged(CHECKS + base, CHECKS + head) == green()
 

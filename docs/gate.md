@@ -304,8 +304,8 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
-The base side of an advisory, sonar or coverage allowance is read in full, `floor`, `until` and `date` included, unlike root and layout
-entries, which are read by identity only.
+The base side of an advisory, sonar, coverage or dead allowance is read in full, `count`, `floor`, `until` and `date`
+included, unlike root and layout entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
