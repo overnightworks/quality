@@ -1,6 +1,5 @@
 """Which unallowed advisories a run holds against a change: those the default branch's side does not hold already."""
 
-import contextlib
 import datetime
 import json
 from collections.abc import Callable
@@ -10,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from quality import checkout, process
+from quality import checkout
 from quality.report import FindingEvent, NoteEvent
 from quality.rules import Area
 from tests.support.advisories import (
@@ -91,11 +90,13 @@ def in_force(identifier: str = ADVISORY_ID) -> str:
 
 
 @pytest.fixture
-def scanner(tmp_path_factory, served_scanners) -> None:
-    """Replaces the served osv-scanner by one that answers each lock by what it lists, after `TABLE`."""
+def scanner(tmp_path_factory, served_scanners) -> Path:
+    """Replaces the served osv-scanner by one that answers each lock by what it lists, after `TABLE`; returns the file
+    that holds the table."""
     table = tmp_path_factory.mktemp("advisory-table") / "table.json"
     table.write_text(json.dumps(TABLE))
     fake_scanner(served_scanners, OSV, reporting_by_content(table))
+    return table
 
 
 @pytest.fixture
@@ -479,19 +480,12 @@ def test_a_malicious_finding_prints_beside_the_refusal(build_repo, judge, arrang
     assert_cannot_judge(judge(arrange(build_repo)), reason, found=(added(identifier=MALICIOUS_ID),))
 
 
-def test_main_s_lock_that_cannot_be_written_for_the_scan_cannot_be_judged(on_main, judge, monkeypatch):
+def test_main_s_lock_that_cannot_be_written_for_the_scan_cannot_be_judged(on_main, judge, scanner, served_scanners):
     """ADVISORY-64: a scratch directory that cannot take main's locks is exit 2 naming the lock, never a traceback."""
-    scratch_directory = process.scratch_directory
-
-    @contextlib.contextmanager
-    def scratch_without_room_for_main():  # a file where the directory of main's locks belongs
-        with scratch_directory() as scratch:
-            (scratch / "default-branch").touch()
-            yield scratch
-
-    repo = branch_off(on_main({ROOT_LOCK: HELD}), UNRELATED)
-    monkeypatch.setattr(process, "scratch_directory", scratch_without_room_for_main)
-    assert_cannot_judge(judge(repo), "uv.lock on origin/main: cannot write it for the scan")
+    # The scan of the change runs in the scratch directory, so it leaves a file where main's locks belong.
+    fake_scanner(served_scanners, OSV, f": > default-branch; {reporting_by_content(scanner)}")
+    judged = judge(branch_off(on_main({ROOT_LOCK: HELD}), UNRELATED))
+    assert_cannot_judge(judged, "uv.lock on origin/main: cannot write it for the scan")
 
 
 # ---- one set of data, asked only when needed ----
