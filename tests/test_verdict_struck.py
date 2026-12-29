@@ -313,7 +313,7 @@ def test_the_door_refuses_an_undeclared_removal_of_a_contract_whose_modules_stay
 
 
 def test_a_declared_removal_of_a_contract_whose_modules_stay_merges_through_the_door(capsys, tmp_path):
-    """LOOSE-1, LOOSE-23: the declared removal is shown and the door merges."""
+    """VERDICT-112, LOOSE-1, LOOSE-23: the declared removal is shown with its item and date and the door merges."""
     gh = struck_pull(
         tmp_path, DEAD, DELETED, removed=LIVE_CONTRACT, **{**PLAIN_JOBS, "merge_config": ONE_JOB + declaring(REMOVED_LINE)}
     )

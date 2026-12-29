@@ -8,17 +8,18 @@ constraints stand. The references ([gate](gate.md), [codeql](codeql.md), [sonar]
 
 The engineer and the agent run `quality check` locally and in the commit hook, `quality loosenings` before a pull request exists to list what it would loosen, and `quality twins` to find, diff and cluster cross-repository twin functions and data shapes across local sibling clones. A fleet tool that has files to scan outside any
 repository (marketplace's `/pc-security`) hands them to `quality secrets` on standard input. The operator rules the loosenings a pull
-request may declare; an agent runs the door (`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which
-runs the check, the SonarCloud job and the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the
-OSV advisory archives, mise with the three scanners it installs, PyPI, which uv installs quality's own dependencies
-from, and design's and logline's git sources on GitHub, the second source of a dependency: `design.catalogs` reads the
-catalogs declaration and the catalog files for the languages rules, and `logline.check` judges the files of the `logging` rule.
+request may declare, except the import contract changes a repository's head decides ([gate](gate.md#declared-loosenings)); an agent runs the door
+(`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which runs the check, the SonarCloud job and
+the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the OSV advisory archives, mise with the three scanners it installs, PyPI,
+which uv installs quality's own dependencies from, and design's and logline's git sources on GitHub, the second source of a dependency:
+`design.catalogs` reads the catalogs declaration and the catalog files for the languages rules, and `logline.check` judges the files of the `logging`
+rule.
 
 ```mermaid
 flowchart LR
     engineer["Engineer / agent<br/>quality check, commit hook, quality merge, quality twins"]
     tool["Fleet tool<br/>quality secrets"]
-    operator["Operator<br/>rules loosenings"]
+    operator["Operator<br/>rules exceptions"]
     ci["Gated repository's CI<br/>gate.yml"]
     quality(["quality"])
     github["GitHub API and Actions"]
@@ -181,10 +182,10 @@ cannot judge.
 
 - A loosening is declared and stays red; only the door merges it, and only the head named to it. A pull request writes its
   own declaration, so the declaration alone proves nothing: an agent could write the declaration and the loosening in one
-  pull request. The operator's ruling stands in the item the declaration names, which the pull request's independent review
-  judges for each entry; the door reads an entry's form and merges only the head it is given. Agents share the operator's
-  `gh` login, so the door is the agreed path, not a lock; the boundary is agents acting under identities of their own
-  (platform#885).
+  pull request. The operator's ruling, or the head's decision and plan review for an import contract change, stands in
+  the item the declaration names, which the pull request's independent review judges for each entry; the door reads an
+  entry's form and merges only the head it is given. Agents share the operator's `gh` login, so the door is the agreed
+  path, not a lock; the boundary is agents acting under identities of their own (platform#885).
 - Callers pin quality's workflows by commit with the tag in a comment, and Dependabot bumps them; quality's own action
   pins move the same way. One release then reaches every caller through a pull request it judges itself, with no token
   that writes to every repository.
@@ -241,7 +242,7 @@ cannot judge.
   topic is one more hand step per repository. Reopens when the report should measure exactly the gated repositories.
 - Parallel REST requests in the fleet report: GitHub counts response time against 90 seconds of CPU time per 60 seconds and recommends serial requests, so a pool gains at most 1.5×. Reopens when the read needs more than the deadline holds at serial speed.
 - Judging whether `main` requires the verdict by the `quality_gate` property or by the org rulesets: the property is the cause, not the outcome, misses every ruleset change and copies platform's ruleset condition, and the org rulesets need an org permission the job token lacks, so a new secret. The report reads the effective rules of `main` instead. Reopens when GitHub's effective rules stop listing org rules for a public read.
-- A consent per door merge (the operator's review, click or prompt before each merge): his step under another name, which his word ended. Reopens when a door merge's declaration names an item that holds no ruling for it.
+- A consent per door merge (the operator's review, click or prompt before each merge): his step under another name, which his word ended. Reopens when a door merge's declaration names an item that holds neither the ruling nor the head's decision it needs.
 - A check that exits 2 with the `uvx --from git+…` command for the pinned release instead of fetching it. Reopens when the operator rules it.
 - Per-test durations in the weekly report, read from junit artifacts or job logs: every repository would upload a report, and the report would download and parse untrusted XML per sampled run inside its deadline, for a list R8 already prints in the log. Reopens when the standing audits cannot read the lists from the logs.
 
@@ -249,6 +250,6 @@ cannot judge.
 
 - Agents share the operator's `gh` login, so the door is the agreed path, not a lock.
 - A SIGKILL, the out-of-memory kill among them, between the door's switch-off request and the switch-on's answer leaves the gate off without a row, a pair or a log comment, and a `gh` call in flight outlives the killed door until GitHub answers; `quality restore-gate` switches the gate on again. The window closes only with a door under an identity agents trigger but do not hold.
-- No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds no ruling for it is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell; the [door audit](runbooks/door-audit.md) finds it afterwards.
+- No code compares a declaration with its item: the pull request's independent review judges it, and a declaration whose item holds neither the ruling nor the head's decision it needs is undone by a revert. A pull request no one reviewed independently can still be named to the door, which cannot tell; the [door audit](runbooks/door-audit.md) finds it afterwards.
 - Each repository is judged by the release it pins, so a fix reaches it only with its next pin move, and a defect stays until then.
 - SonarCloud's engine is downloaded unpinned, an accepted trust boundary ([sonar](sonar.md#quality-sonar-findings)).

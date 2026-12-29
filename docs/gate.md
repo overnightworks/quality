@@ -2,7 +2,9 @@
 
 Ruled by the operator.
 
-Reference for the engineer who calls the reusable `gate.yml` workflow or reads its verdict. The reasons behind its constraints stand in [ARCHITECTURE](ARCHITECTURE.md).
+Reference for the engineer who calls the reusable `gate.yml` workflow or reads its verdict. The reasons behind its
+constraints stand in [ARCHITECTURE](ARCHITECTURE.md). No test proves a duty: the pull request's independent review and
+the [door audit](runbooks/door-audit.md) judge it.
 
 ## `gate.yml`
 
@@ -255,8 +257,8 @@ The `cooldown` block is required, since an entry without one gets Dependabot's 3
 ### Declared loosenings
 
 - VERDICT-52: A pull request that loosens the gate declares each loosening in its `quality/config.toml`, one
-  entry per loosening; its `item` names the item that holds the operator's ruling for it and its `date` is that ruling's
-  day:
+  entry per loosening; its `item` names the item that holds the operator's ruling for it (except as VERDICT-112
+  says) and its `date` is that ruling's day:
 
 ```toml
 [[gate.loosened]]
@@ -266,6 +268,27 @@ date = 2026-10-20
 reason = "the operator ruled the requirement shelf machinery out"
 ```
 
+- VERDICT-112: For an import contract change that the duties below leave to the repository's head, `item` names the item that
+  holds the head's decision and its plan review, `date` the decision's day. It is declared, red and merged like any other.
+- **Head duty:** The repository's head, the agent session that leads it, decides a change of its import contracts, even one
+  that allows an import that was forbidden, when it is a technical decision and the verdict prints one of these lines for it:
+  - `import contract "<name>" changes <field>`;
+  - `import contract "<name>" removed`, where a contract at the pull request's head, new or already there, takes over the
+    modules it guarded;
+  - `import-linter changes root_packages`.
+- **Head duty:** Every other loosening stays the operator's to rule, and so does each of these, whatever line is printed:
+  - `import contract "<name>" ignores <expression>`;
+  - any other `ignore_imports` expression that no contract of the base holds, unless only a module or library in it was
+    renamed; the verdict prints no line for one in a new or renamed contract, or in one whose `type` changes;
+  - a removed contract whose guarded modules no contract takes over;
+  - `import-linter config in <file> removed`;
+  - a loosening of the contract with the id `core-imports-no-adapter`, that id removed or moved included;
+  - `allow_indirect_imports` or `exclude_type_checking_imports` turned on; that includes `allow_indirect_imports` on in a
+    contract that takes over a removed one without it, or gained with a changed `type`, which the verdict prints no line for;
+  - a change that also touches access, data or money.
+- **Head duty:** Before the build an independent plan review, recorded on that item, names each line the verdict will print,
+  each import newly allowed and each new ignored import. A loosening found later goes back to that review before the landing.
+  The head shows the decision in the list of decisions made for the operator.
 - VERDICT-53: `what` is exactly the text the verdict prints after `! ` for an undeclared loosening under its `loosenings` row,
   unescaped; a declared line is never copied, since its ` · <item> of <date>` is no part of the `what`, and neither is the
   line of an added root or layout entry, which a ruling written on the entry declares (VERDICT-76).
@@ -302,8 +325,8 @@ commit.
 
 No entry approves itself: an agent may write one, but it turns nothing green, since the ruleset and `aco land` still need a
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
-loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
-entry; the door reads an entry's form, never its item.
+loosening land is the operator's ruling its `item` holds, or the head's decision and plan review there (VERDICT-112), which
+the pull request's independent review judges for each entry; the door reads an entry's form, never its item.
 The base side of an advisory, sonar, coverage or dead allowance is read in full, `count`, `floor`, `until` and `date`
 included, unlike root and layout entries, which are read by identity only.
 
