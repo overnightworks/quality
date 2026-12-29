@@ -4,7 +4,7 @@ A configuration is a `pyproject.toml` that holds a `[tool.coverage.*]` table, or
 `--cov-config`, read in the directory the call runs in and tracked there: a name ending in `.toml` is read as TOML, any
 other as INI, as coverage.py reads a file named to it. A
 configuration holds its floor as `fail_under` in its report table (`[tool.coverage.report]`, `[report]` or
-`[coverage:report]`); the reader says where the floor stands and whether it is a number above zero, never what it is worth.
+`[coverage:report]`); the reader says where the floor stands and which number above zero it is, never whether that is enough.
 
 A call is read as words, never run. A coverage call is `coverage`, `python -m coverage` or a runner's call of either; its
 first word names its command, and its options run to the first word that is neither an option nor an option's value, so the
@@ -134,23 +134,22 @@ class UnreadableLine:
     reason: Unreadable
 
 
-class FloorReading(Enum):
-    """What a configuration says about its floor."""
+class NoFloor(Enum):
+    """Why a configuration holds no floor."""
 
-    SET = auto()
     MISSING = auto()
     NOT_ABOVE_ZERO = auto()
 
 
 @dataclass(frozen=True)
 class Configuration:
-    """A coverage configuration: its file, the heading its floor belongs under as a fix writes it, what it says of its floor,
+    """A coverage configuration: its file, the heading its floor belongs under as a fix writes it, its floor or why it has none,
     and the line to report that at: the key's, else the report table's, else the first coverage table's (None where the file
     shows none)."""
 
     name: str
     heading: str
-    floor: FloorReading
+    floor: float | NoFloor
     line: int | None
 
 
@@ -274,13 +273,13 @@ def named_configuration(name: str, content: bytes) -> Configuration:
 
 def _toml_configuration(name: str, document: dict, content: bytes) -> Configuration:
     report = table_at(document, (*COVERAGE_TABLE, "report"))
-    floor = _toml_floor(report[FAIL_UNDER_KEY]) if report is not None and FAIL_UNDER_KEY in report else FloorReading.MISSING
+    floor = _toml_floor(report[FAIL_UNDER_KEY]) if report is not None and FAIL_UNDER_KEY in report else NoFloor.MISSING
     return Configuration(name, f"[{TOML_REPORT}]", floor, _line_to_report(content, _toml_name, TOML_REPORT))
 
 
-def _toml_floor(value: object) -> FloorReading:
+def _toml_floor(value: object) -> float | NoFloor:
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    return FloorReading.SET if is_number and value > 0 else FloorReading.NOT_ABOVE_ZERO
+    return value if is_number and value > 0 else NoFloor.NOT_ABOVE_ZERO
 
 
 def _toml_name(heading: str) -> str | None:
@@ -296,15 +295,16 @@ def _ini_configuration(name: str, content: bytes) -> Configuration:
     except (UnicodeDecodeError, configparser.Error) as error:
         raise CannotJudge(f"{name} is not UTF-8 INI that coverage.py reads ({error})") from error
     section = INI_PREFIXED_REPORT if parser.has_section(INI_PREFIXED_REPORT) else INI_REPORT
-    floor = _ini_floor(parser.get(section, FAIL_UNDER_KEY)) if parser.has_option(section, FAIL_UNDER_KEY) else FloorReading.MISSING
+    floor = _ini_floor(parser.get(section, FAIL_UNDER_KEY)) if parser.has_option(section, FAIL_UNDER_KEY) else NoFloor.MISSING
     return Configuration(name, f"[{section}]", floor, _line_to_report(content, lambda heading: heading, section))
 
 
-def _ini_floor(value: str) -> FloorReading:
+def _ini_floor(value: str) -> float | NoFloor:
     try:
-        return FloorReading.SET if float(value) > 0 else FloorReading.NOT_ABOVE_ZERO
+        floor = float(value)
     except ValueError:
-        return FloorReading.NOT_ABOVE_ZERO
+        return NoFloor.NOT_ABOVE_ZERO
+    return floor if floor > 0 else NoFloor.NOT_ABOVE_ZERO
 
 
 def _line_to_report(content: bytes, coverage_name: Callable[[str], str | None], report: str) -> int | None:

@@ -676,7 +676,7 @@ def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | C
     checks = {
         Rule.PYTEST_RANDOM: pytest_random.check_pytest_random,
         Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations,
-        Rule.COVERAGE_FLOOR: coverage_floor.check_coverage_floor,
+        Rule.COVERAGE_FLOOR: partial(coverage_floor.check_coverage_floor, allowances=lambda: _from_config(inputs.document, ConfigDocument.coverage)),
     }
     return {
         rule: pyprojects if isinstance(pyprojects, CannotJudge) else _attempt(partial(check, inputs.root, inputs.tracked, pyprojects))

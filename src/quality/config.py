@@ -8,7 +8,9 @@ from typing import Literal, NamedTuple, overload
 from quality import config_entries, repository
 from quality.config_allowances import (
     COMPOSE_ALLOWANCE_EXAMPLE,
+    COVERAGE_ALLOWANCE_EXAMPLE,
     DEAD_ALLOWANCE_EXAMPLE,
+    FILE_PATH_EXPECTED,
     LAYOUT_ALLOWANCE_EXAMPLE,
     LAYOUT_ENTRY_EXAMPLE,
     MARKER_ALLOWANCE_EXAMPLE,
@@ -20,6 +22,7 @@ from quality.config_allowances import (
     WORKFLOW_ALLOWANCE_EXAMPLE,
     ComposeAllowance,
     ConfigSide,
+    CoverageAllowance,
     DeadAllowance,
     DeadLibrary,
     DeadTable,
@@ -35,6 +38,7 @@ from quality.config_allowances import (
     base_layout_entries,
     base_root_entries,
     compose_allowances,
+    coverage_allowances,
     dead_table,
     layout_allowances,
     marker_allowances,
@@ -150,6 +154,7 @@ TABLE_SHAPES: dict[str, TableShape] = {
     "workflow": TableShape((), ("allow",), WORKFLOW_ALLOWANCE_EXAMPLE),
     "marker": TableShape((), ("allow",), MARKER_ALLOWANCE_EXAMPLE),
     "sonar": TableShape((), ("allow",), SONAR_ALLOWANCE_EXAMPLE),
+    "coverage": TableShape((), ("allow",), COVERAGE_ALLOWANCE_EXAMPLE),
     "dead": TableShape((), ("allow", "library"), DEAD_ALLOWANCE_EXAMPLE),
     "program": TableShape((), ("owner",), PROGRAM_OWNER_EXAMPLE),
     "size": TableShape((), ("generated",), GENERATED_FILE_EXAMPLE),
@@ -254,6 +259,7 @@ class GateSettings[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEn
     root_allowances: tuple[RootRecord, ...] = ()
     layout_allowances: tuple[LayoutRecord, ...] = ()
     marker_allowances: tuple[MarkerAllowance, ...] = ()
+    coverage_allowances: tuple[CoverageAllowance, ...] = ()
     dead_allowances: tuple[DeadAllowance, ...] = ()
     dead_libraries: tuple[DeadLibrary, ...] = ()
     sonar_allowances: tuple[SonarAllowance, ...] = ()
@@ -332,6 +338,9 @@ class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: Layout
     def sonar(self) -> tuple[SonarAllowance, ...]:
         return sonar_allowances(self._table("sonar"))
 
+    def coverage(self) -> tuple[CoverageAllowance, ...]:
+        return coverage_allowances(self._table("coverage"))
+
     def dead(self) -> DeadTable:
         return dead_table(self._table("dead"))
 
@@ -394,6 +403,7 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     root = document.root()
     layout = document.layout()
     marker = document.marker()
+    coverage = document.coverage()
     dead = document.dead()
     sonar = document.sonar()
     for unread in (document.python, document.compose, document.workflow, document.program):
@@ -415,6 +425,7 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
         root_allowances=root,
         layout_allowances=layout,
         marker_allowances=marker,
+        coverage_allowances=coverage,
         dead_allowances=dead.allowances,
         dead_libraries=dead.libraries,
         sonar_allowances=sonar,
@@ -512,7 +523,7 @@ def _read_generated_file(entry: object, position: int, mandatory_jobs: tuple[str
         raise refuse("exactly a path, a job, an item, a date and a reason")
     path, job, item, date, reason = (entry[key] for key in ("path", "job", "item", "date", "reason"))
     if not config_entries.is_exact_file_path(path):
-        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+        raise refuse(FILE_PATH_EXPECTED)
     if job not in mandatory_jobs:
         raise refuse("job as one of [gate] mandatory_jobs, the job whose generator check proves the file")
     config_entries.refuse_unless_ruled(refuse, item, date, reason)
