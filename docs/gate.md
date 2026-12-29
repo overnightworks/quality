@@ -304,16 +304,16 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
-The base side of an advisory, sonar or coverage allowance is read in full, `floor`, `until` and `date` included, unlike root and layout
-entries, which are read by identity only.
+The base side of an advisory, sonar, coverage or dead allowance is read in full, `count`, `floor`, `until` and `date`
+included, unlike root and layout entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
   `lock` the base lacks prints `advisory allowance adds <id> in <lock> until <until> · <item> of <date>`; one whose
   `until` the head moves later prints `… advisory allowance extends <id> in <lock> to <until>`.
 - VERDICT-65: An earlier
-  `until`, a changed `reason`, `item` or `date`, and a deleted allowance loosen nothing; a changed `id` or `lock` is a
-  new allowance.
+  `until`, a changed `reason` or `item`, a later `date`, and a deleted allowance loosen nothing; a changed `id` or
+  `lock` is a new allowance.
 - VERDICT-84: An advisory or sonar allowance whose `until` the head moves later is declared only by a `date` later than the base entry's; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until`.
 - VERDICT-96 (retired).
 - VERDICT-97 (retired).
@@ -322,14 +322,15 @@ entries, which are read by identity only.
 - VERDICT-100: A `[[dead.allow]]` entry whose `path` and `name` the base lacks prints `dead allowance adds <name> in <path> · <count> · <item> of <date>`, declared by its own `item` and `date`.
 - VERDICT-101: A higher `count` prints `dead allowance raises <name> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
 - VERDICT-102: A `[[dead.library]]` entry whose `module` the base lacks prints `dead library adds <module> · <item> of <date>`, declared by its own `item` and `date`.
-- VERDICT-103: A lower `count`, a changed `reached_by`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
+- VERDICT-103: A lower `count`, a changed `reached_by`, `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
 - VERDICT-104: A sonar allowance (`[[sonar.allow]]`, see [sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)) declares its own loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry.
 - VERDICT-107: An entry whose `path` and `rule` the base lacks prints `sonar allowance adds <rule> in <path> until <until> · <item> of <date>`.
 - VERDICT-105: A later `until` prints `sonar allowance extends <rule> in <path> to <until>`, declared only by a `date` later than the base entry's (VERDICT-84), else undeclared with the later-date fix.
-- VERDICT-106: An earlier `until`, a changed `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-106: An earlier `until`, a changed `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
 - VERDICT-108: A `[[coverage.allow]]` entry whose `path` the base lacks prints `coverage allowance adds <path> at <floor> until <ends> · <item> of <date>`, declared by its own `item` and `date`.
 - VERDICT-109: A lower `floor` prints `coverage allowance lowers <path> to <floor>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
-- VERDICT-110: A higher `floor`, a changed `ends`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, or a git rename of the file, makes a new entry.
+- VERDICT-110: A higher `floor`, a changed `ends`, `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path`, or a git rename of the file, makes a new entry.
+- VERDICT-111: An advisory, sonar, coverage or dead allowance whose `date` is earlier than the base entry's, its value no looser, prints `<kind> allowance dates <named> back to <date>`, undeclared, with the fix to write the base entry's date back.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.

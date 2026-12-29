@@ -45,6 +45,7 @@ LATER_UNTIL = "later until"
 LATER_DATE_FIX = (
     "write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after {date}"
 )
+MOVED_BACK_FIX = "write its date {date} back; a new ruling carries a later date"
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,7 @@ def collect_loosenings(
     head: Side, base: BaseSide, renames: Renames, pull_tree: PullTree | None
 ) -> tuple[tuple[Loosening, ...], tuple[Declaration, ...]]:
     """Each loosening, bound to the head's new declaration of it; a declaration the base holds already binds nothing.
-    An advisory, sonar, dead or coverage allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until, higher count or lower floor carries no later date, which has no declaration and an undeclared fix line; a
+    An advisory, sonar, dead or coverage allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose date moves back, or whose later until, higher count or lower floor carries no later date, which has no declaration and an undeclared fix line; a
     secret allowance, which carries no item or date, is declared by a [[gate.loosened]] entry like a removed job. An added
     root or layout entry declares itself by the ruling written on it and, without one, asks for it."""
     whats = [removal(name) for name in base.settings.mandatory_jobs if name not in head.settings.mandatory_jobs]
@@ -96,7 +97,8 @@ def _secret_allowance_loosenings(base: BaseSettings, head: GateSettings) -> list
 
 def _allowance_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
     """Each head allowance the base lacks, declared by its own item and date; one whose `until`, dead allowance's
-    `count` or coverage allowance's `floor` the head moves looser is declared only by a `date` later than the base entry's."""
+    `count` or coverage allowance's `floor` the head moves looser is declared only by a `date` later than the base entry's,
+    and a `date` the head moves back is never declared."""
     return [
         *_advisory_loosenings(base, head),
         *_sonar_loosenings(base, head),
@@ -112,8 +114,11 @@ def _compared_loosenings[Allowance: AdvisoryAllowance | SonarAllowance | Coverag
     looser: Callable[[Allowance, Allowance], bool],
     moved: Callable[[Allowance], str],
     change: str,
+    dated: Callable[[Allowance], str],
 ) -> list[Loosening]:
-    """Each head allowance of one kind whose `key` the base lacks, and each that is `looser` than the base's entry of that key."""
+    """Each head allowance of one kind whose `key` the base lacks, each that is `looser` than the base's entry of that key,
+    and each other one whose `date` is earlier than that entry's, since a date moved back lets a later pull request
+    loosen the value by the ruling the base already holds."""
     held_by_key = {allowance.key: allowance for allowance in held}
     loosenings = []
     for allowance in head:
@@ -122,6 +127,9 @@ def _compared_loosenings[Allowance: AdvisoryAllowance | SonarAllowance | Coverag
             loosenings.append(_declared(added(allowance), allowance))
         elif looser(allowance, base_entry):
             loosenings.append(_later_dated(moved(allowance), allowance, base_entry.date, change))
+        elif allowance.date < base_entry.date:
+            what = f"{dated(allowance)} back to {allowance.date.isoformat()}"
+            loosenings.append(Loosening(what, None, MOVED_BACK_FIX.format(date=base_entry.date.isoformat())))
     return loosenings
 
 
@@ -137,6 +145,7 @@ def _advisory_loosenings(base: BaseSettings, head: GateSettings) -> list[Looseni
         _later_until,
         lambda allowance: f"advisory allowance extends {allowance.id} in {allowance.lock} to {allowance.until.isoformat()}",
         LATER_UNTIL,
+        lambda allowance: f"advisory allowance dates {allowance.id} in {allowance.lock}",
     )
 
 
@@ -149,6 +158,7 @@ def _sonar_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]
         _later_until,
         lambda allowance: f"sonar allowance extends {allowance.rule} in {allowance.path} to {allowance.until.isoformat()}",
         LATER_UNTIL,
+        lambda allowance: f"sonar allowance dates {allowance.rule} in {allowance.path}",
     )
 
 
@@ -162,6 +172,7 @@ def _coverage_loosenings(base: BaseSettings, head: GateSettings) -> list[Looseni
         lambda allowance, base_entry: allowance.floor < base_entry.floor,
         lambda allowance: f"coverage allowance lowers {allowance.path} to {allowance.floor}",
         "lower floor",
+        lambda allowance: f"coverage allowance dates {allowance.path}",
     )
 
 
@@ -175,6 +186,7 @@ def _dead_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
         lambda allowance, base_entry: allowance.count > base_entry.count,
         lambda allowance: f"dead allowance raises {allowance.name} in {allowance.path} to {allowance.count}",
         "higher count",
+        lambda allowance: f"dead allowance dates {allowance.name} in {allowance.path}",
     )
     held_modules = {library.module for library in base.dead_libraries}
     loosenings += [

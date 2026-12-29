@@ -3336,6 +3336,20 @@ Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own 
 - COVFLOOR-21: A malformed entry, an unknown or missing key, a `floor` that is no number above zero and below 100, and a second entry for one `path` are exit `2`, naming the entry.
 - COVFLOOR-22: `quality check` reads the `[coverage]` table as its own, so a refused table refuses only `coverage-floor`; the verdict and the door read it with the whole config.
 
+An entry as `quality/config.toml` holds it: `ends` names the item that owns the way to 100, `item` and `date` the ruling.
+
+```toml
+[[coverage.allow]]
+path = "pyproject.toml"
+floor = 98.5
+ends = "overnightworks/shop#42"
+item = "overnightworks/shop#43"
+date = 2026-12-07
+reason = "the export job has no test yet"
+```
+
+A new entry and a lower `floor` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-108 to VERDICT-110).
+
 Not covered, named: a flag in a script file, a Makefile, a mise task, `package.json` or `PYTEST_ADDOPTS`; a configuration named by `COVERAGE_RCFILE`, which, as a nested `.coveragerc` can, shadows a judged configuration; `.coveragerc`, `.coveragerc.toml`, `setup.cfg` and `tox.ini`, which coverage.py reads before `pyproject.toml` and no covered repository holds; a repository that configures coverage only in these files or through `COVERAGE_RCFILE` gets COVFLOOR-6's finding until it moves its configuration; a top-level `[report]` in a named `.toml` file, which coverage.py also reads; `--cov-config` in `addopts`; a pytest call behind `python -m coverage run -m pytest`, which the runner path does not read; the tool's own name as an option value of a runner (`uv run --with coverage coverage report`), a property of the shared reader that CATALOG-31 names: the reader takes that value as the call's first word, so a floor flag or a named configuration behind it is not read and `uv run --with coverage pytest` reads as a coverage call; a `cd` or `uv run --directory` before the call; a workflow-level `defaults.run.working-directory`; an abbreviation of `--fail-under` that coverage.py's option parser accepts; `--precision` and `--cov-precision`; separate line and branch floors, which `fail_under` cannot hold; a configuration removed while another one stays or is added; a measuring call removed while its configuration stays; a floor flag or another configuration that a workflow line passes to a repository script as an argument; vitest's `thresholds` and any other JavaScript floor; a floor a script or a Makefile judges; whether the item in `ends` is open.
 
 The `logging` rule, in the `code` area, judges a repository against the machine rules of the fleet standard "Logging" with

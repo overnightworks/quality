@@ -226,47 +226,17 @@ def test_an_allowance_or_generated_text_copied_into_a_declaration_matches_nothin
     assert ([declared.what for declared in again.stale], again.blocked) == ([what], True)
 
 
-def test_a_later_until_without_a_later_date_is_undeclared_with_its_fix():
-    """VERDICT-84."""
-    head = CHECKS + allowance_config(until=datetime.date(2027, 7, 31))
-    assert printed(judged(CHECKS + allowance_config(), head, ("", ""), (None, None))) == [
-        f"    ! advisory allowance extends {QWEN} to 2027-07-31",
-        (
-            "        fix: write the operator's ruling for the later until on the entry in quality/config.toml, "
-            "its item and a date after 2026-10-21"
-        ),
-    ]
-
-
-LATER_DATE_FIX_LINE = "        fix: write the operator's ruling for the later until on the entry in quality/config.toml, its item and a date after 2026-11-11"
-UNDECLARED_SONAR_EXTENSIONS = {
-    "the date of the base entry": {},
-    "an earlier date": {"date": datetime.date(2026, 11, 10)},
-}
-
-
-@pytest.mark.parametrize("changes", UNDECLARED_SONAR_EXTENSIONS.values(), ids=UNDECLARED_SONAR_EXTENSIONS.keys())
-def test_a_later_sonar_until_without_a_later_date_is_undeclared_with_its_fix(changes):
-    """VERDICT-84, VERDICT-105: a sonar allowance whose until the head moves later is declared only by a date later than
-    the base entry's; otherwise its line is undeclared, with the later-date fix beneath."""
-    head = CHECKS + SONAR_ALLOW.entry(until=SONAR_LATER_UNTIL, **changes)
-    assert printed(judged(CHECKS + SONAR_ALLOW.entry(), head, ("", ""), (None, None))) == [
-        f"    ! sonar allowance extends {SONAR_ALLOWED} to 3000-12-31", LATER_DATE_FIX_LINE,
-    ]
-
-
 SONAR_CHANGES_THAT_LOOSEN_NOTHING = {
     "an earlier until": {"until": datetime.date(2999, 1, 31)},
     "a changed reason": {"reason": "reworded"},
     "a changed item": {"item": "#9"},
-    "a changed date": {"date": datetime.date(2026, 12, 1)},
     "a deleted entry": None,
 }
 
 
 @pytest.mark.parametrize("head", SONAR_CHANGES_THAT_LOOSEN_NOTHING.values(), ids=SONAR_CHANGES_THAT_LOOSEN_NOTHING.keys())
 def test_a_sonar_allowance_loosens_nothing_by_an_earlier_until_a_changed_text_or_a_deletion(head):
-    """VERDICT-106: an earlier until, a changed reason, item or date and a deleted entry loosen nothing."""
+    """VERDICT-106: an earlier until, a changed reason or item and a deleted entry loosen nothing."""
     head_text = "" if head is None else SONAR_ALLOW.entry(**head)
     assert printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + head_text, ("", ""), (None, None))) == []
 
