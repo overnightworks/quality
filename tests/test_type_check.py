@@ -155,6 +155,7 @@ def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(
     ("twin", "lines", "expected"),
     [
         pytest.param((), ("ignore = []",), [not_listed("ignore", 3)], id="a key off the list"),
+        pytest.param((), ('"ignore" = []',), [not_listed("ignore", 3)], id="a quoted key off the list"),
         pytest.param(
             ("exclude = [", '  "ignore.py",', "]"),
             ("exclude = [", '  "ignore.py",', "]", "ignore = []"),
