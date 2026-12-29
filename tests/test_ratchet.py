@@ -104,41 +104,42 @@ def test_a_file_python_can_read_is_measured_in_its_declared_encoding(build_repo,
 
 OPERATOR_CHAIN = b"x = " + b" + ".join([b"1"] * 200_000) + b"\n"
 
+COMMENTS_UNREAD = [Rule.SUPPRESSION_COMMENT]
 CANNOT_READ = rf"(cannot read|ruff cannot parse) {re.escape(SOURCE_NAME)}"
 NOT_PYTHON = pytest.mark.parametrize(
-    ("source", "refusal_reason"),
+    ("source", "refusal_reason", "files_rules"),
     [
-        pytest.param(b"# \xe9\nx = 1\n", CANNOT_READ, id="undecodable-utf-8"),
-        pytest.param(b"# -*- coding: utf-8 -*-\nx = 1\n# \xe9\n", CANNOT_READ, id="invalid-for-its-cookie"),
-        pytest.param(b"# -*- coding: klingon -*-\nx = 1\n", CANNOT_READ, id="unknown-codec"),
-        pytest.param(b"x = 1\x00\n", CANNOT_READ, id="null-byte"),
-        pytest.param(b'print "py2"\n', CANNOT_READ, id="python-2"),
-        pytest.param(b"# coding: rot13\nx = 1\n", CANNOT_READ, id="non-text-codec"),
-        pytest.param(b"# coding: base64_codec\nx = 1\n", CANNOT_READ, id="registered-binary-codec"),
-        pytest.param(OPERATOR_CHAIN, "ruff exited", id="operator-chain-past-the-recursion-limit"),
+        pytest.param(b"# \xe9\nx = 1\n", CANNOT_READ, COMMENTS_UNREAD, id="undecodable-utf-8"),
+        pytest.param(b"# -*- coding: utf-8 -*-\nx = 1\n# \xe9\n", CANNOT_READ, COMMENTS_UNREAD, id="invalid-for-its-cookie"),
+        pytest.param(b"# -*- coding: klingon -*-\nx = 1\n", CANNOT_READ, COMMENTS_UNREAD, id="unknown-codec"),
+        pytest.param(b"x = 1\x00\n", CANNOT_READ, COMMENTS_UNREAD, id="null-byte"),
+        pytest.param(b'print "py2"\n', CANNOT_READ, [], id="python-2"),
+        pytest.param(b"# coding: rot13\nx = 1\n", CANNOT_READ, COMMENTS_UNREAD, id="non-text-codec"),
+        pytest.param(b"# coding: base64_codec\nx = 1\n", CANNOT_READ, COMMENTS_UNREAD, id="registered-binary-codec"),
+        pytest.param(OPERATOR_CHAIN, "ruff exited", [], id="operator-chain-past-the-recursion-limit"),
     ],
 )
 
 
 @NOT_PYTHON
 def test_without_a_baseline_the_size_rule_notes_a_file_python_cannot_read_and_python_security_decides_the_exit(
-    build_repo, capsys, source, refusal_reason
+    build_repo, capsys, source, refusal_reason, files_rules
 ):
     """SIZE-9, SECURITY-20, SECURITY-28: with no baseline the size rule notes a file Python cannot read and refuses
-    nothing; the code area's rules turn the run to exit 2."""
+    nothing; the code area's rules turn the run to exit 2, beside suppression-comment where its comments cannot be read."""
     repo = build_repo_with_source(build_repo, {"src/ok.py": "use(1)\n"}, SOURCE_NAME, source)
     code, output = run(capsys, repo)
     assert code == 2, output
     reasons = refusals(repo)
-    assert list(reasons) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
-    assert all(re.search(refusal_reason, reason) for rule, reason in reasons.items() if rule not in {Rule.PRIVATE_NAME, Rule.DEAD_CODE})
+    assert list(reasons) == [*files_rules, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
+    assert all(re.search(refusal_reason, reasons[rule]) for rule in (Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT))
     (note,) = rule_notes(repo, Rule.SIZE)
     assert (note.path, note.event) == (SOURCE_NAME, NoteEvent.NOT_MEASURED)
     assert [(row.event, row.fact) for row in note_rows(output, SOURCE_NAME)] == [(note.event, note.fact)], output
 
 
 @NOT_PYTHON
-def test_against_a_baseline_a_file_python_cannot_read_is_unparsable(build_repo, capsys, source, refusal_reason):
+def test_against_a_baseline_a_file_python_cannot_read_is_unparsable(build_repo, capsys, source, refusal_reason, files_rules):
     """SIZE-10: with a baseline a file Python cannot read makes the debt row `✗ not checked`, naming it as not valid
     Python, with no note, exit 2."""
     repo = build_repo_with_source(build_repo, {BASELINE_PATH: EMPTY_BASELINE}, SOURCE_NAME, source)
@@ -149,7 +150,7 @@ def test_against_a_baseline_a_file_python_cannot_read_is_unparsable(build_repo, 
 
 
 @NOT_PYTHON
-def test_a_fix_refuses_a_file_python_cannot_read(build_repo, capsys, source, refusal_reason):
+def test_a_fix_refuses_a_file_python_cannot_read(build_repo, capsys, source, refusal_reason, files_rules):
     """SIZE-11: a first recording refuses a file Python cannot read with `✗ not fixed`, exit 2, writing no baseline,
     since a baseline holds every function and one recorded with a file unmeasured would hide its debt."""
     repo = build_repo_with_source(build_repo, {}, SOURCE_NAME, source)
