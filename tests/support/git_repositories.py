@@ -41,12 +41,12 @@ def as_default_branch(repo: Path) -> Path:
     return repo
 
 
-def commit(repo: Path, files: dict[str, str | None]) -> None:
+def commit(repo: Path, files: dict[str, str | bytes | None], message: str = "change") -> None:
     """Writes `files` into `repo` (None deletes one) and commits the whole tree."""
     for name, content in files.items():
         put(repo / name, content)
     git(repo, "add", "-A", "-f")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "change")
+    git(repo, "commit", "-q", "--allow-empty", "-m", message)
 
 
 def shallow_clone_short_of_merge_base(

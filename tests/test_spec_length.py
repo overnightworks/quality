@@ -14,6 +14,7 @@ from tests.support.check import assert_row_prints_finding, check_result, finding
 from tests.support.door import CHECK_WORD, door_in
 from tests.support.git_repositories import (
     as_default_branch,
+    commit,
     git,
     put,
     shallow_clone,
@@ -64,10 +65,7 @@ def build_repo(build_repo):
 
 def change(repo: Path, files: dict[str, str | bytes | None], message: str = "change") -> None:
     """Writes `files` into `repo` (None deletes one) and commits them, with the citations of their IDs."""
-    for name, content in {**files, **citing(files)}.items():
-        put(repo / name, content)
-    git(repo, "add", "-A", "-f")
-    git(repo, "commit", "-q", "-m", message)
+    commit(repo, {**files, **citing(files)}, message)
 
 
 @pytest.fixture
