@@ -620,11 +620,11 @@ def _time_row(time: ci_time.CiTime | None) -> Row:
 
 def loosening_rows(verdict: Verdict) -> tuple[Row, ...]:
     """The loosenings, and the new declarations that match nothing."""
-    if not verdict.stale:
-        return (_loosenings_row(verdict),)
-    unmatched = tuple(map(declaration_line, verdict.stale))
-    declarations = Row(Glyph.NEEDS_YOU, "declarations", VerdictEvent.UNMATCHED, count=len(unmatched), sub_lines=unmatched, counts_plural=False)
-    return _loosenings_row(verdict), declarations
+    rows = [_loosenings_row(verdict)]
+    if verdict.stale:
+        unmatched = tuple(map(declaration_line, verdict.stale))
+        rows.append(Row(Glyph.NEEDS_YOU, "declarations", VerdictEvent.UNMATCHED, count=len(unmatched), sub_lines=unmatched, counts_plural=False))
+    return tuple(rows)
 
 
 def _loosenings_row(verdict: Verdict) -> Row:
