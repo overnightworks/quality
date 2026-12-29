@@ -46,8 +46,9 @@ def _ruff(word: str) -> Form:
 
 FORMS = (
     Form(re.compile(r"#\s*type:\s*ignore\b"), "type: ignore silences the type checker", CHANGE_THE_TYPES),
-    # pyright trims JavaScript whitespace, which takes U+FEFF too.
-    _sets(r"#[\s\ufeff]*pyright:(?!\s*(ignore|strict\s*$))", "pyright"),
+    # pyright trims JavaScript whitespace: it takes U+FEFF, and it leaves characters Python's \s takes, such as U+001F,
+    # so only blanks and tabs lead to the two comments that are none.
+    _sets(r"#[\s\ufeff]*pyright:(?![ \t]*(ignore|strict[ \t]*$))", "pyright"),
     _sets(r"#\s*mypy:", "mypy"),
     _coverage("cover", "cover|COVER"),
     _coverage("branch", "branch|BRANCH"),
