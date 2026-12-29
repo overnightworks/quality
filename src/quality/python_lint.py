@@ -119,7 +119,7 @@ class OutputOwner:
 
 def candidates(modes: Mapping[str, str]) -> list[str]:
     """Every tracked regular `.py` file: no link, and nothing inside a gitlink, which the index never lists."""
-    return [path for path, mode in modes.items() if mode in process.REGULAR_FILE_MODES and path.endswith(PYTHON_SUFFIX)]
+    return process.regular_files(modes, PYTHON_SUFFIX)
 
 
 def read_files(root: Path, modes: Mapping[str, str]) -> dict[str, PythonFile]:

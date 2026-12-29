@@ -212,7 +212,7 @@ def test_the_check_help_stands_in_its_frame(capsys):
         "Areas (default: all):\n"
         "  files         what the repository tracks: layout, tests, env files,\n"
         "                compose ports, the Python floor, literal page text, catalog\n"
-        "                texts in test locators\n"
+        "                texts in test locators, comments that silence a tool\n"
         "  debt          size, near copies, test twins, copied test helpers and job\n"
         "                time limits against the debt ceiling\n"
         "                (quality/baseline.toml), spec IDs no test cites, and spec\n"

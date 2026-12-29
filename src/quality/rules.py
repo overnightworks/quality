@@ -87,7 +87,7 @@ class Area(StrEnum):
 
     help_line: str
 
-    FILES = "files", "what the repository tracks: layout, tests, env files, compose ports, the Python floor, literal page text, catalog texts in test locators"
+    FILES = "files", "what the repository tracks: layout, tests, env files, compose ports, the Python floor, literal page text, catalog texts in test locators, comments that silence a tool"
     DEBT = "debt", "size, near copies, test twins, copied test helpers and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
@@ -139,6 +139,7 @@ class Rule(StrEnum):
     LOCATOR_TEXT = "locator-text", Area.FILES, RELEASE_0_21, Switch.CATALOG_DECLARATION
     PYTHON_FLOOR = "python-floor", Area.FILES, "v0.8.0", Switch.ALWAYS
     NAMING = "naming", Area.FILES, RELEASE_0_23, Switch.ALWAYS
+    SUPPRESSION_COMMENT = "suppression-comment", Area.FILES, None, Switch.ALWAYS
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_39, Switch.LOGLINE_DECLARATION)
