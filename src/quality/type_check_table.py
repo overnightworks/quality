@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import cast
 
+MODE_KEY = "typeCheckingMode"
+# The mode that checks strictly, and the key that lists what a table in another mode checks so.
+STRICT = "strict"
 PATTERN_CHARACTERS = frozenset("*?\\")
 PYTHON_SUFFIXES = (".py", ".pyi")
 SKIPPED_NAMES = frozenset({"node_modules", "__pycache__"})
@@ -52,6 +55,18 @@ def read_table(
     }
     checked = frozenset(path for path, point in skip_points.items() if point is None)
     return Reading(checked, {path: str(point) for path, point in skip_points.items() if point is not None}, excluded)
+
+
+def strictly_checked(
+    root: PurePosixPath, folder: str, settings: Mapping[str, object], paths: Collection[str], submodules: Collection[str]
+) -> frozenset[str]:
+    """The files the table of `folder` checks strictly, its arguments as `read_table`'s: every file it checks in mode
+    `strict`, else those of them under an entry of its `strict` list, which counts as absent where it is refused."""
+    checked = read_table(root, folder, settings, paths, submodules).checked
+    if settings.get(MODE_KEY) == STRICT:
+        return checked
+    entries = [_resolved(root, PurePosixPath(folder), entry) for entry in path_list(settings.get(STRICT)) or ()]
+    return frozenset(path for path in checked if any(PurePosixPath(path).is_relative_to(entry) for entry in entries))
 
 
 def _files_under(python: list[str], folder: PurePosixPath) -> tuple[str, ...]:

@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from quality.type_check_table import read_table
+from quality.type_check_table import read_table, strictly_checked
 
 ROOT = PurePosixPath("/work/shop")
 SHOP = "src/shop/a.py"
@@ -85,3 +85,27 @@ def test_a_folder_with_a_marker_of_an_environment_is_unchecked(marker):
 def test_a_marker_counts_in_the_folders_pyright_walks_into(folder, settings, marker, checked, skipped):
     """TYPECHECK-4: pyright looks for a marker in the folders it walks into, from where it starts; what `include` names deeper is checked."""
     assert reading(folder, settings, [MARKED, marker]) == (checked, skipped)
+
+
+@pytest.mark.parametrize(
+    ("settings", "strict"),
+    [
+        pytest.param({"typeCheckingMode": "strict"}, {SHOP, "tools/b.py"}, id="mode strict is every checked file"),
+        pytest.param({"typeCheckingMode": "standard"}, set(), id="another mode without a list"),
+        pytest.param({"typeCheckingMode": "standard", "strict": ["src"]}, {SHOP}, id="a strict list beside mode standard"),
+        pytest.param({"strict": ["src"]}, {SHOP}, id="a strict list without a mode"),
+        pytest.param({"include": ["tools"], "strict": ["src", "tools"]}, {"tools/b.py"}, id="a strict entry outside include"),
+        pytest.param({"exclude": ["src"], "strict": ["src"]}, set(), id="a strict entry under exclude"),
+        pytest.param({"strict": ["src/*"]}, set(), id="a refused list counts as absent"),
+        pytest.param({"typeCheckingMode": "Strict"}, set(), id="a refused mode counts as absent"),
+    ],
+)
+def test_a_table_checks_strictly_what_it_checks_in_mode_strict_or_under_its_strict_list(settings, strict):
+    """FLEET-180: only a file the table checks is checked strictly."""
+    assert set(strictly_checked(ROOT, ".", settings, [SHOP, "tools/b.py"], ())) == strict
+
+
+def test_a_strict_entry_is_read_from_the_tables_folder():
+    """FLEET-180: a `strict` entry is relative to the table's folder, like `include`."""
+    paths = ["app/src/a.py", "src/b.py"]
+    assert strictly_checked(ROOT, "app", {"strict": ["src"]}, paths, ()) == {"app/src/a.py"}
