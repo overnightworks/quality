@@ -426,6 +426,19 @@ def test_a_listed_record_the_scan_of_main_does_not_report_cannot_be_judged(on_ma
     assert_cannot_judge(judge(repo), f"{OSV} did not report {ADVISORY_ID} for pyyaml 5.3.0 in uv.lock on origin/main")
 
 
+def test_a_lock_on_the_default_branch_whose_content_git_cannot_fetch_cannot_be_judged(on_main, elsewhere, judge):
+    """ADVISORY-64: a blobless clone that cannot reach its remote is exit 2 calling the lock `<lock> on origin/main`."""
+    origin = branch_off(on_main({ROOT_LOCK: uv_lock((("pyyaml", "5.3"),))}), {ROOT_LOCK: HELD})
+    git(origin, "config", "uploadpack.allowFilter", "true")
+    clone = elsewhere / "blobless"
+    git(elsewhere, "clone", "-q", "--filter=blob:none", "--branch", "lane", f"file://{origin}", str(clone))
+    git(clone, "remote", "set-url", "origin", f"file://{elsewhere / 'nowhere'}")
+    assert_cannot_judge(
+        judge(clone), f"{ROOT_LOCK} on origin/main: its content could not be fetched",
+        f"cat-file blob {git(clone, 'rev-parse', checkout.DEFAULT_BRANCH_REF).stdout.strip()}:{ROOT_LOCK}",
+    )
+
+
 def linked_main(on_main, target: str, files: dict[str, str] | None = None) -> Path:
     """A lane that replaces main's `uv.lock`, a link to `target` beside `files`, with an affected file."""
     repo = on_main(files or {"README.md": "x\n"})

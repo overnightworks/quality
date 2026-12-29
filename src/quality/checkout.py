@@ -165,20 +165,26 @@ def blob(root: Path, revision: str) -> bytes:
     return _git_listing(root, ["cat-file", "blob", revision]).stdout
 
 
-def file_at(root: Path, commit: str, name: str, link_leaves: str) -> bytes | None:
+def file_at(root: Path, commit: str, name: str, link_leaves: str, unfetched: str) -> bytes | None:
     """The bytes of the file `commit` tracks at `name`, a link there followed inside that commit; None where it tracks
     none, a name it reaches only through a directory link included, or the link leads to nothing. A link that leads out
-    of the commit cannot be judged: `CannotJudge` with `link_leaves`."""
-    # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
-    if not _git_listing(root, ["ls-tree", "--full-tree", commit, "--", f"./{name}"]).stdout:
-        return None
+    of the commit cannot be judged: `CannotJudge` with `link_leaves`; nor can a file git does not hand over, as in a
+    blobless clone whose remote is gone: with `unfetched`."""
     command = ["cat-file", "--batch-check", "--follow-symlinks", "-z"]
-    answer = _git_listing(root, command, input_bytes=os.fsencode(f"{commit}:{name}") + b"\0").stdout
-    header = answer.partition(b"\n")[0]
+    try:
+        # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
+        if not _git_listing(root, ["ls-tree", "--full-tree", commit, "--", f"./{name}"]).stdout:
+            return None
+        answer = _git_listing(root, command, input_bytes=os.fsencode(f"{commit}:{name}") + b"\0").stdout
+        header = answer.partition(b"\n")[0]
+        resolved = BLOB_ANSWER.fullmatch(header)
+        content = blob(root, resolved[1].decode()) if resolved else None
+    except CannotJudge as error:
+        asks_again = f"git -C {shell_word(str(root))} cat-file blob {shell_word(f'{commit}:{name}')}"
+        raise CannotJudge(unfetched, (Command(asks_again),)) from error
     if header.startswith(LINK_OUT_ANSWER):
         raise CannotJudge(link_leaves)
-    resolved = BLOB_ANSWER.fullmatch(header)
-    return blob(root, resolved[1].decode()) if resolved else None
+    return content
 
 
 def checked_out_branch(root: Path) -> str | None:

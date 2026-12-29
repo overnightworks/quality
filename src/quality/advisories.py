@@ -317,7 +317,8 @@ def _affected_at(scanner: _Scanner, root: Path, commit: str, names: Sequence[str
     locks = {}
     for name in names:
         link_leaves = f"{name}{ON_DEFAULT_BRANCH} is a link that leads out of the commit"
-        content = checkout.file_at(root, commit, name, link_leaves)
+        unfetched = f"{name}{ON_DEFAULT_BRANCH}: its content could not be fetched"
+        content = checkout.file_at(root, commit, name, link_leaves, unfetched)
         if content is None:
             continue
         target = directory / name
