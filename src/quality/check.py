@@ -54,6 +54,7 @@ from quality import (
     spec_citations,
     spec_definitions,
     spec_length,
+    suppression_comments,
     twins,
     type_check,
     vitest_random,
@@ -572,6 +573,11 @@ def _judge_files(inputs: RunInputs) -> AreaVerdict:
             Rule.TEST_IMPORT: _content_findings(root, modes, document, layout.test_import_candidates, layout.check_test_import),
             Rule.PYTHON_FLOOR: _attempt(lambda: _python_floor_result(root, modes, document)),
             Rule.NAMING: _attempt(lambda: _naming_findings(root, modes)),
+            Rule.SUPPRESSION_COMMENT: _attempt(
+                lambda: suppression_comments.check_suppression_comments(
+                    checkout.read_bytes_on_disk(root, suppression_comments.candidates(_required(modes)))
+                )
+            ),
         },
     )
 

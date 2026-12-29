@@ -95,6 +95,7 @@ include = [
     "src/quality/sonar_properties.py",
     "src/quality/spec_length.py",
     "src/quality/suites.py",
+    "src/quality/suppression_comments.py",
     "src/quality/type_check_table.py",
     "src/quality/typescript_tokens.py",
     "tests/support/baselines.py",
@@ -120,6 +121,7 @@ include = [
     "tests/support/workflow_scripts.py",
     "tests/test_fleet_suites.py",
     "tests/test_rules.py",
+    "tests/test_suppression_comments.py",
 ]
 
 [tool.pytest.ini_options]
@@ -189,7 +191,7 @@ layers = [
     "pytest_marks | pytest_fixtures",
     "root_layout",
     "fleet_twins_index",
-    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency | type_check_table",
+    "agent_guidance | architecture | clones | compose | env_file | fleet_sources | job_timeout | layout | pip_requirements | pytest_workers | python_floor | runtime_install | scanners | pr_concurrency | suppression_comments | type_check_table",
     "dependabot_entries",
     "comment_citations | coverage_config | gate_calls | run_script_rule",
     "makefile | marker_expression | pytest_options | workflow_document",
