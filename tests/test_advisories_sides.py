@@ -440,32 +440,53 @@ def plain_lock_main(on_main) -> Path:
     return branch_off(on_main({ROOT_LOCK: uv_lock((("pyyaml", "5.3"),))}), {ROOT_LOCK: HELD})
 
 
-@pytest.mark.parametrize(
-    ("arrange", "object_filter", "environment"),
-    [
-        (plain_lock_main, "blob:none", {}),
-        (linked_lock_main, "blob:none", {}),
-        (plain_lock_main, "blob:none", {"GIT_NO_LAZY_FETCH": "1"}),
-        (plain_lock_main, "tree:0", {}),
-    ],
-    ids=["a lock", "a link whose target git cannot fetch", "a lock git is told not to fetch", "a tree git cannot fetch"],
-)
-def test_a_lock_on_the_default_branch_whose_content_git_does_not_hand_over_cannot_be_judged(
-    on_main, elsewhere, judge, monkeypatch, arrange, object_filter, environment
-):
-    """ADVISORY-64: a partial clone without what holds the lock's content is exit 2 calling the lock `<lock> on
-    origin/main`, and the printed step fails as quality's read did."""
-    origin = arrange(on_main)
+def partial_clone(origin: Path, elsewhere: Path, object_filter: str) -> Path:
+    """A clone of `origin`'s lane that left out what `object_filter` names and has lost its remote."""
     git(origin, "config", "uploadpack.allowFilter", "true")
     clone = elsewhere / "partial"
     git(elsewhere, "clone", "-q", f"--filter={object_filter}", "--branch", "lane", f"file://{origin}", str(clone))
     git(clone, "remote", "set-url", "origin", f"file://{elsewhere / 'nowhere'}")
+    return clone
+
+
+def damaged_link_target(origin: Path, elsewhere: Path) -> Path:
+    """`origin`, where the object of the file main's link leads to is cut short after its header."""
+    name = git(origin, "rev-parse", f"{checkout.DEFAULT_BRANCH_REF}:locks/real").stdout.strip()
+    stored = origin / ".git" / "objects" / name[:2] / name[2:]
+    stored.chmod(0o644)
+    stored.write_bytes(stored.read_bytes()[: stored.stat().st_size * 3 // 4])
+    return origin
+
+
+BLOBLESS = partial(partial_clone, object_filter="blob:none")
+
+
+@pytest.mark.parametrize(
+    ("arrange", "lose_content", "environment"),
+    [
+        (plain_lock_main, BLOBLESS, {}),
+        (linked_lock_main, BLOBLESS, {}),
+        (plain_lock_main, BLOBLESS, {"GIT_NO_LAZY_FETCH": "1"}),
+        (plain_lock_main, partial(partial_clone, object_filter="tree:0"), {}),
+        (linked_lock_main, damaged_link_target, {}),
+    ],
+    ids=[
+        "a lock", "a link whose target git cannot fetch", "a lock git is told not to fetch", "a tree git cannot fetch",
+        "a link whose target object is damaged",
+    ],
+)
+def test_a_lock_on_the_default_branch_whose_content_git_does_not_hand_over_cannot_be_judged(
+    on_main, elsewhere, judge, monkeypatch, arrange, lose_content, environment
+):
+    """ADVISORY-64: content git cannot hand over is exit 2 calling the lock `<lock> on origin/main`, and the printed step
+    fails as quality's read did."""
+    checked_out = lose_content(arrange(on_main), elsewhere)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
-    judged = judge(clone)
+    judged = judge(checked_out)
     assert_cannot_judge(judged, f"{ROOT_LOCK} on origin/main: its content could not be fetched", "cat-file")
     step = judged.output.split("next: ", 1)[1].splitlines()[0]
-    asked = subprocess.run(["sh", "-c", step], cwd=clone, capture_output=True, check=False)
+    asked = subprocess.run(["sh", "-c", step], cwd=checked_out, capture_output=True, check=False)
     assert asked.returncode != 0, (step, asked.stdout)
 
 
