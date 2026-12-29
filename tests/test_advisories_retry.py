@@ -279,13 +279,29 @@ def test_a_not_modified_for_another_copy_and_the_failures_after_it_share_the_fou
     assert (str(refusal).endswith(" after 4 attempts"), len(scripted_server.requested)) == (True, 4)
 
 
-def test_the_plain_request_after_an_unreadable_copy_has_four_attempts_of_its_own(scan, scripted_server):
-    """ADVISORY-55: a confirmed copy that cannot be read is no copy; the plain request that follows is retried as a
-    first request is, and a server that fails it leaves the run refused, never clean."""
+@pytest.mark.parametrize(
+    ("confirmation_arrives_at", "expected"),
+    [
+        pytest.param(None, (" after 4 attempts", 5, [3, 9, 27]), id="with four attempts of its own"),
+        pytest.param(
+            advisories.DATABASE_DOWNLOAD_DEADLINE_SECONDS - 1,
+            (DOWNLOAD_REFUSAL, 2, [1]),
+            id="within the same download deadline",
+        ),
+    ],
+)
+def test_the_plain_request_after_an_unreadable_copy_has_its_own_attempts_within_the_same_deadline(
+    scan, scripted_server, confirmation_arrives_at, expected
+):
+    """ADVISORY-55: a confirmed copy that cannot be read is no copy; the plain request that follows has four attempts
+    of its own and no new download deadline, and a server that fails it leaves the run refused, never clean."""
     scan.keep_copy(NOT_A_ZIP.encode())
     scripted_server.script = [CONFIRMED, GATEWAY_TIMEOUT]
+    if confirmation_arrives_at is not None:
+        scripted_server.on_request = lambda: setattr(scan.state, "now", confirmation_arrives_at)
     scripted_server.open()
     refusal = scan()
     assert isinstance(refusal, ScannerError)
-    observed = (str(refusal).endswith(" after 4 attempts"), len(scripted_server.requested), scan.state.slept)
-    assert observed == (True, 5, [3, 9, 27])
+    ending, requests, slept = expected
+    observed = (str(refusal).endswith(ending), len(scripted_server.requested), scan.state.slept)
+    assert observed == (True, requests, slept)
