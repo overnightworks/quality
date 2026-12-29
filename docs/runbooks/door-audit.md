@@ -4,8 +4,8 @@ Runbook for the agent that runs the audit. What the door does and logs is in [co
 
 Trigger: `aco next` names the `door-merges` audit as due.
 
-Impact: no code compares a declared loosening with the item it names, so a merge without the operator's ruling stands
-until this audit reports it. The audit changes nothing but its own items.
+Impact: no code compares a declared loosening with the item it names, so a merge without the operator's ruling, or the
+head's decision that may stand in for it, stands until this audit reports it. The audit changes nothing but its own items.
 
 ## Check
 
@@ -69,10 +69,14 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
 2. Read the item: `gh issue view <n> --repo <item repository> --json body,comments`.
 3. It holds the ruling only if it holds the operator's ruling for exactly that loosening: a ruled line, his words quoted
    with their source, his answered card in the item's block, which counts as a ruled line, or a grant in the merged
-   repository's `AGENTS.md`. Anything else is a finding. A ruling that can be read two ways is a finding too, written
-   with the reading of that repository's head beside it; quality's head settles it. Take that reading from the item or
-   the pull request (`gh pr view <number> --repo <repository> --json body,comments`, the merge log comment included);
-   where neither records one, write `no reading recorded`.
+   repository's `AGENTS.md`. For an import contract change that VERDICT-112 leaves to the repository's head ([Declared
+   loosenings](../gate.md#declared-loosenings)), the item holds instead the head's decision and an independent plan
+   review that names that line. Read the import contracts in `gh pr diff <number> --repo <repository>` too: an import
+   newly allowed that the review does not name is a finding, and so is anything VERDICT-112's duties keep with the
+   operator, such as a new ignored import, without his ruling. Anything else is a finding. A ruling that can be read two
+   ways is a finding too, written with the reading of that repository's head beside it; quality's head settles it. Take
+   that reading from the item or the pull request (`gh pr view <number> --repo <repository> --json body,comments`, the
+   merge log comment included); where neither records one, write `no reading recorded`.
 4. For each finding, check whether the entry still exempts anything at the merged repository's default branch today, and
    say so in the finding.
 
@@ -97,5 +101,5 @@ A comment names each ruling as `N declared loosening(s) on <item> of <date>`, fu
 
 ## Escalate
 
-A search, comment, file or item you cannot read is not a clean result: leave the run's item open; the next run reads the
+A listing, comment, file or item you cannot read is not a clean result: leave the run's item open; the next run reads the
 same window again.

@@ -7,8 +7,10 @@ Symptom: `quality / verdict` is red on a pull request and no change to the pull 
 - every pull request is red, the fixing one included, because the default branch gained a legacy Sonar finding without a
   pull request introducing it (`[gate] legacy = "fail"`; a taint finding on an unchanged line, a SonarCloud rule-profile
   update);
-- the pull request loosens the gate as the operator ruled, and the verdict's only red row is `! loosenings  N declared`, its
-  closing line `! red · only declared loosenings · only the door merges it` and `next:` names this command.
+- the pull request loosens the gate as the operator ruled or, for an import contract change that VERDICT-112
+  ([gate](../gate.md#declared-loosenings)) leaves to the repository's head, as that head decided, and the verdict's only red
+  row is `! loosenings  N declared`, its closing line `! red · only declared loosenings · only the door merges it` and
+  `next:` names this command.
 
 Impact: the ruleset refuses the pull request. `aco land` merges it through the door once Check holds: every check
 completed and the only unsuccessful ones are `quality / verdict`, alone or with `quality / sonar`.
@@ -18,8 +20,8 @@ completed and the only unsuccessful ones are `quality / verdict`, alone or with 
 1. `gh pr checks <pr> --repo <owner/repo>`: every check other than `quality / sonar` and `quality / verdict` is green and
    none is running.
 2. Read the verdict's rows in the failed `quality / verdict` job, to know which case this is. Whether each declared
-   loosening is ruled is aco's independent review's to judge, not yours to re-check; a review that did not approve sends
-   the pull request back.
+   loosening has its ruling, or its head's decision, is aco's independent review's to judge, not yours to re-check; a
+   review that did not approve sends the pull request back.
 3. The pull request is no draft; the command refuses a draft.
 4. The pull request body carries its one `Work-Item:` or `No-Item:` line outside a code block; the command refuses otherwise.
 5. The branch holds `<base>`'s tip (`gh pr update-branch <pr> --repo <owner/repo>`, then wait for the checks); the command refuses a head behind it.

@@ -20,7 +20,7 @@
 
 ## Owners
 
-- The operator granted the head the merge past a red gate, through `quality merge`, of a pull request red only for loosenings he ruled or legacy findings.
+- The operator granted the head the merge past a red gate, through `quality merge`, of a pull request red only for loosenings he ruled, import contract changes that VERDICT-112 in `docs/gate.md` leaves to the head, or legacy findings.
 
 ## Documents
 

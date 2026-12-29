@@ -4,10 +4,13 @@
 
 quality is the quality gate of a fleet of repositories. It judges each repository against the fleet's shared rules for
 structure, size, duplication, architecture boundaries, secrets, dependency risks and automation, and it judges every
-change before it lands, failing closed, so no rule loosens unseen. An exception passes only by the operator's explicit
-decision. Every project releases on the same checked path: the check first, then the project's own build, then the
-release. Where an established tool already does a job, quality runs it instead of rebuilding it, and it builds only what
-no tool does; the scans of markup the fleet's languages standard assigns to it are ones quality owns because no tool the fleet runs does them. Every repository is judged by the newest rules within a fixed time of their release; until then it takes a new release when it chooses. Its commands say in plain words what they do, and it asks for little upkeep.
+change before it lands, failing closed, so no rule loosens unseen. The operator decides every exception, a repository's
+head its import rules. Every project releases on the same checked path: the check first, then the project's own build,
+then the release. Where an established tool already does a job, quality runs it instead of rebuilding it, and it builds
+only what no tool does; the scans of markup the fleet's languages standard assigns to it are ones quality owns because
+no tool the fleet runs does them. Every repository is judged by the newest rules within a fixed time of their release;
+until then it takes a new release when it chooses. Its commands say in plain words what they do, and it asks for little
+upkeep.
 
 quality owns and judges the fleet's shared naming rule, written in [naming.md](naming.md).
 

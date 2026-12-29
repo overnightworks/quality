@@ -924,8 +924,9 @@ answer, `130` interrupted.
 
 ## `quality loosenings`
 
-For the builder of a change that may loosen the gate, who asks before a pull request exists what its verdict would list, so the
-operator's ruling is asked for in time.
+For the builder of a change that may loosen the gate, who asks before a pull request exists what its verdict would list,
+so the operator's ruling, or the head's decision and its plan review ([gate](gate.md#declared-loosenings)), is there in
+time.
 
 - LOOSENINGS-1: `quality loosenings` lists the loosenings and unmatched declarations the verdict would print for the
   checked-out commit, before a pull request exists, in the verdict's own rows and lines (VERDICT-30, VERDICT-31, VERDICT-53).
