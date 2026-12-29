@@ -205,6 +205,11 @@ def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
             id="a key inside the inline value",
         ),
         pytest.param(
+            ("executionEnvironments = [", '  { root = "src" },', '  { root = "tests", defineConstant."a b" = 1 },', "]"),
+            [not_listed("executionEnvironments.defineConstant", 5)],
+            id="a dotted key with a quoted part inside the inline value",
+        ),
+        pytest.param(
             ("executionEnvironments = [", '  { root = "src", "ven\\u0076" = "x" },', "]"),
             [not_listed("executionEnvironments.venv", 3)],
             id="a key the inline value does not show",
