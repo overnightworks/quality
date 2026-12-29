@@ -171,6 +171,7 @@ NOT_A_MODE = invalid("[tool.pyright] typeCheckingMode is not strict, standard or
         pytest.param('strict = ["src"]', 'strict = ["src/*"]', [not_paths("strict")], id="a pattern"),
         pytest.param('include = ["src/shop"]', "include = ['src\\shop']", [not_paths("include")], id="a backslash"),
         pytest.param('include = ["src"]', 'include = ["/src"]', [not_paths("include")], id="an absolute path"),
+        pytest.param('include = ["src"]', 'include = ["a:/../src"]', [not_paths("include")], id="a drive prefix"),
         pytest.param('typeCheckingMode = "strict"', 'typeCheckingMode = "Strict"', [NOT_A_MODE], id="the mode Strict"),
         pytest.param('typeCheckingMode = "basic"', 'typeCheckingMode = "off"', [NOT_A_MODE], id="the mode off"),
     ],

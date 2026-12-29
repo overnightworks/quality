@@ -6,7 +6,7 @@ and it never walks into a folder that holds a virtual environment's marker."""
 import posixpath
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import TypeIs
 
 PATTERN_CHARACTERS = frozenset("*?\\")
@@ -68,7 +68,9 @@ def _is_list(value: object) -> TypeIs[list[object]]:
 
 
 def _is_plain_relative(entry: str) -> bool:
-    return not PurePosixPath(entry).is_absolute() and PATTERN_CHARACTERS.isdisjoint(entry)
+    # pyright reads an entry with a drive prefix as rooted on every system.
+    rooted = PurePosixPath(entry).is_absolute() or PureWindowsPath(entry).drive
+    return not rooted and PATTERN_CHARACTERS.isdisjoint(entry)
 
 
 def _resolved(home: PurePosixPath, entry: str) -> PurePosixPath:
