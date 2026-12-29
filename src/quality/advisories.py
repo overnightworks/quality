@@ -1,4 +1,3 @@
-import hashlib
 import io
 import json
 import os
@@ -29,6 +28,7 @@ PYTHON_ECOSYSTEM = "PyPI"
 DATABASE_ROOT = "https://osv-vulnerabilities.storage.googleapis.com"  # read at call time; tests point it at a file:// root
 DATABASE_ARCHIVE = "all.zip"
 CACHE_DIRECTORY = "advisories"
+COPY_FILE = "etag-and-archive"  # the ETag on the first line, the archive's bytes after it
 DOWNLOAD_TIMEOUT_SECONDS = 30
 # connect, headers and body of all downloads together, enforced from outside the HTTP machinery;
 # DOWNLOAD_TIMEOUT_SECONDS bounds each socket wait and the run's end caps the deadline
@@ -38,7 +38,7 @@ OSV_FINDINGS_FOUND = 1
 RANGE_TYPES_WITH_VERSIONS = ("ECOSYSTEM", "SEMVER")  # a GIT range's `fixed` is a commit, not a version
 RETRY_DELAYS_SECONDS = (3, 9, 27)  # after each transient failure; the waits spend the download deadline and add none
 NOT_MODIFIED = 304
-MD5_ETAG = re.compile(r'"([0-9a-f]{32})"')  # what the server states for an archive; a weak or other ETag states no md5
+KEPT_ETAG = re.compile(r'"[!#-~]+"')  # strong and visible ASCII, so it is one line of the copy and of a header
 OSV_URL = "https://osv.dev/vulnerability/"
 NO_FIXED_VERSION = "no fixed version listed"  # what osv lists, not a claim that no fix exists
 
@@ -145,8 +145,8 @@ def scan(
 ) -> RuleResult:
     """The advisories that affect the lock files `locks` (tracked name -> absolute path), with the repository's
     allowances applied; no lock needs no scanner, and leaves every allowance matching nothing. `cache` is quality's
-    user cache directory, below which a verified copy of each archive is kept; None keeps none. `sleep` and `fetch` are
-    the ports a test replaces."""
+    user cache directory, below which a copy of each archive is kept with its ETag; None keeps none. `sleep` and `fetch`
+    are the ports a test replaces."""
     if not locks:
         return apply_allowances([], allowances, today, LockExtent(0, 0))
     names_by_path = _names_by_path(locks)
@@ -292,18 +292,14 @@ def _place_databases(
     fetch: web.BoundedFetch,
 ) -> ListedRecords:
     """Each ecosystem's advisory database where osv-scanner looks for it with --local-db-path, and what their records
-    list; one deadline spans their requests, and the run's end cuts it short. Reading and hashing a copy spends only the
-    run's time, never the requests' own."""
+    list; one deadline spans reading their copies and their requests, and the run's end cuts it short."""
     listed_records = {}
     ends_at = min(deadline.monotonic() + DATABASE_DOWNLOAD_DEADLINE_SECONDS, deadline.ends_at)
+    download = Deadline(ends_at, deadline.monotonic)
     for ecosystem in ecosystems:
         copy_path = None if cache is None else cached_archive(cache, ecosystem)
-        reading_started = deadline.monotonic()
         copy = None if copy_path is None else _read_copy(copy_path)
-        ends_at = min(ends_at + deadline.monotonic() - reading_started, deadline.ends_at)
-        listed_records |= _place_database(
-            scratch, ecosystem, copy_path, copy, Deadline(ends_at, deadline.monotonic), deadline, sleep, fetch
-        )
+        listed_records |= _place_database(scratch, ecosystem, copy_path, copy, download, deadline, sleep, fetch)
     return listed_records
 
 
@@ -311,11 +307,31 @@ def _place_database(
     scratch: Path, ecosystem: str, copy_path: Path | None, copy: _Copy | None, download: Deadline, deadline: RunDeadline,
     sleep: Callable[[float], None], fetch: web.BoundedFetch,
 ) -> ListedRecords:
-    """The archive is the server's, whole: either a download whose md5 is the one the server states, or the copy the
-    server confirmed. Only the bytes checked here reach the scratch directory, never the cache file itself."""
+    """The archive is the server's, read whole: either a download, or the copy whose ETag the server confirmed. Only the
+    bytes read here reach the scratch directory, never the cache file itself."""
     url = f"{DATABASE_ROOT}/{ecosystem}/{DATABASE_ARCHIVE}"
     fetched = _fetch_database(url, ecosystem, copy, download, deadline, sleep, fetch)
-    archive = fetched.archive
+    try:
+        listed_records = _read_archive(fetched.archive, ecosystem)
+    except ScannerError:
+        if not isinstance(fetched, _Copy):
+            raise
+        fetched = _fetch_database(url, ecosystem, None, download, deadline, sleep, fetch)  # an unreadable copy is none
+        listed_records = _read_archive(fetched.archive, ecosystem)
+    if copy_path is not None and isinstance(fetched, _Download) and fetched.kept_etag is not None:
+        process.keep_cache_file(copy_path, f"{fetched.kept_etag}\n".encode() + fetched.archive)
+    destination = scratch / "osv-scalibr" / ecosystem
+    try:
+        destination.mkdir(parents=True)
+        (destination / DATABASE_ARCHIVE).write_bytes(fetched.archive)
+    except OSError as error:
+        raise ScannerError(f"cannot place the {ecosystem} advisory database in the scratch directory: {error}") from error
+    return listed_records
+
+
+def _read_archive(archive: bytes, ecosystem: str) -> ListedRecords:
+    """What the records of `archive` list; an archive that is not read whole, whatever its reading raises, is refused."""
+    name = f"the {ecosystem} advisory database"
     listed_records: dict[tuple[str, str], tuple[ListedRecord, ...]] = {}
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as database:
@@ -324,21 +340,15 @@ def _place_database(
                 for package, record in _listed_records(json.loads(database.read(entry)), ecosystem):
                     listed_records[package] = (*listed_records.get(package, ()), record)
     except zipfile.BadZipFile as error:
-        raise ScannerError(f"the {ecosystem} advisory database is not a valid zip: {error}") from error
+        raise ScannerError(f"{name} is not a valid zip: {error}") from error
     except ValueError as error:
-        raise ScannerError(f"the {ecosystem} advisory database holds an entry that is not valid JSON: {error}") from error
+        raise ScannerError(f"{name} holds an entry that is not valid JSON: {error}") from error
     except TypeError as error:
-        raise ScannerError(f"the {ecosystem} advisory database holds a record with a field of the wrong type: {error}") from error
+        raise ScannerError(f"{name} holds a record with a field of the wrong type: {error}") from error
+    except Exception as error:  # zipfile raises zlib.error, RuntimeError and more: none may escape as a crash
+        raise ScannerError(f"{name} cannot be read whole: {error}") from error
     if not entries:
-        raise ScannerError(f"the {ecosystem} advisory database holds no advisory")
-    if copy_path is not None and fetched.downloaded:
-        process.keep_cache_file(copy_path, archive)
-    destination = scratch / "osv-scalibr" / ecosystem
-    try:
-        destination.mkdir(parents=True)
-        (destination / DATABASE_ARCHIVE).write_bytes(archive)
-    except OSError as error:
-        raise ScannerError(f"cannot place the {ecosystem} advisory database in the scratch directory: {error}") from error
+        raise ScannerError(f"{name} holds no advisory")
     return listed_records
 
 
@@ -360,17 +370,16 @@ def _listed_records(record: object, ecosystem: str) -> Iterator[tuple[tuple[str,
 
 @dataclass(frozen=True)
 class _Copy:
+    etag: str
     archive: bytes
-    md5: str
 
 
 @dataclass(frozen=True)
-class _Fetched:
-    """An archive the server stands behind; `downloaded` is true where it came as a body whose md5 the server stated,
-    which is the only archive worth keeping as the copy."""
+class _Download:
+    """A body the server sent, to be kept under `kept_etag`; None where it came with no ETag quality keeps."""
 
     archive: bytes
-    downloaded: bool
+    kept_etag: str | None
 
 
 @dataclass(frozen=True)
@@ -381,7 +390,8 @@ class _Answer:
 
 
 def _read_copy(path: Path) -> _Copy | None:
-    """The bytes of the regular file at `path`, read once; anything else, or a file that cannot be read, is no copy."""
+    """The ETag and the archive of the regular file at `path`, read once; anything else, a file that cannot be read or
+    one whose first line is no ETag quality keeps is no copy."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)  # a FIFO opens at once and is refused below
     except OSError:
@@ -390,22 +400,23 @@ def _read_copy(path: Path) -> _Copy | None:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
             return None
         with open(descriptor, "rb", closefd=False) as file:
+            etag = file.readline().decode("latin-1").removesuffix("\n")
             archive = file.read()
     except OSError:
         return None
     finally:
         os.close(descriptor)
-    return _Copy(archive, md5_digest(archive))
+    return _Copy(etag, archive) if KEPT_ETAG.fullmatch(etag) else None
 
 
 def _fetch_database(
     url: str, ecosystem: str, copy: _Copy | None, download: Deadline, deadline: RunDeadline,
     sleep: Callable[[float], None], fetch: web.BoundedFetch,
-) -> _Fetched:
-    """The archive at `url`, asked for with the hash of `copy` when there is one, tried again after each transient
+) -> _Copy | _Download:
+    """The archive at `url`, asked for with the ETag of `copy` when there is one, tried again after each transient
     failure (after `RETRY_DELAYS_SECONDS`) while `download` allows; a permanent failure or the last transient one is
     the refusal. The run's end, when it is the earlier, is the refusal in the run's words. A not-modified answer that
-    names another copy than the one sent costs one attempt and is asked again without the copy."""
+    names another ETag than the one sent costs one attempt and is asked again without the copy."""
     delays = iter(RETRY_DELAYS_SECONDS)
     attempts = 0
     asking = copy
@@ -421,7 +432,7 @@ def _fetch_database(
             answer = download.retried(attempt, web.is_transient, delays, sleep)
         except web.FETCH_FAILURES as error:
             raise _refusal(url, ecosystem, error, attempts, deadline) from error
-        fetched = _settled(answer, ecosystem, copy, asking is not None)
+        fetched = _settled(answer, ecosystem, asking)
         if fetched is not None:
             return fetched
         asking = None
@@ -431,8 +442,8 @@ def _fetch_database(
 
 
 def _requested(url: str, copy: _Copy | None, download: Deadline, fetch: web.BoundedFetch) -> _Answer:
-    """The server's answer at `url`, to a request that names `copy` by its md5 when there is one."""
-    headers = {} if copy is None else {"If-None-Match": f'"{copy.md5}"'}
+    """The server's answer at `url`, to a request that names `copy` by its ETag when there is one."""
+    headers = {} if copy is None else {"If-None-Match": copy.etag}
     try:
         body, answered = fetch(url, headers, download, DOWNLOAD_TIMEOUT_SECONDS)
     except urllib.error.HTTPError as error:
@@ -461,26 +472,19 @@ def _refusal(
     return RunDeadlineSpent.not_started() if run_spent else _deadline_exceeded(ecosystem)
 
 
-def _settled(answer: _Answer, ecosystem: str, copy: _Copy | None, asked_with_copy: bool) -> _Fetched | None:
-    """The archive `answer` stands for, or None where the server said not modified for another copy than the one sent.
-    Every answer that cannot be compared with the copy is a refusal; with no copy, a body without an md5 ETag is used
-    and kept nowhere."""
+def _settled(answer: _Answer, ecosystem: str, sent: _Copy | None) -> _Copy | _Download | None:
+    """The archive `answer` stands for, to a request that named `sent`; None where the server said not modified for
+    another ETag than the one sent. A not modified that names no ETag, or answers a request that sent none, is a
+    refusal."""
+    if not answer.not_modified:
+        etag = answer.etag
+        return _Download(answer.body, etag if etag is not None and KEPT_ETAG.fullmatch(etag) else None)
     name = f"the {ecosystem} advisory database"
-    stated = MD5_ETAG.fullmatch(answer.etag or "")
-    stated_md5 = stated[1] if stated else None
-    if answer.not_modified:
-        if copy is None or not asked_with_copy:
-            raise ScannerError(f"{name} was answered as not modified to a request that sent no copy")
-        if stated_md5 is None:
-            raise ScannerError(f"{name} was answered as not modified without an md5 ETag, so the copy cannot be compared")
-        return _Fetched(copy.archive, False) if stated_md5 == copy.md5 else None
-    if stated_md5 is None:
-        if copy is not None:
-            raise ScannerError(f"{name} came without an md5 ETag, so the copy cannot be compared")
-        return _Fetched(answer.body, False)
-    if stated_md5 != md5_digest(answer.body):
-        raise ScannerError(f"{name} came as a body that is not the md5 its ETag states")
-    return _Fetched(answer.body, True)
+    if sent is None:
+        raise ScannerError(f"{name} was answered as not modified to a request that sent no copy")
+    if not answer.etag:
+        raise ScannerError(f"{name} was answered as not modified without an ETag, so the copy cannot be confirmed")
+    return sent if answer.etag == sent.etag else None
 
 
 def _cannot_download(ecosystem: str, url: str, error: BaseException, after: str) -> ScannerError:
@@ -489,13 +493,7 @@ def _cannot_download(ecosystem: str, url: str, error: BaseException, after: str)
 
 def cached_archive(cache: Path, ecosystem: str) -> Path:
     """Where the copy of `ecosystem`'s archive lives below quality's user cache directory `cache`."""
-    return cache / CACHE_DIRECTORY / ecosystem / DATABASE_ARCHIVE
-
-
-def md5_digest(data: bytes) -> str:
-    """The hex md5 of `data`, the only hash the advisory server states for an archive (its ETag and `x-goog-hash` carry
-    md5 and crc32c), so no other hash can be compared with the server's."""
-    return hashlib.md5(data).hexdigest()  # NOSONAR(S4790) - the server states only md5 in its ETag and x-goog-hash so no other hash can be compared; an integrity check against the server's own statement, never a signature
+    return cache / CACHE_DIRECTORY / ecosystem / COPY_FILE
 
 
 def _deadline_exceeded(ecosystem: str) -> ScannerError:
