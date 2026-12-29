@@ -163,6 +163,19 @@ def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(
         ),
         pytest.param((), ('strict = ["src"]',), [], id="strict is allowed"),
         pytest.param(
+            (),
+            (
+                'extraPaths = ["lib"]',
+                'stubPath = "stubs"',
+                'venvPath = "."',
+                'venv = ".venv"',
+                'pythonVersion = "3.13"',
+                'pythonPlatform = "Linux"',
+            ),
+            [],
+            id="the keys that say where files, interpreter and stubs are",
+        ),
+        pytest.param(
             ('executionEnvironments = [{ root = "src" }]',),
             ('executionEnvironments = [{ root = "src", reportPrivateUsage = "error" }]',),
             [not_listed("executionEnvironments.reportPrivateUsage", 3)],
