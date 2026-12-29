@@ -34,15 +34,17 @@ class Reading:
     excluded: Mapping[str, tuple[str, ...]]
 
 
-def read_table(root: PurePosixPath, folder: str, settings: Mapping[str, object], paths: Collection[str]) -> Reading:
+def read_table(
+    root: PurePosixPath, folder: str, settings: Mapping[str, object], paths: Collection[str], submodules: Collection[str]
+) -> Reading:
     """What the table of `folder` ("." for the repository's own) holding `settings` does with the tracked `paths` of the
-    repository that stands at `root`; an `include` or `exclude` that is no list of relative paths without a pattern counts
-    as absent."""
+    repository that stands at `root`, whose `submodules` are folders of unlisted content; an `include` or `exclude` that is
+    no list of relative paths without a pattern counts as absent."""
     home = PurePosixPath(folder)
     python = sorted(path for path in paths if path.endswith(PYTHON_SUFFIXES))
     excluded = {entry: _files_under(python, _resolved(root, home, entry)) for entry in path_list(settings.get("exclude")) or ()}
     includes = [_resolved(root, home, entry) for entry in path_list(settings.get("include")) or ()] or [home]
-    present = _with_folders(paths)
+    present = _with_folders([*paths, *submodules])
     skip_points = {
         path: _marker_on_every_way(starts, PurePosixPath(path), present) or _skipped_name(home, PurePosixPath(path))
         for path, starts in _covered(python, includes, excluded).items()

@@ -15,7 +15,7 @@ PYTHON_FILES = {SHOP, "tools/b.py", "nested/c.py", "nested/src/d.py", "up/e.py"}
 
 
 def reading(folder: str, settings: Mapping[str, object], paths: Sequence[str]) -> tuple[set[str], dict[str, str]]:
-    read = read_table(ROOT, folder, settings, paths)
+    read = read_table(ROOT, folder, settings, paths, ())
     return set(read.checked), dict(read.skipped)
 
 

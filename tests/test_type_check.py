@@ -9,6 +9,7 @@ from quality.report import FindingEvent
 from quality.rules import Area, Rule, Switch
 from tests.support.check import area_finding_rows, check_streams, refusals, rule_findings, rule_verdict
 from tests.support.git_repositories import make_repo
+from tests.support.layout import in_index
 from tests.support.uv_locks import lock_of
 
 pytestmark = pytest.mark.integration
@@ -122,6 +123,14 @@ def test_an_entry_that_leaves_the_repository_covers_what_it_covers_on_disk(tmp_p
     directory.mkdir()
     found = rule_findings(make_repo(directory, shop(*lines)), RULE)
     assert [(finding.path, finding.line, finding.event, finding.fact) for finding in found] == expected
+
+
+def test_a_submodule_that_marks_an_environment_takes_its_folder_out(build_repo):
+    """TYPECHECK-4, TYPECHECK-5: a submodule checked out as `conda-meta` marks its folder like any other."""
+    repo = build_repo(shop())
+    (repo / "src/conda-meta").mkdir()
+    in_index(repo, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},src/conda-meta")
+    assert [(found.path, found.fact) for found in rule_findings(repo, RULE)] == [(PYPROJECT, NO_FILE), ("src/conda-meta", SKIPS)]
 
 
 OTHER_TABLE = {"src/other/pyproject.toml": table('include = ["."]'), "src/other/x.py": ""}
