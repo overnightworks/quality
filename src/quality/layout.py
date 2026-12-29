@@ -12,8 +12,8 @@ from quality.report import Finding, FindingEvent, Unparsable, allowance_clause, 
 from quality.rules import Rule
 
 EXECUTABLE_MODE = "100755"
-GITLINK_MODE = "160000"
-LINK_MODES = frozenset({"120000", GITLINK_MODE})
+GITLINK_MODE = checkout.GITLINK_MODE
+LINK_MODES = frozenset({checkout.SYMLINK_MODE, GITLINK_MODE})
 # Names a tool finds by this exact name; the list changes with a quality version, like the root base list.
 TOOL_MANDATED_NAMES = frozenset({"LICENSE", "Dockerfile", "Makefile", "CODEOWNERS"})
 SCRIPTS_DIRECTORY = "scripts"

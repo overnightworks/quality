@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -426,17 +427,50 @@ def test_a_listed_record_the_scan_of_main_does_not_report_cannot_be_judged(on_ma
     assert_cannot_judge(judge(repo), f"{OSV} did not report {ADVISORY_ID} for pyyaml 5.3.0 in uv.lock on origin/main")
 
 
-def test_a_lock_on_the_default_branch_whose_content_git_cannot_fetch_cannot_be_judged(on_main, elsewhere, judge):
-    """ADVISORY-64: a blobless clone that cannot reach its remote is exit 2 calling the lock `<lock> on origin/main`."""
-    origin = branch_off(on_main({ROOT_LOCK: uv_lock((("pyyaml", "5.3"),))}), {ROOT_LOCK: HELD})
+def linked_lock_main(on_main) -> Path:
+    """A lane that changes only the file main's `uv.lock` links to."""
+    repo = on_main({"locks/real": uv_lock((("pyyaml", "5.3"),))})
+    (repo / ROOT_LOCK).symlink_to("locks/real")
+    commit(repo, {})
+    git(repo, "update-ref", checkout.DEFAULT_BRANCH_REF, "HEAD")
+    return branch_off(repo, {"locks/real": HELD})
+
+
+def plain_lock_main(on_main) -> Path:
+    return branch_off(on_main({ROOT_LOCK: uv_lock((("pyyaml", "5.3"),))}), {ROOT_LOCK: HELD})
+
+
+@pytest.mark.parametrize(
+    ("arrange", "environment"),
+    [(plain_lock_main, {}), (linked_lock_main, {}), (plain_lock_main, {"GIT_NO_LAZY_FETCH": "1"})],
+    ids=["a lock", "a link whose target git cannot fetch", "a lock git is told not to fetch"],
+)
+def test_a_lock_on_the_default_branch_whose_content_git_does_not_hand_over_cannot_be_judged(
+    on_main, elsewhere, judge, monkeypatch, arrange, environment
+):
+    """ADVISORY-64: a blobless clone without the lock's content is exit 2 calling the lock `<lock> on origin/main`, and the
+    printed step fails as quality's read did."""
+    origin = arrange(on_main)
     git(origin, "config", "uploadpack.allowFilter", "true")
     clone = elsewhere / "blobless"
     git(elsewhere, "clone", "-q", "--filter=blob:none", "--branch", "lane", f"file://{origin}", str(clone))
     git(clone, "remote", "set-url", "origin", f"file://{elsewhere / 'nowhere'}")
-    assert_cannot_judge(
-        judge(clone), f"{ROOT_LOCK} on origin/main: its content could not be fetched",
-        f"cat-file blob {git(clone, 'rev-parse', checkout.DEFAULT_BRANCH_REF).stdout.strip()}:{ROOT_LOCK}",
-    )
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    judged = judge(clone)
+    assert_cannot_judge(judged, f"{ROOT_LOCK} on origin/main: its content could not be fetched", "cat-file")
+    step = judged.output.split("next: ", 1)[1].splitlines()[0]
+    asked = subprocess.run(["sh", "-c", step], cwd=clone, capture_output=True, check=False)
+    assert asked.returncode != 0, (step, asked.stdout)
+
+
+def test_a_git_that_fails_otherwise_while_reading_main_s_lock_keeps_its_own_reason(on_main, judge, fake_git):
+    """ADVISORY-64: only content git cannot hand over is called unfetched."""
+    repo = plain_lock_main(on_main)
+    fake_git('case "$*" in *"cat-file --batch-check"*) exit 129;; esac')
+    judged = judge(repo)
+    assert (judged.code, judged.findings, judged.notes) == (2, [], []), judged.output
+    assert "git cat-file exited 129" in judged.output, judged.output
 
 
 def linked_main(on_main, target: str, files: dict[str, str] | None = None) -> Path:
@@ -457,9 +491,26 @@ def test_a_lock_on_main_that_links_out_of_the_commit_cannot_be_judged(on_main, j
     assert_cannot_judge(judged, "uv.lock on origin/main is a link that leads out of the commit")
 
 
-def test_a_lock_on_main_that_links_to_nothing_holds_no_advisory(on_main, judge):
-    """ADVISORY-65: a dangling link on main holds nothing, so the advisory is added."""
-    judged = judge(linked_main(on_main, "nowhere/uv.lock"))
+def dangling_link_main(on_main) -> Path:
+    return linked_main(on_main, "nowhere/uv.lock")
+
+
+def submodule_main(on_main) -> Path:
+    """A lane that replaces a submodule main holds at `uv.lock` with an affected file."""
+    repo = on_main({"README.md": "x\n"})
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{head_commit(repo)},{ROOT_LOCK}")
+    git(repo, "commit", "-qm", "submodule")
+    git(repo, "update-ref", checkout.DEFAULT_BRANCH_REF, "HEAD")
+    git(repo, "checkout", "-q", "-b", "lane")
+    git(repo, "rm", "-q", "--cached", ROOT_LOCK)
+    commit(repo, {ROOT_LOCK: HELD})
+    return repo
+
+
+@pytest.mark.parametrize("arrange", [dangling_link_main, submodule_main], ids=["a link to nothing", "a submodule"])
+def test_a_lock_name_on_main_that_holds_no_file_holds_no_advisory(on_main, judge, arrange):
+    """ADVISORY-61, ADVISORY-65: main holds no lock there, so the advisory is added."""
+    judged = judge(arrange(on_main))
     assert (judged.code, judged.findings, judged.notes) == (1, [added()], []), judged.output
 
 

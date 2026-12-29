@@ -21,6 +21,9 @@ WORKFLOW_DIRECTORY = PurePosixPath(".github/workflows")
 YAML_SUFFIXES = frozenset({".yml", ".yaml"})
 ACTION_FILES = frozenset({"action.yml", "action.yaml"})
 INDEX_MODE = re.compile(r"[0-7]{6}")
+SYMLINK_MODE = "120000"
+GITLINK_MODE = "160000"
+GIT_FATAL = 128  # git's exit where it gives up on a command, as when a blobless clone cannot fetch a blob
 BLOB_ANSWER = re.compile(rb"([0-9a-f]+) blob \d+")  # `cat-file --batch-check` of a name that resolves to a file
 LINK_OUT_ANSWER = b"symlink "  # and of one a link leads out of the commit
 BRANCH_PREFIX = "refs/heads/"
@@ -165,26 +168,48 @@ def blob(root: Path, revision: str) -> bytes:
     return _git_listing(root, ["cat-file", "blob", revision]).stdout
 
 
+def _content_answer(root: Path, command: list[str], unfetched: CannotJudge, input_bytes: bytes | None = None) -> bytes:
+    """git's output for a question that reads a file's content. git giving up on it raises `unfetched`; any other failure
+    keeps its own reason."""
+    done = _git_listing(root, command, frozenset({0, GIT_FATAL}), input_bytes=input_bytes)
+    if done.returncode == GIT_FATAL:
+        raise unfetched
+    return done.stdout
+
+
 def file_at(root: Path, commit: str, name: str, link_leaves: str, unfetched: str) -> bytes | None:
     """The bytes of the file `commit` tracks at `name`, a link there followed inside that commit; None where it tracks
-    none, a name it reaches only through a directory link included, or the link leads to nothing. A link that leads out
-    of the commit cannot be judged: `CannotJudge` with `link_leaves`; nor can a file git does not hand over, as in a
-    blobless clone whose remote is gone: with `unfetched`."""
-    command = ["cat-file", "--batch-check", "--follow-symlinks", "-z"]
-    try:
-        # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
-        if not _git_listing(root, ["ls-tree", "--full-tree", commit, "--", f"./{name}"]).stdout:
-            return None
-        answer = _git_listing(root, command, input_bytes=os.fsencode(f"{commit}:{name}") + b"\0").stdout
-        header = answer.partition(b"\n")[0]
-        resolved = BLOB_ANSWER.fullmatch(header)
-        content = blob(root, resolved[1].decode()) if resolved else None
-    except CannotJudge as error:
-        asks_again = f"git -C {shell_word(str(root))} cat-file blob {shell_word(f'{commit}:{name}')}"
-        raise CannotJudge(unfetched, (Command(asks_again),)) from error
+    none, a submodule or a name it reaches only through a directory link included, or the link leads to nothing. A link
+    that leads out of the commit cannot be judged: `CannotJudge` with `link_leaves`; nor can a file git does not hand
+    over, as in a blobless clone whose remote is gone: with `unfetched`."""
+    # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
+    listing = _git_listing(root, ["ls-tree", "--full-tree", "-z", commit, "--", f"./{name}"]).stdout
+    tracked = listing_records(listing)
+    if not tracked or tracked[0].mode == GITLINK_MODE:
+        return None
+    asked = f"{commit}:{name}"
+    git_here = f"git -C {shell_word(str(root))}"
+    command = ["cat-file", "--batch-check", "--follow-symlinks"]
+    # `cat-file blob` of a link prints its text and succeeds, so a link's step asks git what quality asked
+    shows_why = (
+        f"printf '%s\\n' {shell_word(asked)} | {git_here} {' '.join(command)}"
+        if tracked[0].mode == SYMLINK_MODE
+        else f"{git_here} cat-file blob {shell_word(asked)}"
+    )
+    refusal = CannotJudge(unfetched, (Command(shows_why),))
+    answer = _content_answer(root, [*command, "-z"], refusal, os.fsencode(asked) + b"\0")
+    # git holds no object for a tracked file and did not try to fetch one
+    if answer == os.fsencode(asked) + b" missing\n":
+        raise refusal
+    header = answer.partition(b"\n")[0]
     if header.startswith(LINK_OUT_ANSWER):
         raise CannotJudge(link_leaves)
-    return content
+    resolved = BLOB_ANSWER.fullmatch(header)
+    if not resolved:
+        return None
+    blob_id = resolved[1].decode()
+    blob_refusal = CannotJudge(unfetched, (Command(f"{git_here} cat-file blob {blob_id}"),))
+    return _content_answer(root, ["cat-file", "blob", blob_id], blob_refusal)
 
 
 def checked_out_branch(root: Path) -> str | None:
