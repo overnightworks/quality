@@ -6,7 +6,7 @@ constraints stand. The references ([gate](gate.md), [codeql](codeql.md), [sonar]
 
 ## 1. Context and Scope
 
-The engineer and the agent run `quality check` locally and in the commit hook, and `quality twins` to find, diff and cluster cross-repository twin functions and data shapes across local sibling clones. A fleet tool that has files to scan outside any
+The engineer and the agent run `quality check` locally and in the commit hook, `quality loosenings` before a pull request exists to list what it would loosen, and `quality twins` to find, diff and cluster cross-repository twin functions and data shapes across local sibling clones. A fleet tool that has files to scan outside any
 repository (marketplace's `/pc-security`) hands them to `quality secrets` on standard input. The operator rules the loosenings a pull
 request may declare; an agent runs the door (`quality merge`) past a red gate for them. Every gated repository's CI calls the reusable `gate.yml`, which
 runs the check, the SonarCloud job and the verdict. Outside quality lie GitHub (its API and Actions), SonarCloud, the
@@ -48,7 +48,7 @@ the blocks, and `quality check` enforces it: a module imports only from the laye
 flowchart TB
     cli["cli.py: the one door; arguments, exit code"]
     door["merge.py, base_branch.py, gate_switch.py: the door past a red gate, what GitHub says about its base branch and the switch of the gate property"]
-    verdict["verdict.py, loosenings.py, sides.py: the pull request's verdict, what counts as a loosening, and the two sides it compares"]
+    verdict["verdict.py, loosenings.py, sides.py, branch_loosenings.py: the pull request's verdict, what counts as a loosening, the two sides it compares, and a branch's loosenings before its pull request exists"]
     reports["sonar_properties.py, sonar.py, fleet.py, fleet_twins.py: SonarCloud scan wiring and findings, fleet report, cross-repo twins"]
     check["check.py, staged.py, handed_files.py: areas in order, the commit hook, the files a fleet tool hands over"]
     fix["baseline_fix.py: the --fix recording of the baseline"]
@@ -159,7 +159,8 @@ only after the same ask, and a wheel from any other address never does. The door
 pin through `gh` at the pull request's merge commit and checks every listed name before it shapes a request; for
 quality itself it runs the installed quality, never the pull request's own code. The Sonar token's boundary stands in
 [sonar](sonar.md#quality-sonar-findings); a value of the caller's `quality/config.toml` enters the scan's argument line only as an exact tracked path of `A-Za-z0-9._/@+-` and a `<repository>:S<digits>` key. The advisory archive is an unsigned zip over TLS; a local copy is used only
-when the server's ETag and the copy's own md5 agree ([rules](rules.md)). Agents are cooperative and share the operator's
+when the server confirms the ETag it came with, and is trusted as the user's other files are, the quality he runs among
+them ([rules](rules.md)). Agents are cooperative and share the operator's
 `gh` login, so the door is the agreed path, not a lock; a real lock (agents acting under identities
 of their own) belongs to the machine's setup, not to quality.
 

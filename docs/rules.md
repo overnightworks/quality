@@ -2950,11 +2950,11 @@ unreachable network or host, a body cut short) is tried again after 3, 9 and 27 
 
 - ADVISORY-42: A request that waits 30 seconds without a byte is cut and tried again.
 - ADVISORY-9: A database that cannot be fetched within 300 seconds in total for all databases together (the retries and their
-  waits included; connect, headers and body, however the server drags them out; reading and hashing a local copy not
-  included; the run's end caps the 300 seconds), or still not after the fourth attempt (`cannot download the <ecosystem>
-  advisory database from <url>: <error> after 4 attempts`),
+  waits included; connect, headers and body, however the server drags them out; the run's end caps the 300 seconds), or
+  still not after the fourth attempt (`cannot download the <ecosystem> advisory database from <url>: <error> after 4
+  attempts`),
 - ADVISORY-10: cannot be placed in the scratch directory,
-- ADVISORY-11: is not a valid zip,
+- ADVISORY-11: is not a valid zip, or cannot be read whole, whatever error its reading raises,
 - ADVISORY-12: or holds no advisory
 - ADVISORY-13: is exit `2`, never clean, naming the database; so are an osv-scanner [that is missing, at another
   version](commands.md#scanners), exits other than `0` or `1`,
@@ -2963,35 +2963,45 @@ unreachable network or host, a body cut short) is tried again after 3, 9 and 27 
 - ADVISORY-16: disagrees with its exit,
 - ADVISORY-17: or names a lock file quality did not pass.
 
-Trust boundary: the bucket's answer over TLS, its ETag and its unsigned zip, is what quality trusts, from the same
+Trust boundary: the bucket's answer over TLS, its `ETag` and its unsigned zip, is what quality trusts, from the same
 source osv-scanner itself uses. quality keeps a copy of each archive it fetched, so that a run downloads only what
-changed, and trusts no file in the cache directory, its name, its time stamp or any stored hash:
+changed. It trusts that copy as it trusts the other files of its user, the quality it runs among them, and it trusts no
+time stamp:
 
-- ADVISORY-43: The copy of an ecosystem lives at `<cache>/advisories/<ecosystem>/all.zip`, where `<cache>` is
-  `overnightworks-quality` below `$XDG_CACHE_HOME` where that is an absolute path, else below `~/.cache`; with neither
-  there is no copy. The door finds `<cache>` once from the environment it is given. quality creates each missing level with
-  mode 0700. One archive stays per ecosystem a tracked lock names, replaced in place and never pruned. The copy is read
-  once, only as a regular file (a directory, a FIFO or a file that cannot be opened or read counts as no copy).
-- ADVISORY-44: With a copy, the request is one conditional GET with the md5 of the copy's own bytes as `If-None-Match`;
-  without one, a plain GET. The copy is used only on a `304` whose ETag is that md5. A `304` that names another md5 costs one
-  of the four attempts and is followed by a plain GET. A `200` is used only when its body's md5 is the md5 its ETag states,
-  and then replaces the copy through a temporary file `all.zip.tmp-*` beside it and an atomic rename; an archive that is not
-  a valid zip with an advisory is kept nowhere. osv-scanner reads a private copy in the scratch directory of the bytes that
-  were checked, never the cache file. Two runs at once need no lock: each reader checks the bytes it read, and a writer
-  renames a whole file.
-- ADVISORY-45: Exit `2`, never clean, naming the database: a `304` without an md5 ETag, a `304` to a request that sent no
-  copy, a `200` whose body is not the md5 of its md5 ETag, a `200` without an md5 ETag (weak, not 32 hex digits or missing)
-  while a copy exists, and a server that does not answer, though a copy exists. A copy that fails the comparison is never
-  scanned. A `200` without an md5 ETag and no copy is scanned and kept nowhere.
+- ADVISORY-43: The copy of an ecosystem is the one file `<cache>/advisories/<ecosystem>/etag-and-archive`: the `ETag` the
+  server sent on its first line, the archive's bytes after it. No other file there is read, changed or removed.
+- ADVISORY-50: `<cache>` is `overnightworks-quality` below `$XDG_CACHE_HOME` where that is an absolute path, else below
+  `~/.cache`; with neither there is no copy. quality creates each missing level with mode 0700.
+- ADVISORY-51: The file is read once, before the request, for the `ETag` sent and the archive scanned. Only a regular
+  file that can be opened and read, with an `ETag` quality keeps as its first line, is a copy.
+- ADVISORY-44: With a copy, the request is one conditional GET with its `ETag` as `If-None-Match`; without one, a plain
+  GET. The copy is used only on a `304` that names the same `ETag`.
+- ADVISORY-52: A `304` that names another `ETag` costs one of the four attempts and is followed by a plain GET.
+- ADVISORY-53: A `200` that passes the archive checks and has an `ETag` quality keeps replaces the copy, through a
+  temporary file `etag-and-archive.tmp-*` beside it and an atomic rename. One that fails a check is kept nowhere.
+- ADVISORY-54: An `ETag` is kept only when it is strong and visible ASCII between its quotes. An archive under any other,
+  or none, is scanned and kept nowhere, also where a copy exists.
+- ADVISORY-55: A confirmed copy that cannot be read whole, whatever error its reading raises, is no copy: a plain GET
+  follows, with four attempts of its own within the same 300 seconds.
+- ADVISORY-45: Exit `2`, never clean, naming the database: a `304` without an `ETag`, a `304` to a request that sent
+  none, and a server that does not answer, though a copy exists.
+- ADVISORY-56: osv-scanner reads a private copy, in the scratch directory, of the bytes quality read, never the cache
+  file. Two runs at once need no lock: a rename replaces `ETag` and bytes together.
 - ADVISORY-46: A cache directory quality cannot create, write or read is a run without a copy: it judges from the verified
   download and prints nothing.
-- A local green means the server's state at run time. `gate.yml` and `ci.yml` restore no copy, a hosted runner starts
-  without one, and a self-hosted runner keeps a verified copy under its user's cache directory, which
-  `XDG_CACHE_HOME` moves.
+- A local green means the server's state at run time. The gate keeps no copy: `gate.yml` and `ci.yml` run on
+  GitHub-hosted runners, which start without one, and restore none.
 
-A doctored or rolled-back copy is caught by its md5: the server answers a request that names it with the genuine archive. md5
-is an integrity check against the server's own statement and no signature; the server states no other hash that an attacker
-could not forge, and a collision does not help against an archive the attacker did not produce.
+The door finds `<cache>` once from the environment it is given. One copy stays per ecosystem a tracked lock names,
+replaced in place and never pruned.
+
+A rolled-back copy carries its old `ETag`, so the server answers with the current archive. A copy changed on purpose by a
+process of the same user, its `ETag` left alone, is not detected until the server's archive changes. A downloaded body is
+not compared with a hash the server states; TLS, the announced length and the zip's checksums guard it.
+
+One accident no check of the copy sees: a flipped bit in a record's name, header fields or stream end that quality's
+reading accepts and that makes osv-scanner skip that record. Where quality still reads the record and it lists the
+package's exact version, ADVISORY-18 catches it.
 
 osv-scanner drops a record it cannot parse without a word, and its report then looks clean. quality parses every record
 of the archive anyway, so it holds the report against the exact versions each record lists. No range is evaluated:

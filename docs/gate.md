@@ -269,6 +269,10 @@ reason = "the operator ruled the requirement shelf machinery out"
 - VERDICT-53: `what` is exactly the text the verdict prints after `! ` for an undeclared loosening under its `loosenings` row,
   unescaped; a declared line is never copied, since its ` · <item> of <date>` is no part of the `what`, and neither is the
   line of an added root or layout entry, which a ruling written on the entry declares (VERDICT-76).
+
+Before a pull request exists, [`quality loosenings`](commands.md#quality-loosenings) prints these lines for the checked-out
+commit.
+
 - VERDICT-54: The
   verdict prints a job name escaped as [Masking](output.md#masking) says, so a printed backslash is either such an
   escape or one the name holds itself; the head's files show which.

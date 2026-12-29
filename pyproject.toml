@@ -63,6 +63,7 @@ typeCheckingMode = "strict"
 include = [
     "scripts",
     "src/quality/__init__.py",
+    "src/quality/branch_loosenings.py",
     "src/quality/cli_help.py",
     "src/quality/comment_citations.py",
     "src/quality/comments.py",
@@ -154,7 +155,7 @@ layers = [
     "cli",
     "cli_help",
     "merge",
-    "landing | base_branch | gate_switch",
+    "landing | base_branch | gate_switch | branch_loosenings",
     "verdict",
     "loosenings",
     "fleet_twins",
