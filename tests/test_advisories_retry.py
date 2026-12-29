@@ -8,7 +8,7 @@ import pytest
 
 from quality import advisories, deadline, web
 from quality.scanners import ScannerError
-from tests.support.advisories import uv_lock, zipped
+from tests.support.advisories import copy_file, etag_of, uv_lock, write_copy, zipped
 
 pytestmark = pytest.mark.integration
 
@@ -16,7 +16,8 @@ DATABASE = zipped({"GHSA-aaaa-bbbb-cccc.json": "{}"})
 TODAY = datetime.date(2026, 11, 9)
 GATEWAY_TIMEOUT = 504
 TRUNCATED = "truncated"
-NOT_MODIFIED = "not modified"  # a 304 whose ETag is not the md5 of the copy sent
+NOT_MODIFIED = "not modified"  # a 304 whose ETag is not that of the copy sent
+CONFIRMED = "confirmed"  # a 304 that names the ETag of the database
 SERVED = "served"
 NOT_A_ZIP = "not a zip"
 REDIRECT = HTTPStatus.FOUND  # to `served.redirect_to`
@@ -38,12 +39,12 @@ def scripted_server(monkeypatch):
                 body = DATABASE if step == SERVED else step.encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("ETag", f'"{advisories.md5_digest(body)}"')
+                self.send_header("ETag", etag_of(body))
                 self.end_headers()
                 self.wfile.write(body)
-            elif step == NOT_MODIFIED:
+            elif step in (NOT_MODIFIED, CONFIRMED):
                 self.send_response(304)
-                self.send_header("ETag", f'"{"0" * 32}"')
+                self.send_header("ETag", etag_of(DATABASE) if step == CONFIRMED else f'"{"0" * 32}"')
                 self.end_headers()
             elif step == REDIRECT:
                 self.send_response(step)
@@ -101,8 +102,13 @@ def scan(build_repo, tmp_path):
         except (ScannerError, deadline.RunDeadlineSpent) as refusal:
             return refusal
 
+    def keep_copy(archive: bytes) -> None:
+        """A copy of the database's ETag beside `archive`."""
+        write_copy(run.copy, copy_file(etag_of(DATABASE), archive))
+
     run.state = state
     run.copy = advisories.cached_archive(cache, "PyPI")
+    run.keep_copy = keep_copy
     return run
 
 
@@ -262,12 +268,39 @@ def test_a_download_whose_thread_dies_is_refused_at_once_in_its_own_words(scan):
     ids=["the failures after it", "as the last attempt"],
 )
 def test_a_not_modified_for_another_copy_and_the_failures_after_it_share_the_four_attempts(scan, scripted_server, script):
-    """ADVISORY-9: a 304 that does not name the copy costs one of the four attempts of the database, as the plain
-    request after it does; as the last attempt it ends the download."""
-    scan.copy.parent.mkdir(parents=True)
-    scan.copy.write_bytes(DATABASE)
+    """ADVISORY-9, ADVISORY-52: a 304 that does not name the copy costs one of the four attempts of the database, as the
+    plain request after it does; as the last attempt it ends the download."""
+    scan.keep_copy(DATABASE)
     scripted_server.script = script
     scripted_server.open()
     refusal = scan()
     assert isinstance(refusal, ScannerError)
     assert (str(refusal).endswith(" after 4 attempts"), len(scripted_server.requested)) == (True, 4)
+
+
+@pytest.mark.parametrize(
+    ("confirmation_arrives_at", "expected"),
+    [
+        pytest.param(None, (" after 4 attempts", 5, [3, 9, 27]), id="with four attempts of its own"),
+        pytest.param(
+            advisories.DATABASE_DOWNLOAD_DEADLINE_SECONDS - 1,
+            (DOWNLOAD_REFUSAL, 2, [1]),
+            id="within the same download deadline",
+        ),
+    ],
+)
+def test_the_plain_request_after_an_unreadable_copy_has_its_own_attempts_within_the_same_deadline(
+    scan, scripted_server, confirmation_arrives_at, expected
+):
+    """ADVISORY-55: a confirmed copy that cannot be read is no copy; the plain request that follows has four attempts
+    of its own and no new download deadline, and a server that fails it leaves the run refused, never clean."""
+    scan.keep_copy(NOT_A_ZIP.encode())
+    scripted_server.script = [CONFIRMED, GATEWAY_TIMEOUT]
+    if confirmation_arrives_at is not None:
+        scripted_server.on_request = lambda: setattr(scan.state, "now", confirmation_arrives_at)
+    scripted_server.open()
+    refusal = scan()
+    assert isinstance(refusal, ScannerError)
+    ending, requests, slept = expected
+    observed = (str(refusal).endswith(ending), len(scripted_server.requested), scan.state.slept)
+    assert observed == (True, requests, slept)
