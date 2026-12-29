@@ -3,7 +3,8 @@
 Ruled by the operator.
 
 Reference for the engineer or operator who runs `quality check --fix`, `quality check secrets --staged`, `quality secrets`,
-`quality report`, `quality twins`, installs the scanners, runs `quality merge` or `quality restore-gate`, or reads `quality --help` or a wrong invocation's pair.
+`quality report`, `quality twins`, installs the scanners, runs `quality loosenings`, `quality merge` or `quality restore-gate`, or reads
+`quality --help` or a wrong invocation's pair.
 
 ## Help and wrong invocations
 
@@ -908,6 +909,37 @@ are cached atomically per repository by blob SHA and combined extractor fingerpr
 on stdout (including `kind`, `shapes_indexed`, `changed_shapes`, `shape_kind` and `members` alongside the function
 fields, and `{"ok": false, "reason": ..., "next": [...]}` on operational refusals). Exit codes: `0` answered, `2` could not
 answer, `130` interrupted.
+
+## `quality loosenings`
+
+For the builder of a change that may loosen the gate, who asks before a pull request exists what its verdict would list, so the
+operator's ruling is asked for in time.
+
+- LOOSENINGS-1: `quality loosenings` lists the loosenings and unmatched declarations the verdict would print for the
+  checked-out commit, before a pull request exists, in the verdict's own rows and lines (VERDICT-30, VERDICT-31, VERDICT-53).
+- LOOSENINGS-2: **Two commits.** It compares `HEAD` with its merge base with `origin/main` as last fetched, so what main
+  changed since is no loosening of the branch; `· base  compared  merge base with origin/main <sha> · head <sha>` names both.
+- LOOSENINGS-3: **Uncommitted changes.** A pull request holds commits. A tracked file that differs from `HEAD`, or a
+  gate or import-linter file on disk that `HEAD` lacks, is exit `2`, with `next: commit or undo the change, then run
+  quality loosenings again`.
+- LOOSENINGS-4: **No merge base.** It is exit `2`, never clean: `the loosenings cannot be compared, HEAD has no merge base with
+  origin/main`, with the step SPECLENGTH-8 names.
+- LOOSENINGS-5: **The answer.** An undeclared loosening or an unmatched declaration is exit `1`, and the closing line counts
+  these and the declared ones, as in `! 1 undeclared loosening · <1s`. Otherwise it is exit `0`: `✓ no loosening · <1s`, or
+  as LOOSENINGS-6 says.
+- LOOSENINGS-6: **Only declared.** A declared loosening keeps its `!` line with ruling and reason. Alone it is exit `0`,
+  closed by `✓ every loosening declared · only the door merges it · <1s`, while the verdict stays red (VERDICT-62).
+- LOOSENINGS-7: **The release.** The release the branch's gate pins answers, chosen, prepared and named as for `quality
+  check` (PIN-1, PIN-5). One older than this command answers `no command loosenings`, exit `2`, until the branch takes a
+  newer pin.
+- LOOSENINGS-8: **An unreadable config.** A `quality/config.toml` it cannot read is exit `2` with the verdict's fact and
+  example; the merge base's is read first.
+- LOOSENINGS-9: Its step is `fix it on main first, then merge main into this branch` for the merge base's and `fix and commit
+  it, then run quality loosenings again` for the head's.
+- LOOSENINGS-10: **Not the verdict.** It judges no job and no finding, so its `✓` is no green gate. The verdict compares with
+  main as it then stands, by the release the merge pins; either can add or remove a line.
+- LOOSENINGS-11: **No network.** It fetches nothing and asks no server, except to prepare the pinned release where that is
+  not installed.
 
 ## `quality merge`
 

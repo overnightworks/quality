@@ -12,6 +12,8 @@ Commands:
   check [AREA ...] [--staged] [--fix] [--dry-run]
       Check this repository against the fleet's rules, with the quality
       release its gate pins.
+  loosenings
+      List the gate loosenings this branch would show in its pull request.
   secrets --files0-from -
       Scan the files named on standard input for secrets; rows name a file by
       its position.
@@ -79,6 +81,24 @@ Options:
   -h, --help    show this help
 
 Exit codes: 0 clean, 1 findings, 2 could not check, 130 interrupted.
+"""
+
+LOOSENINGS_HELP = """\
+usage: quality loosenings [-v]
+
+List the gate loosenings the pull request of the checked-out commit would
+show, before one exists: HEAD against its merge base with origin/main as last
+fetched, by the release this branch pins. The pull request's verdict compares
+with main as it then stands, by the release pinned there, and also judges the
+jobs.
+
+Options:
+  -v          show the raw scanner output; the command runs no scanner
+  -h, --help  show this help
+
+Exit codes: 0 no loosening, or every one declared (the verdict stays red for
+those), 1 an undeclared loosening or an unmatched declaration, 2 could not
+compare, 130 interrupted.
 """
 
 SECRETS_HELP = """\

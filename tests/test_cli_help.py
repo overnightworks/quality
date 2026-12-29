@@ -76,6 +76,8 @@ def test_the_help_stands_in_its_frame(capsys):
         "  check [AREA ...] [--staged] [--fix] [--dry-run]\n"
         "      Check this repository against the fleet's rules, with the quality\n"
         "      release its gate pins.\n"
+        "  loosenings\n"
+        "      List the gate loosenings this branch would show in its pull request.\n"
         "  secrets --files0-from -\n"
         "      Scan the files named on standard input for secrets; rows name a file by\n"
         "      its position.\n"
@@ -279,6 +281,25 @@ def test_the_verdict_help_stands_in_its_frame(capsys):
     ("words", "frame"),
     [
         pytest.param(
+            ["loosenings"],
+            "usage: quality loosenings [-v]\n"
+            "\n"
+            "List the gate loosenings the pull request of the checked-out commit would\n"
+            "show, before one exists: HEAD against its merge base with origin/main as last\n"
+            "fetched, by the release this branch pins. The pull request's verdict compares\n"
+            "with main as it then stands, by the release pinned there, and also judges the\n"
+            "jobs.\n"
+            "\n"
+            "Options:\n"
+            "  -v          show the raw scanner output; the command runs no scanner\n"
+            "  -h, --help  show this help\n"
+            "\n"
+            "Exit codes: 0 no loosening, or every one declared (the verdict stays red for\n"
+            "those), 1 an undeclared loosening or an unmatched declaration, 2 could not\n"
+            "compare, 130 interrupted.\n",
+            id="loosenings",
+        ),
+        pytest.param(
             ["sonar"],
             "usage: quality sonar COMMAND [-v]\n"
             "\n"
@@ -358,8 +379,8 @@ def test_the_verdict_help_stands_in_its_frame(capsys):
         ),
     ],
 )
-def test_the_sonar_helps_stand_in_their_frames(capsys, words, frame):
-    """HELP-4, HELP-11: each sonar help stands in a frame of its own, and -h prints the same."""
+def test_a_commands_help_stands_in_its_frame(capsys, words, frame):
+    """HELP-4, HELP-11: the loosenings help and each sonar help stand in frames of their own, and -h prints the same."""
     assert help_of(capsys, words) == frame
     with pytest.raises(SystemExit) as stopped:
         cli.main([*words, "-h"])
@@ -387,6 +408,7 @@ def test_verdict_and_sonar_stand_apart_under_run_by_the_gate(capsys):
     [
         pytest.param([], id="quality"),
         pytest.param(["check"], id="check"),
+        pytest.param(["loosenings"], id="loosenings"),
         pytest.param(["verdict"], id="verdict"),
         pytest.param(["sonar"], id="sonar"),
         pytest.param(["sonar", "properties"], id="sonar properties"),
