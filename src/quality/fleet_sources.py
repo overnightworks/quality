@@ -221,12 +221,12 @@ def _judged_pnpm_lock(name: str, content: bytes) -> JudgedLock:
     if set(PNPM_LOCKFILE_VERSION.findall(text)) != {PNPM_VERSION}:
         raise CannotJudge(f"{name} names a fleet package under a lockfileVersion other than {PNPM_VERSION}, or under none")
     pins: list[Pin] = []
-    unpinned: dict[str, list[str]] = {}
-    for package_name, address in dict.fromkeys(PNPM_ENTRY.findall(text)):
+    unpinned: dict[str, dict[str, None]] = {}
+    for package_name, address in PNPM_ENTRY.findall(text):
         if tarball := RELEASE_TARBALL.fullmatch(address):
             pins.append(Pin(_repository_key(tarball[1]), package_name, tarball[2], name, "package.json tarball address"))
         else:
-            unpinned.setdefault(package_name, []).append(address)
+            unpinned.setdefault(package_name, {})[address] = None
     findings = []
     for package_name, addresses in unpinned.items():
         fact = f"{package_name} is locked at {', '.join(addresses)}, not at a release tarball"

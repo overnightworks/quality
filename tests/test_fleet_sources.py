@@ -598,10 +598,10 @@ def test_a_fleet_package_at_no_release_tarball_is_an_unpinned_finding_at_its_loc
 
 
 def test_two_registry_versions_of_one_package_in_one_lock_are_one_finding(build_repo):
-    """SOURCE-24: one finding per package and lock."""
-    content = pnpm_lock_of(f"{DESIGN}@1.2.0", f"{DESIGN}@1.3.0")
+    """SOURCE-24: one finding per package and lock, naming once an address the lock repeats."""
+    content = pnpm_lock_of(f"{DESIGN}@1.2.0", f"{DESIGN}@1.3.0", f"{DESIGN}@1.2.0")
     (finding,) = findings_of({WEB_LOCK: content}, build_repo)
-    assert "1.2.0" in finding.fact
+    assert finding.fact.count("1.2.0") == 1
     assert "1.3.0" in finding.fact
 
 
