@@ -1,8 +1,0 @@
-claim_id = "134d9e4769f14781906cbf0cd703be31"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "339efbc5f9c140457c5f23d95b7d117dc12401c4"
-branch = "claude/issue-1409-advisory-copy-by-etag"
-scope = ["docs/ARCHITECTURE.md", "docs/rules.md", "quality/config.toml", "src/quality/advisories.py", "tests/support/advisories.py", "tests/test_advisories.py", "tests/test_advisories_cache.py", "tests/test_advisories_retry.py"]
-opened_commit = "b3df487a92b3d29c567665ad6771f89c4edb85a1"
-whole_reason = "The md5 call, the two exceptions it needs, the check that replaces it and the sentences that describe it hold only together."
