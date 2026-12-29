@@ -271,6 +271,11 @@ def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
             id="a key behind a number sign in a string over two lines",
         ),
         pytest.param(
+            ("executionEnvironments = [", '  { root = "venv = 1" },', '  { root = "a", venv = "x" },', "]"),
+            [not_listed("executionEnvironments.venv", 5)],
+            id="a key behind a string that holds its assignment",
+        ),
+        pytest.param(
             (
                 "executionEnvironments = [\r",
                 '  { root = "src", "ven\\u0076" = "x" },\r',
