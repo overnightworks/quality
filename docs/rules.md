@@ -1215,9 +1215,10 @@ It applies these rules:
 
   Not judged: `noqa`, `NOSONAR`, `eslint-disable` and `pyright: ignore`; other kinds of file, and Python without a
   suffix. coverage matches raw text, so `if x and "# pragma: no cover":` excludes a line although the text is a string,
-  and a repository's own exclusion pattern without `#` makes prose an exclusion. `isort: skip`, `isort: skip_file`,
-  `isort: off` and their `ruff: isort:` forms silence only the import order (I001); ruff reads `isort: skip` in the
-  middle of prose, without its own `#`, so no pattern under SUPPRESS-2 covers them.
+  and a repository's own exclusion pattern without `#` makes prose an exclusion. mypy with `--no-native-parser` reads
+  raw text too: `# mypy: ignore-errors` at the start of a line inside a triple-quoted string switches the file off.
+  `isort: skip`, `isort: skip_file`, `isort: off` and their `ruff: isort:` forms silence only the import order (I001);
+  ruff reads `isort: skip` in the middle of prose, without its own `#`, so no pattern under SUPPRESS-2 covers them.
 - `python-security` judges:
   - SECURITY-1: every tracked regular `.py` file in any directory with the `S` codes of quality's own ruff (an exact pin
     in quality's `pyproject.toml` that serves its own lint too):
