@@ -242,8 +242,8 @@ def moved_back(kind: Dated, date: datetime.date):
 
 @EACH_DATED
 def test_a_looser_value_is_declared_only_by_a_later_date(kind):
-    """VERDICT-84, VERDICT-101, VERDICT-109, VERDICT-111: a looser value with a later date is declared by it; with the base's
-    date or an earlier one its line alone is undeclared and asks for a later one."""
+    """VERDICT-84, VERDICT-101, VERDICT-105, VERDICT-109, VERDICT-111: a looser value with a later date is declared by
+    it; with the base's date or an earlier one its line alone is undeclared and asks for a later one."""
     base = CHECKS + kind.entry()
     later = kind.ruled_on + ONE_DAY
     declared_line = (f"{kind.looser_line} · {kind.item} of {later}", (f"reason: {kind.reason}",))
