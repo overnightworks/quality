@@ -202,8 +202,30 @@ def test_a_value_pyright_would_skip_or_misread_is_refused_and_counts_as_absent(r
             [invalid('exclude "src/shop/old" leaves 2 Python files unchecked', 3)],
             id="an exclusion hole",
         ),
+    ],
+)
+def test_a_file_left_out_is_a_finding_only_where_no_other_table_checks_it(rows, twin, files, expected):
+    """TYPECHECK-5, TYPECHECK-11: a skipped or excluded file counts only where no other table checks it."""
+    assert rows(twin) == []
+    assert rows(files) == expected
+
+
+@pytest.mark.parametrize(
+    ("twin", "files", "expected"),
+    [
         pytest.param(shop('include = ["src"]'), shop('include = ["gone"]'), [invalid(NO_FILE)], id="an empty table"),
         pytest.param(shop('include = ["src"]'), shop('include = ["src", "gone"]'), [], id="a stale entry beside a live one"),
+    ],
+)
+def test_only_a_table_that_checks_no_tracked_file_is_a_finding(rows, twin, files, expected):
+    """TYPECHECK-12: an entry whose files are gone, beside one that holds a file, is no finding."""
+    assert rows(twin) == []
+    assert rows(files) == expected
+
+
+@pytest.mark.parametrize(
+    ("twin", "files", "expected"),
+    [
         pytest.param(
             shop(),
             shop(**{"pyrightconfig.json": "{}\n"}),
@@ -218,9 +240,8 @@ def test_a_value_pyright_would_skip_or_misread_is_refused_and_counts_as_absent(r
         ),
     ],
 )
-def test_the_files_the_tables_check_and_the_files_pyright_reads_instead(rows, twin, files, expected):
-    """TYPECHECK-1, TYPECHECK-5, TYPECHECK-11, TYPECHECK-12, TYPECHECK-13: a skipped or excluded file counts only where no
-    other table checks it; exclusion holes, empty tables and another configuration file."""
+def test_a_tracked_pyrightconfig_is_a_finding_with_or_without_a_table(rows, twin, files, expected):
+    """TYPECHECK-1, TYPECHECK-13: pyright reads a `pyrightconfig.json` instead of the table."""
     assert rows(twin) == []
     assert rows(files) == expected
 
