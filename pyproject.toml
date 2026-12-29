@@ -98,6 +98,7 @@ include = [
     "tests/support/baselines.py",
     "tests/support/clock.py",
     "tests/support/clones.py",
+    "tests/support/coverage_allowances.py",
     "tests/support/dead_allowances.py",
     "tests/support/dead_code.py",
     "tests/support/door_process.py",

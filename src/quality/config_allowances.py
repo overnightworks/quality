@@ -29,6 +29,7 @@ COMPOSE_ALLOWANCE_HEADING = "[[compose.allow]]"
 WORKFLOW_ALLOWANCE_HEADING = "[[workflow.allow]]"
 MARKER_ALLOWANCE_HEADING = "[[marker.allow]]"
 SONAR_ALLOWANCE_HEADING = "[[sonar.allow]]"
+COVERAGE_ALLOWANCE_HEADING = "[[coverage.allow]]"
 DEAD_ALLOWANCE_HEADING = "[[dead.allow]]"
 DEAD_LIBRARY_HEADING = "[[dead.library]]"
 DEAD_ALLOWANCE_KEYS = {"path", "name", "count", "reached_by", "item", "date"}
@@ -40,6 +41,9 @@ PROGRAM_OWNER_PATH_KEYS = ("output", "process")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]+")
 MARKER_ALLOWANCE_KEYS = {"path", "tool", "rule", "count", "upstream", "until", "item", "date", "reason"}
 SONAR_ALLOWANCE_KEYS = {"path", "rule", "until", "item", "date", "reason"}
+# The floor every coverage configuration holds unless a ruled entry lets a lower one in.
+COVERAGE_TARGET = 100
+COVERAGE_ALLOWANCE_KEYS = {"path", "floor", "ends", "item", "date", "reason"}
 # A [[program.owner]] process owner decides these codes, so no exception ends one.
 PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
 PYTHON_SECURITY_CODE = re.compile(r"S\d+")
@@ -100,6 +104,15 @@ SONAR_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     'item = "overnightworks/songmaker#3740"',
     EXAMPLE_DATE_LINE,
     'reason = "every in-pod base URL is built here, and the pod network carries plain http"',
+)
+COVERAGE_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
+    COVERAGE_ALLOWANCE_HEADING,
+    'path = "pyproject.toml"',
+    "floor = 98.7",
+    'ends = "#123"',
+    'item = "overnightworks/shop#44"',
+    EXAMPLE_DATE_LINE,
+    'reason = "the browser layer is not in the joined total yet"',
 )
 DEAD_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     DEAD_ALLOWANCE_HEADING,
@@ -245,6 +258,24 @@ class SonarAllowance:
 
     def ran_out(self, today: datetime.date) -> bool:
         return config_entries.ran_out(self.until, today)
+
+
+@dataclass(frozen=True)
+class CoverageAllowance:
+    """The floor below 100 that the coverage configuration `path` holds, let in by the ruling of `item` on `date` until the
+    open item `ends`, which owns the way to 100, lands."""
+
+    path: str
+    floor: float
+    ends: str
+    item: str
+    date: datetime.date
+    reason: str
+
+    @property
+    def key(self) -> str:
+        """One allowance per configuration."""
+        return self.path
 
 
 @dataclass(frozen=True)
@@ -538,6 +569,24 @@ def sonar_allowances(sonar: dict) -> tuple[SonarAllowance, ...]:
         sonar, "allow", SONAR_ALLOWANCE_HEADING, SONAR_ALLOWANCE_EXAMPLE, _read_sonar_allowance, lambda allowance: allowance.key,
         lambda allowance: f"allows {allowance.rule} in path = {config_entries.toml_string(allowance.path)} twice; one entry per file and rule",
     )
+
+
+def _read_coverage_allowance(entry: object, position: int) -> CoverageAllowance:
+    refuse = config_entries.entry_refusal(COVERAGE_ALLOWANCE_HEADING, position, COVERAGE_ALLOWANCE_EXAMPLE)
+    if not isinstance(entry, dict) or set(entry) != COVERAGE_ALLOWANCE_KEYS:
+        raise refuse("exactly a path, a floor, an ends, an item, a date and a reason")
+    path, floor = entry["path"], entry["floor"]
+    if not is_exact_file_path(path):
+        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+    if not (isinstance(floor, int | float) and not isinstance(floor, bool) and 0 < floor < COVERAGE_TARGET):
+        raise refuse(f"floor as a number above 0 and below {COVERAGE_TARGET}")
+    config_entries.refuse_unless_ruled(refuse, entry["item"], entry["date"], entry["reason"])
+    return CoverageAllowance(path, floor, _read_ends(refuse, entry), entry["item"], entry["date"], entry["reason"])
+
+
+coverage_allowances = _one_per_field(
+    COVERAGE_ALLOWANCE_HEADING, COVERAGE_ALLOWANCE_EXAMPLE, _read_coverage_allowance, "path", "configuration"
+)
 
 
 def _read_dead_allowance(entry: object, position: int) -> DeadAllowance:
