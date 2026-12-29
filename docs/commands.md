@@ -698,7 +698,7 @@ The tests-per-layer table follows:
 - FLEET-179: `Strict` is the share of the repository's tracked `.py` and `.pyi` files that a pyright table checks strictly,
   as a whole percentage rounded down, so `100 %` means every file.
 - FLEET-180: A table checks a file strictly when it checks it (TYPECHECK-2 to TYPECHECK-4) in mode `strict` or under an
-  entry of its `strict` list.
+  entry of its `strict` list, each entry read by itself as pyright reads it, with `*`, `?` and `**` as patterns.
 - FLEET-181: The cell is `0 %` without a pyright table and `—` without a Python file.
 - FLEET-182: A `pyproject.toml` that cannot be read shows `cannot read <file>` in the cell, and the repository's row is
   `partly read`.
