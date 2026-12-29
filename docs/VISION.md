@@ -28,9 +28,9 @@ specialist field: no tool the fleet runs compares the job of code across reposit
   its commands or its text is asked of marketplace before it lands.
 - overnightworks/marketplace, which agreed the row form of `quality secrets` for its `/pc-security` skill: a row names a file
   by its position, so a change to that form is asked of marketplace before it lands.
-- overnightworks/marketplace's lane relay, which matches the verdict's closing line by `only declared loosenings`
-  and its `next: quality merge <owner>/<repo>#<n>` line word for word, so a change to either is asked of marketplace
-  before it lands.
+- overnightworks/marketplace's lane relay, which reads three phrases in the verdict's red closing line:
+  `N undeclared loosening(s)` and `N declaration(s) unmatched` (VERDICT-33), and `only declared loosenings`
+  (VERDICT-63). A change to one of them is asked of marketplace before it lands.
 
 ## Deliberate non-goals
 
