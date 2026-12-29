@@ -612,20 +612,31 @@ def pinned_actions(document: dict) -> set[str]:
     return {step["uses"] for job in document["jobs"].values() for step in job.get("steps", []) if "uses" in step}
 
 
-def test_the_workflow_measures_read_only_and_only_the_publish_job_writes_pages():
-    """FLEET-50, FLEET-111: contents: read for the workflow, the token in the measuring step alone, no persisted
-    credentials, pinned actions, timeouts, concurrency; Pages and id-token write in the publish job alone, which deploys
-    only from the default branch."""
+def test_the_workflow_measures_read_only_and_only_publish_writes_pages_and_only_the_watch_writes_issues():
+    """FLEET-50, FLEET-111: contents: read for the workflow, the report job's token in the measuring step alone, no
+    persisted credentials, pinned actions, timeouts, concurrency; Pages and id-token write in the publish job alone,
+    which deploys only from the default branch; issues write in the scanner-releases job alone."""
     report_workflow = workflow("report.yml")
     text = (WORKFLOWS / "report.yml").read_text()
     job, publish = report_workflow["jobs"]["report"], report_workflow["jobs"]["publish"]
-    assert set(report_workflow["jobs"]) == {"report", "publish"}
+    watch = report_workflow["jobs"]["scanner-releases"]
+    assert set(report_workflow["jobs"]) == {"report", "publish", "scanner-releases"}
     triggers = report_workflow[True]  # YAML 1.1 reads the key `on` as True
     assert set(triggers) == {"workflow_dispatch", "schedule"}
     assert triggers["schedule"] == [{"cron": "17 5 * * 1"}]
     assert report_workflow["permissions"] == {"contents": "read"}
     assert "permissions" not in job
     assert publish["permissions"] == {"pages": "write", "id-token": "write"}
+    assert watch["permissions"] == {"contents": "read", "issues": "write"}
+    assert "timeout-minutes" in watch
+    watched_checkout, install, watching = watch["steps"]
+    assert watched_checkout["with"] == {"persist-credentials": False, "fetch-depth": 0}
+    assert install["uses"] == "$/.github/actions/install"
+    assert install["with"] == {"from": "checkout"}
+    assert watching["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
+    interpreter, script = watching["run"].split()
+    assert interpreter == ".venv/bin/python"
+    assert (WORKFLOWS.parents[1] / script).is_file()
     assert "secrets." not in text
     carriers = [step["name"] for step in job["steps"] if "GITHUB_TOKEN" in step.get("env", {})]
     assert carriers == ["Measure the fleet"]
@@ -638,11 +649,12 @@ def test_the_workflow_measures_read_only_and_only_the_publish_job_writes_pages()
     assert publish["needs"] == "report"
     assert "github.ref_name == github.event.repository.default_branch" in publish["if"]
     assert publish["environment"]["name"] == "github-pages"
-    used = pinned_actions(report_workflow)
+    used = pinned_actions(report_workflow) - {install["uses"]}
     assert {action.split("@")[0] for action in used} == {"actions/checkout", "astral-sh/setup-uv", "actions/upload-pages-artifact", "actions/deploy-pages"}
     assert {action for action in used if action.split("@")[0] in {"actions/checkout", "astral-sh/setup-uv"}} <= pinned_actions(workflow("ci.yml"))
     assert all(re.fullmatch(r"[0-9a-f]{40}", action.split("@")[1]) for action in used)
-    assert len(re.findall(r"uses: \S+@[0-9a-f]{40} # v\d+\.\d+\.\d+", text)) == len(used)
+    pinned_lines = sum(step.get("uses", "").count("@") for each in report_workflow["jobs"].values() for step in each.get("steps", []))
+    assert len(re.findall(r"uses: \S+@[0-9a-f]{40} # v\d+\.\d+\.\d+", text)) == pinned_lines
     upload = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-pages-artifact@"))
     measuring = next(step for step in job["steps"] if step["name"] == "Measure the fleet")
     assert re.search(r"quality report --ci-time-json$", measuring["run"].strip())

@@ -14,6 +14,7 @@ from quality import checkout, pin
 from tests.support.door import LAUNCH_DRIVER, door_environment
 from tests.support.git_repositories import git, head_commit, make_repo
 from tests.support.wheels import tiny_wheel
+from tests.support.workflow_steps import json_lines
 
 RELEASE = "v0.31.0"
 QUALITY_URL = "https://github.com/overnightworks/quality"
@@ -149,8 +150,7 @@ class Scene:
         return json.loads((self.root / "child.json").read_text())
 
     def uv_calls(self) -> list[dict]:
-        log = self.root / "uv.log"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        return json_lines(self.root / "uv.log")
 
     def asks(self) -> int:
         """How many times quality asked its remote for the release tags."""

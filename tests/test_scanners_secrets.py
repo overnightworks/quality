@@ -751,3 +751,12 @@ def test_a_scanner_manifest_that_does_not_parse_is_a_toml_error(tmp_path, monkey
     monkeypatch.setattr(scanners, "MANIFEST_DIRECTORY", tmp_path)
     with pytest.raises(TomlError):
         scanners.pinned_tool("gitleaks")
+
+
+def test_two_manifest_keys_of_one_scanner_name_are_both_listed_and_refused_as_its_pin(tmp_path, monkeypatch):
+    keys = ("aqua:google/osv-scanner", "ubi:google/osv-scanner")
+    (tmp_path / scanners.MANIFEST_FILE).write_text("[tools]\n" + "".join(f'"{key}" = "1.0.0"\n' for key in keys), encoding="utf-8")
+    monkeypatch.setattr(scanners, "MANIFEST_DIRECTORY", tmp_path)
+    assert len(scanners.pinned_tools()) == len(keys)
+    with pytest.raises(ValueError):
+        scanners.pinned_tool("osv-scanner")
