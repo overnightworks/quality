@@ -14,9 +14,9 @@ MODE_KEY = "typeCheckingMode"
 # The mode that checks strictly, and the key that lists what a table in another mode checks so.
 STRICT = "strict"
 PATTERN_CHARACTERS = frozenset("*?\\")
-# What the wildcards of a `strict` entry stand for, within one name and, for `**`, as any folders without a leading dot.
+# What the wildcards of a `strict` entry stand for, within one name and, for `**`, as any folders.
 WILDCARDS = {"*": "[^/]*", "?": "[^/]"}
-ANY_FOLDERS = r"(/[^/.][^/]*)*?"
+ANY_FOLDERS = r"(/[^/]+)*?"
 PYTHON_SUFFIXES = (".py", ".pyi")
 SKIPPED_NAMES = frozenset({"node_modules", "__pycache__"})
 SKIPPED_PREFIXES = (".", "__editable__.")

@@ -113,7 +113,13 @@ def test_a_table_checks_strictly_what_it_checks_in_mode_strict_or_under_its_stri
     assert set(strictly_checked(ROOT, ".", settings, paths, ())) == strict
 
 
-def test_a_strict_entry_is_read_from_the_tables_folder():
-    """FLEET-180: a `strict` entry is relative to the table's folder, like `include`."""
-    paths = ["app/src/a.py", "src/b.py"]
-    assert strictly_checked(ROOT, "app", {"strict": ["src"]}, paths, ()) == {"app/src/a.py"}
+@pytest.mark.parametrize(
+    ("settings", "paths", "strict"),
+    [
+        pytest.param({"strict": ["src"]}, ["app/src/a.py", "src/b.py"], {"app/src/a.py"}, id="relative like include"),
+        pytest.param({"include": ["../lib"], "strict": ["../lib/**/b.py"]}, ["lib/.h/b.py"], {"lib/.h/b.py"}, id="`**` passes a dot folder"),
+    ],
+)
+def test_a_strict_entry_is_read_from_the_tables_folder(settings, paths, strict):
+    """FLEET-180: a `strict` entry is relative to the table's folder, like `include`, and its `**` is any folders."""
+    assert strictly_checked(ROOT, "app", settings, paths, ()) == strict
