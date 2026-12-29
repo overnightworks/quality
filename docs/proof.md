@@ -37,6 +37,7 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R9 | every coverage.py configuration holds its floor as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
 | R10 | a job that joins coverage data and reports it is a mandatory job (Joined coverage, rule 3) | `coverage-join` (COVJOIN-1 and on); its other clauses and rule 2 are judged by the `tests` lens |
 | R11 | every repository whose import-linter config quality reads declares one `forbidden` contract with the `id` `core-imports-no-adapter`, its `source_modules` the core and its `forbidden_modules` the adapters, and a core unit test imports no adapter except through the registered `imports_adapter` marker counted per test directory | `adapter-import` (ADAPTERIMPORT-1 and on) |
+| R13 | no comment but `pyright: ignore` and a bare `pyright: strict` silences or sets a type checker (Type checking, rule 5, in part) | `suppression-comment` (SUPPRESS-1 and on) |
 
 ## The rules only judgement sees
 
@@ -76,7 +77,7 @@ Scope: every repository of the fleet ([Covered repositories](#covered-repositori
 
 Adoption: this section binds without waiting for a quality release; a release only starts the gate's judgement of it. A repository that joins the fleet, and the first Python file of one that had none, start in this form. No repository steps back from what it holds: its mode does not fall, a path it checks strict stays checked strict, its job stays mandatory. A repository below the form holds an open cleanup item until rules 1 to 7 hold on its main. Until then its table may hold part of the form: strict mode over an `include` of the paths it has cleaned, or, where a weaker mode already checks more paths, that mode with a `strict` list of the cleaned ones. Both lists only grow, and each cleanup change says in its pull request how many `cast`, `Any`, `object` and `Callable[..., X]` it added.
 
-quality's gate judges this section in two steps: from the release that first carries the rule, the form of every table and call that exists and every step back; from the first release after the last cleanup item closed, every clause that a row of [the rules a machine checks](#the-rules-a-machine-checks) names, in every covered repository. A clause no row names is held by the repository's own job and judged by the review of each change.
+quality's gate judges this section in two steps: from the release that first carries the rule, the form of every table and call that exists and every step back; from the first release after the last cleanup item closed, every clause that a row of [the rules a machine checks](#the-rules-a-machine-checks) names, in every covered repository. A clause no row names is held by the repository's own job and judged by the review of each change. R13 does not wait for the second step: it judges every covered repository from the release that first carries it.
 
 ## The numbers
 

@@ -96,7 +96,8 @@ rows, by area:
   through the generated module and keep it in the catalog (LITERAL-14); a covered repository's row counts the rule among
   its `N rules` ([rules](rules.md)). A `locator-text` finding is `catalog text` at the test file and line, its fact
   `'<text>' is the catalog text of <key>` (with `, and N more keys` when several keys share the text), its fix to find the
-  element by its key through the generated module (LOCATOR-6).
+  element by its key through the generated module (LOCATOR-6). A `suppression-comment` finding is `suppression` at the
+  file and line, its fact and fix those of its form ([rules](rules.md)).
 - `debt`: a `job-timeout` finding is `missing` (`job <id> has no timeout-minutes`, at the job's line), `invalid`
   (`job <id> has a timeout-minutes that is not a number above zero`), `new debt` (`job <id> has timeout-minutes
   <value> · limit 15`), `grew` (`job <id> has timeout-minutes <value> · ceiling <entry>`) or `can fall` (the same fact

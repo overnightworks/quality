@@ -1183,6 +1183,41 @@ It applies these rules:
   included, and a new repository conforms from its first pull request.
 
   - NAMING-21: The rule ships as `Switch.ALWAYS` in its first release with no report-only phase.
+- `suppression-comment` judges the comments that switch off a tool:
+  - SUPPRESS-1: every tracked regular `.py` and `.pyi` file, `tests/fixtures/` included.
+  - SUPPRESS-2: What counts is a form that follows a `#` in a comment Python's tokenizer reads. The same text in a
+    string, or in prose without its own `#`, is none.
+  - SUPPRESS-3: Forbidden for type checkers and coverage are `type: ignore`, every `mypy:` comment, every `pyright:`
+    comment but `pyright: ignore` and a bare `pyright: strict`, `pragma: no cover` and `pragma: no branch`, in each
+    spelling the tool reads.
+  - SUPPRESS-4: Forbidden for ruff are `ruff: ignore[...]`, `ruff: file-ignore[...]` and `ruff: disable[...]`, in each
+    spelling ruff reads.
+  - SUPPRESS-5: There is one `suppression` finding per form and line. Its fact names the form and what it does to which
+    tool; its fix names the way out.
+  - SUPPRESS-6: No comment, table or configuration clears a finding or switches the rule off.
+  - SUPPRESS-7: A file Python cannot decode, or whose comments its tokenizer cannot read, makes the rule `unparsable`.
+
+  | Form | Fact | Fix |
+  |---|---|---|
+  | `type: ignore` | `type: ignore silences the type checker` | A |
+  | `pyright:` | `a pyright: comment sets pyright in the file` | C |
+  | `mypy:` | `a mypy: comment sets mypy in the file` | C |
+  | `pragma: no cover`, `pragma: no branch` | `pragma: no cover silences coverage`, `pragma: no branch silences coverage` | B |
+  | `ruff: ignore`, `ruff: file-ignore`, `ruff: disable` | `ruff: ignore silences ruff`, `ruff: file-ignore silences ruff`, `ruff: disable silences ruff` | B |
+
+  - A: `change the code, or reach the untyped member through another typed member, a Protocol or a stub; pyright: ignore is no way out`
+  - B: `change the code, or set a rule that misfits once in the tool's own configuration, beside its reason`
+  - C: `delete the comment, since a type checker's settings stand in [tool.pyright] alone, and change the code a finding then names`
+
+  The two setting rows do not say "silences", because `# pyright: reportUnusedImport=true` or `# mypy: strict` tightens.
+  They are findings all the same, since settings belong in the table ([type checking](proof.md#type-checking), rule 2).
+  Fix A offers no configuration, because rule 5 there forbids lowering a finding anywhere.
+
+  Not judged: `noqa`, `NOSONAR`, `eslint-disable` and `pyright: ignore`; other kinds of file, and Python without a
+  suffix. coverage matches raw text, so `if x and "# pragma: no cover":` excludes a line although the text is a string,
+  and a repository's own exclusion pattern without `#` makes prose an exclusion. `isort: skip`, `isort: skip_file`,
+  `isort: off` and their `ruff: isort:` forms silence only the import order (I001); ruff reads `isort: skip` in the
+  middle of prose, without its own `#`, so no pattern under SUPPRESS-2 covers them.
 - `python-security` judges:
   - SECURITY-1: every tracked regular `.py` file in any directory with the `S` codes of quality's own ruff (an exact pin
     in quality's `pyproject.toml` that serves its own lint too):
