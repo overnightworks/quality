@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from quality import (
     __version__,
@@ -46,6 +46,8 @@ from quality import (
     report,
     repository,
     suites,
+    type_check,
+    type_check_table,
     web,
 )
 from quality.deadline import RunDeadline
@@ -106,6 +108,7 @@ COLUMNS = (
     f"Functions ≥ {ratchet.FUNCTION_LINES_FROM} prod / test",
     f"CCN > {ratchet.CCN_ABOVE} prod / test",
     "Clone pairs prod / test",
+    "Strict",
     "Note",
 )
 DEBT_COLUMNS = (baseline_file.Metric.FUNCTION_LINES, baseline_file.Metric.CCN)
@@ -171,6 +174,7 @@ class Measured:
     declared: Declared
     verdict: branch_rules.Requirement
     libraries: fleet_libraries.Reading
+    strict: Cell
 
 
 @dataclass(frozen=True)
@@ -364,18 +368,42 @@ def measure_repository(name: str, time_left: float, verdict: branch_rules.Requir
             tracked = checkout.tracked_files(clone)
             modes = checkout.index_modes(clone)
             sources = ratchet.read_sources(clone, tracked)
+            files, submodules = type_check.tree_paths(clone, modes)
         except report.CannotJudge as error:
             return Unjudged(name, f"cannot measure ({str(error).replace(str(clone), name)})")
         workflows = gate_calls.read_workflows(clone, tracked)
         declared = read_declared(clone, tracked)
         libraries = fleet_libraries.read_repository(clone, modes, sources)
+        strict = read_strict_share(clone, modes, files, submodules)
     tree = ratchet.measure(sources)
     units = clones.units_of(sources, name)
     pairs = clones.summarise_pairs(clones.file_pairs(units).pairs)
     counted = suites.count_suites(tracked, sources)
     commit = head[:gate_calls.SHORT_COMMIT]
     languages, areas = ratchet.language_lines(tree), ratchet.summarise(tree)
-    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict, libraries)
+    return Measured(name, commit, languages, areas, {source: tree.unparsable_count(source) for source in ratchet.FunctionSource}, pairs, units, counted, workflows, declared, verdict, libraries, strict)
+
+
+def read_strict_share(clone: Path, modes: Mapping[str, str], files: list[str], submodules: list[str]) -> Cell:
+    """The share of the Python files among `files` that a pyright table checks strictly, a whole percentage rounded down;
+    a dash without a Python file, and the `pyproject.toml` files that cannot be read are named."""
+    python = [path for path in files if path.endswith(type_check_table.PYTHON_SUFFIXES)]
+    if not python:
+        return DASH
+    tables: list[type_check.Table] = []
+    unreadable: list[str] = []
+    for name in (path for path in modes if PurePosixPath(path).name == layout.PROJECT_FILE):
+        try:
+            tables.extend(type_check.tables(clone, modes, name.__eq__))
+        except report.CannotJudge:
+            unreadable.append(name)
+    if unreadable:
+        return CannotRead(tuple(unreadable))
+    root = PurePosixPath(clone.resolve())
+    strict: frozenset[str] = frozenset().union(
+        *(type_check_table.strictly_checked(root, table.folder, table.settings, files, submodules) for table in tables)
+    )
+    return f"{len(strict) * 100 // len(python)} %"
 
 
 def read_declared(clone: Path, tracked: list[str]) -> Declared:
@@ -537,8 +565,8 @@ def _read_tags(release_tags: TagReader, show: Callable[[tuple[output.Row, ...]],
 
 
 def unread_files(row: Measured, pins: checkout.ReleaseTags | None, lags: pin_lag.Lags) -> tuple[str, ...]:
-    """The files the row's matrix cells could not read, each once, in cell order."""
-    cells = matrix_cells(row, pins, lags)
+    """The files the row's size and matrix cells could not read, each once, in cell order."""
+    cells = (row.strict, *matrix_cells(row, pins, lags))
     return tuple(dict.fromkeys(file for cell in cells if isinstance(cell, CannotRead) for file in cell.files))
 
 
@@ -619,7 +647,7 @@ def markdown_text(text: str) -> str:
     return "".join(f"\\{character}" if character in MARKDOWN_SYNTAX else character for character in text)
 
 
-def cells(row: Row) -> tuple[str, ...]:
+def cells(row: Row) -> tuple[Cell, ...]:
     if isinstance(row, Measured):
         return measured_cells(row)
     return (row.name, DASH, status_label(row), *("",) * (len(COLUMNS) - 3))
@@ -635,12 +663,12 @@ def status_label(row: Unjudged) -> str:
     return f"cannot judge: {row.reason}"
 
 
-def measured_cells(row: Measured) -> tuple[str, ...]:
+def measured_cells(row: Measured) -> tuple[Cell, ...]:
     production, tests = row.areas[ratchet.Area.PRODUCTION], row.areas[ratchet.Area.TESTS]
     ratio = f"{tests.lines / production.lines:.2f}" if production.lines else DASH
     debts = (f"{production.debt[metric]} / {tests.debt[metric]}" for metric in DEBT_COLUMNS)
     lines = f"{production.lines:,} / {tests.lines:,}"
-    return (row.name, row.commit, languages_cell(row), lines, ratio, *debts, clone_pairs_cell(row), unparsable_note(row))
+    return (row.name, row.commit, languages_cell(row), lines, ratio, *debts, clone_pairs_cell(row), row.strict, unparsable_note(row))
 
 
 def languages_cell(row: Measured) -> str:

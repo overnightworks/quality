@@ -695,6 +695,13 @@ The tests-per-layer table follows:
 - FLEET-90: the row's note says how many such files there are, as `N files not valid Python`, `N files not UTF-8`
   and `N files nested too deeply to read`,
 - FLEET-91: never which.
+- FLEET-179: `Strict` is the share of the repository's tracked `.py` and `.pyi` files that a pyright table checks strictly,
+  as a whole percentage rounded down, so `100 %` means every file.
+- FLEET-180: A table checks a file strictly when it checks it (TYPECHECK-2 to TYPECHECK-4) in mode `strict` or under an
+  entry of its `strict` list, each entry read by itself as pyright reads it, with `*`, `?` and `**` as patterns.
+- FLEET-181: The cell is `0 %` without a pyright table and `—` without a Python file.
+- FLEET-182: A `pyproject.toml` that cannot be read shows `cannot read <file>` in the cell, and the repository's row is
+  `partly read`.
 - FLEET-1: The matrix stands under a heading naming the newest release tag of `overnightworks/quality` by version, read by an
   anonymous `git ls-remote --tags` and never from the running code's version; an annotated tag counts at the commit it
   points to, a name that is no release tag is ignored, and a listing without a release tag is unreadable.

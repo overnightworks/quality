@@ -83,10 +83,10 @@ def test_a_measured_fleet_prints_its_rows_on_stderr_and_only_the_tables_on_stdou
         f"**Fleet report, 2026-11-06, quality {__version__}**",
         "",
         ("| Repo | Commit | Languages | Lines prod / test | test:prod | Functions ≥ 60 prod / test "
-        "| CCN \\> 15 prod / test | Clone pairs prod / test | Note |"),
-        "|---" * 9 + "|",
-        f"| o/alpha | {alpha_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
-        f"| o/beta-repository | {beta_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 |  |",
+        "| CCN \\> 15 prod / test | Clone pairs prod / test | Strict | Note |"),
+        "|---" * 10 + "|",
+        f"| o/alpha | {alpha_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 | 0 % |  |",
+        f"| o/beta-repository | {beta_commit} | Python 1 | 1 / 0 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 | 0 % |  |",
     ]
     assert lines[6:9] == ["", "**Repo × rule, newest release v0.10.0**", ""]
     assert [cells[:3] for cells in (row(printed.out, alpha, 1), row(printed.out, beta, 1))] == [
@@ -275,6 +275,18 @@ def test_a_cell_that_cannot_read_a_file_makes_the_row_partly_read(capsys, monkey
         "error: 1 partly read · the tables say so\n"
         "next: quality report\n"),
     )
+
+
+@pytest.mark.parametrize("path", ["pyproject.toml", "tools/pyproject.toml"], ids=["the root's", "a nested project's"])
+def test_an_unreadable_pyproject_is_named_in_the_strict_cell_and_the_row_is_partly_read(
+    capsys, monkeypatch, tmp_path, public, path
+):
+    """FLEET-182: a `pyproject.toml` that cannot be read shows in the cell, never as a share."""
+    alpha = public("alpha", {path: "[project\n", "a.py": "a = 1\n"})
+    printed = report_in(write_fleet(tmp_path / "fleet", [alpha]), capsys, monkeypatch, ticks(0, 1, 2))
+    assert (printed.code, row(printed.out, alpha)[-2]) == (2, f"cannot read {path}")
+    assert f"  ✗ o/alpha       partly read    cannot read {path}\n" in printed.err
+    assert "error: 1 partly read · the tables say so\n" in printed.err
 
 
 def test_an_unwritable_step_summary_is_the_pair_after_the_tables(capsys, monkeypatch, tmp_path, public):
@@ -604,7 +616,7 @@ def test_a_copy_inside_one_repository_stays_out_of_the_table_and_in_its_own_cell
     """FLEET-114: the pair of one repository counts in its `Clone pairs prod / test` cell only."""
     alpha = public("alpha", {"a.py": function("copied", "value", "local"), "b.py": function("copied", "value", "local")})
     printed = report_in(write_fleet(tmp_path / "fleet", [alpha]), capsys, monkeypatch, ticks(*range(8)))
-    assert row(printed.out, alpha)[-2] == "1 / 0"
+    assert row(printed.out, alpha)[-3] == "1 / 0"
     assert clone_pair_table(printed)[0] == " · 0 pairs**"
     assert len(clone_pair_table(printed)) == 4
 

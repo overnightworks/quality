@@ -4,12 +4,19 @@ pyright walks from each `include` folder and drops `exclude`; below the table's 
 and it never walks into a folder that holds a virtual environment's marker."""
 
 import posixpath
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import cast
 
+MODE_KEY = "typeCheckingMode"
+# The mode that checks strictly, and the key that lists what a table in another mode checks so.
+STRICT = "strict"
 PATTERN_CHARACTERS = frozenset("*?\\")
+# What the wildcards of a `strict` entry stand for, within one name and, for `**`, as any folders.
+WILDCARDS = {"*": "[^/]*", "?": "[^/]"}
+ANY_FOLDERS = r"(/[^/]+)*?"
 PYTHON_SUFFIXES = (".py", ".pyi")
 SKIPPED_NAMES = frozenset({"node_modules", "__pycache__"})
 SKIPPED_PREFIXES = (".", "__editable__.")
@@ -52,6 +59,37 @@ def read_table(
     }
     checked = frozenset(path for path, point in skip_points.items() if point is None)
     return Reading(checked, {path: str(point) for path, point in skip_points.items() if point is not None}, excluded)
+
+
+def strictly_checked(
+    root: PurePosixPath, folder: str, settings: Mapping[str, object], paths: Collection[str], submodules: Collection[str]
+) -> frozenset[str]:
+    """The files the table of `folder` checks strictly, its arguments as `read_table`'s: every file it checks in mode
+    `strict`, else those of them that an entry of its `strict` list matches, or a folder of theirs."""
+    checked = read_table(root, folder, settings, paths, submodules).checked
+    if settings.get(MODE_KEY) == STRICT:
+        return checked
+    patterns = _strict_patterns(root / folder, settings.get(STRICT))
+    return frozenset(path for path in checked if any(pattern.match(str(root / path)) for pattern in patterns))
+
+
+def _strict_patterns(home: PurePosixPath, value: object) -> list[re.Pattern[str]]:
+    """The entries of a `strict` list as pyright matches them: unlike `include` and `exclude` here, patterns are read, and an
+    entry that is no relative path counts as absent alone."""
+    entries = cast("list[object]", value) if isinstance(value, list) else []
+    return [_pattern(home, entry) for entry in entries if isinstance(entry, str) and not entry.startswith("/")]
+
+
+def _pattern(home: PurePosixPath, entry: str) -> re.Pattern[str]:
+    """What matches the path `entry` names from `home`, and every path below it."""
+    names = posixpath.normpath(home / entry.replace("\\", "/")).split("/")[1:]
+    return re.compile(
+        "".join(
+            ANY_FOLDERS if name == "**" else "/" + "".join(WILDCARDS.get(character, re.escape(character)) for character in name)
+            for name in names
+        )
+        + "(/|$)"
+    )
 
 
 def _files_under(python: list[str], folder: PurePosixPath) -> tuple[str, ...]:
