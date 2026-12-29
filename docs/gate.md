@@ -330,7 +330,7 @@ entries, which are read by identity only.
 - VERDICT-108: A `[[coverage.allow]]` entry whose `path` the base lacks prints `coverage allowance adds <path> at <floor> until <ends> · <item> of <date>`, declared by its own `item` and `date`.
 - VERDICT-109: A lower `floor` prints `coverage allowance lowers <path> to <floor>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
 - VERDICT-110: A higher `floor`, a changed `ends`, `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path`, or a git rename of the file, makes a new entry.
-- VERDICT-111: **A date moved back.** An advisory, sonar, coverage or dead allowance whose `date` is earlier than the base entry's, its value no looser, prints `<kind> allowance dates <named> back to <date>`, undeclared, with the fix to write the base entry's date back.
+- VERDICT-111: An advisory, sonar, coverage or dead allowance whose `date` is earlier than the base entry's, its value no looser, prints `<kind> allowance dates <named> back to <date>`, undeclared, with the fix to write the base entry's date back.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
