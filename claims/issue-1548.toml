@@ -1,8 +1,0 @@
-claim_id = "65c9106aa68f4a9f9cc8759aed3d45a3"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "339efbc5f9c140457c5f23d95b7d117dc12401c4"
-branch = "claude/issue-1548-type-check-table-rule"
-scope = ["docs/ARCHITECTURE.md", "docs/output.md", "docs/proof.md", "docs/rules.md", "pyproject.toml", "src/quality/check.py", "src/quality/rules.py", "src/quality/type_check.py", "src/quality/type_check_table.py", "tests/test_check.py", "tests/test_cli_help.py", "tests/test_python_lint_rows.py", "tests/test_type_check.py", "tests/test_type_check_table.py"]
-opened_commit = "36fc274616a618a8335b47820072348f35cb2186"
-whole_reason = "One rule with its sentences, its tests, the counts that name the code area's rules and the standard's text it makes true: none of them holds alone."
