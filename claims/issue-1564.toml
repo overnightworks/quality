@@ -1,0 +1,8 @@
+claim_id = "57720fa9b3ab41d7bb9358664a11ee90"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "d58ea82bbbbf826293d63fe3da8f8c9a1f950fc7"
+branch = "claude/issue-1564-marker-allow-goes"
+scope = ["docs/ARCHITECTURE.md", "docs/gate.md", "docs/output.md", "docs/rules.md", "docs/sonar.md", "pyproject.toml", "quality/baseline.toml", "src/quality/check.py", "src/quality/config.py", "src/quality/config_allowances.py", "src/quality/loosenings.py", "src/quality/python_lint.py", "src/quality/spec_definitions.py", "tests/support/config_refusals.py", "tests/support/marker_allowances.py", "tests/test_config.py", "tests/test_dead_code.py", "tests/test_logging_rule.py", "tests/test_python_lint.py", "tests/test_python_lint_rows.py", "tests/test_verdict_allowances.py", "tests/test_verdict_loosenings.py"]
+opened_commit = "99c30dfb50da1b7af2578f31ce0dd3c3185b62ce"
+whole_reason = "The table's reader, its clearing, its loosening lines and their sentences are one behaviour; half of it would read entries that do nothing."
