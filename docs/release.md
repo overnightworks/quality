@@ -338,9 +338,9 @@ install (pip, or uv from the tool's wheel or sdist or with `--no-sources`) takes
 and never asks an index for the name. A package that is both a library and such a tool keeps its fleet pins as a
 lockless tool in an extra that its library hosts do not take, so a host that pins that package at its tag still locks.
 Never from an index: the bare names are not the fleet's, so an unpinned host would install a stranger's package.
-`fleet-source` ([rules](rules.md)) refuses that in every tracked `uv.lock`; the library's declared range, its source's
-dev-group scope, a host source's inline-table shape and a lockless host's address, which no lock shows, are left to
-review.
+`fleet-source` ([rules](rules.md)) refuses that in every tracked `uv.lock` and `pnpm-lock.yaml`, and refuses two releases of one fleet repository;
+the library's declared range, its source's dev-group scope, a host source's inline-table shape and a lockless host's
+address, which no lock shows, are left to review.
 
 Each repository whose tracked `uv.lock` holds a fleet package from a git `tag` source carries one Dependabot `uv` entry whose
 `directory` or `directories` cover every such lock. The entry runs every day of the week (`interval: cron` with a `cronjob` whose
@@ -351,7 +351,10 @@ single fleet name only for a package of its own workspace or a client package th
 pull request per such entry that moves only the fleet pins. Dependabot cannot move a client package whose repository
 tags its app releases in the same `v` stream (`overnightworks-speech-client` and `overnightworks-video-client`, which a
 host therefore ignores by name). These pins move through the releasing head's work item, as does every pin a release's
-library range forces to move together with another fleet pin.
+library range forces to move together with another fleet pin; that item names every distribution of the release the
+dependent pins.
+
+A repository that takes a fleet npm package pins it by its release tarball (`https://github.com/overnightworks/<repository>/releases/download/vX.Y.Z/<package>-X.Y.Z.tgz`), and pins every distribution of one fleet repository at one release. Dependabot skips a tarball address. Where its pull request moves the Python distribution of the same fleet repository, the head that adopts it adds the tarball there, and the release needs no work item for that pin. A tarball of a fleet repository whose Python distribution no such pull request moves is a pin that path cannot move and goes through the releasing head's work item.
 
 Covered are every fleet repository that depends on a fleet package, library or host. The trigger is now for a new
 dependency; an existing pin converts, and the Dependabot entry is set, in the repository's pin item for the quality release that

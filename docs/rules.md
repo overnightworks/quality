@@ -3126,7 +3126,7 @@ When a repository's frontend and its lock are gone, the npm database is no longe
 entry for it is a finding until it is deleted. A repository that falls back to an older quality leaves such an entry
 unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retired by each repository's own head.
 
-`fleet-source` reads every tracked `uv.lock`, the root one and each nested one, offline.
+`fleet-source` reads every tracked `uv.lock` and `pnpm-lock.yaml`, the root one and each nested one, offline.
 
 - SOURCE-1: A `[[package]]` canonically named `overnightworks-*` whose `source` is `registry` is a `from index` finding at
   the lock's tracked path, one per package and lock: the package, its version and the index. Its fix is the sources form
@@ -3139,14 +3139,16 @@ unmatched and red likewise. The predecessor `pnpm audit --prod` steps are retire
 - SOURCE-5: A tracked lock the tree no longer holds is skipped, and one that links outside the repository or is no file is
   exit `2`.
 - SOURCE-6: A lock tracked under several names is judged once, under the first.
-- SOURCE-7: The row's extent is the locks read, and a repository without a `uv.lock` is clean at `0`; the rule is on for
-  every repository, and the lock's content decides whether it judges anything.
+- SOURCE-7: The row's extent is the `uv.lock` and `pnpm-lock.yaml` files read, and a repository with neither is clean at
+  `0`; the rule is on for every repository, and the locks' content decides whether it judges anything.
 
 The form and the entry below are enforced with no report-only stage, and nothing silences them. The rule does not check the
 host of a `url` source, a library's declared range, a source's dev-group scope, the shape of a host's inline table (a
 sub-table `[tool.uv.sources.<name>]` passes) or the git address by which a tool installed without a lock names a fleet
 package: the lock pins the resolved commit or a hash either way, and a reviewer reads the rest. The two client packages a
-host ignores by name are named in [the standard](release.md#depending-on-a-fleet-package).
+host ignores by name are named in [the standard](release.md#depending-on-a-fleet-package). A tarball counts for the
+repository in its address, whatever package it holds. Both ends old together are one release and pass, and a Python
+wheel by `url` is not compared.
 
 - SOURCE-8: It judges independently of `advisory`, so neither refuses the other.
 - SOURCE-9: **The form.** A fleet package's `git` source must carry `?tag=`.
@@ -3175,6 +3177,19 @@ host ignores by name are named in [the standard](release.md#depending-on-a-fleet
   `2`, never green.
 - SOURCE-22: No other version-updates group of the entry contains a fleet name of its locks, as DEPENDABOT-10 and DEPENDABOT-11
   judge a group; a gap names each such group, and its fix adds `overnightworks-*` to that group's `exclude-patterns`.
+- SOURCE-23: **The npm form.** An `overnightworks-*` entry of a tracked `pnpm-lock.yaml`, a line `<name>@<address>:` two
+  spaces deep, is a release tarball, `https://github.com/overnightworks/<repository>/releases/download/<tag>/<file>.tgz`.
+- SOURCE-24: Any other address, a registry version included, is an `unpinned` finding at the lock's tracked path, one per
+  package and lock, its fix the `package.json` line with the tarball.
+- SOURCE-25: **One release.** All pins of one fleet repository, the `?tag=` sources of every tracked `uv.lock` and the
+  tarballs of every tracked `pnpm-lock.yaml`, name one tag. Repositories are compared without a trailing `.git` and
+  without regard to case.
+- SOURCE-26: Pins of one repository at several tags are one `diverges` finding at the first lock, by path, that holds one
+  of them; the fact names each package with its tag and lock.
+- SOURCE-27: Its fix names each package's manifest line, the `[tool.uv.sources]` tag or the `package.json` tarball
+  address, with its lock. It says that all take one tag in one pull request, and names the standard; it proposes no tag.
+- SOURCE-28: SOURCE-5 and SOURCE-6 hold for a `pnpm-lock.yaml` too. One that names an `overnightworks-*` package under a
+  `lockfileVersion` other than `9.0`, or under none, is exit `2`, so a future pnpm never reads green.
 
 It first ships in v0.21.0, so a gate pinned below that release shows `not in <tag>` in the fleet matrix's column (FLEET-18).
 

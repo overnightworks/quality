@@ -5,7 +5,7 @@ from textwrap import indent
 import pytest
 
 from quality import checkout
-from quality.report import Example, FindingEvent
+from quality.report import Example, Finding, FindingEvent
 from quality.rules import Rule
 from tests.support.check import (
     assert_finding_vocabulary,
@@ -16,6 +16,7 @@ from tests.support.check import (
     rule_verdict,
 )
 from tests.support.git_repositories import git
+from tests.support.pnpm_locks import pnpm_lock_of, release_entry
 from tests.support.uv_locks import lock_of
 
 pytestmark = pytest.mark.integration
@@ -110,42 +111,55 @@ def test_a_lock_that_cannot_be_read_as_a_judgement_refuses_the_rule(build_repo, 
     assert reason in refusals(build_repo({"uv.lock": content}))[Rule.FLEET_SOURCE]
 
 
-def test_a_tracked_lock_gone_from_disk_is_skipped(build_repo):
-    """SOURCE-5: a lock the index tracks and the tree no longer holds is not judged."""
-    repo = build_repo({"uv.lock": lock("overnightworks-logline", INDEX)})
-    (repo / "uv.lock").unlink()
+ONE_BREACH = [
+    pytest.param("uv.lock", lock("overnightworks-logline", INDEX), id="uv.lock"),
+    pytest.param("pnpm-lock.yaml", pnpm_lock_of("overnightworks-design@1.2.0"), id="pnpm-lock.yaml"),
+]
+
+
+@pytest.mark.parametrize(("name", "content"), ONE_BREACH)
+def test_a_tracked_lock_gone_from_disk_is_skipped(build_repo, name, content):
+    """SOURCE-5, SOURCE-28: a lock the index tracks and the tree no longer holds is not judged."""
+    repo = build_repo({name: content})
+    (repo / name).unlink()
     assert rule_findings(repo, Rule.FLEET_SOURCE) == []
     assert Rule.FLEET_SOURCE not in refusals(repo)
 
 
-def test_a_lock_linking_out_of_the_repository_refuses_the_rule(build_repo, tmp_path):
-    """SOURCE-5: a lock that resolves outside the repository cannot be judged."""
-    repo = build_repo({"uv.lock": "x\n"})
+@pytest.mark.parametrize(("name", "content"), ONE_BREACH)
+def test_a_lock_linking_out_of_the_repository_refuses_the_rule(build_repo, tmp_path, name, content):
+    """SOURCE-5, SOURCE-28: a lock that resolves outside the repository cannot be judged."""
+    repo = build_repo({name: "x\n"})
     outside = tmp_path.parent / f"{tmp_path.name}-outside.lock"
-    outside.write_text(lock("overnightworks-logline", INDEX))
-    (repo / "uv.lock").unlink()
-    (repo / "uv.lock").symlink_to(outside)
-    assert "uv.lock resolves outside the repository" in refusals(repo)[Rule.FLEET_SOURCE]
+    outside.write_text(content)
+    (repo / name).unlink()
+    (repo / name).symlink_to(outside)
+    assert f"{name} resolves outside the repository" in refusals(repo)[Rule.FLEET_SOURCE]
 
 
-def test_a_lock_tracked_under_two_names_is_one_finding_named_by_its_first(build_repo):
-    """SOURCE-6: `speech/uv.lock -> ../uv.lock` and `uv.lock` are one file, judged and named once."""
-    repo = build_repo({"uv.lock": lock("overnightworks-logline", INDEX)})
-    (repo / "speech").mkdir()
-    (repo / "speech/uv.lock").symlink_to("../uv.lock")
-    git(repo, "add", "speech/uv.lock")
+@pytest.mark.parametrize(("name", "content"), ONE_BREACH)
+def test_a_lock_tracked_under_two_names_is_one_finding_named_by_its_first(build_repo, name, content):
+    """SOURCE-6, SOURCE-28: `admin/<lock> -> ../<lock>` and `<lock>` are one file, judged, counted and named once."""
+    repo = build_repo({name: content})
+    (repo / "admin").mkdir()
+    (repo / "admin" / name).symlink_to(f"../{name}")
+    git(repo, "add", f"admin/{name}")
     git(repo, "commit", "-q", "-m", "link")
-    (finding,) = rule_findings(repo, Rule.FLEET_SOURCE)
-    assert finding.path == "speech/uv.lock"
+    verdict = rule_verdict(repo, Rule.FLEET_SOURCE)
+    assert ([finding.path for finding in verdict.findings], verdict.extent) == ([f"admin/{name}"], 1)
 
 
 @pytest.mark.parametrize(
     ("files", "locks"),
-    [({"README.md": "x\n"}, 0), ({"uv.lock": lock("pyyaml", INDEX), "a/uv.lock": lock("pyyaml", INDEX)}, 2)],
-    ids=["no lock", "two locks"],
+    [
+        ({"README.md": "x\n"}, 0),
+        ({"uv.lock": lock("pyyaml", INDEX), "a/uv.lock": lock("pyyaml", INDEX)}, 2),
+        ({"uv.lock": lock("pyyaml", INDEX), "web/pnpm-lock.yaml": pnpm_lock_of("lodash@4.0.0")}, 2),
+    ],
+    ids=["no lock", "two locks", "one lock of each kind"],
 )
 def test_the_extent_is_the_count_of_locks_read(build_repo, files, locks):
-    """SOURCE-7: a repository without a uv.lock is clean at extent 0; each lock read counts."""
+    """SOURCE-7: a repository with neither lock is clean at extent 0; each lock read counts, of either kind."""
     verdict = rule_verdict(build_repo(files), Rule.FLEET_SOURCE)
     assert (verdict.findings, verdict.extent) == ((), locks)
 
@@ -468,3 +482,220 @@ ANCHORED_ITEM = 'x-item: &item\n  dependency-name: "overnightworks-*"\n'
 def test_a_dependabot_file_quality_cannot_read_refuses_the_rule(build_repo, text, reason):
     """SOURCE-20, SOURCE-21: a file that is no YAML or hides what the rule reads behind an alias or a merge key, and a directory form quality does not read, are exit 2, never clean."""
     assert reason in refusals(tag_lock_repo(build_repo, text))[Rule.FLEET_SOURCE]
+
+
+SPEECH = "https://github.com/overnightworks/speech"
+CLIENT = "overnightworks-speech-client"
+BROWSER = "overnightworks-speech-browser"
+WEB_LOCK = "web/pnpm-lock.yaml"
+
+
+def tagged(tag: str, url: str = SPEECH, query: str = "") -> str:
+    """A git source of `url` at the tag, with `query` before it."""
+    return f'git = "{url}?{query}tag={tag}#{COMMIT}"'
+
+
+def browser_at(tag: str, repository: str = "speech") -> str:
+    """A pnpm-lock.yaml that pins speech's browser package by the tarball of the tag."""
+    return pnpm_lock_of(release_entry(repository, tag, BROWSER))
+
+
+def diverging(repo: Path) -> list[Finding]:
+    return [finding for finding in rule_findings(repo, Rule.FLEET_SOURCE) if finding.event is FindingEvent.DIVERGES]
+
+
+@pytest.mark.parametrize(
+    ("uv_path", "pnpm_path", "first"),
+    [
+        pytest.param("uv.lock", WEB_LOCK, "uv.lock", id="the uv.lock first by path"),
+        pytest.param("service/uv.lock", "frontend/pnpm-lock.yaml", "frontend/pnpm-lock.yaml", id="the pnpm-lock.yaml first by path"),
+    ],
+)
+def test_a_client_and_its_browser_tarball_at_two_releases_are_one_finding_at_the_first_lock(build_repo, uv_path, pnpm_path, first):
+    """SOURCE-23, SOURCE-25, SOURCE-26: one `diverges` finding at the first of the locks by path, each package with its tag and lock."""
+    files = {uv_path: lock(CLIENT, tagged("v0.39.0")), pnpm_path: browser_at("v0.38.0")}
+    (finding,) = diverging(build_repo(files))
+    assert (finding.path, finding.line) == (first, None)
+    assert f"{CLIENT} v0.39.0 in {uv_path}" in finding.fact
+    assert f"{BROWSER} v0.38.0 in {pnpm_path}" in finding.fact
+    assert_finding_vocabulary(finding)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(tagged("v0.39.0"), id="the tag alone"),
+        pytest.param(tagged("v0.39.0", query="subdirectory=packages/client&"), id="a subdirectory before the tag"),
+    ],
+)
+def test_the_two_ends_of_one_release_are_clean(build_repo, source):
+    """SOURCE-25: only the tag of a source is compared."""
+    files = {"uv.lock": lock(CLIENT, source), WEB_LOCK: browser_at("v0.39.0"), DEPENDABOT: dependabot()}
+    assert rule_findings(build_repo(files), Rule.FLEET_SOURCE) == []
+
+
+def test_two_pnpm_locks_at_two_releases_are_one_finding(build_repo):
+    """SOURCE-25, SOURCE-26: the pins of every pnpm-lock.yaml are compared, with no Python end."""
+    files = {"admin/pnpm-lock.yaml": browser_at("v0.38.0"), WEB_LOCK: browser_at("v0.39.0")}
+    (finding,) = diverging(build_repo(files))
+    assert finding.path == "admin/pnpm-lock.yaml"
+    assert f"{BROWSER} v0.39.0 in {WEB_LOCK}" in finding.fact
+
+
+def test_two_repositories_each_at_its_own_tag_are_clean(build_repo):
+    """SOURCE-25: pins are compared per fleet repository."""
+    entries = (release_entry("speech", "v0.39.0", BROWSER), release_entry("design", "v0.56.0", "overnightworks-design"))
+    files = {"uv.lock": lock(CLIENT, tagged("v0.39.0")), WEB_LOCK: pnpm_lock_of(*entries), DEPENDABOT: dependabot()}
+    assert rule_findings(build_repo(files), Rule.FLEET_SOURCE) == []
+
+
+@pytest.mark.parametrize(
+    ("url", "repository"),
+    [
+        pytest.param(f"{SPEECH}.git", "speech", id="a git address ending in .git"),
+        pytest.param("https://github.com/overnightworks/Speech", "speech", id="a git address in another case"),
+        pytest.param(SPEECH, "Speech.git", id="a tarball address ending in .git, in another case"),
+    ],
+)
+def test_the_spellings_of_one_repository_are_one_repository(build_repo, url, repository):
+    """SOURCE-25: repositories are compared without a trailing `.git` and without regard to case."""
+    files = {"uv.lock": lock(CLIENT, tagged("v0.39.0", url)), WEB_LOCK: browser_at("v0.38.0", repository)}
+    (finding,) = diverging(build_repo(files))
+    assert CLIENT in finding.fact
+    assert BROWSER in finding.fact
+
+
+def test_an_npm_pin_with_no_other_pin_of_its_repository_is_clean(build_repo):
+    """SOURCE-25: a missing Python end is no difference."""
+    assert rule_findings(build_repo({WEB_LOCK: browser_at("v0.38.0")}), Rule.FLEET_SOURCE) == []
+
+
+DESIGN = "overnightworks-design"
+CODELOAD = "https://codeload.github.com/overnightworks/design/tar.gz/0123456789abcdef"
+LATEST = "https://github.com/overnightworks/design/releases/latest/download/overnightworks-design-1.2.0.tgz"
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        pytest.param("1.2.0", id="a registry version"),
+        pytest.param(CODELOAD, id="a codeload.github.com address"),
+        pytest.param(LATEST, id="the latest release, which names no tag"),
+    ],
+)
+def test_a_fleet_package_at_no_release_tarball_is_an_unpinned_finding_at_its_lock(build_repo, address):
+    """SOURCE-23, SOURCE-24: any other address is `unpinned` at the lock, its fix the `package.json` line with the tarball."""
+    (finding,) = findings_of({WEB_LOCK: pnpm_lock_of(f"{DESIGN}@{address}")}, build_repo)
+    assert (finding.path, finding.line, finding.event) == (WEB_LOCK, None, FindingEvent.UNPINNED)
+    assert DESIGN in finding.fact
+    assert address in finding.fact
+    label, (line,) = fix_label_and_lines(finding)
+    assert "package.json" in label
+    assert "Depending on a fleet package" in label
+    assert line.startswith(f'"{DESIGN}": "https://github.com/overnightworks/<repository>/releases/download/')
+    assert line.endswith(f'/{DESIGN}-X.Y.Z.tgz"')
+    assert_finding_vocabulary(finding)
+
+
+def test_two_registry_versions_of_one_package_in_one_lock_are_one_finding(build_repo):
+    """SOURCE-24: one finding per package and lock."""
+    content = pnpm_lock_of(f"{DESIGN}@1.2.0", f"{DESIGN}@1.3.0")
+    (finding,) = findings_of({WEB_LOCK: content}, build_repo)
+    assert "1.2.0" in finding.fact
+    assert "1.3.0" in finding.fact
+
+
+HOPIN_DESIGN = release_entry("design", "v0.56.0", DESIGN)
+HOPIN_FIGURE = release_entry("figure", "v0.14.0", "overnightworks-figure")
+HOPIN_VIDEO = release_entry("video", "v0.6.0", "overnightworks-video-browser")
+HOPIN_SPEECH = release_entry("speech", "v0.39.0", BROWSER)
+# pnpm writes two YAML documents into one lock file and repeats a package under `snapshots:`, with its peers in
+# parentheses, with ` {}` or with its dependencies.
+HOPIN_LOCK = f"""---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies: {{}}
+
+---
+lockfileVersion: '9.0'
+
+packages:
+
+  {HOPIN_DESIGN}:
+    resolution: {{integrity: sha512-x}}
+
+  {HOPIN_FIGURE}:
+    resolution: {{integrity: sha512-x}}
+    peerDependencies:
+      overnightworks-video-browser: '>=0.5.0 <1.0.0'
+
+  {HOPIN_SPEECH}:
+    resolution: {{integrity: sha512-x}}
+
+  {HOPIN_VIDEO}:
+    resolution: {{integrity: sha512-x}}
+
+snapshots:
+
+  {HOPIN_DESIGN}(svelte@5.63.0(@typescript-eslint/types@8.76.0)):
+    dependencies:
+      svelte: 5.63.0
+
+  {HOPIN_FIGURE}({HOPIN_VIDEO}):
+    dependencies:
+      overnightworks-video-browser: {HOPIN_VIDEO.partition("@")[2]}
+
+  {HOPIN_SPEECH}:
+    dependencies:
+      lodash: 4.0.0
+
+  {HOPIN_VIDEO}: {{}}
+"""
+
+
+def test_a_lock_as_pnpm_writes_it_yields_each_package_once_at_its_own_address(build_repo):
+    """SOURCE-23: both documents are read, and a peer suffix or a `peerDependencies` name is no entry."""
+    python_ends = {
+        DESIGN: tagged("v0.57.0", "https://github.com/overnightworks/design"),
+        "overnightworks-figure-client": tagged("v0.15.0", "https://github.com/overnightworks/figure"),
+        CLIENT: tagged("v0.40.0"),
+        "overnightworks-video-client": tagged("v0.7.0", "https://github.com/overnightworks/video"),
+    }
+    files = {"uv.lock": lock_of(python_ends), "frontend/pnpm-lock.yaml": HOPIN_LOCK, DEPENDABOT: dependabot()}
+    findings = rule_findings(build_repo(files), Rule.FLEET_SOURCE)
+    assert [finding.event for finding in findings] == [FindingEvent.DIVERGES] * len(python_ends)
+    npm_pins = [(DESIGN, "v0.56.0"), ("overnightworks-figure", "v0.14.0"), (BROWSER, "v0.39.0"), ("overnightworks-video-browser", "v0.6.0")]
+    for finding, (package, tag) in zip(findings, npm_pins, strict=True):
+        assert finding.fact.count(f"{package} {tag} in frontend/pnpm-lock.yaml") == 1
+
+
+@pytest.mark.parametrize("version", ["10.0", None], ids=["another lockfileVersion", "no lockfileVersion"])
+def test_a_pnpm_lock_that_names_a_fleet_package_under_no_known_version_refuses(build_repo, version):
+    """SOURCE-28: a `lockfileVersion` other than 9.0, or none, is exit 2, never green."""
+    repo = build_repo({WEB_LOCK: pnpm_lock_of(release_entry("speech", "v0.38.0", BROWSER), version=version)})
+    assert WEB_LOCK in refusals(repo)[Rule.FLEET_SOURCE]
+
+
+@pytest.mark.parametrize("version", ["10.0", None], ids=["another lockfileVersion", "no lockfileVersion"])
+def test_a_pnpm_lock_that_names_no_fleet_package_is_clean_under_any_version(build_repo, version):
+    """SOURCE-28: the version matters only where a fleet package stands."""
+    repo = build_repo({WEB_LOCK: pnpm_lock_of("lodash@4.0.0", version=version)})
+    assert rule_findings(repo, Rule.FLEET_SOURCE) == []
+    assert Rule.FLEET_SOURCE not in refusals(repo)
+
+
+def test_the_release_fix_names_each_manifest_line_and_proposes_no_tag(build_repo):
+    """SOURCE-27: each package's manifest line with its lock, one pull request and the standard, and no tag."""
+    files = {"uv.lock": lock(CLIENT, tagged("v0.39.0")), WEB_LOCK: browser_at("v0.38.0")}
+    (finding,) = diverging(build_repo(files))
+    label, lines = fix_label_and_lines(finding)
+    assert f"[tool.uv.sources] tag of {CLIENT} for uv.lock" in label
+    assert f"package.json tarball address of {BROWSER} for {WEB_LOCK}" in label
+    assert "one tag in one pull request" in label
+    assert "Depending on a fleet package" in label
+    assert lines == ()
+    assert "v0.39.0" not in label
+    assert "v0.38.0" not in label
