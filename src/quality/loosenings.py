@@ -21,7 +21,6 @@ from quality.config_allowances import (
     DeadAllowance,
     DeadLibrary,
     LayoutAllowance,
-    MarkerAllowance,
     RootAllowance,
     SonarAllowance,
 )
@@ -62,7 +61,7 @@ def collect_loosenings(
     head: Side, base: BaseSide, renames: Renames, pull_tree: PullTree | None
 ) -> tuple[tuple[Loosening, ...], tuple[Declaration, ...]]:
     """Each loosening, bound to the head's new declaration of it; a declaration the base holds already binds nothing.
-    An advisory, marker, sonar, dead or coverage allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until, higher count or lower floor carries no later date, which has no declaration and an undeclared fix line; a
+    An advisory, sonar, dead or coverage allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until, higher count or lower floor carries no later date, which has no declaration and an undeclared fix line; a
     secret allowance, which carries no item or date, is declared by a [[gate.loosened]] entry like a removed job. An added
     root or layout entry declares itself by the ruling written on it and, without one, asks for it."""
     whats = [removal(name) for name in base.settings.mandatory_jobs if name not in head.settings.mandatory_jobs]
@@ -96,11 +95,10 @@ def _secret_allowance_loosenings(base: BaseSettings, head: GateSettings) -> list
 
 
 def _allowance_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
-    """Each head allowance the base lacks, declared by its own item and date; one whose `until`, marker or dead allowance's
+    """Each head allowance the base lacks, declared by its own item and date; one whose `until`, dead allowance's
     `count` or coverage allowance's `floor` the head moves looser is declared only by a `date` later than the base entry's."""
     return [
         *_advisory_loosenings(base, head),
-        *_marker_loosenings(base, head),
         *_sonar_loosenings(base, head),
         *_coverage_loosenings(base, head),
         *_dead_loosenings(base, head),
@@ -167,23 +165,6 @@ def _coverage_loosenings(base: BaseSettings, head: GateSettings) -> list[Looseni
     )
 
 
-def _marker_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
-    held_by_key = {allowance.key: allowance for allowance in base.marker_allowances}
-    loosenings = []
-    for allowance in head.marker_allowances:
-        held = held_by_key.get(allowance.key)
-        named = f"{allowance.tool} {allowance.rule} in {allowance.path}"
-        if held is None:
-            added = SEPARATOR.join((f"marker allowance adds {named}", f"{allowance.count} until {allowance.until.isoformat()}"))
-            loosenings.append(_declared(added, allowance))
-            continue
-        if allowance.count > held.count:
-            loosenings.append(_later_dated(f"marker allowance raises {named} to {allowance.count}", allowance, held.date, "higher count"))
-        if allowance.until > held.until:
-            loosenings.append(_later_dated(f"marker allowance extends {named} to {allowance.until.isoformat()}", allowance, held.date, LATER_UNTIL))
-    return loosenings
-
-
 def _dead_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
     """Each head `[[dead.allow]]` entry the base lacks, and each whose count the head raises; each head `[[dead.library]]`
     the base lacks. A renamed file or a changed name is a new entry."""
@@ -205,13 +186,13 @@ def _dead_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]:
 
 
 def _declared(
-    what: str, allowance: AdvisoryAllowance | MarkerAllowance | SonarAllowance | CoverageAllowance | DeadAllowance | DeadLibrary
+    what: str, allowance: AdvisoryAllowance | SonarAllowance | CoverageAllowance | DeadAllowance | DeadLibrary
 ) -> Loosening:
     return Loosening(what, Declaration(what, allowance.item, allowance.date, allowance.reason))
 
 
 def _later_dated(
-    what: str, allowance: AdvisoryAllowance | MarkerAllowance | SonarAllowance | CoverageAllowance | DeadAllowance, held_date: date, change: str
+    what: str, allowance: AdvisoryAllowance | SonarAllowance | CoverageAllowance | DeadAllowance, held_date: date, change: str
 ) -> Loosening:
     """The one rule that lets an allowance loosen what the base holds: its own ruling declares the change only on a date
     later than the base entry's, else the line is undeclared and asks for that ruling."""

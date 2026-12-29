@@ -22,11 +22,10 @@ from itertools import chain
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from quality import repository
+from quality import comments, repository
 from quality.config import ID_PREFIX, MARKDOWN_SUFFIX
 from quality.markdown_fences import live_line_indexes
 
-BYTE_ORDER_MARK = "\ufeff"
 ID = rf"{ID_PREFIX}-(?a:\d+)"
 ID_PATTERN = re.compile(ID)
 ID_HEADER = "ID"
@@ -161,7 +160,7 @@ class _Scan:
 
 
 def _lines(text: str) -> list[str]:
-    return text.removeprefix(BYTE_ORDER_MARK).splitlines()
+    return text.removeprefix(comments.BYTE_ORDER_MARK).splitlines()
 
 
 def _rules_of(text: str) -> list[_OpenRule]:

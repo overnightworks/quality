@@ -18,6 +18,7 @@ from quality import (
     checkout,
     clones,
     comment_citations,
+    comments,
     compose,
     coverage_floor,
     coverage_join,
@@ -532,7 +533,7 @@ def _covered_result(inputs: RunInputs, check: Callable[[catalog_rules.Catalogs],
 def _check_logging(linted: python_lint.Lint) -> RuleResult:
     """The logging rule over the texts as Python reads them, which carry no byte order mark ruff's text keeps."""
     return logging_rule.check_logging(
-        {name: text.removeprefix(python_lint.BYTE_ORDER_MARK) for name, text in linted.texts.items()}
+        {name: text.removeprefix(comments.BYTE_ORDER_MARK) for name, text in linted.texts.items()}
     )
 
 
@@ -720,7 +721,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
     logging_verdict = _judge_logging(inputs, lint)
     judged = {
         Rule.PYTHON_SECURITY: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_security(
-            linted, _from_config(inputs.document, ConfigDocument.marker), inputs.program_owners, datetime.now(UTC).date()))),
+            linted, inputs.program_owners))),
         Rule.PYTHON_PRINT: _attempt(lambda: python_lint.judged(
             lint, lambda linted: python_lint.judge_print(linted, inputs.program_owners))),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),

@@ -199,12 +199,10 @@ rows, by area:
   `private name` (`_send from shop.clients`), a shipped module's import of a fleet package's test kit is a `test kit`
   (`webauth.testing.FakeIssuer of overnightworks-webauth`), a production name no production line uses is `dead` (`function call_offer_of`),
   and an owner that names no code found in its file is `unused`
-  ([rules](rules.md)). A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml` in the same two forms
-  (`Order in src/shop/orders.py allows 3 and has 2`, `Order in src/shop/orders.py matches no finding`), and a name it or a
-  `[[dead.library]]` entry clears stands as an `allowed` note (DEAD-26 to DEAD-29). A `[[marker.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
-  clears fewer findings than its `count` (`S324 in src/shop/hash.py allows 3 and has 2`), `unused` where it clears none
-  (`S324 in src/shop/hash.py matches no finding`); a finding after its `until` ends in `exception ran out on <until> (<item>)`
-  (MARKERALLOW-8 to MARKERALLOW-13). A `logging` finding is a `log rule` at the
+  ([rules](rules.md)). A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
+  clears fewer findings than its `count` (`Order in src/shop/orders.py allows 3 and has 2`), `unused` where it clears none
+  (`Order in src/shop/orders.py matches no finding`), and a name it or a `[[dead.library]]` entry clears stands as an
+  `allowed` note (DEAD-26 to DEAD-29). A `logging` finding is a `log rule` at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
 - `debt`: without a `[test_twins]` table the `test-twin` rule is no finding row but one `open` note at `.`, its fact the test twins and
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
@@ -265,7 +263,7 @@ The extent of a clean row is:
   where the repository declares logline (LOGGING-1).
 
 With ` · K allowed` appended where files were allowed, leaks were allowed (secrets), advisories were allowed
-(dependencies), output owners were honoured, a `[[marker.allow]]` entry cleared findings or a `[[dead.allow]]` or `[[dead.library]]` entry stood (code).
+(dependencies), output owners were honoured or a `[[dead.allow]]` or `[[dead.library]]` entry stood (code).
 
 - ROW-40: Without a ceiling file the debt row is `· debt  not recorded  N
   entries over the thresholds · measured only` (`M clone pairs · partly measured only` when the ceiling file has no
@@ -298,17 +296,16 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.
-- ROW-42: An allowed advisory, an honoured output owner or process owner and a finding a marker allowance clears stand as notes, and the clean row counts them:
+- ROW-42: An allowed advisory and an honoured output owner or process owner stand as notes, and the clean row counts them:
 
 ```text
   ✓ dependencies  clean          1 lockfile · 63 packages · 1 allowed
     · uv.lock  allowed  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6 · until 2027-01-31 (#412) · no template input
-  ✓ code          clean          5 rules · 41 Python files · 5 allowed
+  ✓ code          clean          5 rules · 41 Python files · 4 allowed
     · src/shop/cli.py:3  allowed  output owner · the command line owns its output
     · src/shop/door.py  allowed  output owner of shop · the door prints every answer
     · src/shop/process.py  allowed  process owner of shop · every process of the command starts here
     · scripts/sync.py  allowed  one-file program
-    · src/shop/hash.py:9  allowed  S324 · until 2027-06-30 (#768) · the advisory server states only md5
 ```
 
 The verdict's `time` row is a note whose events are `measured` and `not measured` ([the gate](gate.md)).
