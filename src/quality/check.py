@@ -57,6 +57,7 @@ from quality import (
     spec_length,
     suppression_comments,
     twins,
+    type_check,
     vitest_random,
 )
 from quality.config import ConfigDocument, read_document
@@ -708,10 +709,6 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     return _area_verdict(Area.DEPENDENCIES, rules, runs)
 
 
-def _locks(root: Path, tracked: Sequence[str]) -> list[dict]:
-    return [fleet_sources.read_lock(root, name) for name in fleet_sources.locks_by_file(root, tracked).values()]
-
-
 def _judge_code(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     lint = _scanned(
@@ -730,9 +727,10 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         ),
         Rule.KIT_IMPORT: _attempt(
             lambda: kit_imports.check_kit_imports(
-                _required(inputs.modes), _required(inputs.python_sources), _locks(inputs.root, inputs.tracked)
+                _required(inputs.modes), _required(inputs.python_sources), fleet_sources.read_locks(inputs.root, inputs.tracked)
             )
         ),
+        Rule.TYPE_CHECK: _attempt(lambda: type_check.check_type_check(inputs.root, _required(inputs.modes))),
         Rule.DEAD_CODE: _attempt(
             lambda: dead_code.check_dead_code(
                 _required(inputs.modes), _required(inputs.python_sources), layout.pyproject_contents(inputs.root, _required(inputs.modes)),

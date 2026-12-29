@@ -232,7 +232,7 @@ def test_the_check_help_stands_in_its_frame(capsys):
         "                (addopts) and coverage floors (configurations, workflow\n"
         "                calls)\n"
         "  code          Python source: security findings, print calls, logging,\n"
-        "                private names, test kits and dead code\n"
+        "                private names, test kits, pyright tables and dead code\n"
         "\n"
         "Options:\n"
         "  --staged      secrets in exactly what the next commit records; the commit\n"

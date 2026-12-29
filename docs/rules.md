@@ -1406,6 +1406,31 @@ It applies these rules:
   A finding reads `! src/shop/sign_in.py:12  test kit  webauth.testing.FakeIssuer of overnightworks-webauth`. Named gaps:
   a string import, an attribute chain without an import, a script an image copies, a package outside `src/`, a shipped
   module with a test file's name.
+- `type-check` judges the form of each `[tool.pyright]` table and never runs pyright:
+  - TYPECHECK-1: **The tables.** The `[tool.pyright]` table of each Python project (PRIVATE-3) is judged on its own. In a repository without one, only TYPECHECK-13 can have a finding.
+  - TYPECHECK-2: **What a table covers.** The tracked `.py` and `.pyi` files under an `include` entry, or under the table's folder when `include` is absent or empty, and under no `exclude` entry; entries are read relative to that folder.
+  - TYPECHECK-3: **Names pyright skips.** Below the table's folder, a covered file is not checked when a part of its path is `node_modules` or `__pycache__`, or starts with a dot or `__editable__.`, even where `include` names it.
+  - TYPECHECK-4: **Environments pyright skips.** A folder where pyright starts (an `include` folder, else the table's own) or one below it that holds `pyvenv.cfg`, `conda-meta`, `bin/activate` or `Scripts/activate` is unchecked with everything in it; what `include` names deeper is checked.
+  - TYPECHECK-5: **A skipped file.** A covered file that TYPECHECK-3 or TYPECHECK-4 leaves unchecked, and no other table checks, is `invalid` at the marker, else at the skipped folder or file, once for each: `pyright skips it although [tool.pyright] covers it`.
+  - TYPECHECK-6: **Keys.** A table holds only the keys that rule 2 of Type checking lists, and `strict`; any other key is one `invalid` finding at its line: `[tool.pyright] <key> is not one the standard lists`.
+  - TYPECHECK-7: **Reports.** A `report…` key holds `"error"`; any other value is one `invalid` finding at its line: `[tool.pyright] <key> is not "error"`.
+  - TYPECHECK-8: **Environments in a table.** `executionEnvironments` is a list of entries that hold only `root` and `extraPaths`; any other key is the finding of TYPECHECK-6, named `executionEnvironments.<key>`; any other value is `invalid`: `[tool.pyright] executionEnvironments is not a list of entries`.
+  - TYPECHECK-9: **Path lists.** `include`, `exclude` and `strict` are lists of relative paths without `*`, `?` or `\`; any other value is one `invalid` finding: `[tool.pyright] <key> is not a list of relative paths without a pattern`.
+  - TYPECHECK-10: **Modes.** `typeCheckingMode` is `strict`, `standard` or `basic`; any other value is one `invalid` finding: `[tool.pyright] typeCheckingMode is not strict, standard or basic`.
+  - TYPECHECK-11: **Excluded files.** An `exclude` entry over tracked Python files that no other table checks is one `invalid` finding: `exclude "<entry>" leaves <N> Python files unchecked`.
+  - TYPECHECK-12: **An empty table.** A table that checks no tracked file is one `invalid` finding: `[tool.pyright] checks no tracked file`. An entry whose files are gone, beside one that holds a file, is none.
+  - TYPECHECK-13: **Another file.** Each tracked `pyrightconfig.json` is one `invalid` finding, with or without a table: `pyright reads it instead of [tool.pyright]`.
+  - TYPECHECK-14: **The pin.** A repository with a table and no tracked lock that holds the package `pyright` has one `unpinned` finding at its first table: `no lock holds pyright`.
+  - TYPECHECK-15: **The locks.** They are each `uv.lock`, read as `fleet-source` reads it, and each `pnpm-lock.yaml`, which holds the package where a line is `pyright@<version>:` after two spaces, as pnpm writes it.
+  - TYPECHECK-16: **The fix.** Every finding has the fix `follow Type checking in overnightworks/quality docs/proof.md`.
+  - TYPECHECK-17: **Refusals.** A `pyproject.toml` or a lock that cannot be read makes the rule `cannot judge`, naming the file. A value TYPECHECK-9 or TYPECHECK-10 refuses counts as absent for the other findings. Without a table no lock is read.
+  - TYPECHECK-18: **No marker, no switch.** No comment, table or configuration clears a finding or switches the rule off.
+
+  A finding reads `! pyproject.toml:41  invalid  [tool.pyright] ignore is not one the standard lists`. Named gaps:
+
+  - **Green although something is not checked:** code behind another platform or another version than `pythonPlatform` or `pythonVersion` names (both keys are allowed, and pyright skips that code); `.pyw` files and scripts without a suffix; a `[tool.pyright]` table of a `pyproject.toml` below another project's `tests/`; a `pyrightconfig.json` or an environment that a CI step writes; a lock that holds pyright but is not the one the call runs from; a `pyright: ignore` comment, which `suppression-comment` does not judge; a stub of the repository's own module, also in `typings/`, which pyright reads without a key; an environment marker that pyright reaches only through a tracked symlinked folder or inside a submodule; a file that an `exclude` entry below a tracked symlinked folder leaves out, since pyright then passes over the folder the link names as already walked; an entry that leaves the repository and comes back through a folder name only the type job's checkout has.
+  - **Red although pyright checks it:** an `include` entry that is a symlinked folder, whose files git lists elsewhere; a table over nothing but `.pyw` files or scripts without a suffix that `include` names one by one, which counts as empty.
+  - **Left to the review of the change until step 2 of #1547:** a lower mode, a dropped `include` or `strict` entry and a removed table or one written as `[[tool.pyright]]`, which the diff of the table shows; a checked file that moves out of the table's folders, and a deleted `py.typed`, which it does not show.
 - `dead-code` judges:
   - DEAD-1: `dead-code`, in the `code` area, reads every tracked regular `.py` file of the production half, a file's half being SIZE-3's; only a use in such a file counts, so a name only tests use is dead.
   - DEAD-2: quality runs the vulture its `pyproject.toml` pins in its own process, over the trees quality parsed; the repository's `[tool.vulture]` table, vulture's command line and vulture's packaged whitelists take no part.
