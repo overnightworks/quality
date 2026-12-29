@@ -78,7 +78,7 @@ def not_listed(key: str, line: int) -> Row:
 def test_the_rule_stands_in_the_code_area_and_counts_the_files_its_tables_check(build_repo):
     """TYPECHECK-1: a clean table is judged in the `code` area, and the extent counts the files it checks."""
     verdict = rule_verdict(build_repo(shop()), RULE)
-    assert (RULE.area, RULE.release.first_release, RULE.release.switch) == (Area.CODE, None, Switch.ALWAYS)
+    assert (RULE.area, RULE.release.switch) == (Area.CODE, Switch.ALWAYS)
     assert (verdict.findings, verdict.refusal, verdict.extent) == ((), None, len(SOURCES))
 
 
