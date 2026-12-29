@@ -70,7 +70,7 @@ SAFE = uv_lock((("pyyaml", "6.0.2"),))
 UNRELATED = {"notes.txt": "unrelated\n"}
 WHEEL = "pyyaml @ https://h/pyyaml-5.3.1-py3-none-any.whl --hash=sha256:" + "ab" * 32 + "\n"
 PINNED = "safe==1.0\n"
-NO_REFUSAL_PREFIX = "advisories cannot be judged, "
+REFUSAL_PREFIX = "advisories cannot be judged, "
 RAN_OUT = datetime.date(2000, 1, 1)
 IN_FORCE = datetime.date(2999, 12, 31)
 RAN_OUT_WORDS = f"allowance ran out on {RAN_OUT} ({UV_LOCK_ALLOWANCE['item']})"
@@ -382,7 +382,7 @@ def assert_cannot_judge(judged: Judged, reason: str, step: str = "", found: tupl
     """Exit 2 with `reason` and `step`, no note and no finding but `found`."""
     assert (judged.code, judged.findings, judged.notes) == (2, list(found), []), judged.output
     assert refused(judged.output, Area.DEPENDENCIES), judged.output
-    assert NO_REFUSAL_PREFIX + reason in judged.output, judged.output
+    assert REFUSAL_PREFIX + reason in judged.output, judged.output
     assert step in judged.output, judged.output
 
 
@@ -426,9 +426,9 @@ def test_a_listed_record_the_scan_of_main_does_not_report_cannot_be_judged(on_ma
     assert_cannot_judge(judge(repo), f"{OSV} did not report {ADVISORY_ID} for pyyaml 5.3.0 in uv.lock on origin/main")
 
 
-def linked_main(on_main, target: str) -> Path:
-    """A lane that replaces main's `uv.lock`, a link to `target`, with an affected file."""
-    repo = on_main({"README.md": "x\n"})
+def linked_main(on_main, target: str, files: dict[str, str] | None = None) -> Path:
+    """A lane that replaces main's `uv.lock`, a link to `target` beside `files`, with an affected file."""
+    repo = on_main(files or {"README.md": "x\n"})
     (repo / ROOT_LOCK).symlink_to(target)
     commit(repo, {})
     git(repo, "update-ref", checkout.DEFAULT_BRANCH_REF, "HEAD")
@@ -452,32 +452,29 @@ def test_a_lock_on_main_that_links_to_nothing_holds_no_advisory(on_main, judge):
 
 def test_a_lock_on_main_that_links_inside_the_commit_is_followed(on_main, judge):
     """ADVISORY-65: a link inside the commit is followed to the file it names there."""
-    repo = on_main({"locks/real": HELD})
-    (repo / ROOT_LOCK).symlink_to("locks/real")
-    commit(repo, {})
-    git(repo, "update-ref", checkout.DEFAULT_BRANCH_REF, "HEAD")
-    git(repo, "checkout", "-q", "-b", "lane")
-    (repo / ROOT_LOCK).unlink()
-    commit(repo, {ROOT_LOCK: HELD})
-    judged = judge(repo)
+    judged = judge(linked_main(on_main, "locks/real", {"locks/real": HELD}))
     assert (judged.code, judged.findings, judged.notes) == (0, [], [held()]), judged.output
 
 
 BOTH = uv_lock((("pyyaml", "5.3.1"), ("evil", "1.0")))
+MALICIOUS = (added(identifier=MALICIOUS_ID),)
+UNUSED_ALLOWANCE = (CONFIG, FindingEvent.UNUSED, f"CVE-2020-9 in {ROOT_LOCK} matches no advisory")
 
 
 @pytest.mark.parametrize(
-    ("arrange", "reason"),
+    ("arrange", "reason", "found"),
     [
-        (lambda build_repo: build_repo({ROOT_LOCK: BOTH}), NO_MERGE_BASE),
+        (lambda build_repo: build_repo({ROOT_LOCK: BOTH}), NO_MERGE_BASE, MALICIOUS),
         (lambda build_repo: branch_off(as_default_branch(build_repo({ROOT_LOCK: ""})), {ROOT_LOCK: BOTH}),
-         "uv.lock on origin/main is empty"),
+         "uv.lock on origin/main is empty", MALICIOUS),
+        (lambda build_repo: build_repo({ROOT_LOCK: HELD, CONFIG: in_force("CVE-2020-9")}), NO_MERGE_BASE,
+         (UNUSED_ALLOWANCE,)),
     ],
-    ids=["no merge base", "a lock on main"],
+    ids=["malicious, no merge base", "malicious, a lock on main", "an unused allowance, no merge base"],
 )
-def test_a_malicious_finding_prints_beside_the_refusal(build_repo, judge, arrange, reason):
+def test_a_finding_that_needs_no_default_branch_prints_beside_the_refusal(build_repo, judge, arrange, reason, found):
     """ADVISORY-62, ADVISORY-64: the findings that do not depend on main's side still print beside the refusal."""
-    assert_cannot_judge(judge(arrange(build_repo)), reason, found=(added(identifier=MALICIOUS_ID),))
+    assert_cannot_judge(judge(arrange(build_repo)), reason, found=found)
 
 
 def test_main_s_lock_that_cannot_be_written_for_the_scan_cannot_be_judged(on_main, judge, scanner, served_scanners):
