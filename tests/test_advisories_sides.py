@@ -441,19 +441,24 @@ def plain_lock_main(on_main) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("arrange", "environment"),
-    [(plain_lock_main, {}), (linked_lock_main, {}), (plain_lock_main, {"GIT_NO_LAZY_FETCH": "1"})],
-    ids=["a lock", "a link whose target git cannot fetch", "a lock git is told not to fetch"],
+    ("arrange", "object_filter", "environment"),
+    [
+        (plain_lock_main, "blob:none", {}),
+        (linked_lock_main, "blob:none", {}),
+        (plain_lock_main, "blob:none", {"GIT_NO_LAZY_FETCH": "1"}),
+        (plain_lock_main, "tree:0", {}),
+    ],
+    ids=["a lock", "a link whose target git cannot fetch", "a lock git is told not to fetch", "a tree git cannot fetch"],
 )
 def test_a_lock_on_the_default_branch_whose_content_git_does_not_hand_over_cannot_be_judged(
-    on_main, elsewhere, judge, monkeypatch, arrange, environment
+    on_main, elsewhere, judge, monkeypatch, arrange, object_filter, environment
 ):
-    """ADVISORY-64: a blobless clone without the lock's content is exit 2 calling the lock `<lock> on origin/main`, and the
-    printed step fails as quality's read did."""
+    """ADVISORY-64: a partial clone without what holds the lock's content is exit 2 calling the lock `<lock> on
+    origin/main`, and the printed step fails as quality's read did."""
     origin = arrange(on_main)
     git(origin, "config", "uploadpack.allowFilter", "true")
-    clone = elsewhere / "blobless"
-    git(elsewhere, "clone", "-q", "--filter=blob:none", "--branch", "lane", f"file://{origin}", str(clone))
+    clone = elsewhere / "partial"
+    git(elsewhere, "clone", "-q", f"--filter={object_filter}", "--branch", "lane", f"file://{origin}", str(clone))
     git(clone, "remote", "set-url", "origin", f"file://{elsewhere / 'nowhere'}")
     for name, value in environment.items():
         monkeypatch.setenv(name, value)

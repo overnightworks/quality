@@ -169,8 +169,8 @@ def blob(root: Path, revision: str) -> bytes:
 
 
 def _content_answer(root: Path, command: list[str], unfetched: CannotJudge, input_bytes: bytes | None = None) -> bytes:
-    """git's output for a question that reads a file's content. git giving up on it raises `unfetched`; any other failure
-    keeps its own reason."""
+    """git's output for a question that reads the objects behind a file of a commit. git giving up on it raises
+    `unfetched`; any other failure keeps its own reason."""
     done = _git_listing(root, command, frozenset({0, GIT_FATAL}), input_bytes=input_bytes)
     if done.returncode == GIT_FATAL:
         raise unfetched
@@ -181,22 +181,20 @@ def file_at(root: Path, commit: str, name: str, link_leaves: str, unfetched: str
     """The bytes of the file `commit` tracks at `name`, a link there followed inside that commit; None where it tracks
     none, a submodule or a name it reaches only through a directory link included, or the link leads to nothing. A link
     that leads out of the commit cannot be judged: `CannotJudge` with `link_leaves`; nor can a file git does not hand
-    over, as in a blobless clone whose remote is gone: with `unfetched`."""
+    over, as in a partial clone whose remote is gone: with `unfetched`."""
+    asked = f"{commit}:{name}"
+    git_here = f"git -C {shell_word(str(root))}"
+    refusal = CannotJudge(unfetched, (Command(f"{git_here} cat-file blob {shell_word(asked)}"),))
     # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
-    listing = _git_listing(root, ["ls-tree", "--full-tree", "-z", commit, "--", f"./{name}"]).stdout
+    listing = _content_answer(root, ["ls-tree", "--full-tree", "-z", commit, "--", f"./{name}"], refusal)
     tracked = listing_records(listing)
     if not tracked or tracked[0].mode == GITLINK_MODE:
         return None
-    asked = f"{commit}:{name}"
-    git_here = f"git -C {shell_word(str(root))}"
     command = ["cat-file", "--batch-check", "--follow-symlinks"]
     # `cat-file blob` of a link prints its text and succeeds, so a link's step asks git what quality asked
-    shows_why = (
-        f"printf '%s\\n' {shell_word(asked)} | {git_here} {' '.join(command)}"
-        if tracked[0].mode == SYMLINK_MODE
-        else f"{git_here} cat-file blob {shell_word(asked)}"
-    )
-    refusal = CannotJudge(unfetched, (Command(shows_why),))
+    if tracked[0].mode == SYMLINK_MODE:
+        shows_why = f"printf '%s\\n' {shell_word(asked)} | {git_here} {' '.join(command)}"
+        refusal = CannotJudge(unfetched, (Command(shows_why),))
     answer = _content_answer(root, [*command, "-z"], refusal, os.fsencode(asked) + b"\0")
     # git holds no object for a tracked file and did not try to fetch one
     if answer == os.fsencode(asked) + b" missing\n":
