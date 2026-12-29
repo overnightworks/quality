@@ -281,39 +281,29 @@ def test_a_file_left_out_is_a_finding_only_where_no_other_table_checks_it(rows, 
 
 
 @pytest.mark.parametrize(
-    ("twin", "files", "expected"),
+    ("include", "expected"),
     [
-        pytest.param(shop('include = ["src"]'), shop('include = ["gone"]'), [invalid(NO_FILE)], id="an empty table"),
-        pytest.param(shop('include = ["src"]'), shop('include = ["src", "gone"]'), [], id="a stale entry beside a live one"),
+        pytest.param('["gone"]', [invalid(NO_FILE)], id="an empty table"),
+        pytest.param('["src", "gone"]', [], id="a stale entry beside a live one"),
     ],
 )
-def test_only_a_table_that_checks_no_tracked_file_is_a_finding(rows, twin, files, expected):
+def test_only_a_table_that_checks_no_tracked_file_is_a_finding(rows, include, expected):
     """TYPECHECK-12: an entry whose files are gone, beside one that holds a file, is no finding."""
-    assert rows(twin) == []
-    assert rows(files) == expected
+    assert rows(shop('include = ["src"]')) == []
+    assert rows(shop(f"include = {include}")) == expected
 
 
 @pytest.mark.parametrize(
-    ("twin", "files", "expected"),
+    ("files", "added"),
     [
-        pytest.param(
-            shop(),
-            shop(**{"pyrightconfig.json": "{}\n"}),
-            [invalid(READS_INSTEAD, None, "pyrightconfig.json")],
-            id="another file beside a table",
-        ),
-        pytest.param(
-            {PYPROJECT: "", **SOURCES},
-            {PYPROJECT: "", **SOURCES, "sub/pyrightconfig.json": "{}\n"},
-            [invalid(READS_INSTEAD, None, "sub/pyrightconfig.json")],
-            id="another file without a table",
-        ),
+        pytest.param(shop(), "pyrightconfig.json", id="beside a table"),
+        pytest.param({PYPROJECT: "", **SOURCES}, "sub/pyrightconfig.json", id="without a table"),
     ],
 )
-def test_a_tracked_pyrightconfig_is_a_finding_with_or_without_a_table(rows, twin, files, expected):
+def test_a_tracked_pyrightconfig_is_a_finding_with_or_without_a_table(rows, files, added):
     """TYPECHECK-1, TYPECHECK-13: pyright reads a `pyrightconfig.json` instead of the table."""
-    assert rows(twin) == []
-    assert rows(files) == expected
+    assert rows(files) == []
+    assert rows({**files, added: "{}\n"}) == [invalid(READS_INSTEAD, None, added)]
 
 
 @pytest.mark.parametrize(
