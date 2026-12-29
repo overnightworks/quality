@@ -351,7 +351,7 @@ def test_a_tracked_pyrightconfig_is_a_finding_with_or_without_a_table(rows, file
     ("locks", "expected"),
     [
         pytest.param({UV_LOCK: HOLDING_PYRIGHT}, [], id="uv.lock"),
-        pytest.param({PNPM_LOCK: PNPM_DOCUMENTS}, [], id="pnpm-lock.yaml with pnpm's two documents"),
+        pytest.param({f"frontend/{PNPM_LOCK}": PNPM_DOCUMENTS}, [], id="a nested pnpm-lock.yaml with pnpm's two documents"),
         pytest.param(
             {PNPM_LOCK: PNPM_OVERRIDE_ONLY, UV_LOCK: WITHOUT_PYRIGHT},
             [(PYPROJECT, 1, FindingEvent.UNPINNED, NO_LOCK)],
