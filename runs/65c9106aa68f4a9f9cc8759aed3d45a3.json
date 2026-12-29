@@ -280,6 +280,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "437c1a3a1f864685b573a228b3eacd64-6",
+      "start_tip": "8abb0739057f71ad8fc79acc0dc0887baf039515",
+      "follows": true
     }
   ]
 }
