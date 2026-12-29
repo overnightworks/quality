@@ -100,6 +100,7 @@ def test_a_marker_counts_in_the_folders_pyright_walks_into(folder, settings, mar
         pytest.param({"strict": ["src/*"]}, {SHOP}, id="a pattern that matches a folder holds what is in it"),
         pytest.param({"strict": ["src/*.py"]}, set(), id="`*` stays inside one name"),
         pytest.param({"strict": ["src/**/?.py"]}, {SHOP}, id="`**` is any folders and `?` one character"),
+        pytest.param({"strict": ["src/shop/**/a.py"]}, {SHOP}, id="`**` is also no folder"),
         pytest.param({"strict": ["src\\shop"]}, {SHOP}, id="a backslash parts names"),
         pytest.param({"strict": ["tools", 3, str(ROOT / "src")]}, {"tools/b.py"}, id="a refused entry counts as absent alone"),
         pytest.param({"strict": "src"}, set(), id="a value that is no list counts as absent"),
