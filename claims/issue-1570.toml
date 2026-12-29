@@ -1,0 +1,8 @@
+claim_id = "c4b17ffd9bc842e98f10bd5337f26018"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "b99fb9613bea45c3656a3076b2f07672d40ea5c2"
+branch = "claude/issue-1570-a-comment-that-silences-typescript-cover"
+scope = ["docs/ARCHITECTURE.md", "docs/proof.md", "docs/rules.md", "src/quality/suppression_comments.py", "tests/test_suppression_comments.py"]
+opened_commit = "90536ed6da2a1d9b033ef7e836eb46948c063bc8"
+whole_reason = "One table and one raw reader; each form is a row of it, and no row is worth a lane of its own."
