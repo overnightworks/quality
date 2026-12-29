@@ -156,6 +156,12 @@ def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(
     [
         pytest.param((), ("ignore = []",), [not_listed("ignore", 3)], id="a key off the list"),
         pytest.param(
+            ("exclude = [", '  "ignore.py",', "]"),
+            ("exclude = [", '  "ignore.py",', "]", "ignore = []"),
+            [not_listed("ignore", 6)],
+            id="a key below a list element that starts with its name",
+        ),
+        pytest.param(
             ('reportPrivateUsage = "error"',),
             ('reportPrivateUsage = "warning"',),
             [invalid('[tool.pyright] reportPrivateUsage is not "error"', 3)],

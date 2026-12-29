@@ -160,7 +160,7 @@ def _key_line(text: str, key: str, section: str) -> int | None:
 
 
 def _assignment_line(text: str, key: str, section: str) -> int | None:
-    assignment = re.compile(rf"""\s*["']?{re.escape(key)}["']?\s*[.=]""")
+    assignment = re.compile(rf"""\s*(["']?){re.escape(key)}\1\s*[.=]""")
     return pytest_options.table_lines(text, _heading_name, section, assignment).key
 
 
