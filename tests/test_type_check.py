@@ -188,6 +188,12 @@ def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(
             [invalid(NOT_ENTRIES, 3)],
             id="environments that are no list",
         ),
+        pytest.param(
+            ('executionEnvironments = [{ root = "src" }]',),
+            ('executionEnvironments = ["src"]',),
+            [invalid(NOT_ENTRIES, 3)],
+            id="environments whose entries are no tables",
+        ),
     ],
 )
 def test_a_table_holds_only_the_keys_and_reports_the_standard_lists(rows, twin, lines, expected):
