@@ -788,21 +788,21 @@ def _checked(
     exit_code = CHECK_EXIT[result.worst]
     if exit_code == ExitCode.COULD_NOT_ANSWER:
         write_pair(refusal_error(result.areas), next_steps(result.areas, refused_next(command)), channels.err)
-        return exit_code
-    outcomes = Counter(verdict.outcome for verdict in result.areas)
-    write_verdict(
-        Verdict(
-            findings=len(result.findings),
-            areas_with_findings=outcomes[Outcome.FINDINGS],
-            clean_areas=outcomes[Outcome.CLEAN],
-            areas=len(result.areas),
-            notes=measured_notes(result.areas),
-            seconds=clock() - started,
-            ceiling=_ceiling_words(result.ceiling, len(result.findings)),
-            would_change=isinstance(result.ceiling, DryRun) and result.ceiling.would_change,
-        ),
-        channels.out,
-    )
+    else:
+        outcomes = Counter(verdict.outcome for verdict in result.areas)
+        write_verdict(
+            Verdict(
+                findings=len(result.findings),
+                areas_with_findings=outcomes[Outcome.FINDINGS],
+                clean_areas=outcomes[Outcome.CLEAN],
+                areas=len(result.areas),
+                notes=measured_notes(result.areas),
+                seconds=clock() - started,
+                ceiling=_ceiling_words(result.ceiling, len(result.findings)),
+                would_change=isinstance(result.ceiling, DryRun) and result.ceiling.would_change,
+            ),
+            channels.out,
+        )
     return exit_code
 
 
