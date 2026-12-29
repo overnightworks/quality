@@ -78,7 +78,7 @@ TIGHTENINGS: Mapping[tuple[str, str], Tightening] = MappingProxyType({
 # The list of a forbidden contract that its pairs are made with.
 OTHER_LIST: Mapping[str, str] = MappingProxyType({"source_modules": "forbidden_modules", "forbidden_modules": "source_modules"})
 STRUCK_FIELDS = ("layers", "containers", "source_modules", "forbidden_modules", "modules", "protected_modules")
-UNCOMPARED_FIELDS = frozenset({"ignore_imports", "broken_contract_guidance"})
+UNCOMPARED_FIELDS = frozenset({"ignored_imports", "broken_contract_guidance"})
 SESSION_OPTIONS = ("root_packages", "include_external_packages", "exclude_type_checking_imports")
 # The (before, after) of a session option that only adds imports to the graph, so every contract judges what it judged
 # before; every other change of an option loosens.
@@ -233,11 +233,22 @@ def _read_config(name: str, text: str) -> Config | None:
     with tempfile.TemporaryDirectory() as scratch:
         scratch_copy = Path(scratch, PurePosixPath(name).name)
         scratch_copy.write_text(text, encoding="utf-8")
-        with _judging(f"the config {name}", scratch):
+        # import-linter names the file it reads by an absolute path or relative to the working directory
+        with _judging(f"the config {name}", scratch, os.path.relpath(os.path.realpath(scratch))):
             try:
                 return Config(name, use_cases.read_user_options(str(scratch_copy)))
             except FileNotFoundError:
+                if name.endswith(".toml"):
+                    _refuse_no_table(name, text)
                 return None
+
+
+def _refuse_no_table(name: str, text: str) -> None:
+    """import-linter reads a `tool` or `tool.importlinter` that is no table as no config, which would switch every
+    contract off unseen."""
+    tool = checkout_files.parse_toml(text).get("tool", {})
+    if not isinstance(tool, dict) or not isinstance(tool.get("importlinter", {}), dict):
+        raise ContractError(f"{name} has a tool or tool.importlinter that is no table")
 
 
 def contracts_of(configs: Mapping[str, str]) -> SideContracts:
@@ -518,21 +529,23 @@ def _covered_by_ancestor(module: Module, listed: Iterable[Module], change: Field
 
 
 def _ancestor_checks_as_much(module: Module, package: Module, change: FieldChange) -> bool:
-    """Whether `package` in place of `module` leaves every check the base made. import-linter skips a forbidden
-    contract's (source, forbidden) pair when one module contains the other, so the package must overlap no module of the
-    other list that `module` did not; it treats an independence contract's modules as siblings, so the package must hold
-    no other module of the list. A wildcard among those modules is never judged."""
+    """Whether `package` in place of `module` leaves every check the base made. import-linter allows the imports within
+    the overlap of a forbidden contract's (source, forbidden) pair when one module contains the other, and skips a pair
+    of one module, so every module of the other list that the package overlaps must be `module` or lie inside it; it
+    treats an independence contract's modules as siblings, so the package must hold no other module of the list. A
+    wildcard among those modules is never judged."""
     others = change.base.fields[OTHER_LIST.get(change.option, change.option)]
     if any(expression.has_wildcard_expression() for expression in others):
         return False
     modules = {Module(expression.expression) for expression in others}
     if change.option in OTHER_LIST:
-        return not _overlapping(package, modules) - _overlapping(module, modules)
+        return all(other.is_in_package(module) for other in _overlapping(package, modules))
     return not any(other.is_in_package(package) for other in modules - {module})
 
 
 def _overlapping(module: Module, others: Iterable[Module]) -> set[Module]:
-    """The modules that import-linter's forbidden contract skips as a pair with `module`, as_packages being true."""
+    """The modules whose pair with `module` import-linter's forbidden contract checks only outside their overlap, or
+    skips when the two are one, as_packages being true."""
     return {other for other in others if other.is_in_package(module) or module.is_in_package(other)}
 
 
@@ -560,7 +573,7 @@ _TIGHTENING_HOLDS: Mapping[Tightening, Callable[[FieldChange], bool]] = MappingP
 def _fields_of(contract: Contract, contract_type: str) -> ContractFields:
     """The parsed fields, never the raw options: the INI reader injects an `id` and spells booleans as it likes."""
     names = contract._get_field_names()
-    return ContractFields(contract_type, frozenset(getattr(contract, "ignore_imports", None) or ()),
+    return ContractFields(contract_type, frozenset(external_imports.ignored_imports(contract)),
                           {name: getattr(contract, name) for name in names if name not in UNCOMPARED_FIELDS})
 
 
@@ -823,19 +836,20 @@ def _check(contract: Contract, read: ContractsRead, repository: str) -> RuleResu
 
 
 @contextmanager
-def _judging(subject: str, place: str) -> Iterator[None]:
-    """Any other error of import-linter or grimp is cannot judge, never a traceback, and names no path under `place`."""
+def _judging(subject: str, *places: str) -> Iterator[None]:
+    """Any other error of import-linter or grimp is cannot judge, never a traceback, and names no path under `places`."""
     try:
         yield
     except ContractError:
         raise
     except SourceSyntaxError as error:
-        raise UnparsableModule(cut(_relative(str(error), place))) from error
+        raise UnparsableModule(cut(_relative(str(error), *places))) from error
     except Exception as error:  # every error import-linter or grimp raises is caller-facing: none may escape as a crash
-        raise ContractError(f"{subject} cannot be judged: {type(error).__name__}: {_relative(str(error), place)}") from error
+        raise ContractError(f"{subject} cannot be judged: {type(error).__name__}: {_relative(str(error), *places)}") from error
 
 
-def _relative(message: str, place: str) -> str:
-    if not place:
-        return message
-    return message.replace(place + os.sep, "").replace(place, ".")
+def _relative(message: str, *places: str) -> str:
+    """`message` without the directories `places` names, the longest first so that none leaves a part of another."""
+    for place in sorted(filter(None, places), key=len, reverse=True):
+        message = message.replace(place + os.sep, "").replace(place, ".")
+    return message
