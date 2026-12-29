@@ -162,13 +162,9 @@ def _heading_line(text: str, section: str) -> int | None:
 def _inline_line(text: str, key: str, start: int) -> int:
     """The line that assigns `key` in the inline value assigned at line `start`, else that line."""
     assignment = re.compile(rf"""(?<![\w.-])["']?{re.escape(key)}["']?(?:\s*\.\s*["']?[\w-]+["']?)*\s*=""")
-    lines = text.splitlines()
-    for number, line in enumerate(lines[start - 1 :], start):
-        if assignment.search(line.split("#")[0]):
-            return number
-        if _is_toml(lines[start - 1 : number]):
-            break
-    return start
+    lines = text.splitlines()[start - 1 :]
+    end = next((count for count in range(1, len(lines) + 1) if _is_toml(lines[:count])), len(lines))
+    return next((number for number, line in enumerate(lines[:end], start) if assignment.search(line.split("#")[0])), start)
 
 
 def _is_toml(lines: Sequence[str]) -> bool:
