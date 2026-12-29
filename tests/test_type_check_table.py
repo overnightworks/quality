@@ -101,8 +101,10 @@ def test_a_marker_counts_in_the_folders_pyright_walks_into(folder, settings, mar
     ],
 )
 def test_a_table_checks_strictly_what_it_checks_in_mode_strict_or_under_its_strict_list(settings, strict):
-    """FLEET-180: only a file the table checks is checked strictly."""
-    assert set(strictly_checked(ROOT, ".", settings, [SHOP, "tools/b.py"], ())) == strict
+    """FLEET-180: only a file the table checks is checked strictly, never one pyright skips by its name (TYPECHECK-3)
+    or by the marker of an environment (TYPECHECK-4)."""
+    paths = [SHOP, "tools/b.py", ".hidden/c.py", "env/pyvenv.cfg", "env/d.py"]
+    assert set(strictly_checked(ROOT, ".", settings, paths, ())) == strict
 
 
 def test_a_strict_entry_is_read_from_the_tables_folder():
