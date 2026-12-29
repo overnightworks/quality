@@ -37,7 +37,7 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R9 | every coverage.py configuration holds its floor of 100 as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
 | R10 | a job that joins coverage data and reports it is a mandatory job (Joined coverage, rule 3) | `coverage-join` (COVJOIN-1 and on); its other clauses and rule 2 are judged by the `tests` lens |
 | R11 | every repository whose import-linter config quality reads declares one `forbidden` contract with the `id` `core-imports-no-adapter`, its `source_modules` the core and its `forbidden_modules` the adapters, and a core unit test imports no adapter except through the registered `imports_adapter` marker counted per test directory | `adapter-import` (ADAPTERIMPORT-1 and on) |
-| R13 | no comment but `pyright: ignore` and a bare `pyright: strict` silences or sets a type checker (Type checking, rule 5, in part) | `suppression-comment` (SUPPRESS-1 and on) |
+| R13 | no comment but `pyright: ignore` and a bare `pyright: strict` silences or sets a type checker (Type checking, rules 2, 5 and 7 in part) | `suppression-comment` (SUPPRESS-1 and on) |
 
 ## The rules only judgement sees
 
