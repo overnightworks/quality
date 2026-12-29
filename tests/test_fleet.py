@@ -54,7 +54,7 @@ pytestmark = pytest.mark.integration
 WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
 HEADER = (
     "| Repo | Commit | Languages | Lines prod / test | test:prod | Functions ≥ 60 prod / test "
-    "| CCN \\> 15 prod / test | Clone pairs prod / test | Note |"
+    "| CCN \\> 15 prod / test | Clone pairs prod / test | Strict | Note |"
 )
 # 3 + 5 * 7 + 2 = 40 tokens: `arguments`, `arg`, `ID`, seven `Assign, Name, ID, Name, ID` and two `Pass`
 CLONE = clone_function("copied", "value", "local")
@@ -66,8 +66,43 @@ def test_a_public_repo_is_one_row_of_commit_lines_ratio_and_debt(fleet_report, p
     code, output = fleet_report(name)
     assert code == 0, output
     assert row(output, "o/alpha") == [
-        name, head_commit(remotes / name)[:7], "Python 8", "3 / 5", "1.67", "0 / 0", "0 / 0", "0 / 0", ""
+        name, head_commit(remotes / name)[:7], "Python 8", "3 / 5", "1.67", "0 / 0", "0 / 0", "0 / 0", "0 %", ""
     ]
+
+
+STRICT_CELL = -2
+STRICT_TABLE = '[tool.pyright]\ntypeCheckingMode = "strict"\n'
+STANDARD_TABLE = '[tool.pyright]\ntypeCheckingMode = "standard"\n'
+
+
+def python_files(folder: str, count: int) -> dict[str, str]:
+    return {f"{folder}/m{number}.py": "" for number in range(count)}
+
+
+@pytest.mark.parametrize(
+    ("files", "cell"),
+    [
+        ({"pyproject.toml": STRICT_TABLE, "src/a.py": "", "src/b.pyi": ""}, "100 %"),
+        ({"pyproject.toml": STRICT_TABLE + 'include = ["src"]\n', **python_files("src", 199), "tools/a.py": ""}, "99 %"),
+        ({"src/a.py": "", "src/b.py": ""}, "0 %"),
+        ({"pyproject.toml": STRICT_TABLE, "README.md": "# no python\n"}, "—"),
+        ({"pyproject.toml": STRICT_TABLE, "nested/pyproject.toml": STRICT_TABLE, "a.py": "", "nested/b.py": ""}, "100 %"),
+        ({"pyproject.toml": STANDARD_TABLE, "nested/pyproject.toml": STRICT_TABLE, "a.py": "", "nested/b.py": ""}, "50 %"),
+    ],
+    ids=[
+        "every file strict, stubs included",
+        "199 of 200 files is rounded down, the file outside the table counts",
+        "no pyright table",
+        "no Python file",
+        "a file two tables check counts once",
+        "one strict table over a file is enough",
+    ],
+)
+def test_the_strict_cell_is_the_share_of_the_python_files_a_table_checks_strictly(fleet_report, public, files, cell):
+    """FLEET-179, FLEET-180, FLEET-181: whole percent rounded down of every tracked `.py` and `.pyi` file."""
+    code, output = fleet_report(public("typed", files))
+    assert code == 0, output
+    assert row(output, "o/typed")[STRICT_CELL] == cell
 
 
 def test_debt_is_counted_from_the_size_rules_thresholds(fleet_report, public):
@@ -232,7 +267,7 @@ def test_an_unparsable_file_is_counted_but_never_named(fleet_report, public):
     code, output = fleet_report(public("broken", {"src/secret_name.py": "def (:\n", "src/ok.py": "a = 1\n"}))
     assert code == 0, output
     assert row(output, "o/broken")[3] == "2 / 0"
-    assert row(output, "o/broken")[8] == "1 file not valid Python"
+    assert row(output, "o/broken")[-1] == "1 file not valid Python"
     assert "secret_name" not in output
 
 
@@ -437,7 +472,7 @@ def test_the_heading_names_date_and_version(fleet_report, public):
     match = re.fullmatch(rf"\*\*Fleet report, (\S+), quality {re.escape(__version__)}\*\*", heading)
     assert match, heading
     assert match.group(1) in {before.isoformat(), after.isoformat()}
-    assert (blank, header, separator) == ("", HEADER, "|---" * 9 + "|")
+    assert (blank, header, separator) == ("", HEADER, "|---" * 10 + "|")
 
 
 def test_the_table_goes_to_stdout_and_identically_to_the_step_summary(fleet_report, public, tmp_path, monkeypatch):

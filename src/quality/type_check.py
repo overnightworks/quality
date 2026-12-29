@@ -2,7 +2,7 @@
 never runs pyright."""
 
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -13,13 +13,12 @@ from quality.rules import Rule
 TOOL = ("tool", "pyright")
 TABLE_NAME = TOOL[-1]
 ENVIRONMENTS_KEY = "executionEnvironments"
-MODE_KEY = "typeCheckingMode"
-PATH_LIST_KEYS = frozenset({"include", "exclude", "strict"})
+PATH_LIST_KEYS = frozenset({"include", "exclude", type_check_table.STRICT})
 LISTED_KEYS = PATH_LIST_KEYS | {
-    MODE_KEY, ENVIRONMENTS_KEY, "extraPaths", "stubPath", "venvPath", "venv", "pythonVersion", "pythonPlatform"
+    type_check_table.MODE_KEY, ENVIRONMENTS_KEY, "extraPaths", "stubPath", "venvPath", "venv", "pythonVersion", "pythonPlatform"
 }
 ENVIRONMENT_KEYS = frozenset({"root", "extraPaths"})
-MODES = ("strict", "standard", "basic")
+MODES = (type_check_table.STRICT, "standard", "basic")
 REPORT_PREFIX = "report"
 REPORT_LEVEL = "error"
 OTHER_CONFIG = "pyrightconfig.json"
@@ -42,7 +41,7 @@ FIX = "follow Type checking in overnightworks/quality docs/proof.md"
 
 
 @dataclass(frozen=True)
-class _Table:
+class Table:
     """The `[tool.pyright]` table of the project whose `pyproject.toml` is `path`."""
 
     path: str
@@ -62,37 +61,43 @@ class _Table:
 def check_type_check(root: Path, modes: Mapping[str, str]) -> RuleResult:
     """The findings on the pyright tables of the projects `modes` (the index) places and on the files pyright reads instead
     of them; the extent counts the files the tables check."""
-    present = checkout.on_disk(root, list(modes))
-    tracked = [path for path in present if modes[path] != layout.GITLINK_MODE]
-    submodules = [path for path in present if modes[path] == layout.GITLINK_MODE]
-    tables = list(_tables(root, modes))
+    tracked, submodules = tree_paths(root, modes)
+    found = list(tables(root, modes))
     findings = [
         Finding(Rule.TYPE_CHECK, path, None, f"pyright reads it instead of [{'.'.join(TOOL)}]", FIX, event=FindingEvent.INVALID)
         for path in tracked
         if PurePosixPath(path).name == OTHER_CONFIG
     ]
     checked = 0
-    if tables:
-        coverage, checked = _coverage_findings(PurePosixPath(root.resolve()), tables, tracked, submodules)
-        findings += [finding for table in tables for finding in _key_findings(table)] + coverage
+    if found:
+        coverage, checked = _coverage_findings(PurePosixPath(root.resolve()), found, tracked, submodules)
+        findings += [finding for table in found for finding in _key_findings(table)] + coverage
         if not _holds_pinned_package(root, tracked):
-            findings.append(tables[0].finding("no lock holds pyright", event=FindingEvent.UNPINNED))
+            findings.append(found[0].finding("no lock holds pyright", event=FindingEvent.UNPINNED))
     return RuleResult(sorted(findings, key=lambda found: (found.path, found.line or 0, found.fact)), checked, False)
 
 
-def _tables(root: Path, modes: Mapping[str, str]) -> Iterator[_Table]:
-    for name, content in layout.pyproject_contents(root, modes).items():
+def tree_paths(root: Path, modes: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """The tracked files the tree holds, and the submodules, whose content is unlisted."""
+    present = checkout.on_disk(root, list(modes))
+    files = [path for path in present if modes[path] != layout.GITLINK_MODE]
+    return files, [path for path in present if modes[path] == layout.GITLINK_MODE]
+
+
+def tables(root: Path, modes: Mapping[str, str], wanted: Callable[[str], bool] = lambda _: True) -> Iterator[Table]:
+    """The pyright table of each project's `pyproject.toml` that `wanted` accepts and that holds one."""
+    for name, content in layout.pyproject_contents(root, modes, wanted).items():
         settings = pytest_options.table_at(pytest_options.toml_document(name, content), TOOL)
         if settings is not None:
-            yield _Table(name, settings, content.decode("utf-8"))
+            yield Table(name, settings, content.decode("utf-8"))
 
 
 def _coverage_findings(
-    root: PurePosixPath, tables: Sequence[_Table], tracked: Collection[str], submodules: Collection[str]
+    root: PurePosixPath, found: Sequence[Table], tracked: Collection[str], submodules: Collection[str]
 ) -> tuple[list[Finding], int]:
     """The files pyright leaves unchecked and the tables that check none, and how many files the tables check together."""
     readings = [
-        (table, type_check_table.read_table(root, table.folder, table.settings, tracked, submodules)) for table in tables
+        (table, type_check_table.read_table(root, table.folder, table.settings, tracked, submodules)) for table in found
     ]
     checked = frozenset().union(*(reading.checked for _, reading in readings))
     skipped = {where for _, reading in readings for path, where in reading.skipped.items() if path not in checked}
@@ -110,7 +115,7 @@ def _coverage_findings(
     return findings, len(checked)
 
 
-def _key_findings(table: _Table) -> Iterator[Finding]:
+def _key_findings(table: Table) -> Iterator[Finding]:
     for key, value in table.settings.items():
         if key.startswith(REPORT_PREFIX):
             if value != REPORT_LEVEL:
@@ -119,13 +124,13 @@ def _key_findings(table: _Table) -> Iterator[Finding]:
             yield table.finding(_unlisted(key), key)
         elif key in PATH_LIST_KEYS and type_check_table.path_list(value) is None:
             yield table.finding(f"[tool.pyright] {key} is not a list of relative paths without a pattern", key)
-        elif key == MODE_KEY and value not in MODES:
+        elif key == type_check_table.MODE_KEY and value not in MODES:
             yield table.finding(f"[tool.pyright] {key} is not {', '.join(MODES[:-1])} or {MODES[-1]}", key)
         elif key == ENVIRONMENTS_KEY:
             yield from _environment_findings(table, value)
 
 
-def _environment_findings(table: _Table, value: object) -> Iterator[Finding]:
+def _environment_findings(table: Table, value: object) -> Iterator[Finding]:
     if not isinstance(value, list) or not all(isinstance(entry, dict) for entry in value):
         yield table.finding(f"[tool.pyright] {ENVIRONMENTS_KEY} is not a list of entries", ENVIRONMENTS_KEY)
         return
