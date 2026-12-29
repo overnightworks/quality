@@ -304,7 +304,7 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
-The base side of an advisory, marker or sonar allowance is read in full, `count`, `until` and `date` included, unlike root and layout
+The base side of an advisory, marker, sonar or coverage allowance is read in full, `count`, `floor`, `until` and `date` included, unlike root and layout
 entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
@@ -327,11 +327,14 @@ entries, which are read by identity only.
 - VERDICT-107: An entry whose `path` and `rule` the base lacks prints `sonar allowance adds <rule> in <path> until <until> · <item> of <date>`.
 - VERDICT-105: A later `until` prints `sonar allowance extends <rule> in <path> to <until>`, declared only by a `date` later than the base entry's (VERDICT-84), else undeclared with the later-date fix.
 - VERDICT-106: An earlier `until`, a changed `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-108: A `[[coverage.allow]]` entry whose `path` the base lacks prints `coverage allowance adds <path> at <floor> until <ends> · <item> of <date>`, declared by its own `item` and `date`.
+- VERDICT-109: A lower `floor` prints `coverage allowance lowers <path> to <floor>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
+- VERDICT-110: A higher `floor`, a changed `ends`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, or a git rename of the file, makes a new entry.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
   The verdict and the door read the whole config, so
-  [a malformed `[secrets]`, `[advisories]`, `[marker]`, `[sonar]` or `[dead]` entry](rules.md) is exit `2` there too.
+  [a malformed `[secrets]`, `[advisories]`, `[marker]`, `[sonar]`, `[coverage]` or `[dead]` entry](rules.md) is exit `2` there too.
 - VERDICT-71: A secret allowance (`[[secrets.allow]]` or an inline `allow = [...]` list, see the `secret` rule under `quality check`)
   is a loosening with no `item` and `date` of its own, since its entry carries none and no `until` brings it back to red.
   A head `(rule, file, secret_sha256)` the base lacks prints
