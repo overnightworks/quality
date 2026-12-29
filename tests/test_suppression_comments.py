@@ -174,33 +174,23 @@ def test_every_form_of_every_kind_has_a_case():
 
 
 @pytest.mark.parametrize(
-    "path",
-    [f"src/a{suffix}" for suffix in (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte", ".vue")],
-)
-def test_every_kind_of_script_is_judged(build_repo: RepoBuilder, path: str):
-    """SUPPRESS-8."""
-    assert findings(build_repo, {path: "// @ts-ignore\n"}) == [(f"{path}:1", TS_IGNORE[0])]
-
-
-@pytest.mark.parametrize("path", ["a.sh", "a.toml", "a.yml", "a.yaml", ".sh"])
-def test_every_file_that_holds_shell_is_judged_even_one_named_as_its_suffix(build_repo: RepoBuilder, path: str):
-    """SUPPRESS-8."""
-    assert findings(build_repo, {path: "# shellcheck disable=SC2086\n"}) == [(f"{path}:1", SHELLCHECK_DISABLE[0])]
-
-
-@pytest.mark.parametrize(
-    ("path", "line", "forms"),
+    ("path", "line", "form"),
     [
-        ("src/a.test.ts", "// @ts-expect-error", []),
-        ("tests/a.ts", "// @ts-expect-error", []),
-        ("src/a.test.ts", "// @ts-ignore", [TS_IGNORE]),
-        ("tests/a.ts", "// @ts-nocheck", [TS_NOCHECK]),
+        *(
+            (f"src/a{suffix}", "// @ts-ignore", TS_IGNORE)
+            for suffix in (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte", ".vue")
+        ),
+        *(
+            (path, "# shellcheck disable=SC2086", SHELLCHECK_DISABLE)
+            for path in ("a.sh", "a.toml", "a.yml", "a.yaml", ".sh")
+        ),
     ],
-    ids=["expect-error by name", "expect-error by folder", "ignore in a test file", "nocheck in a test folder"],
 )
-def test_only_ts_expect_error_stands_in_a_test_file(build_repo: RepoBuilder, path: str, line: str, forms: list[Words]):
-    """SUPPRESS-10."""
-    assert findings(build_repo, {path: f"{line}\n"}) == [(f"{path}:1", fact) for fact, _ in forms]
+def test_every_kind_of_file_is_judged_even_one_named_as_its_suffix(
+    build_repo: RepoBuilder, path: str, line: str, form: Words
+):
+    """SUPPRESS-8."""
+    assert findings(build_repo, {path: f"{line}\n"}) == [(f"{path}:1", form[0])]
 
 
 @pytest.mark.parametrize(
@@ -260,26 +250,15 @@ def test_text_that_is_no_comment_counts_too(build_repo: RepoBuilder, path: str, 
             id="a document",
         ),
         pytest.param("src/empty.ts", "", id="an empty script"),
+        pytest.param(APP, "x = 1  # // @ts-ignore", id="a ts form in python"),
+        pytest.param("src/a.ts", "# shellcheck disable=SC2086", id="a shell form in a script"),
+        pytest.param("src/a.ts", "// # type: ignore", id="a python form in a script"),
+        pytest.param("src/a.sh", "# type: ignore", id="a python form in shell"),
+        pytest.param("src/a.sh", "# // @ts-ignore", id="a ts form in shell"),
     ],
 )
 def test_a_line_that_silences_and_sets_nothing_is_clean(build_repo: RepoBuilder, path: str, line: str):
-    """SUPPRESS-2, SUPPRESS-3, SUPPRESS-4, SUPPRESS-8 to SUPPRESS-13."""
-    assert findings(build_repo, {path: f"{line}\n"}) == []
-
-
-@pytest.mark.parametrize(
-    ("path", "line"),
-    [
-        (APP, "x = 1  # // @ts-ignore"),
-        ("src/a.ts", "# shellcheck disable=SC2086"),
-        ("src/a.ts", "// # type: ignore"),
-        ("src/a.sh", "# type: ignore"),
-        ("src/a.sh", "# // @ts-ignore"),
-    ],
-    ids=["ts in python", "shell in a script", "python in a script", "python in shell", "ts in shell"],
-)
-def test_a_form_counts_only_in_files_of_its_own_kind(build_repo: RepoBuilder, path: str, line: str):
-    """SUPPRESS-8."""
+    """SUPPRESS-2, SUPPRESS-3, SUPPRESS-4, SUPPRESS-8, SUPPRESS-9, SUPPRESS-10, SUPPRESS-11, SUPPRESS-12, SUPPRESS-13."""
     assert findings(build_repo, {path: f"{line}\n"}) == []
 
 
@@ -306,11 +285,25 @@ def test_a_script_is_read_line_by_line_and_never_refused(build_repo: RepoBuilder
         (APP, "x = 1  # type: ignore  # pragma: no cover", [TYPE_IGNORE, NO_COVER]),
         (APP, "x = 1  # type: ignore  # type: ignore", [TYPE_IGNORE]),
         ("src/a.ts", "/* v8 ignore next */ // @ts-ignore", [TS_IGNORE, COVERAGE_HINT]),
+        ("src/a.test.ts", "// @ts-expect-error", []),
+        ("tests/a.ts", "// @ts-expect-error", []),
+        ("src/a.test.ts", "// @ts-ignore", [TS_IGNORE]),
+        ("tests/a.ts", "// @ts-nocheck", [TS_NOCHECK]),
     ],
-    ids=["two forms", "one form twice", "two forms of a script"],
+    ids=[
+        "two forms",
+        "one form twice",
+        "two forms of a script",
+        "expect-error in a test file by name",
+        "expect-error in a test file by folder",
+        "ignore in a test file",
+        "nocheck in a test folder",
+    ],
 )
-def test_a_line_has_one_finding_for_each_form_on_it(build_repo: RepoBuilder, path: str, line: str, forms: list[Words]):
-    """SUPPRESS-5."""
+def test_a_line_has_one_finding_for_each_form_that_counts_in_its_file(
+    build_repo: RepoBuilder, path: str, line: str, forms: list[Words]
+):
+    """SUPPRESS-5, SUPPRESS-10."""
     assert findings(build_repo, {path: f"{line}\n"}) == [(f"{path}:1", fact) for fact, _ in forms]
 
 
