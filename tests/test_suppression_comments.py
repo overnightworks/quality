@@ -40,6 +40,7 @@ SPELLINGS: list[tuple[str, Words]] = [
     ("# pyright: basic", PYRIGHT),
     ("# pyright: strict, reportMissingImports=false", PYRIGHT),
     ("# pyright: reportUnusedImport=true", PYRIGHT),
+    ("#\ufeffpyright: reportAssignmentType=false", PYRIGHT),
     ("# mypy: ignore-errors", MYPY),
     ("# mypy:disallow-any-expr=False", MYPY),
     ("if x:  # pragma: no cover", NO_COVER),

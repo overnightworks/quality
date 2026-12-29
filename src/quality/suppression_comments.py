@@ -31,8 +31,8 @@ class Form:
     fix: str
 
 
-def _sets(comment: str, tool: str) -> Form:
-    return Form(re.compile(rf"#\s*{comment}"), f"a {tool}: comment sets {tool} in the file", DELETE_IT)
+def _sets(spelled: str, tool: str) -> Form:
+    return Form(re.compile(spelled), f"a {tool}: comment sets {tool} in the file", DELETE_IT)
 
 
 def _coverage(word: str, spelled: str) -> Form:
@@ -46,8 +46,9 @@ def _ruff(word: str) -> Form:
 
 FORMS = (
     Form(re.compile(r"#\s*type:\s*ignore\b"), "type: ignore silences the type checker", CHANGE_THE_TYPES),
-    _sets(r"pyright:(?!\s*(ignore|strict\s*$))", "pyright"),
-    _sets("mypy:", "mypy"),
+    # pyright trims JavaScript whitespace, which takes U+FEFF too.
+    _sets(r"#[\s\ufeff]*pyright:(?!\s*(ignore|strict\s*$))", "pyright"),
+    _sets(r"#\s*mypy:", "mypy"),
     _coverage("cover", "cover|COVER"),
     _coverage("branch", "branch|BRANCH"),
     _ruff("ignore"),
