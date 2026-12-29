@@ -27,8 +27,16 @@ PNPM_LOCK = "pnpm-lock.yaml"
 PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
 PNPM_PINNED = re.compile(rb"^ {2}pyright@[^\s:]+:\r?$", re.MULTILINE)
-# A string of TOML as group 1, with the `.` or `=` that makes it a key as group 2, or a comment.
-TOML_STRING_OR_COMMENT = re.compile(r'''("""(?:\\[\s\S]|[^\\])*?"""|'{3}[\s\S]*?'{3}|"(?:\\.|[^"\\\n])*"|'[^'\n]*')(?=([ \t]*[.=])?)|#.*''')
+# The strings of TOML and its comment, each string of three quotes before the one of a single such quote.
+TOML_STRINGS_AND_COMMENT = (
+    re.compile(r'''"""(?:\\[\s\S]|[^\\])*?"""'''),
+    re.compile(r"'{3}[\s\S]*?'{3}"),
+    re.compile(r'"(?:\\.|[^"\\\n])*"'),
+    re.compile(r"'[^'\n]*'"),
+    re.compile(r"#.*"),
+)
+# What makes the string before it a key.
+TOML_KEY_MARK = re.compile(r"[ \t]*[.=]")
 HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w.-]+)\s*)?\]")
 FIX = "follow Type checking in overnightworks/quality docs/proof.md"
 
@@ -166,9 +174,25 @@ def _inline_line(text: str, key: str, start: int) -> int:
     lines = pytest_options.config_lines(text)[start - 1 :]
     end = next((count for count in range(1, len(lines) + 1) if _is_toml(lines[:count])), len(lines))
     value = "\n".join(lines[:end])
-    # A string that is no key and a comment leave only their line breaks.
-    code = TOML_STRING_OR_COMMENT.sub(lambda found: found[1] if found[2] else "\n" * found[0].count("\n"), value).split("\n")
+    code = _without_values_and_comments(value).split("\n")
     return next((number for number, line in enumerate(code, start) if assignment.search(line)), start)
+
+
+def _without_values_and_comments(value: str) -> str:
+    """`value` where a comment and a string that is no key leave only their line breaks."""
+    kept: list[str] = []
+    end = 0
+    while found := _next_string_or_comment(value, end):
+        is_key = TOML_KEY_MARK.match(value, found.end())  # never after a comment, which runs to the end of its line
+        kept += [value[end : found.start()], found[0] if is_key else "\n" * found[0].count("\n")]
+        end = found.end()
+    return "".join(kept) + value[end:]
+
+
+def _next_string_or_comment(value: str, start: int) -> re.Match[str] | None:
+    """The first string or comment of `value` from `start` on; where two begin at one place, the form listed first."""
+    found = (form.search(value, start) for form in TOML_STRINGS_AND_COMMENT)
+    return min(filter(None, found), key=lambda match: match.start(), default=None)
 
 
 def _is_toml(lines: Sequence[str]) -> bool:
