@@ -491,10 +491,24 @@ def test_main_s_lock_that_cannot_be_written_for_the_scan_cannot_be_judged(on_mai
 # ---- one set of data, asked only when needed ----
 
 
-def test_a_tree_without_an_advisory_is_clean_without_origin_main(build_repo, judge):
-    """ADVISORY-63: the default branch is asked only where a finding depends on it."""
-    judged = judge(build_repo({ROOT_LOCK: SAFE}))
-    assert (judged.code, judged.findings, judged.notes) == (0, [], []), judged.output
+@pytest.mark.parametrize(
+    ("arrange", "found", "noted"),
+    [
+        (lambda build_repo: build_repo({ROOT_LOCK: SAFE}), [], []),
+        (lambda build_repo: build_repo({ROOT_LOCK: uv_lock((("evil", "1.0"),))}), [added(identifier=MALICIOUS_ID)], []),
+        (lambda build_repo: branch_off(as_default_branch(build_repo({ROOT_LOCK: HELD, OTHER_LOCK: ""})), {OTHER_LOCK: SAFE}),
+         [], [held()]),
+    ],
+    ids=[
+        "a clean tree without origin/main",
+        "only a malicious package without origin/main",
+        "a broken lock on main that no finding depends on",
+    ],
+)
+def test_the_default_branch_is_read_only_where_a_finding_depends_on_it(build_repo, judge, arrange, found, noted):
+    """ADVISORY-63: neither origin/main nor a lock of the default branch that no finding depends on is asked."""
+    judged = judge(arrange(build_repo))
+    assert (judged.code, judged.findings, judged.notes) == (int(bool(found)), found, noted), judged.output
 
 
 def test_both_sides_are_scanned_with_one_database_request(on_main, judge, published_databases):
