@@ -16,6 +16,7 @@ NOT_ROOT_ENTRY_NAMES = {".", "..", ".git"}
 LAYOUT_ALLOWANCE_KEYS = {"path", "rule", "reason"}
 HEAD_ENTRY_EXTRA_KEYS = {"ends"} | RULING_KEYS
 ENDS_EXPECTED = "ends as the open item whose landing removes it: #<number> or <owner>/<repo>#<number>"
+FILE_PATH_EXPECTED = "path as the exact tracked path of one file: no folder, pattern, .. or absolute path"
 RULING_TOGETHER = "an item and a date together or not at all"
 # What a person writes for an entry of the root, layout or coverage table, as a fix asking for one names it.
 DECLARATION_NEEDS = "a reason, the item that ends it, and the item and date of the operator's ruling that lets it in"
@@ -429,7 +430,7 @@ def _read_layout_allowance(entry: object, position: int) -> LayoutAllowance:
     table = _head_entry(refuse, entry, LAYOUT_ALLOWANCE_KEYS, f"exactly a path, a rule, a reason and an ends, and {RULING_TOGETHER}")
     path, rule, reason = table["path"], table["rule"], table["reason"]
     if not is_exact_file_path(path):
-        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+        raise refuse(FILE_PATH_EXPECTED)
     if rule not in LAYOUT_RULES:
         raise refuse(f"rule as one of {', '.join(sorted(str(known) for known in LAYOUT_RULES))}")
     if not config_entries.is_one_line_text(reason):
@@ -528,7 +529,7 @@ def _read_marker_allowance(entry: object, position: int) -> MarkerAllowance:
         raise refuse("exactly a path, a tool, a rule, a count, an upstream, an until, an item, a date and a reason")
     path, count, upstream, until = entry["path"], entry["count"], entry["upstream"], entry["until"]
     if not is_exact_file_path(path):
-        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+        raise refuse(FILE_PATH_EXPECTED)
     tool = _read_marker_tool(refuse, entry["tool"], entry["rule"])
     if not (isinstance(count, int) and not isinstance(count, bool) and count >= 1):
         raise refuse("count as a whole number of at least 1")
@@ -577,7 +578,7 @@ def _read_coverage_allowance(entry: object, position: int) -> CoverageAllowance:
         raise refuse("exactly a path, a floor, an ends, an item, a date and a reason")
     path, floor = entry["path"], entry["floor"]
     if not is_exact_file_path(path):
-        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+        raise refuse(FILE_PATH_EXPECTED)
     if not (isinstance(floor, int | float) and not isinstance(floor, bool) and 0 < floor < COVERAGE_TARGET):
         raise refuse(f"floor as a number above 0 and below {COVERAGE_TARGET}")
     config_entries.refuse_unless_ruled(refuse, entry["item"], entry["date"], entry["reason"])

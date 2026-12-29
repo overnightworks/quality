@@ -91,7 +91,7 @@ The weekly report prints them in the run summary of `report.yml`, for the heads 
 | M5 | re-runs and failures before a job's first test step | the `Re-runs` column (FLEET-104); failures before a job's first test step: open on quality#720 |
 | M6 | skipped and fixme-marked tests | the `Skipped` and `Fixme` columns of the `Tests per layer` table (FLEET-122, FLEET-123) |
 
-quality's own coverage floor stands in `pyproject.toml` as `fail_under`; it only rises, and the lane that raises coverage raises it.
+quality's own coverage floor stands in `pyproject.toml` as `fail_under`.
 
 ## The alert route
 

@@ -10,6 +10,7 @@ from quality.config_allowances import (
     COMPOSE_ALLOWANCE_EXAMPLE,
     COVERAGE_ALLOWANCE_EXAMPLE,
     DEAD_ALLOWANCE_EXAMPLE,
+    FILE_PATH_EXPECTED,
     LAYOUT_ALLOWANCE_EXAMPLE,
     LAYOUT_ENTRY_EXAMPLE,
     MARKER_ALLOWANCE_EXAMPLE,
@@ -522,7 +523,7 @@ def _read_generated_file(entry: object, position: int, mandatory_jobs: tuple[str
         raise refuse("exactly a path, a job, an item, a date and a reason")
     path, job, item, date, reason = (entry[key] for key in ("path", "job", "item", "date", "reason"))
     if not config_entries.is_exact_file_path(path):
-        raise refuse("path as the exact tracked path of one file: no folder, pattern, .. or absolute path")
+        raise refuse(FILE_PATH_EXPECTED)
     if job not in mandatory_jobs:
         raise refuse("job as one of [gate] mandatory_jobs, the job whose generator check proves the file")
     config_entries.refuse_unless_ruled(refuse, item, date, reason)

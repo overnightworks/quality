@@ -190,8 +190,8 @@ def test_an_added_dead_allowance_and_library_are_declared_by_their_own_ruling():
 
 @pytest.mark.parametrize("adopting", [False, True], ids=["beside a base config", "a base without a config"])
 def test_an_added_coverage_allowance_is_declared_by_its_own_ruling_alone(adopting):
-    """VERDICT-108, VERDICT-80: an entry the base lacks prints its line with its own item and date, and a `[[gate.loosened]]` entry of the
-    same text matches nothing and is red."""
+    """VERDICT-108, VERDICT-67, VERDICT-66: an entry the base lacks, or a base without a config, prints its line with its own item and
+    date, and a `[[gate.loosened]]` entry of the same text matches nothing and is red."""
     head = CHECKS + coverage_allowance() + declaration(COVERAGE_ADDS)
     printed, stale, blocked, green_ = judged(None if adopting else CHECKS, head)
     assert printed == ((f"{COVERAGE_ADDS} · #2481 of 2026-12-07", ("reason: the ratchet raises it to 100",)),)
@@ -230,7 +230,7 @@ def test_a_stricter_value_a_changed_text_and_a_deletion_loosen_nothing(change):
     ],
     ids=["a changed path", "a changed name", "a changed coverage path"],
 )
-def test_a_changed_identity_of_a_counted_allowance_is_a_new_entry(entry, changes, line):
+def test_a_changed_identity_of_a_dead_or_coverage_allowance_is_a_new_entry(entry, changes, line):
     """VERDICT-103, VERDICT-110: a dead entry's identity is its path and name, a coverage entry's its path."""
     (text, _below), = judged(CHECKS + entry(), CHECKS + entry(**changes))[0]
     assert text.startswith(line)
@@ -250,7 +250,7 @@ def test_a_changed_module_of_a_dead_library_is_a_new_entry():
     ],
     ids=["dead", "coverage"],
 )
-def test_a_file_git_renamed_does_not_move_a_counted_allowance(entry, old, new, line):
+def test_a_file_git_renamed_does_not_move_a_dead_or_coverage_allowance(entry, old, new, line):
     """VERDICT-103, VERDICT-110: the entry at the new path is added and needs a new ruling."""
     renames = Renames({old: new}, frozenset({new}))
     printed, _stale, blocked, _green = judged(CHECKS + entry(), CHECKS + entry(path=new), renames)
