@@ -1,8 +1,0 @@
-claim_id = "97a27768ff8d4ad8a521e56cc7895947"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "7810f6420ec62b13898f2744761470293f9d475d"
-branch = "claude/issue-1536-scanner-release-watch"
-scope = [".github/actions/install/action.yml", ".github/workflows/report.yml", "docs/ARCHITECTURE.md", "docs/commands.md", "docs/gate.md", "scripts/check_scanner_releases.py", "tests/scripts/test_check_scanner_releases.py", "tests/test_fleet.py"]
-opened_commit = "0538d62cce2240e7fffa8f72528919900baf2981"
-whole_reason = "The script, the job that runs it and the texts that describe the job are one behaviour."
