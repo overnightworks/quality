@@ -34,13 +34,14 @@ class Reading:
     excluded: Mapping[str, tuple[str, ...]]
 
 
-def read_table(folder: str, settings: Mapping[str, object], paths: Collection[str]) -> Reading:
-    """What the table of `folder` ("." for the root) holding `settings` does with the tracked `paths`; an `include` or
-    `exclude` that is no list of relative paths without a pattern counts as absent."""
+def read_table(root: PurePosixPath, folder: str, settings: Mapping[str, object], paths: Collection[str]) -> Reading:
+    """What the table of `folder` ("." for the repository's own) holding `settings` does with the tracked `paths` of the
+    repository that stands at `root`; an `include` or `exclude` that is no list of relative paths without a pattern counts
+    as absent."""
     home = PurePosixPath(folder)
     python = sorted(path for path in paths if path.endswith(PYTHON_SUFFIXES))
-    excluded = {entry: _files_under(python, _resolved(home, entry)) for entry in path_list(settings.get("exclude")) or ()}
-    includes = [_resolved(home, entry) for entry in path_list(settings.get("include")) or ()] or [home]
+    excluded = {entry: _files_under(python, _resolved(root, home, entry)) for entry in path_list(settings.get("exclude")) or ()}
+    includes = [_resolved(root, home, entry) for entry in path_list(settings.get("include")) or ()] or [home]
     present = _with_folders(paths)
     skip_points = {
         path: _marker_on_every_way(starts, PurePosixPath(path), present) or _skipped_name(home, PurePosixPath(path))
@@ -73,8 +74,13 @@ def _is_plain_relative(entry: str) -> bool:
     return not rooted and PATTERN_CHARACTERS.isdisjoint(entry)
 
 
-def _resolved(home: PurePosixPath, entry: str) -> PurePosixPath:
-    return PurePosixPath(posixpath.normpath(home / entry))
+def _resolved(root: PurePosixPath, home: PurePosixPath, entry: str) -> PurePosixPath:
+    """`entry` of the table of `home` as a path of the repository, read on disk as pyright reads it: a folder that holds the
+    repository is ".", and one outside it holds no tracked file."""
+    target = PurePosixPath(posixpath.normpath(root / home / entry))
+    if root.is_relative_to(target):
+        return PurePosixPath()
+    return target.relative_to(root) if target.is_relative_to(root) else target
 
 
 def _with_folders(paths: Collection[str]) -> frozenset[str]:

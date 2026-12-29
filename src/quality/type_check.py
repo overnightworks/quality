@@ -62,7 +62,7 @@ def check_type_check(root: Path, modes: Mapping[str, str]) -> RuleResult:
     ]
     checked = 0
     if tables:
-        coverage, checked = _coverage_findings(tables, tracked)
+        coverage, checked = _coverage_findings(PurePosixPath(root.resolve()), tables, tracked)
         findings += [finding for table in tables for finding in _key_findings(table)] + coverage
         if not _holds_pinned_package(root, tracked):
             findings.append(tables[0].finding("no lock holds pyright", event=FindingEvent.UNPINNED))
@@ -76,9 +76,9 @@ def _tables(root: Path, modes: Mapping[str, str]) -> Iterator[_Table]:
             yield _Table(name, settings, content.decode("utf-8"))
 
 
-def _coverage_findings(tables: Sequence[_Table], tracked: Collection[str]) -> tuple[list[Finding], int]:
+def _coverage_findings(root: PurePosixPath, tables: Sequence[_Table], tracked: Collection[str]) -> tuple[list[Finding], int]:
     """The files pyright leaves unchecked and the tables that check none, and how many files the tables check together."""
-    readings = [(table, type_check_table.read_table(table.folder, table.settings, tracked)) for table in tables]
+    readings = [(table, type_check_table.read_table(root, table.folder, table.settings, tracked)) for table in tables]
     checked = frozenset().union(*(reading.checked for _, reading in readings))
     skipped = {where for _, reading in readings for path, where in reading.skipped.items() if path not in checked}
     findings = [

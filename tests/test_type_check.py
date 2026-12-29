@@ -94,6 +94,36 @@ def test_a_repository_without_a_table_has_only_the_other_files_finding(rows):
     assert rows(files) == [invalid(READS_INSTEAD, None, "pyrightconfig.json")]
 
 
+def left_out(entry: str, count: int, line: int = 3) -> Row:
+    return invalid(f'exclude "{entry}" leaves {count} Python files unchecked', line)
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        pytest.param(('include = ["../checkout/src"]',), [], id="include out of the repository and back in"),
+        pytest.param(('include = [".."]',), [], id="include of a folder that holds the repository"),
+        pytest.param(('include = ["../other"]',), [invalid(NO_FILE)], id="include beside the repository"),
+        pytest.param(
+            ('include = ["src"]', 'exclude = ["../checkout/src"]'),
+            [invalid(NO_FILE), left_out("../checkout/src", 2)],
+            id="exclude out of the repository and back in",
+        ),
+        pytest.param(
+            ('include = ["src"]', 'exclude = [".."]'),
+            [invalid(NO_FILE), left_out("..", 2)],
+            id="exclude of a folder that holds the repository",
+        ),
+    ],
+)
+def test_an_entry_that_leaves_the_repository_covers_what_it_covers_on_disk(tmp_path, lines, expected):
+    """TYPECHECK-2, TYPECHECK-11, TYPECHECK-12: an entry is read from the table's folder on disk, as pyright reads it."""
+    directory = tmp_path / "checkout"
+    directory.mkdir()
+    found = rule_findings(make_repo(directory, shop(*lines)), RULE)
+    assert [(finding.path, finding.line, finding.event, finding.fact) for finding in found] == expected
+
+
 OTHER_TABLE = {"src/other/pyproject.toml": table('include = ["."]'), "src/other/x.py": ""}
 EXCLUDING = ('typeCheckingMode = "strict"', 'include = ["src"]', 'exclude = ["src/other"]')
 HIDDEN = {"src/.x/a.py": ""}

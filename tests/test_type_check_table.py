@@ -1,11 +1,13 @@
 """Which tracked files a `[tool.pyright]` table covers, checks and skips, read as pyright finds its files."""
 
 from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
 
 import pytest
 
 from quality.type_check_table import read_table
 
+ROOT = PurePosixPath("/work/shop")
 SHOP = "src/shop/a.py"
 NESTED_PROJECT = ("pyproject.toml", "nested/pyproject.toml", "nested/c.py", "nested/src/d.py", "up/e.py")
 EVERY_FILE = (SHOP, "tools/b.py", *NESTED_PROJECT)
@@ -13,7 +15,7 @@ PYTHON_FILES = {SHOP, "tools/b.py", "nested/c.py", "nested/src/d.py", "up/e.py"}
 
 
 def reading(folder: str, settings: Mapping[str, object], paths: Sequence[str]) -> tuple[set[str], dict[str, str]]:
-    read = read_table(folder, settings, paths)
+    read = read_table(ROOT, folder, settings, paths)
     return set(read.checked), dict(read.skipped)
 
 
