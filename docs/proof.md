@@ -34,7 +34,7 @@ Each is checked by quality's gate, either as a rule on the repository's files or
 | R6 | the unit and integration layers run in random order with the seed printed | `pytest-random` (RANDOM-1 and on), `vitest-random` (VITEST-1 and on), `node-test-random` (NODETEST-1 and on) |
 | R7 | no workflow runs the live layer | `live-layer` (LIVE-1 and on): a pytest call that can select a test marked `live` is a finding. No coverage check stands beside it, since coverage is measured only inside CI runs and no workflow runs the live layer; a call behind a script is left to the live layer's own boundary (LIVE-8) |
 | R8 | every pytest configuration lists each test phase slower than the unit layer's limit in the CI log: `--durations=0` and a `--durations-min` of at most that limit in `addopts` | `pytest-durations` (DURATIONS-1 and on) |
-| R9 | every coverage.py configuration holds its floor as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
+| R9 | every coverage.py configuration holds its floor of 100 as `fail_under`, and no workflow call passes `--fail-under` or `--cov-fail-under` (Joined coverage, rule 1) | `coverage-floor` (COVFLOOR-1 and on) |
 | R10 | a job that joins coverage data and reports it is a mandatory job (Joined coverage, rule 3) | `coverage-join` (COVJOIN-1 and on); its other clauses and rule 2 are judged by the `tests` lens |
 | R11 | every repository whose import-linter config quality reads declares one `forbidden` contract with the `id` `core-imports-no-adapter`, its `source_modules` the core and its `forbidden_modules` the adapters, and a core unit test imports no adapter except through the registered `imports_adapter` marker counted per test directory | `adapter-import` (ADAPTERIMPORT-1 and on) |
 
@@ -50,7 +50,7 @@ The audit skill's `tests` lens judges them per repository on the standing audit'
 
 ## Joined coverage
 
-1. Each coverage configuration holds its one floor as `fail_under` in its own configuration. No workflow or script passes `--fail-under` or `--cov-fail-under`.
+1. Each coverage configuration holds its one floor as `fail_under` in its own configuration. No workflow or script passes `--fail-under` or `--cov-fail-under`. The floor is 100. A lower one stands in a `[[coverage.allow]]` entry with the item that ends it, and only the operator's ruling lets it in or lowers it.
    - Scope: every coverage.py configuration; the ban covers a flag of zero too.
 2. A run that holds only part of a configuration's data judges no floor of that configuration: it collects with `coverage run`, never with pytest-cov over that configuration, since pytest-cov judges the configuration's `fail_under` on every run it measures. Under `-n` the configuration carries `patch = ["subprocess"]`, or the xdist workers go unmeasured.
 3. One mandatory job joins the data. It names each run's data by path or glob, never by directory. Where one glob stands for several shards, the job fails unless data of every shard arrived, counted against the number of shards the workflow starts. It fails when a named input is missing or cannot be read; its report judges the floor.
@@ -91,7 +91,7 @@ The weekly report prints them in the run summary of `report.yml`, for the heads 
 | M5 | re-runs and failures before a job's first test step | the `Re-runs` column (FLEET-104); failures before a job's first test step: open on quality#720 |
 | M6 | skipped and fixme-marked tests | the `Skipped` and `Fixme` columns of the `Tests per layer` table (FLEET-122, FLEET-123) |
 
-quality's own coverage floor stands in `pyproject.toml` as `fail_under`; it only rises, and the lane that raises coverage raises it.
+quality's own coverage floor stands in `pyproject.toml` as `fail_under`.
 
 ## The alert route
 
@@ -99,7 +99,7 @@ A breach reaches the operator only as a mail through the platform's alert route,
 
 ## Where the standard bends
 
-Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 and R10 have no marker, so nothing clears a `coverage-floor` or `coverage-join` finding (COVFLOOR-16, COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4). R11 has no exemption: a library without adapters declares the contract against the external packages that do IO. Its top import-linter table then sets `include_external_packages = true`; without it import-linter refuses the contract. A core test's one exception is the counted imports_adapter marker (ADAPTERIMPORT-22, ADAPTERIMPORT-24). Type checking has no marker and no baseline: nothing clears a finding but the code.
+Only the operator rules a deviation. He accepts the fleet's waiting for runners and buys no capacity: a `waiting` breach stays in the report and obliges no head to act, until he rules on capacity again. A job above 15 minutes is recorded debt in `quality/baseline.toml` that only falls (R1); a pytest call that cannot take `-n`, or a flow layer that cannot shuffle, carries its reason in the rule's marker line (R2, R6); the live layer has no marker, since no workflow may run it (R7); R8 has no marker, since `addopts` holds for every layer, and a flow call may raise its own floor to its layer's limit; R9 has no marker, and its one exception is the `[[coverage.allow]]` entry of Joined coverage, rule 1 (COVFLOOR-16, COVFLOOR-17); R10 has no marker, so nothing clears a `coverage-join` finding (COVJOIN-7); a workflow outside the gate's caller is declared with its reason (R4). R11 has no exemption: a library without adapters declares the contract against the external packages that do IO. Its top import-linter table then sets `include_external_packages = true`; without it import-linter refuses the contract. A core test's one exception is the counted imports_adapter marker (ADAPTERIMPORT-22, ADAPTERIMPORT-24). Type checking has no marker and no baseline: nothing clears a finding but the code.
 
 ## Covered repositories
 
