@@ -1,0 +1,8 @@
+claim_id = "13d8d635fbff4a8492836aebeb1481e6"
+agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
+role = "builder"
+base = "320c512ba9c2b6fd94aab298fa487edbc4fb3190"
+branch = "claude/issue-1085-heads-decide-import-contracts"
+scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "docs/VISION.md", "docs/commands.md", "docs/gate.md", "docs/runbooks/door-audit.md", "docs/runbooks/merge.md", "tests/test_verdict_struck.py"]
+opened_commit = "e7c52f94c86d7e49decb771c8f7454699538cb45"
+whole_reason = "One ruling worded in the texts that say who decides a loosening; a part of them alone would contradict the rest."
