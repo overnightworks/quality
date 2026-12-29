@@ -1,8 +1,0 @@
-claim_id = "f6e21a335c644e149f2a2ecc68be041c"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "a9ca55e9d16a3c54cfbcc42b7db71f38fb6981e7"
-branch = "claude/issue-1543-pyright-text-comparison"
-scope = ["tests/test_cli_output.py", "tests/test_output.py", "tests/test_pin_reexecution.py", "tests/test_run_script_rule.py", "tests/test_spec_length.py"]
-opened_commit = "c3e9759f95d36a70a85fabc20c01fa6dede2f596"
-whole_reason = "The five files are one set: the decision needs all ten runs."
