@@ -50,6 +50,7 @@ PROCESS_OWNER_CODES = frozenset({"S603", "S606"})
 PYTHON_SECURITY_CODE = re.compile(r"S\d+")
 SONAR_RULE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:S\d+", re.ASCII)
 EXAMPLE_DATE_LINE = "date = 2026-12-07"
+EXAMPLE_ENDS_LINE = 'ends = "#123"'
 SONAR_RULE_EXPECTED = "rule as a Sonar rule key, <repository>:S<digits>, like python:S4790"
 # The path reaches the scan's argument line and the step output, so no space, `=` or line break may stand in it.
 SONAR_PATH_CHARACTERS = re.compile(r"[A-Za-z0-9._/@+-]+")
@@ -57,14 +58,14 @@ ROOT_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     ROOT_ALLOWANCE_HEADING,
     'entry = "specs/"',
     'reason = "the written requirements, kept apart from the code"',
-    'ends = "#123"',
+    EXAMPLE_ENDS_LINE,
 )
 LAYOUT_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     LAYOUT_ALLOWANCE_HEADING,
     'path = "deploy/EDGE_SHA"',
     'rule = "file-suffix"',
     'reason = "the deploy script reads it by this name"',
-    'ends = "#123"',
+    EXAMPLE_ENDS_LINE,
 )
 # What the base is read for, so the only entry a refusal on the base can ask for.
 ROOT_ENTRY_EXAMPLE: config_entries.ExampleLines = (ROOT_ALLOWANCE_HEADING, ROOT_ALLOWANCE_EXAMPLE[1])
@@ -110,7 +111,7 @@ COVERAGE_ALLOWANCE_EXAMPLE: config_entries.ExampleLines = (
     COVERAGE_ALLOWANCE_HEADING,
     'path = "pyproject.toml"',
     "floor = 98.7",
-    'ends = "#123"',
+    EXAMPLE_ENDS_LINE,
     'item = "overnightworks/shop#44"',
     EXAMPLE_DATE_LINE,
     'reason = "the browser layer is not in the joined total yet"',
