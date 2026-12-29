@@ -386,7 +386,7 @@ def measure_repository(name: str, time_left: float, verdict: branch_rules.Requir
 
 def read_strict_share(clone: Path, modes: Mapping[str, str], files: list[str], submodules: list[str]) -> Cell:
     """The share of the Python files among `files` that a pyright table checks strictly, a whole percentage rounded down;
-    a dash without one, and the `pyproject.toml` files that cannot be read are named."""
+    a dash without a Python file, and the `pyproject.toml` files that cannot be read are named."""
     python = [path for path in files if path.endswith(type_check_table.PYTHON_SUFFIXES)]
     if not python:
         return DASH
