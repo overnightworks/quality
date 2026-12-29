@@ -17,7 +17,7 @@ LAYOUT_ALLOWANCE_KEYS = {"path", "rule", "reason"}
 HEAD_ENTRY_EXTRA_KEYS = {"ends"} | RULING_KEYS
 ENDS_EXPECTED = "ends as the open item whose landing removes it: #<number> or <owner>/<repo>#<number>"
 RULING_TOGETHER = "an item and a date together or not at all"
-# What a person writes for an entry of the two tables, as a fix asking for one names it.
+# What a person writes for an entry of the root, layout or coverage table, as a fix asking for one names it.
 DECLARATION_NEEDS = "a reason, the item that ends it, and the item and date of the operator's ruling that lets it in"
 PYTHON_ALLOWANCE_KEYS = {"path", "reason"}
 COMPOSE_ALLOWANCE_KEYS = {"file", "service", "reason"}
