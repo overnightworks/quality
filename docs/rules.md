@@ -1185,17 +1185,32 @@ It applies these rules:
   - NAMING-21: The rule ships as `Switch.ALWAYS` in its first release with no report-only phase.
 - `suppression-comment` judges the comments that switch off a tool:
   - SUPPRESS-1: every tracked regular `.py` and `.pyi` file, `tests/fixtures/` included.
-  - SUPPRESS-2: What counts is a form that follows a `#` in a comment Python's tokenizer reads. The same text in a
-    string, or in prose without its own `#`, is none.
-  - SUPPRESS-3: Forbidden for type checkers and coverage are `type: ignore`, every `mypy:` comment, every `pyright:`
-    comment but `pyright: ignore` and a bare `pyright: strict`, `pragma: no cover` and `pragma: no branch`, in each
-    spelling the tool reads.
+  - SUPPRESS-2: In a Python file, what counts is a form that follows a `#` in a comment Python's tokenizer reads. The
+    same text in a string, or in prose without its own `#`, is none.
+  - SUPPRESS-3: Forbidden for type checkers and coverage in Python are `type: ignore`, every `mypy:` comment, every
+    `pyright:` comment but a bare `pyright: strict`, `pragma: no cover` and `pragma: no branch`, in each spelling the
+    tool reads.
   - SUPPRESS-4: Forbidden for ruff are `ruff: ignore[...]`, `ruff: file-ignore[...]` and `ruff: disable[...]`, in each
     spelling ruff reads.
   - SUPPRESS-5: There is one `suppression` finding per form and line. Its fact names the form and what it does to which
     tool; its fix names the way out.
   - SUPPRESS-6: No comment, table or configuration clears a finding or switches the rule off.
   - SUPPRESS-7: A file Python cannot decode, or whose comments its tokenizer cannot read, makes the rule `unparsable`.
+  - SUPPRESS-8: **Other kinds of file.** Every tracked regular `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
+    `.cjs`, `.svelte` and `.vue` file is judged for SUPPRESS-10 to SUPPRESS-12, every `.sh`, `.toml`, `.yml` and `.yaml`
+    file for SUPPRESS-13.
+  - SUPPRESS-9: **How they are read.** Line by line, as raw text. A form counts behind its opener (`//`, `/*`, `<!--`,
+    `#`) and, in a script, also at the start of a line, where the text of a block comment stands.
+  - SUPPRESS-10: **TypeScript.** Forbidden are `@ts-ignore` and `@ts-nocheck`, and `@ts-expect-error` outside a test
+    file (SIZE-3), in each spelling TypeScript reads.
+  - SUPPRESS-11: **Coverage of scripts.** Forbidden are `ignore if`, `else`, `next`, `file`, `start` and `stop` behind
+    `istanbul`, `c8`, `v8` or `node:coverage`, and `node:coverage disable` and `enable`. `ignore start` counts anywhere
+    on a line, since the tool reads it anywhere.
+  - SUPPRESS-12: **Svelte and Vue.** Forbidden are `svelte-ignore`, `@vue-ignore`, `@vue-expect-error` and `@vue-skip`.
+  - SUPPRESS-13: **shellcheck.** Forbidden is `shellcheck` with `disable=`; `source=` and `shell=` silence nothing and
+    stay.
+  - SUPPRESS-14: **What that costs.** Text that is no comment counts too: a string that holds opener and form, and a
+    line of a template string or of markup that starts with a form. Such a file never makes the rule refuse.
 
   | Form | Fact | Fix |
   |---|---|---|
@@ -1204,17 +1219,38 @@ It applies these rules:
   | `mypy:` | `a mypy: comment sets mypy in the file` | C |
   | `pragma: no cover`, `pragma: no branch` | `pragma: no cover silences coverage`, `pragma: no branch silences coverage` | B |
   | `ruff: ignore`, `ruff: file-ignore`, `ruff: disable` | `ruff: ignore silences ruff`, `ruff: file-ignore silences ruff`, `ruff: disable silences ruff` | B |
+  | `pyright: ignore` | `pyright: ignore silences the type checker` | A |
+  | `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error` | `@ts-ignore silences the type checker`, `@ts-nocheck silences the type checker`, `@ts-expect-error silences the type checker` | D |
+  | the coverage hints | `a coverage hint silences coverage` | B |
+  | `svelte-ignore` | `svelte-ignore silences Svelte's compiler` | B |
+  | `@vue-ignore`, `@vue-expect-error`, `@vue-skip` | `a @vue- comment silences the type checker` | E |
+  | `shellcheck disable` | `shellcheck disable silences shellcheck` | B |
 
   - A: `change the code, or reach the untyped member through another typed member, a Protocol or a stub; pyright: ignore is no way out`
   - B: `change the code, or set a rule that misfits once in the tool's own configuration, beside its reason`
   - C: `delete the comment, since a type checker's settings stand in [tool.pyright] alone, and change the code a finding then names`
+  - D: `change the code so that it type-checks; @ts-expect-error stands only in a test file, where a wrong call is the case`
+  - E: `change the code so that it type-checks`
 
   The two setting rows do not say "silences", because `# pyright: reportUnusedImport=true` or `# mypy: strict` tightens.
   They are findings all the same, since settings belong in the table ([type checking](proof.md#type-checking), rule 2).
   Fix A offers no configuration, because rule 5 there forbids lowering a finding anywhere.
 
-  Not judged: `noqa`, `NOSONAR`, `eslint-disable` and `pyright: ignore`; other kinds of file, and Python without a
-  suffix. coverage matches raw text, so `if x and "# pragma: no cover":` excludes a line although the text is a string,
+  Not judged:
+  - `noqa`, `NOSONAR` and `eslint-disable` are not judged yet.
+  - Not read: `.css` and `.html` files, Dockerfiles, HCL, and a script without a suffix.
+  - A line ends at a line feed. A form in a block comment behind a lone carriage return or U+2028, or one split over two
+    lines (`/* istanbul`, then `ignore next */`), is not seen.
+  - `@vite-ignore` silences a warning of Vite and is not judged.
+  - Nor is a comment that sets a Vue compiler option for its file (`<!-- @strictTemplates false -->`).
+  - A rendered or copied file is judged like any other; the first upstream comment in one is a question for this rule's
+    owner.
+  - `zizmor: ignore` and `gitleaks:allow` are no forms: quality alone runs these two scanners, and deaf to both
+    comments. Neither are `stylelint-disable`, `hadolint`, `trivy` and the like: no repository runs such a tool. A row
+    is added with the first tool that reads one.
+  - A formatter's comment (`prettier-ignore`, `fmt: off`) silences no finding.
+
+  coverage matches raw text, so `if x and "# pragma: no cover":` excludes a line although the text is a string,
   and a repository's own exclusion pattern without `#` makes prose an exclusion. mypy with `--no-native-parser` reads
   raw text too: `# mypy: ignore-errors` at the start of a line inside a triple-quoted string switches the file off.
   `isort: skip`, `isort: skip_file`, `isort: off` and their `ruff: isort:` forms silence only the import order (I001);
