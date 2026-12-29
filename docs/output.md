@@ -178,7 +178,11 @@ rows, by area:
   at the lock (`<package> <version> is locked at branch main, not at a tag`, with `no ref` in place of
   `branch main`; for a `rev`, `<package> <version> is locked by rev <ref>, which uv keeps as a revision; the sources table's
   tag key pins a tag`),
-  both with the host's `[tool.uv.sources]` lines as the fix. A lock that holds a fleet package from a tag and no Dependabot
+  both with the host's `[tool.uv.sources]` lines as the fix. A fleet package a `pnpm-lock.yaml` holds at anything but a
+  release tarball is an `unpinned` finding at that lock (`<package> is locked at <addresses>, not at a release tarball`),
+  its fix the `package.json` line with the tarball. Pins of one fleet repository at several tags are one `diverges`
+  finding at the first of their locks by path (`the pins of <repository> name several releases: <package> <tag> in <lock> · …`),
+  its fix a sentence that names each pin's manifest line. A lock that holds a fleet package from a tag and no Dependabot
   `uv` entry that covers it is a `missing` finding at `.github/dependabot.yml` with no line (`no tracked .github/dependabot.yml`,
   `no uv entry covers the uv.lock of <directory>`), its fix the entry or the file; a `uv` entry that falls short is `missing`
   at its line (`the uv entry does not update every day of the week`, `the uv entry has no group that takes every fleet

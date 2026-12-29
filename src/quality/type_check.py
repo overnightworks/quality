@@ -22,7 +22,6 @@ MODES = (type_check_table.STRICT, "standard", "basic")
 REPORT_PREFIX = "report"
 REPORT_LEVEL = "error"
 OTHER_CONFIG = "pyrightconfig.json"
-PNPM_LOCK = "pnpm-lock.yaml"
 PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
 PNPM_PINNED = re.compile(rb"^ {2}pyright@[^\s:]+:\r?$", re.MULTILINE)
@@ -217,6 +216,6 @@ def _heading_name(line: str) -> str | None:
 def _holds_pinned_package(root: Path, tracked: Sequence[str]) -> bool:
     """Whether a tracked uv.lock or pnpm-lock.yaml holds pyright; every lock is read, so an unreadable one never passes unseen."""
     uv = fleet_sources.read_locks(root, tracked)
-    pnpm = checkout.read_existing(repository.read_bytes, root, [name for name in tracked if PurePosixPath(name).name == PNPM_LOCK])
+    pnpm = fleet_sources.read_pnpm_locks(root, tracked)
     in_uv = any(PINNED_PACKAGE in fleet_sources.locked_versions(lock) for lock in uv)
     return in_uv or any(PNPM_PINNED.search(content) for content in pnpm.values())

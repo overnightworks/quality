@@ -1,9 +1,9 @@
-"""The `fleet-source` rule: a fleet package a tracked uv.lock resolves must come from where the fleet publishes it,
-never from an index, where the bare name may belong to a stranger, and by a git tag, so that Dependabot's `uv` entry can move
-it."""
+"""The `fleet-source` rule: a fleet package a tracked uv.lock or pnpm-lock.yaml holds must come from where the fleet
+publishes it, never from an index, where the bare name may belong to a stranger, and by a git tag, so that Dependabot's `uv`
+entry can move it, or by a release tarball. All pins of one fleet repository name one release."""
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -18,6 +18,8 @@ from quality.report import CannotJudge, Example, Finding, FindingEvent, RuleResu
 from quality.rules import Rule
 
 LOCK_FILE = "uv.lock"
+PNPM_LOCK = "pnpm-lock.yaml"
+PNPM_VERSION = "9.0"
 FLEET_PREFIX = "overnightworks-"
 FLEET_PATTERN = f"{FLEET_PREFIX}*"
 INDEX_SOURCE = "registry"
@@ -29,6 +31,11 @@ ECOSYSTEM = "uv"
 STANDARD = 'docs/release.md, "Depending on a fleet package"'
 REFERENCE = f" ({STANDARD})"
 GLOB_UNSUPPORTED = re.compile(r"[?\[\]{}]")
+# pnpm writes an entry as `<name>@<address>:` two spaces deep. A `snapshots:` line with a peer suffix in parentheses or ` {}`
+# is another line form, and its package stands under `packages:` too.
+PNPM_ENTRY = re.compile(rf"^ {{2}}({FLEET_PREFIX}[^@\s]+)@([^\s(]+):\r?$", re.MULTILINE)
+PNPM_LOCKFILE_VERSION = re.compile(r"^lockfileVersion: *'?([^'\s]*)", re.MULTILINE)
+RELEASE_TARBALL = re.compile(r"https://github\.com/overnightworks/([^/]+)/releases/download/([^/]+)/[^/]+\.tgz")
 
 
 FLEET_GROUP = dependabot_entries.WantedGroup("fleet", FLEET_PATTERN, "has no group that takes every fleet name of its locks, and only those, for every bump")
@@ -49,6 +56,25 @@ class TagLock(NamedTuple):
     own: frozenset[str]
 
 
+class Pin(NamedTuple):
+    """A fleet package a lock holds at one release of its repository, and what in its manifest names that release."""
+
+    repository: str
+    package: str
+    tag: str
+    lock: str
+    manifest_line: str
+
+
+class JudgedLock(NamedTuple):
+    """One lock judged: the findings of its fleet packages, the releases it pins and, for a uv.lock that takes one from a
+    git tag, what Dependabot needs to know of it."""
+
+    findings: list[Finding]
+    pins: list[Pin]
+    tag_lock: TagLock | None
+
+
 def sources_form(package_name: str) -> Example:
     """The declaration of a fleet package: the dependency by name, or by git address without a ref for a tool installed
     without its lock, and its source by git tag in `[tool.uv.sources]`."""
@@ -60,22 +86,32 @@ def sources_form(package_name: str) -> Example:
     )
 
 
+def tarball_form(package_name: str) -> Example:
+    """The declaration of a fleet npm package: its `package.json` line with the release tarball."""
+    return Example(
+        f"pin {package_name} in its package.json by its release tarball as {STANDARD} says, then run pnpm install",
+        (f'"{package_name}": "https://github.com/overnightworks/<repository>/releases/download/vX.Y.Z/{package_name}-X.Y.Z.tgz"',),
+    )
+
+
 def check_fleet_sources(root: Path, tracked: Sequence[str]) -> RuleResult:
-    """The fleet packages each tracked uv.lock resolves from an index or from no tag, and the `uv` entries of
+    """The fleet packages each tracked uv.lock resolves from an index or from no tag, those each tracked pnpm-lock.yaml
+    holds by no release tarball, the fleet repositories the locks pin at several releases, and the `uv` entries of
     `.github/dependabot.yml` that let a tag move; the extent is the locks read. A lock tracked under several names is
     judged once, under the first."""
-    locks = locks_by_file(root, tracked)
-    judged = [_judged_lock(name, read_lock(root, name)) for name in locks.values()]
-    findings = [finding for found, _ in judged for finding in found]
-    tag_locks = [tag_lock for _, tag_lock in judged if tag_lock is not None]
+    judged = [_judged_lock(name, read_lock(root, name)) for name in locks_by_file(root, tracked).values()]
+    judged += [_judged_pnpm_lock(name, content) for name, content in read_pnpm_locks(root, tracked).items()]
+    findings = [finding for lock in judged for finding in lock.findings]
+    findings += _release_findings(pin for lock in judged for pin in lock.pins)
+    tag_locks = [lock.tag_lock for lock in judged if lock.tag_lock is not None]
     if tag_locks:
         findings += _entry_findings(root, tracked, tag_locks)
-    return RuleResult(findings, len(locks), False)
+    return RuleResult(findings, len(judged), False)
 
 
-def locks_by_file(root: Path, tracked: Sequence[str]) -> dict[Path, str]:
-    """Each tracked `uv.lock` the tree still holds, by the file it resolves to, under the first name that leads to it."""
-    names = checkout.on_disk(root, [name for name in tracked if PurePosixPath(name).name == LOCK_FILE])
+def locks_by_file(root: Path, tracked: Sequence[str], lock_file: str = LOCK_FILE) -> dict[Path, str]:
+    """Each tracked `lock_file` the tree still holds, by the file it resolves to, under the first name that leads to it."""
+    names = checkout.on_disk(root, [name for name in tracked if PurePosixPath(name).name == lock_file])
     locks: dict[Path, str] = {}
     for name in names:
         locks.setdefault(checkout.judged(repository.resolve_file, root, name), name)
@@ -85,6 +121,12 @@ def locks_by_file(root: Path, tracked: Sequence[str]) -> dict[Path, str]:
 def read_locks(root: Path, tracked: Sequence[str]) -> list[dict]:
     """The tables of each tracked `uv.lock`, a lock tracked under several names once."""
     return [read_lock(root, name) for name in locks_by_file(root, tracked).values()]
+
+
+def read_pnpm_locks(root: Path, tracked: Sequence[str]) -> dict[str, bytes]:
+    """The bytes of each tracked `pnpm-lock.yaml`, a lock tracked under several names once."""
+    names = list(locks_by_file(root, tracked, PNPM_LOCK).values())
+    return checkout.read_existing(repository.read_bytes, root, names)
 
 
 def read_lock(root: Path, name: str) -> dict:
@@ -134,12 +176,17 @@ def _unpinned_finding(name: str, package_name: str, version: str, query: dict[st
     return Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.UNPINNED)
 
 
-def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
-    """The findings of a lock's fleet packages, and the lock as a `TagLock` when one of them comes from a git tag."""
+def _repository_key(name: str) -> str:
+    """A fleet repository's name as its pins are compared: without a trailing `.git` and without regard to case."""
+    return name.lower().removesuffix(".git")
+
+
+def _judged_lock(name: str, lock: dict) -> JudgedLock:
+    """A uv.lock judged by the source of each of its fleet packages."""
     findings: list[Finding] = []
+    pins: list[Pin] = []
     git_names: list[str] = []
     own: set[str] = set()
-    tags = False
     for package in lock.get("package", []):
         package_name = str(package.get("name", ""))
         canonical = canonicalize_name(package_name)
@@ -152,15 +199,56 @@ def _judged_lock(name: str, lock: dict) -> tuple[list[Finding], TagLock | None]:
             findings.append(Finding(Rule.FLEET_SOURCE, name, None, fact, sources_form(package_name), event=FindingEvent.FROM_INDEX))
         elif GIT_SOURCE in source:
             git_names.append(canonical)
-            query = parse_qs(urlsplit(str(source[GIT_SOURCE])).query)
+            url = urlsplit(str(source[GIT_SOURCE]))
+            query = parse_qs(url.query)
             if unpinned := _unpinned_finding(name, package_name, version, query):
                 findings.append(unpinned)
             else:
-                tags = True
+                repository_name = _repository_key(PurePosixPath(url.path).name)
+                pins.append(Pin(repository_name, package_name, query["tag"][0], name, "[tool.uv.sources] tag"))
         elif source.keys() & OWN_SOURCES:
             own.add(canonical)
     directory = str(PurePosixPath("/", PurePosixPath(name).parent))
-    return findings, TagLock(directory, tuple(git_names), frozenset(own)) if tags else None
+    return JudgedLock(findings, pins, TagLock(directory, tuple(git_names), frozenset(own)) if pins else None)
+
+
+def _judged_pnpm_lock(name: str, content: bytes) -> JudgedLock:
+    """A pnpm-lock.yaml judged by the address of each of its fleet entries; one that names a fleet package in a form of
+    another `lockfileVersion` cannot be judged."""
+    text = content.decode("utf-8", "backslashreplace")
+    if FLEET_PREFIX not in text:
+        return JudgedLock([], [], None)
+    if set(PNPM_LOCKFILE_VERSION.findall(text)) != {PNPM_VERSION}:
+        raise CannotJudge(f"{name} names a fleet package under a lockfileVersion other than {PNPM_VERSION}, or under none")
+    pins: list[Pin] = []
+    unpinned: dict[str, dict[str, None]] = {}
+    for package_name, address in PNPM_ENTRY.findall(text):
+        if tarball := RELEASE_TARBALL.fullmatch(address):
+            pins.append(Pin(_repository_key(tarball[1]), package_name, tarball[2], name, "package.json tarball address"))
+        else:
+            unpinned.setdefault(package_name, {})[address] = None
+    findings = []
+    for package_name, addresses in unpinned.items():
+        fact = f"{package_name} is locked at {', '.join(addresses)}, not at a release tarball"
+        findings.append(Finding(Rule.FLEET_SOURCE, name, None, fact, tarball_form(package_name), event=FindingEvent.UNPINNED))
+    return JudgedLock(findings, pins, None)
+
+
+def _release_findings(pins: Iterable[Pin]) -> list[Finding]:
+    """One finding per fleet repository whose pins name several releases, at the first of their locks by path."""
+    held: dict[str, list[Pin]] = {}
+    for pin in sorted(set(pins), key=lambda pin: (pin.repository, pin.lock, pin.package, pin.tag)):
+        held.setdefault(pin.repository, []).append(pin)
+    return [_release_finding(of_one) for of_one in held.values() if len({pin.tag for pin in of_one}) > 1]
+
+
+def _release_finding(pins: list[Pin]) -> Finding:
+    """The finding for the pins of one repository at several releases, ordered by lock."""
+    named = " · ".join(f"{pin.package} {pin.tag} in {pin.lock}" for pin in pins)
+    fact = f"the pins of {pins[0].repository} name several releases: {named}"
+    manifest_lines = ", ".join(f"the {pin.manifest_line} of {pin.package} for {pin.lock}" for pin in pins)
+    fix = f"give all of them one tag in one pull request, as {STANDARD} says: {manifest_lines}"
+    return Finding(Rule.FLEET_SOURCE, pins[0].lock, None, fact, fix, event=FindingEvent.DIVERGES)
 
 
 def _entry_findings(root: Path, tracked: Sequence[str], tag_locks: list[TagLock]) -> list[Finding]:
