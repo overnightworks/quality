@@ -61,7 +61,7 @@ def collect_loosenings(
     head: Side, base: BaseSide, renames: Renames, pull_tree: PullTree | None
 ) -> tuple[tuple[Loosening, ...], tuple[Declaration, ...]]:
     """Each loosening, bound to the head's new declaration of it; a declaration the base holds already binds nothing.
-    An advisory, marker, sonar or dead allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until or higher count carries no later date, which has no declaration and an undeclared fix line; a
+    An advisory, marker, sonar, dead or coverage allowance, a dead library, a generated file and an implemented document declare their own loosening, so no [[gate.loosened]] entry binds one, except an allowance whose later until, higher count or lower floor carries no later date, which has no declaration and an undeclared fix line; a
     secret allowance, which carries no item or date, is declared by a [[gate.loosened]] entry like a removed job. An added
     root or layout entry declares itself by the ruling written on it and, without one, asks for it."""
     whats = [removal(name) for name in base.settings.mandatory_jobs if name not in head.settings.mandatory_jobs]
