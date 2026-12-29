@@ -598,7 +598,7 @@ ADDS_QWEN = "advisory allowance adds GHSA-462x-pgg6-55fp in " + QWEN + " until 2
     ],
     ids=[
         "adds", "adds with a far until", "extends with the date of the base", "extends with a later date", "until earlier", "reason reworded", "item changed",
-        "date changed", "deleted", "lock changed", "a pnpm lock", "id changed", "adoption",
+        "a later date", "deleted", "lock changed", "a pnpm lock", "id changed", "adoption",
         "unchanged", "a gate.loosened entry for an allowance", "next to an undeclared removal",
         "control characters in id and lock", "next to a declared removal",
     ],
@@ -606,7 +606,8 @@ ADDS_QWEN = "advisory allowance adds GHSA-462x-pgg6-55fp in " + QWEN + " until 2
 def test_an_advisory_allowance_declares_its_own_loosening(judged, base, head, expected):
     """VERDICT-64, VERDICT-65, VERDICT-66, VERDICT-67, VERDICT-84, NPM-1, ALLOW-10: an allowance the base lacks, or
     whose until the head moves later with a later date, is a loosening declared with the allowance's own item and
-    date, a later until without a later date is undeclared; nothing else about an allowance loosens, and a [[gate.loosened]] entry naming one matches nothing."""
+    date, a later until without a later date is undeclared; an earlier until, a changed reason or item, a later date and a
+    deletion loosen nothing, and a [[gate.loosened]] entry naming one matches nothing."""
     assert judged(base, head, A_RAN) == (0 if expected == ["✓ green"] else 1, expected)
 
 

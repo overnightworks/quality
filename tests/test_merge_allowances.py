@@ -1,5 +1,7 @@
 """The door reads an added `[[root.allow]]` or `[[layout.allow]]` entry through the verdict's one judgement."""
 
+import datetime
+
 import pytest
 
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING
@@ -93,3 +95,17 @@ def test_the_door_lands_added_dead_and_coverage_entries_with_their_rulings_as_th
     ) in out
     assert "    ! dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07\n        reason: the export job\n" in out
     assert "    ! dead library adds p.contract · #1356 of 2026-12-07\n        reason: the storefront imports it\n" in out
+
+
+def test_the_door_stops_at_a_date_moved_back_and_shows_its_fix(tmp_path, capsys):
+    """VERDICT-111: the first of two steps that would loosen by the first ruling is refused, so nothing is merged."""
+    gh = pulled(
+        tmp_path, None, None, base_config=ONE_JOB + coverage_allowance(),
+        merge_config=ONE_JOB + coverage_allowance(date=datetime.date(2026, 11, 1)), checks=SONAR_GREEN,
+    )
+    code, out, _ = run(gh, capsys)
+    lines = (
+        "    ! coverage allowance dates ci/coverage.ini back to 2026-11-01\n"
+        "        fix: write its date 2026-12-07 back; a new ruling carries a later date\n"
+    )
+    assert (code, lines in out, gh.merge_calls) == (1, True, [])

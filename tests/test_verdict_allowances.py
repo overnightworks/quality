@@ -1,6 +1,8 @@
 """An added `[[root.allow]]` or `[[layout.allow]]` entry is a loosening the verdict judges: the one judgement of both tables."""
 
 import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import pytest
 
@@ -8,9 +10,11 @@ from quality.config_allowances import ConfigSide
 from quality.ratchet import NO_RENAMES, Renames
 from quality.sides import UnusableConfig, read_base, side_of
 from quality.verdict import judge, loosening_lines
+from tests.support import advisories
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Table
+from tests.support.config_refusals import SONAR_ALLOW
 from tests.support.coverage_allowances import coverage_allowance
-from tests.support.dead_allowances import LATER_RULING, allowance_config, library_config
+from tests.support.dead_allowances import LATER_RULING, RULED_ON, allowance_config, library_config
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
 from tests.support.verdict import declaration, gate_config, job
@@ -152,9 +156,8 @@ def test_a_head_that_still_declares_the_old_name_adds_the_new_one(table):
 
 
 ADDED = "dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07"
-RAISED = "dead allowance raises Order in src/p/orders.py to 3"
 LIBRARY_ADDED = "dead library adds p.contract · #1356 of 2026-12-07"
-LATER_DATE_FIX = "fix: write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after 2026-12-07"
+LATER_DATE_FIX = "fix: write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after {date}"
 COVERAGE_ADDS = "coverage allowance adds ci/coverage.ini at 98.7 until #2481"
 LOOSENS_NOTHING = {
     "a lower count": (allowance_config(), allowance_config(count=1)),
@@ -189,20 +192,88 @@ def test_an_added_coverage_allowance_is_declared_by_its_own_ruling_alone(adoptin
     assert (stale, blocked, green_) == ((COVERAGE_ADDS,), True, False)
 
 
-@pytest.mark.parametrize(
-    ("entry", "looser", "line", "change", "item", "reason"),
-    [
-        (allowance_config, {"count": 3}, RAISED, "higher count", "#1356", "the export job"),
-        (coverage_allowance, {"floor": 98.5}, "coverage allowance lowers ci/coverage.ini to 98.5", "lower floor", "#2481", "the ratchet raises it to 100"),
-    ],
-    ids=["a higher dead count", "a lower floor"],
-)
-def test_a_looser_value_is_declared_only_by_a_later_date(entry, looser, line, change, item, reason):
-    """VERDICT-101, VERDICT-109: a looser value with a later date is declared by it; with the base's date it is undeclared and asks
-    for a later one."""
-    base = CHECKS + entry()
-    assert judged(base, CHECKS + entry(**looser, date=LATER_RULING)) == (((f"{line} · {item} of 2026-12-08", (f"reason: {reason}",)),), (), False, False)
-    assert judged(base, CHECKS + entry(**looser)) == (((line, (LATER_DATE_FIX.format(change=change),)),), (), True, False)
+@dataclass(frozen=True)
+class Dated:
+    """One kind of allowance whose date the comparison holds: its entry and the ruling written on it, how the date's
+    line names it, and a looser and a stricter value of the key that bounds it, with the looser value's line."""
+
+    entry: Callable[..., str]
+    ruled_on: datetime.date
+    named: str
+    looser: dict[str, object]
+    stricter: dict[str, object]
+    looser_line: str
+    change: str
+    item: str
+    reason: str
+
+
+DATED = {
+    "advisory": Dated(
+        advisories.allowance_config, datetime.date(2026, 10, 21),
+        "advisory allowance dates GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock",
+        {"until": datetime.date(2027, 7, 31)}, {"until": datetime.date(2026, 12, 31)},
+        "advisory allowance extends GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock to 2027-07-31", "later until",
+        "overnightworks/agent-presentator#371", "gradio caps pillow<13; no image input",
+    ),
+    "sonar": Dated(
+        SONAR_ALLOW.entry, datetime.date(2026, 11, 11), "sonar allowance dates python:S4790 in src/a.py",
+        {"until": datetime.date(3000, 12, 31)}, {"until": datetime.date(2999, 1, 31)},
+        "sonar allowance extends python:S4790 in src/a.py to 3000-12-31", "later until", "#1", "ruled",
+    ),
+    "coverage": Dated(
+        coverage_allowance, RULED_ON, "coverage allowance dates ci/coverage.ini", {"floor": 98.5}, {"floor": 99.1},
+        "coverage allowance lowers ci/coverage.ini to 98.5", "lower floor", "#2481", "the ratchet raises it to 100",
+    ),
+    "dead": Dated(
+        allowance_config, RULED_ON, "dead allowance dates Order in src/p/orders.py", {"count": 3}, {"count": 1},
+        "dead allowance raises Order in src/p/orders.py to 3", "higher count", "#1356", "the export job",
+    ),
+}
+EACH_DATED = pytest.mark.parametrize("kind", DATED.values(), ids=DATED.keys())
+ONE_DAY = datetime.timedelta(days=1)
+
+
+def moved_back(kind: Dated, date: datetime.date):
+    """The only line is the date's, undeclared, asking for the base entry's date: red, and nothing lands it."""
+    fix = f"fix: write its date {kind.ruled_on} back; a new ruling carries a later date"
+    return (((f"{kind.named} back to {date}", (fix,)),), (), True, False)
+
+
+@EACH_DATED
+def test_a_looser_value_is_declared_only_by_a_later_date(kind):
+    """VERDICT-84, VERDICT-101, VERDICT-109, VERDICT-111: a looser value with a later date is declared by it; with the base's
+    date or an earlier one its line alone is undeclared and asks for a later one."""
+    base = CHECKS + kind.entry()
+    later = kind.ruled_on + ONE_DAY
+    declared_line = (f"{kind.looser_line} · {kind.item} of {later}", (f"reason: {kind.reason}",))
+    assert judged(base, CHECKS + kind.entry(**kind.looser, date=later)) == ((declared_line,), (), False, False)
+    fix = LATER_DATE_FIX.format(change=kind.change, date=kind.ruled_on)
+    undeclared_line = (((kind.looser_line, (fix,)),), (), True, False)
+    for date in (kind.ruled_on, kind.ruled_on - ONE_DAY):
+        assert judged(base, CHECKS + kind.entry(**kind.looser, date=date)) == undeclared_line
+
+
+@EACH_DATED
+def test_a_date_moved_back_is_one_undeclared_line_with_its_fix(kind):
+    """VERDICT-111: a date earlier than the base entry's, with nothing else changed."""
+    earlier = kind.ruled_on - ONE_DAY
+    assert judged(CHECKS + kind.entry(), CHECKS + kind.entry(date=earlier)) == moved_back(kind, earlier)
+
+
+@EACH_DATED
+def test_a_stricter_value_with_an_earlier_date_is_the_dates_line(kind):
+    """VERDICT-111: a value that is no looser does not excuse the date."""
+    earlier = kind.ruled_on - ONE_DAY
+    head = CHECKS + kind.entry(**kind.stricter, date=earlier)
+    assert judged(CHECKS + kind.entry(), head) == moved_back(kind, earlier)
+
+
+@EACH_DATED
+@pytest.mark.parametrize("later_by", [0 * ONE_DAY, ONE_DAY], ids=["the same date", "a later date"])
+def test_an_equal_or_later_date_loosens_nothing(kind, later_by):
+    """VERDICT-111, VERDICT-103, VERDICT-106, VERDICT-110."""
+    assert judged(CHECKS + kind.entry(), CHECKS + kind.entry(date=kind.ruled_on + later_by)) == green()
 
 
 @pytest.mark.parametrize("change", LOOSENS_NOTHING.values(), ids=LOOSENS_NOTHING.keys())

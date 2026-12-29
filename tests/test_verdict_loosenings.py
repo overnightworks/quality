@@ -259,14 +259,14 @@ SONAR_CHANGES_THAT_LOOSEN_NOTHING = {
     "an earlier until": {"until": datetime.date(2999, 1, 31)},
     "a changed reason": {"reason": "reworded"},
     "a changed item": {"item": "#9"},
-    "a changed date": {"date": datetime.date(2026, 12, 1)},
+    "a later date": {"date": datetime.date(2026, 12, 1)},
     "a deleted entry": None,
 }
 
 
 @pytest.mark.parametrize("head", SONAR_CHANGES_THAT_LOOSEN_NOTHING.values(), ids=SONAR_CHANGES_THAT_LOOSEN_NOTHING.keys())
 def test_a_sonar_allowance_loosens_nothing_by_an_earlier_until_a_changed_text_or_a_deletion(head):
-    """VERDICT-106: an earlier until, a changed reason, item or date and a deleted entry loosen nothing."""
+    """VERDICT-106: an earlier until, a changed reason or item, a later date and a deleted entry loosen nothing."""
     head_text = "" if head is None else SONAR_ALLOW.entry(**head)
     assert printed(judged(CHECKS + SONAR_ALLOW.entry(), CHECKS + head_text, ("", ""), (None, None))) == []
 
