@@ -26,7 +26,7 @@ OTHER_CONFIG = "pyrightconfig.json"
 PNPM_LOCK = "pnpm-lock.yaml"
 PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
-PNPM_PINNED = re.compile(rb"^  pyright@[^\s:]+:\r?$", re.MULTILINE)
+PNPM_PINNED = re.compile(rb"^ {2}pyright@[^\s:]+:\r?$", re.MULTILINE)
 HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w.-]+)\s*)?\]")
 NO_LINE = re.compile(r"(?!)")
 FIX = "follow Type checking in overnightworks/quality docs/proof.md"
