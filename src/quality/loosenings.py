@@ -42,6 +42,7 @@ from quality.sides import BaseSide, Side
 
 SHA_PREFIX_LENGTH = 12
 UNRULED_FIX = "write the operator's ruling that lets it in on the entry in quality/config.toml, its item and its date"
+LATER_UNTIL = "later until"
 LATER_DATE_FIX = (
     "write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after {date}"
 )
@@ -137,7 +138,7 @@ def _advisory_loosenings(base: BaseSettings, head: GateSettings) -> list[Looseni
         lambda allowance: f"advisory allowance adds {allowance.id} in {allowance.lock} until {allowance.until.isoformat()}",
         _later_until,
         lambda allowance: f"advisory allowance extends {allowance.id} in {allowance.lock} to {allowance.until.isoformat()}",
-        "later until",
+        LATER_UNTIL,
     )
 
 
@@ -149,7 +150,7 @@ def _sonar_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening]
         lambda allowance: f"sonar allowance adds {allowance.rule} in {allowance.path} until {allowance.until.isoformat()}",
         _later_until,
         lambda allowance: f"sonar allowance extends {allowance.rule} in {allowance.path} to {allowance.until.isoformat()}",
-        "later until",
+        LATER_UNTIL,
     )
 
 
@@ -179,7 +180,7 @@ def _marker_loosenings(base: BaseSettings, head: GateSettings) -> list[Loosening
         if allowance.count > held.count:
             loosenings.append(_later_dated(f"marker allowance raises {named} to {allowance.count}", allowance, held.date, "higher count"))
         if allowance.until > held.until:
-            loosenings.append(_later_dated(f"marker allowance extends {named} to {allowance.until.isoformat()}", allowance, held.date, "later until"))
+            loosenings.append(_later_dated(f"marker allowance extends {named} to {allowance.until.isoformat()}", allowance, held.date, LATER_UNTIL))
     return loosenings
 
 
