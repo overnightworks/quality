@@ -156,7 +156,7 @@ def test_a_skipped_folder_is_one_finding_however_many_files_and_tables_it_holds(
         pytest.param(
             ('executionEnvironments = [{ root = "src" }]',),
             ('executionEnvironments = [{ root = "src", reportPrivateUsage = "error" }]',),
-            [not_listed("executionEnvironments.reportPrivateUsage", 1)],
+            [not_listed("executionEnvironments.reportPrivateUsage", 3)],
             id="a report key in an environment",
         ),
         pytest.param((), ('executionEnvironments = [{ root = "src", extraPaths = ["lib"] }]',), [], id="root and extraPaths are allowed"),
@@ -175,7 +175,7 @@ def test_a_table_holds_only_the_keys_and_reports_the_standard_lists(rows, twin, 
 
 
 def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
-    """TYPECHECK-6, TYPECHECK-8: a key of an environment's own heading stands at its line, one of a table without a readable line at the table's."""
+    """TYPECHECK-6, TYPECHECK-8: a key of an environment's own heading stands at its line, a subtable at its heading."""
     files = shop(
         'include = ["src"]',
         "[[tool.pyright.executionEnvironments]]",
@@ -184,7 +184,37 @@ def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
         "[tool.pyright.defineConstant]",
         "DEBUG = true",
     )
-    assert rows(files) == [not_listed("defineConstant", 1), not_listed("executionEnvironments.venv", 5)]
+    assert rows(files) == [not_listed("executionEnvironments.venv", 5), not_listed("defineConstant", 6)]
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        pytest.param(
+            ("executionEnvironments = [", '  { root = "src" },', '  { root = "tests", venv = "x" },', "]"),
+            [not_listed("executionEnvironments.venv", 5)],
+            id="a key inside the inline value",
+        ),
+        pytest.param(
+            ("executionEnvironments = [", '  { root = "src", "ven\\u0076" = "x" },', "]"),
+            [not_listed("executionEnvironments.venv", 3)],
+            id="a key the inline value does not show",
+        ),
+        pytest.param(
+            ("[[tool.pyright.executionEnvironments]]", 'root = "src"', "[tool.pyright.executionEnvironments.defineConstant]", "A = 1"),
+            [not_listed("executionEnvironments.defineConstant", 5)],
+            id="a subtable of an environment",
+        ),
+        pytest.param(
+            ("[tool.pyright.executionEnvironments]", 'root = "src"'),
+            [invalid(NOT_ENTRIES, 3)],
+            id="environments that are one subtable",
+        ),
+    ],
+)
+def test_a_bad_environment_stands_at_the_line_that_shows_it(rows, lines, expected):
+    """TYPECHECK-6, TYPECHECK-8: the key's line, else the line that assigns the environments, else the subtable's heading."""
+    assert rows(shop('include = ["src"]', *lines)) == expected
 
 
 def not_paths(key: str) -> Row:

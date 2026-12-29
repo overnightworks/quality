@@ -27,7 +27,7 @@ PNPM_LOCK = "pnpm-lock.yaml"
 PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
 PNPM_PINNED = re.compile(rb"^  pyright@[^\s:]+:\r?$", re.MULTILINE)
-HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w-]+)\s*)?\]")
+HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w.-]+)\s*)?\]")
 NO_LINE = re.compile(r"(?!)")
 FIX = "follow Type checking in overnightworks/quality docs/proof.md"
 
@@ -123,14 +123,41 @@ def _unlisted(key: str) -> str:
 
 
 def _line(text: str, key: str | None, section: str) -> int | None:
-    """The line of `key` under a heading of `section`, else of the table's heading, else of the first heading of pyright's
-    tables; None where the text shows none."""
-    assignment = NO_LINE if key is None else re.compile(rf"""\s*["']?{re.escape(key)}["']?\s*[.=]""")
-    lines = pytest_options.table_lines(text, _heading_name, section, assignment)
-    if lines.key is not None:
-        return lines.key
+    """The line that shows `key` of `section`, else the table's heading, else the first heading of pyright's tables; None
+    where the text shows none."""
+    shown = None if key is None else _key_line(text, key, section)
+    if shown is not None:
+        return shown
     table = pytest_options.table_lines(text, _heading_name, TABLE_NAME, NO_LINE)
     return table.table or table.first
+
+
+def _key_line(text: str, key: str, section: str) -> int | None:
+    """The line of `key` under a heading of `section`; for an environment's key in an inline value, its line there; else the
+    heading of the subtable it is."""
+    assigned = _assignment_line(text, key, section)
+    if assigned is not None:
+        return assigned
+    if section == TABLE_NAME:
+        return _heading_line(text, key)
+    value = _assignment_line(text, section, TABLE_NAME)
+    return _heading_line(text, f"{section}.{key}") if value is None else _inline_line(text, key, value)
+
+
+def _assignment_line(text: str, key: str, section: str) -> int | None:
+    assignment = re.compile(rf"""\s*["']?{re.escape(key)}["']?\s*[.=]""")
+    return pytest_options.table_lines(text, _heading_name, section, assignment).key
+
+
+def _heading_line(text: str, section: str) -> int | None:
+    return pytest_options.table_lines(text, _heading_name, section, NO_LINE).table
+
+
+def _inline_line(text: str, key: str, start: int) -> int:
+    """The line of `key` in the inline value assigned at line `start`, else that line."""
+    named = re.compile(rf"""(?<![\w.-])["']?{re.escape(key)}["']?\s*[.=]""")
+    following = enumerate(text.splitlines()[start - 1 :], start)
+    return next((number for number, line in following if named.search(line.split("#")[0])), start)
 
 
 def _heading_name(line: str) -> str | None:
