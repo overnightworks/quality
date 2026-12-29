@@ -213,11 +213,16 @@ class TableLines:
     first: int | None
 
 
+def config_lines(text: str) -> list[str]:
+    """The lines of a configuration file's `text` as its TOML or INI parser numbers them: broken at "\n" and "\r\n" only."""
+    return text.replace("\r\n", "\n").split("\n")
+
+
 def table_lines(text: str, heading_name: Callable[[str], str | None], table: str, key: re.Pattern[str] | None = None) -> TableLines:
     """The lines of the first `key` assignment under the headings named `table` (none without a `key`), of the first such heading and of the first heading `heading_name` names; `heading_name` gives the name of a heading line that belongs to the tool, None for any other."""
     first = table_line = key_line = None
     in_table = False
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(config_lines(text), 1):
         if line.lstrip().startswith("["):
             name = heading_name(line)
             first = first or (number if name is not None else None)

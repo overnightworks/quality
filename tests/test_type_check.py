@@ -252,8 +252,39 @@ def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
                 '  { root = "tests", venv = "x" },',
                 "]",
             ),
+            [not_listed("executionEnvironments.venv", 5)],
+            id="a key inside an inline value behind a line separator in a string",
+        ),
+        pytest.param(
+            ('stubPath = "lib\u2028"', 'executionEnvironments = [{ root = "tests", venv = "x" }]'),
+            [not_listed("executionEnvironments.venv", 4)],
+            id="environments assigned behind a line separator in a string",
+        ),
+        pytest.param(
+            ("executionEnvironments = [", '  { root = "src" },  # venv = "y"', '  { root = "a#b", venv = "x" },', "]"),
+            [not_listed("executionEnvironments.venv", 5)],
+            id="a key behind a number sign in a string, past a comment that holds it",
+        ),
+        pytest.param(
+            ("executionEnvironments = [", '''  { root = """''', '''a#b""", venv = "x" },''', "]"),
+            [not_listed("executionEnvironments.venv", 5)],
+            id="a key behind a number sign in a string over two lines",
+        ),
+        pytest.param(
+            (
+                "executionEnvironments = [\r",
+                '  { root = "src", "ven\\u0076" = "x" },\r',
+                "]\r",
+                "[tool.other]\r",
+                'venv = "x"\r',
+            ),
+            [not_listed("executionEnvironments.venv", 3)],
+            id="a key the inline value does not show, in lines that end as CRLF",
+        ),
+        pytest.param(
+            ('stubPath = """', "executionEnvironments = ", '"""', 'executionEnvironments = [{ root = "tests", venv = "x" }]'),
             [not_listed("executionEnvironments.venv", 6)],
-            id="a key inside an inline value that splitlines breaks inside a string",
+            id="environments named first by a line inside an earlier string",
         ),
         pytest.param(
             ("[[tool.pyright.executionEnvironments]]", 'root = "src"', "[tool.pyright.executionEnvironments.defineConstant]", "A = 1"),

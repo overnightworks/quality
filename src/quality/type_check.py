@@ -27,6 +27,8 @@ PNPM_LOCK = "pnpm-lock.yaml"
 PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
 PNPM_PINNED = re.compile(rb"^ {2}pyright@[^\s:]+:\r?$", re.MULTILINE)
+# A string of TOML, kept as group 1, or a comment.
+TOML_STRING_OR_COMMENT = re.compile(r'''("""(?:\\[\s\S]|[^\\])*?"""|'{3}[\s\S]*?'{3}|"(?:\\.|[^"\\\n])*"|'[^'\n]*')|#.*''')
 HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w.-]+)\s*)?\]")
 FIX = "follow Type checking in overnightworks/quality docs/proof.md"
 
@@ -161,9 +163,10 @@ def _heading_line(text: str, section: str) -> int | None:
 def _inline_line(text: str, key: str, start: int) -> int:
     """The line that assigns `key` in the inline value assigned at line `start`, else that line."""
     assignment = re.compile(rf"""(?<![\w.-])["']?{re.escape(key)}["']?(?:\s*\.\s*(?:"[^"]*"|'[^']*'|[\w-]+))*\s*=""")
-    lines = text.splitlines()[start - 1 :]
+    lines = pytest_options.config_lines(text)[start - 1 :]
     end = next((count for count in range(1, len(lines) + 1) if _is_toml(lines[:count])), len(lines))
-    return next((number for number, line in enumerate(lines[:end], start) if assignment.search(line.split("#")[0])), start)
+    code = TOML_STRING_OR_COMMENT.sub(lambda found: found[1] or "", "\n".join(lines[:end])).split("\n")
+    return next((number for number, line in enumerate(code, start) if assignment.search(line)), start)
 
 
 def _is_toml(lines: Sequence[str]) -> bool:
