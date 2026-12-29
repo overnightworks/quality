@@ -160,10 +160,24 @@ def _heading_line(text: str, section: str) -> int | None:
 
 
 def _inline_line(text: str, key: str, start: int) -> int:
-    """The line of `key` in the inline value assigned at line `start`, else that line."""
-    named = re.compile(rf"""(?<![\w.-])["']?{re.escape(key)}["']?\s*[.=]""")
-    following = enumerate(text.splitlines()[start - 1 :], start)
-    return next((number for number, line in following if named.search(line.split("#")[0])), start)
+    """The line that assigns `key` in the inline value assigned at line `start`, else that line."""
+    assignment = re.compile(rf"""(?<![\w.-])["']?{re.escape(key)}["']?(?:\s*\.\s*["']?[\w-]+["']?)*\s*=""")
+    lines = text.splitlines()
+    for number, line in enumerate(lines[start - 1 :], start):
+        if assignment.search(line.split("#")[0]):
+            return number
+        if _is_toml(lines[start - 1 : number]):
+            break
+    return start
+
+
+def _is_toml(lines: Sequence[str]) -> bool:
+    """Whether the lines from an assignment on are TOML, which they first are where its value ends."""
+    try:
+        repository.parse_toml("\n".join(lines))
+    except repository.TomlError:
+        return False
+    return True
 
 
 def _heading_name(line: str) -> str | None:
