@@ -12,7 +12,6 @@ from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Tab
 from tests.support.dead_allowances import ALLOWANCE, LATER_RULING, allowance_config, library_config
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
-from tests.support.marker_allowances import marker_config
 from tests.support.verdict import declaration, gate_config, job
 
 pytestmark = pytest.mark.integration
@@ -149,14 +148,6 @@ def test_a_head_that_still_declares_the_old_name_adds_the_new_one(table):
     renames = Renames({table.first: table.second}, frozenset({table.second}))
     head = CHECKS + table.entry(table.first) + table.entry(table.second)
     assert judged(CHECKS + table.entry(table.first), head, renames) == undeclared(table, table.second)
-
-
-def test_a_file_git_renamed_does_not_move_a_marker_entry():
-    """VERDICT-98: a marker entry does not follow a git rename, so the entry at the new path is added and needs a new ruling."""
-    renames = Renames({"src/p/a.py": "src/p/b.py"}, frozenset({"src/p/b.py"}))
-    printed, _stale, blocked, _green = judged(CHECKS + marker_config(), CHECKS + marker_config(path="src/p/b.py"), renames)
-    assert [line.startswith("marker allowance adds ") for line, _below in printed] == [True]
-    assert blocked is False
 
 
 ADDED = "dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07"

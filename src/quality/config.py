@@ -11,7 +11,6 @@ from quality.config_allowances import (
     DEAD_ALLOWANCE_EXAMPLE,
     LAYOUT_ALLOWANCE_EXAMPLE,
     LAYOUT_ENTRY_EXAMPLE,
-    MARKER_ALLOWANCE_EXAMPLE,
     PROGRAM_OWNER_EXAMPLE,
     PYTHON_ALLOWANCE_EXAMPLE,
     ROOT_ALLOWANCE_EXAMPLE,
@@ -25,7 +24,6 @@ from quality.config_allowances import (
     DeadTable,
     LayoutAllowance,
     LayoutEntry,
-    MarkerAllowance,
     ProgramOwner,
     PythonAllowance,
     RootAllowance,
@@ -37,7 +35,6 @@ from quality.config_allowances import (
     compose_allowances,
     dead_table,
     layout_allowances,
-    marker_allowances,
     program_owners,
     python_allowances,
     root_allowances,
@@ -148,7 +145,6 @@ TABLE_SHAPES: dict[str, TableShape] = {
     "python": TableShape((), ("allow",), PYTHON_ALLOWANCE_EXAMPLE),
     "compose": TableShape((), ("allow",), COMPOSE_ALLOWANCE_EXAMPLE),
     "workflow": TableShape((), ("allow",), WORKFLOW_ALLOWANCE_EXAMPLE),
-    "marker": TableShape((), ("allow",), MARKER_ALLOWANCE_EXAMPLE),
     "sonar": TableShape((), ("allow",), SONAR_ALLOWANCE_EXAMPLE),
     "dead": TableShape((), ("allow", "library"), DEAD_ALLOWANCE_EXAMPLE),
     "program": TableShape((), ("owner",), PROGRAM_OWNER_EXAMPLE),
@@ -253,7 +249,6 @@ class GateSettings[RootRecord: RootEntry = RootAllowance, LayoutRecord: LayoutEn
     secret_allowances: tuple[Allowance, ...] = ()
     root_allowances: tuple[RootRecord, ...] = ()
     layout_allowances: tuple[LayoutRecord, ...] = ()
-    marker_allowances: tuple[MarkerAllowance, ...] = ()
     dead_allowances: tuple[DeadAllowance, ...] = ()
     dead_libraries: tuple[DeadLibrary, ...] = ()
     sonar_allowances: tuple[SonarAllowance, ...] = ()
@@ -326,9 +321,6 @@ class ConfigDocument[RootRecord: RootEntry = RootAllowance, LayoutRecord: Layout
     def workflow(self) -> tuple[WorkflowAllowance, ...]:
         return workflow_allowances(self._table("workflow"))
 
-    def marker(self) -> tuple[MarkerAllowance, ...]:
-        return marker_allowances(self._table("marker"))
-
     def sonar(self) -> tuple[SonarAllowance, ...]:
         return sonar_allowances(self._table("sonar"))
 
@@ -393,7 +385,6 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
     advisories = document.advisories()
     root = document.root()
     layout = document.layout()
-    marker = document.marker()
     dead = document.dead()
     sonar = document.sonar()
     for unread in (document.python, document.compose, document.workflow, document.program):
@@ -414,7 +405,6 @@ def _validated[RootRecord: RootEntry, LayoutRecord: LayoutEntry](document: Confi
         secret_allowances=tuple(secrets),
         root_allowances=root,
         layout_allowances=layout,
-        marker_allowances=marker,
         dead_allowances=dead.allowances,
         dead_libraries=dead.libraries,
         sonar_allowances=sonar,

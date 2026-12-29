@@ -106,7 +106,6 @@ include = [
     "tests/support/github_remote.py",
     "tests/support/http_errors.py",
     "tests/support/job_workflows.py",
-    "tests/support/marker_allowances.py",
     "tests/support/secrets.py",
     "tests/support/source_code.py",
     "tests/support/specs.py",
