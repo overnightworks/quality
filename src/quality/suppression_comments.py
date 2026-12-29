@@ -12,6 +12,9 @@ from quality.rules import Rule
 
 PYTHON_SUFFIXES = (".py", ".pyi")
 
+# pyright trims a comment as JavaScript does, which is Python's \s without U+001C to U+001F and U+0085, and with U+FEFF.
+PYRIGHT_BLANKS = r"(?:[^\S\x1c-\x1f\x85]|\ufeff)*"
+
 CHANGE_THE_TYPES = (
     "change the code, or reach the untyped member through another typed member, a Protocol or a stub; "
     "pyright: ignore is no way out"
@@ -46,9 +49,7 @@ def _ruff(word: str) -> Form:
 
 FORMS = (
     Form(re.compile(r"#\s*type:\s*ignore\b"), "type: ignore silences the type checker", CHANGE_THE_TYPES),
-    # pyright trims JavaScript whitespace: it takes U+FEFF, and it leaves characters Python's \s takes, such as U+001F,
-    # so only blanks and tabs lead to the two comments that are none.
-    _sets(r"#[\s\ufeff]*pyright:(?![ \t]*(ignore|strict[ \t]*$))", "pyright"),
+    _sets(rf"#{PYRIGHT_BLANKS}pyright:(?!{PYRIGHT_BLANKS}(ignore|strict{PYRIGHT_BLANKS}$))", "pyright"),
     _sets(r"#\s*mypy:", "mypy"),
     _coverage("cover", "cover|COVER"),
     _coverage("branch", "branch|BRANCH"),

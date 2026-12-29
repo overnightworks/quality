@@ -83,6 +83,8 @@ def test_every_form_of_the_table_has_a_case():
     [
         pytest.param("# pyright: strict", id="a bare strict"),
         pytest.param("# pyright:strict ", id="a bare strict without a space"),
+        pytest.param("# pyright:\xa0strict", id="a bare strict behind a no-break space"),
+        pytest.param("# pyright: strict\xa0", id="a bare strict before a no-break space"),
         pytest.param("x = f()  # pyright: ignore[reportUnknownMemberType]", id="a pyright ignore of one report"),
         pytest.param("x = f()  # pyright: ignore", id="a pyright ignore"),
         pytest.param('x = "# type: ignore"', id="a form in a string"),
