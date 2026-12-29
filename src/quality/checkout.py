@@ -166,9 +166,12 @@ def blob(root: Path, revision: str) -> bytes:
 
 
 def file_at(root: Path, commit: str, name: str, link_leaves: str) -> bytes | None:
-    """The bytes `name` holds at `commit`, links followed inside that commit; None where it holds no file there, a link
-    that leads to nothing included. A link that leads out of the commit cannot be judged: `CannotJudge` with
-    `link_leaves`."""
+    """The bytes of the file `commit` tracks at `name`, a link there followed inside that commit; None where it tracks
+    none, a name it reaches only through a directory link included, or the link leads to nothing. A link that leads out
+    of the commit cannot be judged: `CannotJudge` with `link_leaves`."""
+    # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
+    if not _git_listing(root, ["ls-tree", "--full-tree", commit, "--", f"./{name}"]).stdout:
+        return None
     command = ["cat-file", "--batch-check", "--follow-symlinks", "-z"]
     answer = _git_listing(root, command, input_bytes=os.fsencode(f"{commit}:{name}") + b"\0").stdout
     header = answer.partition(b"\n")[0]

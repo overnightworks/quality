@@ -456,6 +456,24 @@ def test_a_lock_on_main_that_links_inside_the_commit_is_followed(on_main, judge)
     assert (judged.code, judged.findings, judged.notes) == (0, [], [held()]), judged.output
 
 
+@pytest.mark.parametrize(
+    ("changes", "noted"),
+    [({}, [held("real/uv.lock")]), ({"real/uv.lock": None}, [])],
+    ids=["a second lock", "a moved lock"],
+)
+def test_a_lock_the_default_branch_reaches_only_through_a_directory_link_is_added(on_main, judge, changes, noted):
+    """ADVISORY-60, ADVISORY-61: held is the lock at the same tracked path; `sub/uv.lock` is none on the default branch."""
+    repo = on_main({"real/uv.lock": HELD})
+    (repo / "sub").symlink_to("real")
+    commit(repo, {})
+    git(repo, "update-ref", checkout.DEFAULT_BRANCH_REF, "HEAD")
+    git(repo, "checkout", "-q", "-b", "lane")
+    (repo / "sub").unlink()
+    commit(repo, {**changes, "sub/uv.lock": HELD})
+    judged = judge(repo)
+    assert (judged.code, judged.findings, judged.notes) == (1, [added("sub/uv.lock")], noted), judged.output
+
+
 BOTH = uv_lock((("pyyaml", "5.3.1"), ("evil", "1.0")))
 MALICIOUS = (added(identifier=MALICIOUS_ID),)
 UNUSED_ALLOWANCE = (CONFIG, FindingEvent.UNUSED, f"CVE-2020-9 in {ROOT_LOCK} matches no advisory")
