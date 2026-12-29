@@ -566,8 +566,8 @@ def exhaustive_layers(*layers: str) -> dict:
     ],
 )
 def test_an_import_contract_loosening_is_a_loosening_the_verdict_names(judged_contracts, base, head, declared, expected):
-    """LOOSE-1, LOOSE-3, LOOSE-6: each import-contract loosening is red and declarable with its exact text, several
-    stand one line each under the row; a moved or adopted config stays green."""
+    """VERDICT-112, LOOSE-1, LOOSE-3, LOOSE-6: each import-contract loosening is red and declarable with its exact
+    text, several stand one line each under the row; a moved or adopted config stays green."""
     assert judged_contracts(base, head, declared) == (0 if expected == ["✓ green"] else 1, expected)
 
 
