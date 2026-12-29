@@ -19,7 +19,7 @@ DOCUMENT_AREAS = ("files", "debt", "secrets", "workflows", "dependencies", "code
 TABLE_AREAS = {
     "secrets": ("secrets",), "advisories": ("dependencies",), "root": ("files",), "layout": ("files",), "python": ("files",),
     "compose": ("files",), "workflow": ("workflows",), "size": ("debt",), "spec_citations": ("debt",), "dead": ("code",),
-    "program": ("code",),
+    "program": ("code",), "coverage": ("dependencies",),
 }
 
 ITEM_NEED = "item as #<number> or <owner>/<repo>#<number>"
@@ -44,6 +44,8 @@ DEAD_COUNT_NEED = "count as a whole number of at least 1"
 DEAD_REACHED_BY_NEED = "reached_by as a non-empty one-line text naming what reads the names"
 DEAD_LIBRARY_KEYS_NEED = "exactly a module, a reason, an item and a date"
 DEAD_MODULE_NEED = "module as the dotted name of a module of the repository"
+COVERAGE_KEYS_NEED = "exactly a path, a floor, an ends, an item, a date and a reason"
+COVERAGE_FLOOR_NEED = "floor as a number above 0 and below 100"
 PROGRAM_KEYS_NEED = "exactly a program, a reason and an output or a process, or both"
 PROGRAM_NAME_NEED = "program as a command of a [project.scripts], like quality"
 PROGRAM_PATH_NEED = "{key} as the exact tracked path of one file: no folder, pattern, .. or absolute path"
@@ -208,6 +210,16 @@ ARRAY_TABLES = (
         'entry 2 declares module = "shop.contract" twice; one entry per module',
     ),
     ArrayTable(
+        "coverage.allow", config_allowances.COVERAGE_ALLOWANCE_EXAMPLE,
+        {"path": "ci/coverage.ini", "floor": 98.7, "ends": "#2", "item": "#1", "date": DATE, "reason": "ruled"},
+        COVERAGE_KEYS_NEED,
+        (({"path": "dir/"}, FILE_PATH_NEED), ({"path": "../coverage.ini"}, FILE_PATH_NEED), ({"floor": 0}, COVERAGE_FLOOR_NEED),
+         ({"floor": 100}, COVERAGE_FLOOR_NEED), ({"floor": "98.7"}, COVERAGE_FLOOR_NEED), ({"floor": True}, COVERAGE_FLOOR_NEED),
+         ({"ends": None}, COVERAGE_KEYS_NEED), ({"ends": "soon"}, ENDS_NEED), ({"item": "siehe Chat"}, ITEM_NEED), ({"date": "x"}, DATE_NEED),
+         ({"reason": "two\nlines"}, ONE_LINE_NEED)),
+        'declares path = "ci/coverage.ini" twice; one entry per configuration',
+    ),
+    ArrayTable(
         "program.owner", config_allowances.PROGRAM_OWNER_EXAMPLE,
         {"program": "quality", "process": "src/quality/process.py", "reason": "ruled"},
         PROGRAM_KEYS_NEED,
@@ -251,7 +263,7 @@ NOT_A_LIST_TEXT = {
     "workflow.allow": '[workflow]\nallow = "x"\n',
     "sonar.allow": '[sonar]\nallow = "x"\n',
     "dead.allow": '[dead]\nallow = "x"\n', "dead.library": '[dead]\nlibrary = "x"\n',
-    "program.owner": '[program]\nowner = "x"\n',
+    "program.owner": '[program]\nowner = "x"\n', "coverage.allow": '[coverage]\nallow = "x"\n',
     "size.generated": '[size]\ngenerated = "x"\n', "spec_citations.foreign": '[spec_citations]\nforeign = "x"\n',
     "spec_citations.implemented": '[spec_citations]\nimplemented = "x"\n',
 }
@@ -279,7 +291,7 @@ TABLE_VALUES = (("gate", config.EXAMPLE), ("secrets", config.ALLOWANCE_EXAMPLE),
                        ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE),
                        ("sonar", config_allowances.SONAR_ALLOWANCE_EXAMPLE),
                        ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
-                       ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE))
+                       ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE), ("coverage", config_allowances.COVERAGE_ALLOWANCE_EXAMPLE))
 
 
 def parser_message(text: str) -> str:
@@ -349,7 +361,7 @@ def _unknown_key_refusals() -> list[Refusal]:
                            ("workflow", config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE),
                            ("sonar", config_allowances.SONAR_ALLOWANCE_EXAMPLE),
                            ("dead", config_allowances.DEAD_ALLOWANCE_EXAMPLE), ("program", config_allowances.PROGRAM_OWNER_EXAMPLE), ("size", config.GENERATED_FILE_EXAMPLE),
-                           ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE)):
+                           ("spec_citations", config.FOREIGN_PREFIX_EXAMPLE), ("coverage", config_allowances.COVERAGE_ALLOWANCE_EXAMPLE)):
         refusals.append(
             Refusal(f"{table} unknown key", f"[{table}]\nignore = []\n", f"{where} ignore - {KNOWN_KEYS}", example, GATE_ONLY if table == "sonar" else WHOLE, table=table)
         )

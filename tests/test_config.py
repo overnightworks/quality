@@ -54,6 +54,7 @@ TABLE_READERS = {
     "secrets": ConfigDocument.secrets, "advisories": ConfigDocument.advisories, "root": ConfigDocument.root, "layout": ConfigDocument.layout,
     "python": ConfigDocument.python, "compose": ConfigDocument.compose, "workflow": ConfigDocument.workflow,
     "sonar": ConfigDocument.sonar, "dead": ConfigDocument.dead, "program": ConfigDocument.program, "size": ConfigDocument.generated, "spec_citations": ConfigDocument.spec_citations, "languages": ConfigDocument.render_pass_job,
+    "coverage": ConfigDocument.coverage,
 }
 
 
@@ -645,7 +646,7 @@ REFUSALS = all_refusals()
     ids=[f"{refusal.id} ({loader})" for refusal in REFUSALS for loader in refusal.loaders],
 )
 def test_a_config_refusal_carries_its_whole_fact_and_its_example_apart(refusal, loader, tmp_path):
-    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, SONAR-132, SONAR-133, SONAR-142, DEAD-22, DEAD-24, DEAD-30, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
+    """REFUSAL-20, REFUSAL-21, REFUSAL-24, PRWORKFLOW-3, CITE-16, CITE-33, CITE-34, SONAR-132, SONAR-133, SONAR-142, DEAD-22, DEAD-24, DEAD-30, COVFLOOR-19, COVFLOOR-21, OWNER-1, OWNER-2, OWNER-3, OWNER-4: every refusal names its table, entry position and
     unmet need as the fact, without a Python repr, and carries the example the table owns as TOML lines, or none."""
     error = refused_by(refusal, loader, tmp_path)
     assert (error.fact, error.example) == (refusal.fact, refusal.example)
@@ -659,7 +660,7 @@ def test_the_refusals_use_every_example_and_every_refusal_without_one():
         config.ADVISORY_ALLOWANCE_EXAMPLE, config_allowances.ROOT_ALLOWANCE_EXAMPLE, config_allowances.LAYOUT_ALLOWANCE_EXAMPLE,
         config_allowances.PYTHON_ALLOWANCE_EXAMPLE, config_allowances.COMPOSE_ALLOWANCE_EXAMPLE, config_allowances.WORKFLOW_ALLOWANCE_EXAMPLE,
         config_allowances.SONAR_ALLOWANCE_EXAMPLE, config_allowances.DEAD_ALLOWANCE_EXAMPLE, config_allowances.DEAD_LIBRARY_EXAMPLE,
-        config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE,
+        config.GENERATED_FILE_EXAMPLE, config.FOREIGN_PREFIX_EXAMPLE, config.IMPLEMENTED_DOCUMENT_EXAMPLE, config_allowances.COVERAGE_ALLOWANCE_EXAMPLE,
     }
 
 

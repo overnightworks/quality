@@ -9,7 +9,8 @@ from quality.ratchet import NO_RENAMES, Renames
 from quality.sides import UnusableConfig, read_base, side_of
 from quality.verdict import judge, loosening_lines
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Table
-from tests.support.dead_allowances import ALLOWANCE, LATER_RULING, allowance_config, library_config
+from tests.support.coverage_allowances import coverage_allowance
+from tests.support.dead_allowances import LATER_RULING, allowance_config, library_config
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
 from tests.support.verdict import declaration, gate_config, job
@@ -153,7 +154,8 @@ def test_a_head_that_still_declares_the_old_name_adds_the_new_one(table):
 ADDED = "dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07"
 RAISED = "dead allowance raises Order in src/p/orders.py to 3"
 LIBRARY_ADDED = "dead library adds p.contract · #1356 of 2026-12-07"
-LATER_DATE_FIX = "fix: write the operator's ruling for the higher count on the entry in quality/config.toml, its item and a date after 2026-12-07"
+LATER_DATE_FIX = "fix: write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after 2026-12-07"
+COVERAGE_ADDS = "coverage allowance adds ci/coverage.ini at 98.7 until #2481"
 LOOSENS_NOTHING = {
     "a lower count": (allowance_config(), allowance_config(count=1)),
     "a changed reached_by": (allowance_config(), allowance_config(reached_by="the nightly job")),
@@ -162,6 +164,11 @@ LOOSENS_NOTHING = {
     "a changed library reason": (library_config(), library_config(reason="reworded")),
     "a changed library item and date": (library_config(), library_config(item="#9", date=LATER_RULING)),
     "a deleted library": (library_config(), ""),
+    "a higher floor": (coverage_allowance(), coverage_allowance(floor=99.1)),
+    "the same floor written otherwise": (coverage_allowance(), coverage_allowance().replace("floor = 98.7", "floor = 98.70")),
+    "a changed ends and reason": (coverage_allowance(), coverage_allowance(ends="#9", reason="reworded")),
+    "a changed item and date of a coverage entry": (coverage_allowance(), coverage_allowance(item="#9", date=LATER_RULING)),
+    "a deleted coverage entry": (coverage_allowance(), ""),
 }
 
 
@@ -172,30 +179,51 @@ def test_an_added_dead_allowance_and_library_are_declared_by_their_own_ruling():
     )
 
 
-def test_a_higher_dead_count_is_declared_only_by_a_later_date():
-    """VERDICT-101: a raise with a later date is declared by it; one with the base's date is undeclared and asks for a later one."""
-    base = CHECKS + allowance_config()
-    assert judged(base, base.replace("count = 2", "count = 3").replace("2026-12-07", "2026-12-08")) == (
-        ((f"{RAISED} · #1356 of 2026-12-08", ("reason: the export job",)),), (), False, False,
-    )
-    assert judged(base, CHECKS + allowance_config(count=3)) == (((RAISED, (LATER_DATE_FIX,)),), (), True, False)
+@pytest.mark.parametrize("adopting", [False, True], ids=["beside a base config", "a base without a config"])
+def test_an_added_coverage_allowance_is_declared_by_its_own_ruling_alone(adopting):
+    """VERDICT-108, VERDICT-67, VERDICT-66: an entry the base lacks, or a base without a config, prints its line with its own item and
+    date, and a `[[gate.loosened]]` entry of the same text matches nothing and is red."""
+    head = CHECKS + coverage_allowance() + declaration(COVERAGE_ADDS)
+    printed, stale, blocked, green_ = judged(None if adopting else CHECKS, head)
+    assert printed == ((f"{COVERAGE_ADDS} · #2481 of 2026-12-07", ("reason: the ratchet raises it to 100",)),)
+    assert (stale, blocked, green_) == ((COVERAGE_ADDS,), True, False)
+
+
+@pytest.mark.parametrize(
+    ("entry", "looser", "line", "change", "item", "reason"),
+    [
+        (allowance_config, {"count": 3}, RAISED, "higher count", "#1356", "the export job"),
+        (coverage_allowance, {"floor": 98.5}, "coverage allowance lowers ci/coverage.ini to 98.5", "lower floor", "#2481", "the ratchet raises it to 100"),
+    ],
+    ids=["a higher dead count", "a lower floor"],
+)
+def test_a_looser_value_is_declared_only_by_a_later_date(entry, looser, line, change, item, reason):
+    """VERDICT-101, VERDICT-109: a looser value with a later date is declared by it; with the base's date it is undeclared and asks
+    for a later one."""
+    base = CHECKS + entry()
+    assert judged(base, CHECKS + entry(**looser, date=LATER_RULING)) == (((f"{line} · {item} of 2026-12-08", (f"reason: {reason}",)),), (), False, False)
+    assert judged(base, CHECKS + entry(**looser)) == (((line, (LATER_DATE_FIX.format(change=change),)),), (), True, False)
 
 
 @pytest.mark.parametrize("change", LOOSENS_NOTHING.values(), ids=LOOSENS_NOTHING.keys())
-def test_a_lower_count_a_changed_text_and_a_deletion_loosen_nothing_in_the_dead_tables(change):
-    """VERDICT-103: only a higher count and an entry the base lacks loosen."""
+def test_a_stricter_value_a_changed_text_and_a_deletion_loosen_nothing(change):
+    """VERDICT-103, VERDICT-110: only a higher count, a lower floor and an entry the base lacks loosen."""
     base, head = change
     assert judged(CHECKS + base, CHECKS + head) == green()
 
 
 @pytest.mark.parametrize(
-    ("changes", "line"),
-    [({"path": "src/p/other.py"}, "dead allowance adds Order in src/p/other.py"), ({"name": "Order.size"}, "dead allowance adds Order.size in src/p/orders.py")],
-    ids=["a changed path", "a changed name"],
+    ("entry", "changes", "line"),
+    [
+        (allowance_config, {"path": "src/p/other.py"}, "dead allowance adds Order in src/p/other.py"),
+        (allowance_config, {"name": "Order.size"}, "dead allowance adds Order.size in src/p/orders.py"),
+        (coverage_allowance, {"path": "ci/other.ini"}, "coverage allowance adds ci/other.ini at 98.7"),
+    ],
+    ids=["a changed path", "a changed name", "a changed coverage path"],
 )
-def test_a_changed_path_or_name_of_a_dead_allowance_is_a_new_entry(changes, line):
-    """VERDICT-103: the entry's identity is its path and name."""
-    (text, _below), = judged(CHECKS + allowance_config(), CHECKS + allowance_config(**changes))[0]
+def test_a_changed_identity_of_a_dead_or_coverage_allowance_is_a_new_entry(entry, changes, line):
+    """VERDICT-103, VERDICT-110: a dead entry's identity is its path and name, a coverage entry's its path."""
+    (text, _below), = judged(CHECKS + entry(), CHECKS + entry(**changes))[0]
     assert text.startswith(line)
 
 
@@ -205,11 +233,19 @@ def test_a_changed_module_of_a_dead_library_is_a_new_entry():
     assert text.startswith("dead library adds p.other")
 
 
-def test_a_file_git_renamed_does_not_move_a_dead_allowance():
-    """VERDICT-103: the entry at the new path is added and needs a new ruling."""
-    renames = Renames({ALLOWANCE["path"]: "src/p/sales.py"}, frozenset({"src/p/sales.py"}))
-    printed, _stale, blocked, _green = judged(CHECKS + allowance_config(), CHECKS + allowance_config(path="src/p/sales.py"), renames)
-    assert [line.startswith("dead allowance adds Order in src/p/sales.py") for line, _below in printed] == [True]
+@pytest.mark.parametrize(
+    ("entry", "old", "new", "line"),
+    [
+        (allowance_config, "src/p/orders.py", "src/p/sales.py", "dead allowance adds Order in src/p/sales.py"),
+        (coverage_allowance, "ci/coverage.ini", "ci/other.ini", "coverage allowance adds ci/other.ini"),
+    ],
+    ids=["dead", "coverage"],
+)
+def test_a_file_git_renamed_does_not_move_a_dead_or_coverage_allowance(entry, old, new, line):
+    """VERDICT-103, VERDICT-110: the entry at the new path is added and needs a new ruling."""
+    renames = Renames({old: new}, frozenset({new}))
+    printed, _stale, blocked, _green = judged(CHECKS + entry(), CHECKS + entry(path=new), renames)
+    assert [text.startswith(line) for text, _below in printed] == [True]
     assert blocked is False
 
 
