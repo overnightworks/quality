@@ -227,6 +227,16 @@ def test_a_bad_key_stands_at_its_line_under_its_heading(rows):
             id="a key the inline value does not show, beside lines that hold its name",
         ),
         pytest.param(
+            (
+                "executionEnvironments = [",
+                '  { root = "src\u2028" },',
+                '  { root = "tests", venv = "x" },',
+                "]",
+            ),
+            [not_listed("executionEnvironments.venv", 6)],
+            id="a key inside an inline value that splitlines breaks inside a string",
+        ),
+        pytest.param(
             ("[[tool.pyright.executionEnvironments]]", 'root = "src"', "[tool.pyright.executionEnvironments.defineConstant]", "A = 1"),
             [not_listed("executionEnvironments.defineConstant", 5)],
             id="a subtable of an environment",
