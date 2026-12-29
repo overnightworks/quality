@@ -1,7 +1,0 @@
-claim_id = "d685db6bd1624758b21e26e93966cd9a"
-agent = "Claude 7c24ee47-6d9e-4b4a-8a88-d91b38250b63"
-role = "builder"
-base = "49119960a009d3c5ce9c131be6e1e2a5e16e1c38"
-branch = "claude/issue-1577-vision-names-the-lane-phrases"
-scope = ["docs/VISION.md"]
-opened_commit = "73c547fe31005551684bbd08877e6ce0e6cc8bc4"
