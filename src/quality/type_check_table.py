@@ -7,7 +7,7 @@ import posixpath
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
-from typing import TypeIs
+from typing import cast
 
 PATTERN_CHARACTERS = frozenset("*?\\")
 PYTHON_SUFFIXES = (".py", ".pyi")
@@ -18,10 +18,11 @@ ENVIRONMENT_MARKERS = ("pyvenv.cfg", "conda-meta", "bin/activate", "Scripts/acti
 
 def path_list(value: object) -> tuple[str, ...] | None:
     """The entries of a list of relative paths without a pattern; None for any other value."""
-    if not _is_list(value):
+    if not isinstance(value, list):
         return None
-    entries = tuple(entry for entry in value if isinstance(entry, str) and _is_plain_relative(entry))
-    return entries if len(entries) == len(value) else None
+    items = cast("list[object]", value)
+    entries = tuple(entry for entry in items if isinstance(entry, str) and _is_plain_relative(entry))
+    return entries if len(entries) == len(items) else None
 
 
 @dataclass(frozen=True)
@@ -64,10 +65,6 @@ def _covered(
     left_out = {path for held in excluded.values() for path in held}
     under = {path: [start for start in includes if PurePosixPath(path).is_relative_to(start)] for path in python}
     return {path: starts for path, starts in under.items() if starts and path not in left_out}
-
-
-def _is_list(value: object) -> TypeIs[list[object]]:
-    return isinstance(value, list)
 
 
 def _is_plain_relative(entry: str) -> bool:
