@@ -277,6 +277,11 @@ def git(
 REGULAR_FILE_MODES = frozenset({"100644", "100755"})
 
 
+def regular_files(modes: Mapping[str, str], suffixes: str | tuple[str, ...]) -> list[str]:
+    """The tracked paths of `modes`, the index, that end in one of `suffixes` and are regular files: no link and no gitlink."""
+    return [path for path, mode in modes.items() if mode in REGULAR_FILE_MODES and path.endswith(suffixes)]
+
+
 def read_blob(
     repository: Path, revision: str, path: str, unlisted: str, unreadable: str, env: dict[str, str] | None = None
 ) -> str | None:

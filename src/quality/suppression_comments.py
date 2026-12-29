@@ -58,7 +58,7 @@ FORMS = (
 
 def candidates(modes: Mapping[str, str]) -> list[str]:
     """The tracked regular Python files, stubs included."""
-    return [path for path, mode in modes.items() if mode in process.REGULAR_FILE_MODES and path.endswith(PYTHON_SUFFIXES)]
+    return process.regular_files(modes, PYTHON_SUFFIXES)
 
 
 def check_suppression_comments(contents: Mapping[str, bytes]) -> RuleResult:

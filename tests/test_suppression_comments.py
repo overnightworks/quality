@@ -78,29 +78,21 @@ def test_every_form_of_the_table_has_a_case():
 
 @pytest.mark.parametrize(
     "line",
-    ["# pyright: strict", "# pyright:strict ", "x = f()  # pyright: ignore[reportUnknownMemberType]", "x = f()  # pyright: ignore"],
+    [
+        pytest.param("# pyright: strict", id="a bare strict"),
+        pytest.param("# pyright:strict ", id="a bare strict without a space"),
+        pytest.param("x = f()  # pyright: ignore[reportUnknownMemberType]", id="a pyright ignore of one report"),
+        pytest.param("x = f()  # pyright: ignore", id="a pyright ignore"),
+        pytest.param('x = "# type: ignore"', id="a form in a string"),
+        pytest.param('x = f"{y} # pragma: no cover"', id="a form in an f-string"),
+        pytest.param('x = """\n# mypy: strict\n"""', id="a form in a triple-quoted string"),
+        pytest.param("# the type: ignore of the old client is gone", id="prose without its own hash"),
+        pytest.param("# ruff: ignored paths", id="ruff prose without a bracket"),
+        pytest.param("# ruff: enable[F401]", id="a ruff comment that silences nothing"),
+    ],
 )
-def test_a_bare_strict_and_a_pyright_ignore_are_clean(build_repo: RepoBuilder, line: str):
-    """SUPPRESS-3."""
-    assert findings(build_repo, {APP: f"{line}\n"}) == []
-
-
-@pytest.mark.parametrize(
-    "line",
-    ['x = "# type: ignore"', 'x = f"{y} # pragma: no cover"', 'x = """\n# mypy: strict\n"""'],
-    ids=["a string", "an f-string", "a triple-quoted string"],
-)
-def test_a_form_in_a_string_is_clean(build_repo: RepoBuilder, line: str):
-    """SUPPRESS-2."""
-    assert findings(build_repo, {APP: f"{line}\n"}) == []
-
-
-@pytest.mark.parametrize(
-    "line",
-    ["# the type: ignore of the old client is gone", "# ruff: ignored paths", "# ruff: enable[F401]"],
-)
-def test_prose_and_a_comment_that_silences_nothing_are_clean(build_repo: RepoBuilder, line: str):
-    """SUPPRESS-2, SUPPRESS-4."""
+def test_a_line_that_silences_and_sets_nothing_is_clean(build_repo: RepoBuilder, line: str):
+    """SUPPRESS-2, SUPPRESS-3, SUPPRESS-4."""
     assert findings(build_repo, {APP: f"{line}\n"}) == []
 
 
