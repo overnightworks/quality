@@ -21,7 +21,7 @@ WORKFLOW_DIRECTORY = PurePosixPath(".github/workflows")
 YAML_SUFFIXES = frozenset({".yml", ".yaml"})
 ACTION_FILES = frozenset({"action.yml", "action.yaml"})
 INDEX_MODE = re.compile(r"[0-7]{6}")
-BLOB_ANSWER = re.compile(rb"([0-9a-f]+) blob [0-9]+")  # `cat-file --batch-check` of a name that resolves to a file
+BLOB_ANSWER = re.compile(rb"([0-9a-f]+) blob \d+")  # `cat-file --batch-check` of a name that resolves to a file
 LINK_OUT_ANSWER = b"symlink "  # and of one a link leads out of the commit
 BRANCH_PREFIX = "refs/heads/"
 # git's sentence when the search up from the path finds no repository, read in the C locale; a git that words it
