@@ -550,7 +550,7 @@ fails loud on purpose: a criterion dropped silently would surface only as a lega
 Ruled by the operator: „kein noqa und kein nosonar“.
 
 A new entry, and a later `until`, are loosenings the entry declares itself ([gate](gate.md#declared-loosenings), VERDICT-104
-to VERDICT-107). `[[marker.allow]]` still reads a `sonar` entry and clears nothing (MARKERALLOW-14).
+to VERDICT-107).
 
 - **Gaps:** whether the rule would still fire in the file without the exclusion needs an analysis with the entry lifted;
   `until` bounds it. An entry also hides, in its file, a later second finding of its rule and every finding of a rule whose
