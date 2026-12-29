@@ -17,7 +17,7 @@ from tests.support.workflow_steps import (
     INSTALL_ACTION,
     INSTALL_ACTION_JOB,
     install_action,
-    recorded_calls,
+    json_lines,
     run_step,
     step,
     step_environment,
@@ -249,7 +249,7 @@ def test_the_checkout_is_installed_from_its_lock_in_the_workspace(action, tmp_pa
     environment = {**step_environment(action, INSTALL_ACTION_JOB, CHECKOUT_STEP, **scenario), "GITHUB_WORKSPACE": str(workspace)}
     done = run_step(step_script(action, INSTALL_ACTION_JOB, CHECKOUT_STEP), workspace, environment, tools)
     assert evaluated(the_step["working-directory"], tmp_path, workspace) == str(workspace)
-    assert recorded_calls(tools / "calls.jsonl") == [["sync", "--locked", "--python", the_step["env"]["PYTHON"]]]
+    assert json_lines(tools / "calls.jsonl") == [["sync", "--locked", "--python", the_step["env"]["PYTHON"]]]
     assert written(done.outputs) == {"venv": f"{workspace}/.venv"}
 
 

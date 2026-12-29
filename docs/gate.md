@@ -304,34 +304,38 @@ No entry approves itself: an agent may write one, but it turns nothing green, si
 green `quality / verdict`, and [the door](commands.md#quality-merge) merges only the head named to it. What lets a declared
 loosening land is the operator's ruling its `item` holds, which the pull request's independent review judges for each
 entry; the door reads an entry's form, never its item.
-The base side of an advisory, marker or sonar allowance is read in full, `count`, `until` and `date` included, unlike root and layout
-entries, which are read by identity only.
+The base side of an advisory, sonar, coverage or dead allowance is read in full, `count`, `floor`, `until` and `date`
+included, unlike root and layout entries, which are read by identity only.
 
 - VERDICT-64: An advisory allowance (`[[advisories.allow]]`, see the `advisory` rule under `quality check`) declares its own
   loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry. An allowance whose `id` and
   `lock` the base lacks prints `advisory allowance adds <id> in <lock> until <until> · <item> of <date>`; one whose
   `until` the head moves later prints `… advisory allowance extends <id> in <lock> to <until>`.
 - VERDICT-65: An earlier
-  `until`, a changed `reason`, `item` or `date`, and a deleted allowance loosen nothing; a changed `id` or `lock` is a
-  new allowance.
-- VERDICT-84: An advisory, marker or sonar allowance whose `until` the head moves later is declared only by a `date` later than the base entry's; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until`.
-- VERDICT-96: A marker allowance (`[[marker.allow]]`) declares its own loosening with its own `item` and `date`. An entry whose `path`, `tool` and `rule` the base lacks prints `marker allowance adds <tool> <rule> in <path> · <count> until <until> · <item> of <date>`.
-- VERDICT-97: A higher `count` prints `marker allowance raises <tool> <rule> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
-- VERDICT-98: A lower `count`, an earlier `until`, a changed `upstream`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `tool` or `rule`, or a git rename of the file, makes a new entry.
-- VERDICT-99: A later `until` prints `marker allowance extends <tool> <rule> in <path> to <until>`, declared as VERDICT-97 holds.
+  `until`, a changed `reason` or `item`, a later `date`, and a deleted allowance loosen nothing; a changed `id` or
+  `lock` is a new allowance.
+- VERDICT-84: An advisory or sonar allowance whose `until` the head moves later is declared only by a `date` later than the base entry's; otherwise its line is undeclared, with the fix to write the operator's ruling for the later `until`.
+- VERDICT-96 (retired).
+- VERDICT-97 (retired).
+- VERDICT-98 (retired).
+- VERDICT-99 (retired).
 - VERDICT-100: A `[[dead.allow]]` entry whose `path` and `name` the base lacks prints `dead allowance adds <name> in <path> · <count> · <item> of <date>`, declared by its own `item` and `date`.
 - VERDICT-101: A higher `count` prints `dead allowance raises <name> in <path> to <count>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
 - VERDICT-102: A `[[dead.library]]` entry whose `module` the base lacks prints `dead library adds <module> · <item> of <date>`, declared by its own `item` and `date`.
-- VERDICT-103: A lower `count`, a changed `reached_by`, `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
+- VERDICT-103: A lower `count`, a changed `reached_by`, `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path`, `name` or `module`, or a git rename of the file, makes a new entry.
 - VERDICT-104: A sonar allowance (`[[sonar.allow]]`, see [sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)) declares its own loosening with its own `item` and `date`, so it needs no `[[gate.loosened]]` entry.
 - VERDICT-107: An entry whose `path` and `rule` the base lacks prints `sonar allowance adds <rule> in <path> until <until> · <item> of <date>`.
 - VERDICT-105: A later `until` prints `sonar allowance extends <rule> in <path> to <until>`, declared only by a `date` later than the base entry's (VERDICT-84), else undeclared with the later-date fix.
-- VERDICT-106: An earlier `until`, a changed `reason`, `item` or `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-106: An earlier `until`, a changed `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path` or `rule`, or a git rename of the file, makes a new entry.
+- VERDICT-108: A `[[coverage.allow]]` entry whose `path` the base lacks prints `coverage allowance adds <path> at <floor> until <ends> · <item> of <date>`, declared by its own `item` and `date`.
+- VERDICT-109: A lower `floor` prints `coverage allowance lowers <path> to <floor>`; it is declared only by a `date` later than the base entry's, else undeclared with the later-date fix.
+- VERDICT-110: A higher `floor`, a changed `ends`, `reason` or `item`, a later `date` and a deleted entry loosen nothing; a changed `path`, or a git rename of the file, makes a new entry.
+- VERDICT-111: An advisory, sonar, coverage or dead allowance whose `date` is earlier than the base entry's, its value no looser, prints `<kind> allowance dates <named> back to <date>`, undeclared, with the fix to write the base entry's date back.
 - VERDICT-66: A base without `quality/config.toml` holds no allowance, so every allowance of the
   adoption is new.
 - VERDICT-67: A `[[gate.loosened]]` entry whose `what` is such a text matches nothing and is red.
   The verdict and the door read the whole config, so
-  [a malformed `[secrets]`, `[advisories]`, `[marker]`, `[sonar]` or `[dead]` entry](rules.md) is exit `2` there too.
+  [a malformed `[secrets]`, `[advisories]`, `[sonar]`, `[coverage]` or `[dead]` entry](rules.md) is exit `2` there too.
 - VERDICT-71: A secret allowance (`[[secrets.allow]]` or an inline `allow = [...]` list, see the `secret` rule under `quality check`)
   is a loosening with no `item` and `date` of its own, since its entry carries none and no `until` brings it back to red.
   A head `(rule, file, secret_sha256)` the base lacks prints
@@ -422,7 +426,7 @@ It has one input, `from`, and no outputs.
 - INSTALL-2: It installs only the wheels that release's `requirements.txt` names, each checked against its hash there, with `uv pip install --no-deps --no-build --require-hashes`, so no build code runs in the caller's job.
 - INSTALL-3: In release mode the uv setup and every uv call work outside the workspace, and mise reads only the installed manifest's directory, so no file of the caller's checkout or artifact is read as configuration or run.
 - INSTALL-4: For later steps it adds only mise's directory, which also holds a link to `quality`, to `PATH`; its uv stays off it. It changes no variable the caller set; those it adds are no `SONAR_` name and not `UV_PYTHON`.
-- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate, release gate and CI; that checkout needs its tags, since quality's version comes from them.
+- INSTALL-5: `from: checkout` installs the workspace's checkout of quality from its `uv.lock` instead, for quality's own gate, release gate, CI and the `scanner-releases` job of `report.yml`; that checkout needs its tags, since quality's version comes from them.
 - INSTALL-6: Any other `from` is refused before anything is installed: `Refused: from is <value>, not release or checkout.`
 - INSTALL-7: The action names its release in one line, which the release pull request moves to the tag being cut.
 

@@ -65,7 +65,7 @@ A security finding's fix names the line its `# noqa` must stand on, and a code a
   ! dependencies  1 finding
     ! uv.lock  affected  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6
       fix: uv lock --upgrade-package 'jinja2>=3.1.6'
-  ✓ code          clean          5 rules · 41 Python files
+  ✓ code          clean          6 rules · 41 Python files
 ! 5 findings in 3 areas · 4 areas clean · 14s
 ```
 
@@ -96,7 +96,8 @@ rows, by area:
   through the generated module and keep it in the catalog (LITERAL-14); a covered repository's row counts the rule among
   its `N rules` ([rules](rules.md)). A `locator-text` finding is `catalog text` at the test file and line, its fact
   `'<text>' is the catalog text of <key>` (with `, and N more keys` when several keys share the text), its fix to find the
-  element by its key through the generated module (LOCATOR-6).
+  element by its key through the generated module (LOCATOR-6). A `suppression-comment` finding is `suppression` at the
+  file and line, its fact and fix those of its form ([rules](rules.md)).
 - `debt`: a `job-timeout` finding is `missing` (`job <id> has no timeout-minutes`, at the job's line), `invalid`
   (`job <id> has a timeout-minutes that is not a number above zero`), `new debt` (`job <id> has timeout-minutes
   <value> · limit 15`), `grew` (`job <id> has timeout-minutes <value> · ceiling <entry>`) or `can fall` (the same fact
@@ -193,17 +194,20 @@ rows, by area:
   `# pytest-random: <reason>` marker ([rules](rules.md)). A pytest line `pytest-workers` reports as `invalid` carries no
   `pytest-random` row, so it is red once. A `vitest-random` finding is `unshuffled` at the config of a vitest project that does
   not shuffle both orders under its root `test.sequence` or fixes its seed, and at its `package.json` where it has no config; its fix
-  names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)). A `coverage-floor` finding is `no floor` at a coverage configuration (`coverage sets no fail_under`, `fail_under is not a number above zero`) or at a workflow's first measuring call (`no pyproject.toml or named file configures coverage`), `floor flag` at a call or at `addopts` (`coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line`, `addopts passes --cov-fail-under`), or `invalid` (`command cannot be read to its end`, `command is built at run time, coverage cannot be read`, `coverage configuration <name> is not tracked`); its fix names `fail_under` and no marker ([rules](rules.md)).
+  names the key to set ([rules](rules.md)). A `node-test-random` finding is `unshuffled` (`node --test runs its files and tests in a fixed order`) or `unseeded` (`no reporter of the call prints the seed to the log`) at the call's first line, or `invalid` (`command cannot be read to its end`, `command is built at run time, node --test cannot be read`); its fix names the flag or the reporter and no marker ([rules](rules.md)). A `pytest-durations` finding is `missing` at a `pyproject.toml` whose pytest `addopts` does not list every test phase above the unit limit (`pytest lists no per-test durations`, `pytest lists only the <n> slowest phases`, `pytest sets no duration floor`, `pytest hides phases under <s> s`); its fix names the two flags, the table and no marker ([rules](rules.md)). A `coverage-floor` finding is `no floor` at a coverage configuration (`coverage sets no fail_under`, `fail_under is not a number above zero`) or at a workflow's first measuring call, else at the first pytest table (`no pyproject.toml or named file configures coverage`), `low floor` at the key (`fail_under is <n>, below 100`, `fail_under is <n>, its [[coverage.allow]] entry names <m>`), `unused` at an entry's `path` (`[[coverage.allow]] matches no coverage configuration with a floor below 100`), `floor flag` at a call or at `addopts` (`coverage takes its floor from the command line`, `pytest-cov takes its floor from the command line`, `addopts passes --cov-fail-under`), or `invalid` (`command cannot be read to its end`, `command is built at run time, coverage cannot be read`, `coverage configuration <name> is not tracked`); its fix names `fail_under` or the `[[coverage.allow]]` entry, and no marker ([rules](rules.md)).
 - `code`: a security finding is `insecure`, a `print` or `pprint` is a `print call`, a private name of another module is a
   `private name` (`_send from shop.clients`), a shipped module's import of a fleet package's test kit is a `test kit`
   (`webauth.testing.FakeIssuer of overnightworks-webauth`), a production name no production line uses is `dead` (`function call_offer_of`),
   and an owner that names no code found in its file is `unused`
-  ([rules](rules.md)). A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml` in the same two forms
-  (`Order in src/shop/orders.py allows 3 and has 2`, `Order in src/shop/orders.py matches no finding`), and a name it or a
-  `[[dead.library]]` entry clears stands as an `allowed` note (DEAD-26 to DEAD-29). A `[[marker.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
-  clears fewer findings than its `count` (`S324 in src/shop/hash.py allows 3 and has 2`), `unused` where it clears none
-  (`S324 in src/shop/hash.py matches no finding`); a finding after its `until` ends in `exception ran out on <until> (<item>)`
-  (MARKERALLOW-8 to MARKERALLOW-13). A `logging` finding is a `log rule` at the
+  ([rules](rules.md)). A `type-check` finding is `invalid` at a `[tool.pyright]` key, at its table, or at what pyright
+  skips or reads instead (`[tool.pyright] ignore is not one the standard lists`, `[tool.pyright] reportPrivateUsage is not
+  "error"`, `[tool.pyright] include is not a list of relative paths without a pattern`, `exclude "src/shop/old" leaves 7
+  Python files unchecked`, `[tool.pyright] checks no tracked file`, `pyright skips it although [tool.pyright] covers it`,
+  `pyright reads it instead of [tool.pyright]`), or `unpinned` at a repository's first table (`no lock holds pyright`);
+  its fix is `follow Type checking in overnightworks/quality docs/proof.md`. A `[[dead.allow]]` entry is a finding of its own at `quality/config.toml`: `can fall` where it
+  clears fewer findings than its `count` (`Order in src/shop/orders.py allows 3 and has 2`), `unused` where it clears none
+  (`Order in src/shop/orders.py matches no finding`), and a name it or a `[[dead.library]]` entry clears stands as an
+  `allowed` note (DEAD-26 to DEAD-29). A `logging` finding is a `log rule` at the
   file and line, its fact the logline rule it breaks (LOGGING-3).
 - `debt`: without a `[test_twins]` table the `test-twin` rule is no finding row but one `open` note at `.`, its fact the test twins and
   copied test helpers it counts (TWIN-4, TWIN-7); with the table its findings are `grew` and `new debt` (at the file and the
@@ -261,11 +265,11 @@ The extent of a clean row is:
 - ROW-38: `workflows`: `N workflows · offline audits only`, the workflow files the tree holds, said in the row and in no note
   of its own.
 - ROW-39: `dependencies`: `N lockfiles · M packages`, `0 lockfiles · 0 packages` with none.
-- ROW-12: `code`: `5 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `6 rules`
+- ROW-12: `code`: `6 rules · N Python files`, the tracked regular `.py` files ruff judged, `0 Python files` with none; `7 rules`
   where the repository declares logline (LOGGING-1).
 
 With ` · K allowed` appended where files were allowed, leaks were allowed (secrets), advisories were allowed
-(dependencies), output owners were honoured, a `[[marker.allow]]` entry cleared findings or a `[[dead.allow]]` or `[[dead.library]]` entry stood (code).
+(dependencies), output owners were honoured or a `[[dead.allow]]` or `[[dead.library]]` entry stood (code).
 
 - ROW-40: Without a ceiling file the debt row is `· debt  not recorded  N
   entries over the thresholds · measured only` (`M clone pairs · partly measured only` when the ceiling file has no
@@ -298,17 +302,16 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.
-- ROW-42: An allowed advisory, an honoured output owner or process owner and a finding a marker allowance clears stand as notes, and the clean row counts them:
+- ROW-42: An allowed advisory and an honoured output owner or process owner stand as notes, and the clean row counts them:
 
 ```text
   ✓ dependencies  clean          1 lockfile · 63 packages · 1 allowed
     · uv.lock  allowed  jinja2 3.1.4 · GHSA-q8x2-4m7c-9v3p · fixed in 3.1.6 · until 2027-01-31 (#412) · no template input
-  ✓ code          clean          5 rules · 41 Python files · 5 allowed
+  ✓ code          clean          6 rules · 41 Python files · 4 allowed
     · src/shop/cli.py:3  allowed  output owner · the command line owns its output
     · src/shop/door.py  allowed  output owner of shop · the door prints every answer
     · src/shop/process.py  allowed  process owner of shop · every process of the command starts here
     · scripts/sync.py  allowed  one-file program
-    · src/shop/hash.py:9  allowed  S324 · until 2027-06-30 (#768) · the advisory server states only md5
 ```
 
 - ROW-44: An advisory that ADVISORY-57 makes a note is an `affected` row, its fact the finding's, ending in `already on

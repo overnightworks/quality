@@ -18,6 +18,7 @@ from quality import (
     checkout,
     clones,
     comment_citations,
+    comments,
     compose,
     coverage_floor,
     coverage_join,
@@ -54,7 +55,9 @@ from quality import (
     spec_citations,
     spec_definitions,
     spec_length,
+    suppression_comments,
     twins,
+    type_check,
     vitest_random,
 )
 from quality.config import ConfigDocument, read_document
@@ -532,7 +535,7 @@ def _covered_result(inputs: RunInputs, check: Callable[[catalog_rules.Catalogs],
 def _check_logging(linted: python_lint.Lint) -> RuleResult:
     """The logging rule over the texts as Python reads them, which carry no byte order mark ruff's text keeps."""
     return logging_rule.check_logging(
-        {name: text.removeprefix(python_lint.BYTE_ORDER_MARK) for name, text in linted.texts.items()}
+        {name: text.removeprefix(comments.BYTE_ORDER_MARK) for name, text in linted.texts.items()}
     )
 
 
@@ -572,6 +575,11 @@ def _judge_files(inputs: RunInputs) -> AreaVerdict:
             Rule.TEST_IMPORT: _content_findings(root, modes, document, layout.test_import_candidates, layout.check_test_import),
             Rule.PYTHON_FLOOR: _attempt(lambda: _python_floor_result(root, modes, document)),
             Rule.NAMING: _attempt(lambda: _naming_findings(root, modes)),
+            Rule.SUPPRESSION_COMMENT: _attempt(
+                lambda: suppression_comments.check_suppression_comments(
+                    checkout.read_bytes_on_disk(root, suppression_comments.candidates(_required(modes)))
+                )
+            ),
         },
     )
 
@@ -676,7 +684,7 @@ def _judge_pytest_configurations(inputs: RunInputs) -> dict[Rule, RuleResult | C
     checks = {
         Rule.PYTEST_RANDOM: pytest_random.check_pytest_random,
         Rule.PYTEST_DURATIONS: pytest_durations.check_pytest_durations,
-        Rule.COVERAGE_FLOOR: coverage_floor.check_coverage_floor,
+        Rule.COVERAGE_FLOOR: partial(coverage_floor.check_coverage_floor, allowances=lambda: _from_config(inputs.document, ConfigDocument.coverage)),
     }
     return {
         rule: pyprojects if isinstance(pyprojects, CannotJudge) else _attempt(partial(check, inputs.root, inputs.tracked, pyprojects))
@@ -702,10 +710,6 @@ def _judge_dependencies(inputs: RunInputs) -> AreaVerdict:
     return _area_verdict(Area.DEPENDENCIES, rules, runs)
 
 
-def _locks(root: Path, tracked: Sequence[str]) -> list[dict]:
-    return [fleet_sources.read_lock(root, name) for name in fleet_sources.locks_by_file(root, tracked).values()]
-
-
 def _judge_code(inputs: RunInputs) -> AreaVerdict:
     runs, log = scanners.run_log(inputs.verbose)
     lint = _scanned(
@@ -715,7 +719,7 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
     logging_verdict = _judge_logging(inputs, lint)
     judged = {
         Rule.PYTHON_SECURITY: _attempt(lambda: python_lint.judged(lint, lambda linted: python_lint.judge_security(
-            linted, _from_config(inputs.document, ConfigDocument.marker), inputs.program_owners, datetime.now(UTC).date()))),
+            linted, inputs.program_owners))),
         Rule.PYTHON_PRINT: _attempt(lambda: python_lint.judged(
             lint, lambda linted: python_lint.judge_print(linted, inputs.program_owners))),
         **({} if logging_verdict is None else {Rule.LOGGING: logging_verdict}),
@@ -724,9 +728,10 @@ def _judge_code(inputs: RunInputs) -> AreaVerdict:
         ),
         Rule.KIT_IMPORT: _attempt(
             lambda: kit_imports.check_kit_imports(
-                _required(inputs.modes), _required(inputs.python_sources), _locks(inputs.root, inputs.tracked)
+                _required(inputs.modes), _required(inputs.python_sources), fleet_sources.read_locks(inputs.root, inputs.tracked)
             )
         ),
+        Rule.TYPE_CHECK: _attempt(lambda: type_check.check_type_check(inputs.root, _required(inputs.modes))),
         Rule.DEAD_CODE: _attempt(
             lambda: dead_code.check_dead_code(
                 _required(inputs.modes), _required(inputs.python_sources), layout.pyproject_contents(inputs.root, _required(inputs.modes)),

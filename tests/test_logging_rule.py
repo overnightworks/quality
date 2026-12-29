@@ -20,7 +20,6 @@ from tests.support.check import (
 )
 from tests.support.door import CHECK_WORD, door_in
 from tests.support.layout import UNCOVERED_CODE_RULE_COUNT
-from tests.support.marker_allowances import marker_config
 
 pytestmark = pytest.mark.integration
 
@@ -149,13 +148,6 @@ def test_a_broken_call_is_a_log_rule_row_with_its_fix_and_the_run_is_red(build_r
     (row,) = finding_rows(printed, f"{broken.path}:{broken.line}")
     assert (code, row.event, row.fact, row.fix_follows) == (1, FindingEvent.LOG_RULE, broken.rule, True)
     assert "docs/logging-standard.md" in row.fix
-
-
-@pytest.mark.parametrize("rule", [logline_check.Rule.EVENT_NAME_SHAPE.value, "S307"], ids=["naming the logline rule", "naming a ruff code"])
-def test_a_marker_allowance_aimed_at_the_finding_never_clears_it(build_repo, covered, broken, rule):
-    """LOGGING-7: nothing in a repository clears a finding."""
-    repo = build_repo({**covered(), "quality/config.toml": marker_config(path=broken.path, rule=rule)})
-    assert [(finding.path, finding.line) for finding in rule_findings(repo, Rule.LOGGING)] == [(broken.path, broken.line)]
 
 
 def test_a_logging_finding_and_a_print_call_stand_side_by_side_each_with_its_fix(build_repo, covered, broken, capsys):

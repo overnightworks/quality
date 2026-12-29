@@ -57,7 +57,7 @@ class PinnedJudging:
         return out.removeprefix(RELEASE_ROW)
 
 
-def door_in(folder: Path, *words: str, **keywords) -> int:
+def door_in(folder: Path, *words: str, **keywords: object) -> int:
     """The exit of `quality <words>` started in `folder`, judged at `pinned_release` unless `judging` is passed: the door
     reads the folder it starts in, and the test's own folder comes back."""
     port_names = {field.name for field in dataclasses.fields(cli.DoorPorts)}

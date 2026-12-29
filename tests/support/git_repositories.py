@@ -9,6 +9,8 @@ from quality.checkout import DEFAULT_BRANCH, DEFAULT_BRANCH_REF
 
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 
+RepoBuilder = Callable[[dict[str, str]], Path]
+
 
 def make_repo(directory: Path, files: dict[str, str]) -> Path:
     """A git repository at `directory` whose one commit tracks exactly `files`, ignored names included."""
@@ -23,7 +25,7 @@ def make_repo(directory: Path, files: dict[str, str]) -> Path:
     return directory
 
 
-def build_repo_with_source(build_repo, files: dict[str, str], name: str, source: bytes) -> Path:
+def build_repo_with_source(build_repo: RepoBuilder, files: dict[str, str], name: str, source: bytes) -> Path:
     """A repository tracking `name` with exactly these bytes, which a text fixture cannot carry."""
     repo = build_repo({**files, name: ""})
     (repo / name).write_bytes(source)

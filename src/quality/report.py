@@ -197,6 +197,7 @@ class FindingEvent(StrEnum):
     """What a finding's row says is the case: one fixed word per kind of finding, for every rule."""
 
     TRACKED = "tracked"
+    SUPPRESSION = "suppression"
     PUBLISHED_PORT = "published port"
     UNREADABLE_PORT = "unreadable port"
     HOST_NETWORK = "host network"
@@ -226,6 +227,7 @@ class FindingEvent(StrEnum):
     CATALOG_TEXT = "catalog text"
     BELOW_FLOOR = "below floor"
     NO_FLOOR = "no floor"
+    LOW_FLOOR = "low floor"
     FLOOR_FLAG = "floor flag"
     NEW_DEBT = "new debt"
     GREW = "grew"

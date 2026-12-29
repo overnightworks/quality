@@ -381,7 +381,7 @@ def test_an_entry_naming_what_the_repository_lacks_cannot_be_judged_and_names_it
 
 def test_a_refused_dead_table_refuses_only_dead_code(build_repo):
     """DEAD-31: `quality check` reads `[dead]` as its own table, so a malformed entry refuses dead-code while python-security,
-    which reads the config's marker table, and private-name still judge."""
+    which reads the config's `[program]` table, and private-name still judge."""
     repo = build_repo({**SHOP, APP: INCIDENT, "quality/config.toml": "[[dead.allow]]\npath = 'x'\n"})
     assert rule_verdict(repo, Rule.DEAD_CODE).refusal is not None
     assert [rule_verdict(repo, rule).refusal for rule in (Rule.PYTHON_SECURITY, Rule.PRIVATE_NAME)] == [None, None]

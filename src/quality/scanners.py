@@ -91,11 +91,21 @@ class PinnedTool:
     key: str
     version: str
 
+    @property
+    def name(self) -> str:
+        """The scanner name, the last part of mise's key."""
+        return self.key.rsplit("/", 1)[-1]
+
+
+def pinned_tools() -> tuple[PinnedTool, ...]:
+    """Every tool of the manifest."""
+    tools = parse_toml((MANIFEST_DIRECTORY / MANIFEST_FILE).read_text(encoding="utf-8"))["tools"]
+    return tuple(PinnedTool(key, version) for key, version in tools.items())
+
 
 def pinned_tool(name: str) -> PinnedTool:
-    tools = parse_toml((MANIFEST_DIRECTORY / MANIFEST_FILE).read_text(encoding="utf-8"))["tools"]
-    (key,) = (key for key in tools if key.rsplit("/", 1)[-1] == name)
-    return PinnedTool(key, tools[key])
+    (tool,) = (tool for tool in pinned_tools() if tool.name == name)
+    return tool
 
 
 def install_command() -> str:

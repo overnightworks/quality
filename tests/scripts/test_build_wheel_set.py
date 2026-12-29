@@ -11,7 +11,7 @@ import pytest
 from build_wheel_set import Refused, locked_packages, main, requirements_text, run
 
 from quality import checkout
-from tests.support.workflow_steps import recorded_calls
+from tests.support.workflow_steps import json_lines
 
 pytestmark = pytest.mark.integration
 
@@ -102,9 +102,6 @@ class Tools:
             "log": str(self.root / "uv.log"), "runtime": RUNTIME, "dev": DEV, "backends": BACKENDS, "requires": [], "version": VERSION,
         } | changes
         (self.root / "scenario.json").write_text(json.dumps(scenario))
-
-    def calls(self) -> list[list[str]]:
-        return recorded_calls(self.root / "uv.log")
 
     def installed(self) -> str:
         return (self.root / "installed.txt").read_text()
@@ -280,7 +277,7 @@ def test_the_set_installs_from_the_built_files_without_dependencies_builds_or_un
     """RELEASE-28: the set is installed from its built files with `--no-deps --no-build --require-hashes --no-config`, no
     release address left and the hashes unchanged, and the installation is checked afterwards."""
     code, dist, _ = run_build(tmp_path, capsys)
-    pip_calls = [call for call in tools.calls() if call[0] == "pip"]
+    pip_calls = [call for call in json_lines(tools.root / "uv.log") if call[0] == "pip"]
     written, installed = (dist / checkout.WHEEL_SET_REQUIREMENTS).read_text(), tools.installed()
     files = [Path(line.split(" @ ")[1].split()[0]) for line in installed.splitlines() if " @ " in line]
     assert (code, [call[1] for call in pip_calls], {"--no-deps", "--no-build", "--require-hashes", "--no-config"} <= set(pip_calls[0])) == (

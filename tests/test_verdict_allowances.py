@@ -1,6 +1,8 @@
 """An added `[[root.allow]]` or `[[layout.allow]]` entry is a loosening the verdict judges: the one judgement of both tables."""
 
 import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import pytest
 
@@ -8,11 +10,13 @@ from quality.config_allowances import ConfigSide
 from quality.ratchet import NO_RENAMES, Renames
 from quality.sides import UnusableConfig, read_base, side_of
 from quality.verdict import judge, loosening_lines
+from tests.support import advisories
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING, TABLES, Table
-from tests.support.dead_allowances import ALLOWANCE, LATER_RULING, allowance_config, library_config
+from tests.support.config_refusals import SONAR_ALLOW
+from tests.support.coverage_allowances import coverage_allowance
+from tests.support.dead_allowances import LATER_RULING, RULED_ON, allowance_config, library_config
 from tests.support.git_repositories import head_commit
 from tests.support.layout import declaring, root_declaring
-from tests.support.marker_allowances import marker_config
 from tests.support.verdict import declaration, gate_config, job
 
 pytestmark = pytest.mark.integration
@@ -151,18 +155,10 @@ def test_a_head_that_still_declares_the_old_name_adds_the_new_one(table):
     assert judged(CHECKS + table.entry(table.first), head, renames) == undeclared(table, table.second)
 
 
-def test_a_file_git_renamed_does_not_move_a_marker_entry():
-    """VERDICT-98: a marker entry does not follow a git rename, so the entry at the new path is added and needs a new ruling."""
-    renames = Renames({"src/p/a.py": "src/p/b.py"}, frozenset({"src/p/b.py"}))
-    printed, _stale, blocked, _green = judged(CHECKS + marker_config(), CHECKS + marker_config(path="src/p/b.py"), renames)
-    assert [line.startswith("marker allowance adds ") for line, _below in printed] == [True]
-    assert blocked is False
-
-
 ADDED = "dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07"
-RAISED = "dead allowance raises Order in src/p/orders.py to 3"
 LIBRARY_ADDED = "dead library adds p.contract · #1356 of 2026-12-07"
-LATER_DATE_FIX = "fix: write the operator's ruling for the higher count on the entry in quality/config.toml, its item and a date after 2026-12-07"
+LATER_DATE_FIX = "fix: write the operator's ruling for the {change} on the entry in quality/config.toml, its item and a date after {date}"
+COVERAGE_ADDS = "coverage allowance adds ci/coverage.ini at 98.7 until #2481"
 LOOSENS_NOTHING = {
     "a lower count": (allowance_config(), allowance_config(count=1)),
     "a changed reached_by": (allowance_config(), allowance_config(reached_by="the nightly job")),
@@ -171,6 +167,11 @@ LOOSENS_NOTHING = {
     "a changed library reason": (library_config(), library_config(reason="reworded")),
     "a changed library item and date": (library_config(), library_config(item="#9", date=LATER_RULING)),
     "a deleted library": (library_config(), ""),
+    "a higher floor": (coverage_allowance(), coverage_allowance(floor=99.1)),
+    "the same floor written otherwise": (coverage_allowance(), coverage_allowance().replace("floor = 98.7", "floor = 98.70")),
+    "a changed ends and reason": (coverage_allowance(), coverage_allowance(ends="#9", reason="reworded")),
+    "a changed item and date of a coverage entry": (coverage_allowance(), coverage_allowance(item="#9", date=LATER_RULING)),
+    "a deleted coverage entry": (coverage_allowance(), ""),
 }
 
 
@@ -181,30 +182,120 @@ def test_an_added_dead_allowance_and_library_are_declared_by_their_own_ruling():
     )
 
 
-def test_a_higher_dead_count_is_declared_only_by_a_later_date():
-    """VERDICT-101: a raise with a later date is declared by it; one with the base's date is undeclared and asks for a later one."""
-    base = CHECKS + allowance_config()
-    assert judged(base, base.replace("count = 2", "count = 3").replace("2026-12-07", "2026-12-08")) == (
-        ((f"{RAISED} · #1356 of 2026-12-08", ("reason: the export job",)),), (), False, False,
-    )
-    assert judged(base, CHECKS + allowance_config(count=3)) == (((RAISED, (LATER_DATE_FIX,)),), (), True, False)
+@pytest.mark.parametrize("adopting", [False, True], ids=["beside a base config", "a base without a config"])
+def test_an_added_coverage_allowance_is_declared_by_its_own_ruling_alone(adopting):
+    """VERDICT-108, VERDICT-67, VERDICT-66: an entry the base lacks, or a base without a config, prints its line with its own item and
+    date, and a `[[gate.loosened]]` entry of the same text matches nothing and is red."""
+    head = CHECKS + coverage_allowance() + declaration(COVERAGE_ADDS)
+    printed, stale, blocked, green_ = judged(None if adopting else CHECKS, head)
+    assert printed == ((f"{COVERAGE_ADDS} · #2481 of 2026-12-07", ("reason: the ratchet raises it to 100",)),)
+    assert (stale, blocked, green_) == ((COVERAGE_ADDS,), True, False)
+
+
+@dataclass(frozen=True)
+class Dated:
+    """One kind of allowance whose date the comparison holds: its entry and the ruling written on it, how the date's
+    line names it, and a looser and a stricter value of the key that bounds it, with the looser value's line."""
+
+    entry: Callable[..., str]
+    ruled_on: datetime.date
+    named: str
+    looser: dict[str, object]
+    stricter: dict[str, object]
+    looser_line: str
+    change: str
+    item: str
+    reason: str
+
+
+DATED = {
+    "advisory": Dated(
+        advisories.allowance_config, datetime.date(2026, 10, 21),
+        "advisory allowance dates GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock",
+        {"until": datetime.date(2027, 7, 31)}, {"until": datetime.date(2026, 12, 31)},
+        "advisory allowance extends GHSA-462x-pgg6-55fp in speech/providers/qwen/uv.lock to 2027-07-31", "later until",
+        "overnightworks/agent-presentator#371", "gradio caps pillow<13; no image input",
+    ),
+    "sonar": Dated(
+        SONAR_ALLOW.entry, datetime.date(2026, 11, 11), "sonar allowance dates python:S4790 in src/a.py",
+        {"until": datetime.date(3000, 12, 31)}, {"until": datetime.date(2999, 1, 31)},
+        "sonar allowance extends python:S4790 in src/a.py to 3000-12-31", "later until", "#1", "ruled",
+    ),
+    "coverage": Dated(
+        coverage_allowance, RULED_ON, "coverage allowance dates ci/coverage.ini", {"floor": 98.5}, {"floor": 99.1},
+        "coverage allowance lowers ci/coverage.ini to 98.5", "lower floor", "#2481", "the ratchet raises it to 100",
+    ),
+    "dead": Dated(
+        allowance_config, RULED_ON, "dead allowance dates Order in src/p/orders.py", {"count": 3}, {"count": 1},
+        "dead allowance raises Order in src/p/orders.py to 3", "higher count", "#1356", "the export job",
+    ),
+}
+EACH_DATED = pytest.mark.parametrize("kind", DATED.values(), ids=DATED.keys())
+ONE_DAY = datetime.timedelta(days=1)
+
+
+def moved_back(kind: Dated, date: datetime.date):
+    """The only line is the date's, undeclared, asking for the base entry's date: red, and nothing lands it."""
+    fix = f"fix: write its date {kind.ruled_on} back; a new ruling carries a later date"
+    return (((f"{kind.named} back to {date}", (fix,)),), (), True, False)
+
+
+@EACH_DATED
+def test_a_looser_value_is_declared_only_by_a_later_date(kind):
+    """VERDICT-84, VERDICT-101, VERDICT-105, VERDICT-109, VERDICT-111: a looser value with a later date is declared by
+    it; with the base's date or an earlier one its line alone is undeclared and asks for a later one."""
+    base = CHECKS + kind.entry()
+    later = kind.ruled_on + ONE_DAY
+    declared_line = (f"{kind.looser_line} · {kind.item} of {later}", (f"reason: {kind.reason}",))
+    assert judged(base, CHECKS + kind.entry(**kind.looser, date=later)) == ((declared_line,), (), False, False)
+    fix = LATER_DATE_FIX.format(change=kind.change, date=kind.ruled_on)
+    undeclared_line = (((kind.looser_line, (fix,)),), (), True, False)
+    for date in (kind.ruled_on, kind.ruled_on - ONE_DAY):
+        assert judged(base, CHECKS + kind.entry(**kind.looser, date=date)) == undeclared_line
+
+
+@EACH_DATED
+def test_a_date_moved_back_is_one_undeclared_line_with_its_fix(kind):
+    """VERDICT-111: a date earlier than the base entry's, with nothing else changed."""
+    earlier = kind.ruled_on - ONE_DAY
+    assert judged(CHECKS + kind.entry(), CHECKS + kind.entry(date=earlier)) == moved_back(kind, earlier)
+
+
+@EACH_DATED
+def test_a_stricter_value_with_an_earlier_date_is_the_dates_line(kind):
+    """VERDICT-111: a value that is no looser does not excuse the date."""
+    earlier = kind.ruled_on - ONE_DAY
+    head = CHECKS + kind.entry(**kind.stricter, date=earlier)
+    assert judged(CHECKS + kind.entry(), head) == moved_back(kind, earlier)
+
+
+@EACH_DATED
+@pytest.mark.parametrize("later_by", [0 * ONE_DAY, ONE_DAY], ids=["the same date", "a later date"])
+def test_an_equal_or_later_date_loosens_nothing(kind, later_by):
+    """VERDICT-111, VERDICT-103, VERDICT-106, VERDICT-110."""
+    assert judged(CHECKS + kind.entry(), CHECKS + kind.entry(date=kind.ruled_on + later_by)) == green()
 
 
 @pytest.mark.parametrize("change", LOOSENS_NOTHING.values(), ids=LOOSENS_NOTHING.keys())
-def test_a_lower_count_a_changed_text_and_a_deletion_loosen_nothing_in_the_dead_tables(change):
-    """VERDICT-103: only a higher count and an entry the base lacks loosen."""
+def test_a_stricter_value_a_changed_text_and_a_deletion_loosen_nothing(change):
+    """VERDICT-103, VERDICT-110: a lower count, a higher floor, a changed reached_by, ends, reason or item, a later date
+    and a deletion loosen nothing."""
     base, head = change
     assert judged(CHECKS + base, CHECKS + head) == green()
 
 
 @pytest.mark.parametrize(
-    ("changes", "line"),
-    [({"path": "src/p/other.py"}, "dead allowance adds Order in src/p/other.py"), ({"name": "Order.size"}, "dead allowance adds Order.size in src/p/orders.py")],
-    ids=["a changed path", "a changed name"],
+    ("entry", "changes", "line"),
+    [
+        (allowance_config, {"path": "src/p/other.py"}, "dead allowance adds Order in src/p/other.py"),
+        (allowance_config, {"name": "Order.size"}, "dead allowance adds Order.size in src/p/orders.py"),
+        (coverage_allowance, {"path": "ci/other.ini"}, "coverage allowance adds ci/other.ini at 98.7"),
+    ],
+    ids=["a changed path", "a changed name", "a changed coverage path"],
 )
-def test_a_changed_path_or_name_of_a_dead_allowance_is_a_new_entry(changes, line):
-    """VERDICT-103: the entry's identity is its path and name."""
-    (text, _below), = judged(CHECKS + allowance_config(), CHECKS + allowance_config(**changes))[0]
+def test_a_changed_identity_of_a_dead_or_coverage_allowance_is_a_new_entry(entry, changes, line):
+    """VERDICT-103, VERDICT-110: a dead entry's identity is its path and name, a coverage entry's its path."""
+    (text, _below), = judged(CHECKS + entry(), CHECKS + entry(**changes))[0]
     assert text.startswith(line)
 
 
@@ -214,11 +305,19 @@ def test_a_changed_module_of_a_dead_library_is_a_new_entry():
     assert text.startswith("dead library adds p.other")
 
 
-def test_a_file_git_renamed_does_not_move_a_dead_allowance():
-    """VERDICT-103: the entry at the new path is added and needs a new ruling."""
-    renames = Renames({ALLOWANCE["path"]: "src/p/sales.py"}, frozenset({"src/p/sales.py"}))
-    printed, _stale, blocked, _green = judged(CHECKS + allowance_config(), CHECKS + allowance_config(path="src/p/sales.py"), renames)
-    assert [line.startswith("dead allowance adds Order in src/p/sales.py") for line, _below in printed] == [True]
+@pytest.mark.parametrize(
+    ("entry", "old", "new", "line"),
+    [
+        (allowance_config, "src/p/orders.py", "src/p/sales.py", "dead allowance adds Order in src/p/sales.py"),
+        (coverage_allowance, "ci/coverage.ini", "ci/other.ini", "coverage allowance adds ci/other.ini"),
+    ],
+    ids=["dead", "coverage"],
+)
+def test_a_file_git_renamed_does_not_move_a_dead_or_coverage_allowance(entry, old, new, line):
+    """VERDICT-103, VERDICT-110: the entry at the new path is added and needs a new ruling."""
+    renames = Renames({old: new}, frozenset({new}))
+    printed, _stale, blocked, _green = judged(CHECKS + entry(), CHECKS + entry(path=new), renames)
+    assert [text.startswith(line) for text, _below in printed] == [True]
     assert blocked is False
 
 

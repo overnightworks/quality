@@ -7,9 +7,11 @@ import pytest
 from coverage import cmdline
 
 from quality import checkout, coverage_config, coverage_floor
+from quality.config_entries import CONFIG_PATH
 from quality.report import FindingEvent
 from quality.rules import Rule, Switch
 from tests.support.check import refusals, rule_findings, rule_verdict
+from tests.support.coverage_allowances import coverage_allowance
 from tests.support.workflow_scripts import BLOCK_LINE, WORKFLOW, block_run, steps_of
 
 pytestmark = pytest.mark.integration
@@ -23,6 +25,16 @@ NO_FAIL_UNDER = "coverage sets no fail_under"
 NOT_ABOVE_ZERO = "fail_under is not a number above zero"
 NO_CONFIGURATION = "no pyproject.toml or named file configures coverage"
 ADD_FLOOR = "add fail_under to [tool.coverage.report] in pyproject.toml"
+LOW_FLOOR_FIX = (
+    "set fail_under to 100, or declare it in quality/config.toml with [[coverage.allow]]: its path, its floor, a reason, "
+    "the item that ends it, and the item and date of the operator's ruling that lets it in"
+)
+ONE_NUMBER_FIX = "write one number in both; a floor on the [[coverage.allow]] entry falls only with the operator's later ruling"
+UNUSED_ENTRY = "[[coverage.allow]] matches no coverage configuration with a floor below 100"
+DELETE_ENTRY = "delete its [[coverage.allow]] entry from quality/config.toml"
+NESTED = "member/pyproject.toml"
+MOVED_INI = "ci/other.ini"
+PYTEST_TABLE = "[tool.pytest.ini_options]\n"
 MOVE_FLOOR = "move the floor into fail_under of the configuration and drop the flag"
 COVERAGE_FLAG = "coverage takes its floor from the command line"
 PYTEST_FLAG = "pytest-cov takes its floor from the command line"
@@ -38,7 +50,7 @@ INI_KEY_LINE = 6
 
 
 def set_floor_in(table: str) -> str:
-    return f"set fail_under to the measured total in {table}"
+    return f"set fail_under to 100 in {table}"
 
 
 def pyproject(*tables: str, head: str = "") -> str:
@@ -75,18 +87,34 @@ def unfloored(path: str, line: int, fact: str, table: str):
     return [(NO_FLOOR, path, line, fact, set_floor_in(table))]
 
 
+def below(path: str, line: int, floor: str):
+    return (FindingEvent.LOW_FLOOR, path, line, f"fail_under is {floor}, below 100", LOW_FLOOR_FIX)
+
+
+def beside_entry(path: str, line: int, floor: str, named: str):
+    return (FindingEvent.LOW_FLOOR, path, line, f"fail_under is {floor}, its [[coverage.allow]] entry names {named}", ONE_NUMBER_FIX)
+
+
+def unused(path: str):
+    return (FindingEvent.UNUSED, path, None, UNUSED_ENTRY, DELETE_ENTRY)
+
+
+def reporting(floor: str) -> str:
+    return pyproject(f"{REPORT_TABLE}\nfail_under = {floor}\n")
+
+
 def floored_repo(build_repo, call: str, extra: dict[str, str] | None = None) -> Path:
     return build_repo({PYPROJECT: pyproject(FLOORED_REPORT), WORKFLOW: block_run(call), **(extra or {})})
 
 
 @pytest.mark.parametrize(
-    "floor",
-    ["100", "100.0", "99.92", "0.5"],
-    ids=["integer", "float", "decimals", "a number above zero"],
+    "report",
+    ["fail_under = 100", "fail_under = 100.0", "fail_under = 101", "precision = 0\nfail_under = 100"],
+    ids=["integer", "float", "above 100, which coverage.py refuses itself", "100 without decimals"],
 )
-def test_a_configuration_with_a_floor_above_zero_and_a_measuring_call_is_clean(build_repo, floor):
-    """COVFLOOR-1, COVFLOOR-4: the one configuration is judged by its `fail_under`, and a call that passes no floor leaves it clean."""
-    repo = build_repo({PYPROJECT: pyproject(f"{REPORT_TABLE}\nfail_under = {floor}\n"), WORKFLOW: block_run(MEASURING_CALL)})
+def test_a_configuration_with_a_floor_of_100_or_more_and_a_measuring_call_is_clean(build_repo, report):
+    """COVFLOOR-1, COVFLOOR-17: the one configuration is judged by its `fail_under`, and a call that passes no floor leaves it clean."""
+    repo = build_repo({PYPROJECT: pyproject(f"{REPORT_TABLE}\n{report}\n"), WORKFLOW: block_run(MEASURING_CALL)})
     verdict = rule_verdict(repo, RULE)
     assert (list(verdict.findings), verdict.extent) == ([], 1)
 
@@ -168,7 +196,7 @@ def test_a_named_ini_without_fail_under_is_no_floor_at_its_report_section(build_
 @pytest.mark.parametrize("section", ["report", "coverage:report"], ids=["report", "coverage:report"])
 @pytest.mark.parametrize(
     ("floor", "expected"),
-    [("", True), ("fail_under = 93\n", False)],
+    [("", True), ("fail_under = 100\n", False)],
     ids=["without a floor", "with a floor"],
 )
 def test_a_named_ini_is_judged_in_the_section_coverage_reads(build_repo, section, floor, expected):
@@ -176,6 +204,92 @@ def test_a_named_ini_is_judged_in_the_section_coverage_reads(build_repo, section
     repo = build_repo({INI: ini(section, floor), WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config={INI}")})
     findings = seen(rule_findings(repo, RULE))
     assert findings == (unfloored(INI, INI_SECTION_LINE, NO_FAIL_UNDER, f"[{section}]") if expected else [])
+
+
+@pytest.mark.parametrize(
+    ("files", "path", "line", "floor"),
+    [
+        pytest.param({PYPROJECT: reporting("99.99")}, PYPROJECT, KEY_LINE, "99.99", id="toml just below"),
+        pytest.param({PYPROJECT: reporting("98.5")}, PYPROJECT, KEY_LINE, "98.5", id="toml"),
+        pytest.param({PYPROJECT: reporting("0.5")}, PYPROJECT, KEY_LINE, "0.5", id="toml just above zero"),
+        pytest.param(ini_files("fail_under = 98.70"), INI, INI_KEY_LINE, "98.7", id="ini"),
+    ],
+)
+def test_a_floor_below_100_is_a_low_floor_at_its_key(build_repo, files, path, line, floor):
+    """COVFLOOR-17, COVFLOOR-18: a number above zero and below 100 is `low floor` at the key, and the fix names the target and the entry."""
+    assert seen(rule_findings(build_repo(files), RULE)) == [below(path, line, floor)]
+
+
+@pytest.mark.parametrize(
+    ("written", "judged"),
+    [("98.70", None), ("98.5", "98.5"), ("99.1", "99.1")],
+    ids=["the entry's number, written otherwise", "a floor below the entry's", "a floor above the entry's"],
+)
+def test_an_entry_lets_in_exactly_its_number(build_repo, written, judged):
+    """COVFLOOR-17, COVFLOOR-18, COVFLOOR-19: the entry clears its own number; any other floor below 100 is red, naming both."""
+    repo = build_repo(ini_files(f"fail_under = {written}") | {CONFIG_PATH: coverage_allowance()})
+    assert seen(rule_findings(repo, RULE)) == ([] if judged is None else [beside_entry(INI, INI_KEY_LINE, judged, "98.7")])
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        pytest.param(
+            {PYPROJECT: reporting("98.7"), NESTED: reporting("60"), CONFIG_PATH: coverage_allowance(path=PYPROJECT)},
+            [below(NESTED, KEY_LINE, "60")], id="a second configuration beside the one let in",
+        ),
+        pytest.param(
+            {
+                MOVED_INI: ini("report", "fail_under = 98.7\n"), WORKFLOW: block_run(f"{MEASURING_CALL} --cov-config={MOVED_INI}"),
+                CONFIG_PATH: coverage_allowance(),
+            },
+            [below(MOVED_INI, INI_KEY_LINE, "98.7"), unused(INI)], id="the configuration moved to another name",
+        ),
+    ],
+)
+def test_an_entry_clears_only_the_file_it_names(build_repo, files, expected):
+    """COVFLOOR-17, COVFLOOR-20: an entry lets in one file's floor, never another configuration with the same or another number."""
+    assert seen(rule_findings(build_repo(files), RULE)) == expected
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        pytest.param(ini_files("fail_under = 100"), [unused(INI)], id="a floor of 100"),
+        pytest.param(
+            {INI: ini("report", "fail_under = 98.7\n"), PYPROJECT: pyproject(), WORKFLOW: block_run(MEASURING_CALL)},
+            [unused(INI), (NO_FLOOR, WORKFLOW, BLOCK_LINE, NO_CONFIGURATION, ADD_FLOOR)], id="no call names the file",
+        ),
+        pytest.param(ini_files(""), unfloored(INI, INI_SECTION_LINE, NO_FAIL_UNDER, "[report]"), id="a missing floor is no unused entry"),
+    ],
+)
+def test_an_entry_that_lets_nothing_in_is_unused(build_repo, files, expected):
+    """COVFLOOR-4, COVFLOOR-20: an entry whose path is no configuration, or one with a floor of 100 or more, is `unused` at that path."""
+    assert seen(rule_findings(build_repo(files | {CONFIG_PATH: coverage_allowance()}), RULE)) == expected
+
+
+@pytest.mark.parametrize(
+    ("files", "place"),
+    [
+        pytest.param({PYPROJECT: pyproject(PYTEST_TABLE), WORKFLOW: block_run(MEASURING_CALL)}, (WORKFLOW, BLOCK_LINE), id="a measuring call comes first"),
+        pytest.param({PYPROJECT: pyproject(PYTEST_TABLE), WORKFLOW: block_run("uv run pytest -n auto")}, (PYPROJECT, TABLE_LINE), id="a call without --cov"),
+        pytest.param({PYPROJECT: pyproject(PYTEST_TABLE)}, (PYPROJECT, TABLE_LINE), id="no workflow call at all"),
+        pytest.param({PYPROJECT: pyproject(), NESTED: pyproject(PYTEST_TABLE)}, (NESTED, TABLE_LINE), id="the first project that holds a pytest table"),
+        pytest.param({PYPROJECT: pyproject(), WORKFLOW: block_run("uv run pytest -n auto")}, None, id="no pytest table and no coverage"),
+    ],
+)
+def test_a_repository_without_a_configuration_is_red_at_its_measuring_call_else_its_pytest_table(build_repo, files, place):
+    """COVFLOOR-6: a repository with tests holds a floor, so a coverage table removed together with `--cov` is still `no floor`."""
+    expected = [] if place is None else [(NO_FLOOR, *place, NO_CONFIGURATION, ADD_FLOOR)]
+    assert seen(rule_findings(build_repo(files), RULE)) == expected
+
+
+def test_a_malformed_coverage_entry_refuses_this_rule_alone(build_repo):
+    """COVFLOOR-21, COVFLOOR-22: `check` reads `[coverage]` as its own table, so the other rules over the pyprojects still judge."""
+    repo = build_repo({PYPROJECT: reporting("100") + PYTEST_TABLE, CONFIG_PATH: coverage_allowance(floor=100)})
+    refused = refusals(repo)
+    assert {rule for rule, reason in refused.items() if "[[coverage.allow]]" in reason} == {RULE}
+    assert not {Rule.PYTEST_RANDOM, Rule.PYTEST_DURATIONS} & refused.keys()
 
 
 def test_a_named_pyproject_that_holds_its_floor_is_counted_once_beside_the_root(build_repo):
@@ -378,9 +492,10 @@ def test_a_file_the_rule_cannot_read_refuses_it_naming_the_file(build_repo, file
 
 
 def test_the_checkout_of_quality_holds_no_finding_of_the_rule():
-    """COVFLOOR-16, COVFLOOR-4: quality's own configuration holds its floor as a TOML float, and the rule has no switch to hold that off."""
+    """COVFLOOR-16, COVFLOOR-17: quality's own configuration holds a floor of 100 with no entry, and the rule has no switch to hold it off."""
     root = Path(__file__).parents[1]
-    result = coverage_floor.check_coverage_floor(root, checkout.tracked_files(root), {PYPROJECT: (root / PYPROJECT).read_bytes()})
+    pyprojects = {PYPROJECT: (root / PYPROJECT).read_bytes()}
+    result = coverage_floor.check_coverage_floor(root, checkout.tracked_files(root), pyprojects, allowances=lambda: ())
     assert (result.findings, result.extent, RULE.release.switch) == ([], 1, Switch.ALWAYS)
 
 
@@ -388,7 +503,7 @@ def test_a_workflow_that_judges_two_floors_from_its_own_variables_is_clean_besid
     """COVFLOOR-1, COVFLOOR-4: a floor an environment variable names is no coverage option, and the named INI's `fail_under` is the one floor."""
     script = (f"coverage combine --rcfile={INI} shard-a shard-b", f"coverage report --rcfile={INI}", 'python ci/judge.py "$LINE_FLOOR" "$BRANCH_FLOOR"')
     judging = block_run(*script).replace("      - name: t\n", "      - name: t\n        env:\n          LINE_FLOOR: 93\n          BRANCH_FLOOR: 97\n")
-    repo = build_repo({INI: ini("report", "fail_under = 94\n"), WORKFLOW: judging, PYPROJECT: pyproject()})
+    repo = build_repo({INI: ini("report", "fail_under = 100\n"), WORKFLOW: judging, PYPROJECT: pyproject()})
     verdict = rule_verdict(repo, RULE)
     assert (list(verdict.findings), verdict.extent) == ([], 1)
 

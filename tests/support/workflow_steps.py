@@ -36,6 +36,9 @@ if "--jq" in arguments:
     del arguments[position : position + 2]
 with (home / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps(arguments) + "\\n")
+if "--input" in arguments:
+    with (home / "inputs.jsonl").open("a") as inputs:
+        inputs.write(json.dumps(sys.stdin.read()) + "\\n")
 answer = json.loads((home / "answers.json").read_text()).get(json.dumps(arguments))
 if answer is None:
     print("gh: Not Found (HTTP 404)", file=sys.stderr)
@@ -150,7 +153,7 @@ def write_executable(path: Path, source: str) -> None:
 
 class FakeGh:
     """An executable `gh` on a step's PATH: it answers exactly the requests registered (its arguments without
-    `--jq`, `--paginate` included), filters a body through `jq -r` in the caller's environment, and records each call."""
+    `--jq`, `--paginate` included), filters a body through `jq -r` in the caller's environment, and records each call and the body it reads for `--input`."""
 
     def __init__(self, directory: Path, answers: dict[tuple[str, ...], Answer]) -> None:
         self.directory = directory
@@ -160,10 +163,14 @@ class FakeGh:
         write_executable(directory / "gh", FAKE_GH.format(python=sys.executable))
 
     def calls(self) -> list[list[str]]:
-        return recorded_calls(self.directory / "calls.jsonl")
+        return json_lines(self.directory / "calls.jsonl")
+
+    def inputs(self) -> list[str]:
+        return json_lines(self.directory / "inputs.jsonl")
 
 
-def recorded_calls(record: Path) -> list[list[str]]:
+def json_lines(record: Path) -> list:
+    """What a fake tool recorded, one JSON value per line; nothing when it never ran."""
     return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
 
 
@@ -180,5 +187,5 @@ def run_step(script: str, cwd: Path, environment: dict[str, str], tools: Path) -
         timeout=60,
         check=False,
     )
-    return StepRun(completed.returncode, completed.stdout, completed.stderr, recorded_calls(tools / "calls.jsonl"), output.read_text())
+    return StepRun(completed.returncode, completed.stdout, completed.stderr, json_lines(tools / "calls.jsonl"), output.read_text())
 

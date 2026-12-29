@@ -4,8 +4,8 @@ import pytest
 
 from quality.output import FIX_LABEL
 from quality.report import FindingEvent
-from quality.rules import Rule
-from tests.support.check import check_output, refusal_row, refusals, rows_of, rule_findings
+from quality.rules import Area, Rule
+from tests.support.check import check_output, refusals, refused, rows_of, rule_findings
 from tests.support.git_repositories import put
 from tests.support.layout import CONFIG, GUIDANCE, assert_prints_as_kind, case, declaring, in_index, red
 from tests.support.merge import ONE_JOB
@@ -145,15 +145,22 @@ def test_findings_are_all_printed_sorted_by_path_and_line(build_repo):
 
 
 @pytest.mark.parametrize(
-    "content",
-    ["def broken(:\n", "# coding: nonesuch\n", "x = 1\x00\n", "x = " + " + ".join(["1"] * 200_000) + "\n"],
+    ("content", "beside"),
+    [
+        ("def broken(:\n", [Rule.SUPPRESSION_COMMENT]),
+        ("# coding: nonesuch\n", [Rule.SUPPRESSION_COMMENT]),
+        ("x = 1\x00\n", [Rule.SUPPRESSION_COMMENT]),
+        ("x = " + " + ".join(["1"] * 200_000) + "\n", []),
+    ],
     ids=["a syntax error", "an unknown coding cookie", "a null byte", "an operator chain past the recursion limit"],
 )
-def test_an_importer_python_cannot_parse_is_unparsable(build_repo, capsys, content):
+def test_an_importer_python_cannot_parse_is_unparsable(build_repo, capsys, content, beside):
     """TESTIMPORT-16, TESTIMPORT-17: an importer Python cannot decode or parse makes the files row not checked."""
-    code, output = check_output(capsys, build_repo(project({"tests/support/y.py": content})))
-    assert code == 2
-    assert f"{refusal_row('files')}tests/support/y.py is not valid Python (" in output
+    repo = build_repo(project({"tests/support/y.py": content}))
+    code, output = check_output(capsys, repo)
+    assert (code, refused(output, "files")) == (2, True)
+    assert "tests/support/y.py is not valid Python (" in output
+    assert [rule for rule in refusals(repo) if rule.area is Area.FILES] == [RULE, *beside]
 
 
 def test_a_file_with_a_byte_order_mark_is_parsed_and_judged(build_repo):
@@ -199,8 +206,9 @@ def test_a_declared_importer_that_does_not_parse_is_unparsable(build_repo, capsy
     """TESTIMPORT-17: a declared importer is parsed too."""
     repo = build_repo(project({"tests/support/y.py": "def broken(:\n", CONFIG: ONE_JOB + declaring("tests/support/y.py", rule=RULE)}))
     code, output = check_output(capsys, repo)
-    assert code == 2
-    assert f"{refusal_row('files')}tests/support/y.py is not valid Python (" in output
+    assert (code, refused(output, "files")) == (2, True)
+    assert "tests/support/y.py is not valid Python (" in output
+    assert [rule for rule in refusals(repo) if rule.area is Area.FILES] == [RULE, Rule.SUPPRESSION_COMMENT]
 
 
 def test_a_tracked_declared_importer_missing_from_disk_is_unused(build_repo):

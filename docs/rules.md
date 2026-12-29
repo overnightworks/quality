@@ -1183,6 +1183,42 @@ It applies these rules:
   included, and a new repository conforms from its first pull request.
 
   - NAMING-21: The rule ships as `Switch.ALWAYS` in its first release with no report-only phase.
+- `suppression-comment` judges the comments that switch off a tool:
+  - SUPPRESS-1: every tracked regular `.py` and `.pyi` file, `tests/fixtures/` included.
+  - SUPPRESS-2: What counts is a form that follows a `#` in a comment Python's tokenizer reads. The same text in a
+    string, or in prose without its own `#`, is none.
+  - SUPPRESS-3: Forbidden for type checkers and coverage are `type: ignore`, every `mypy:` comment, every `pyright:`
+    comment but `pyright: ignore` and a bare `pyright: strict`, `pragma: no cover` and `pragma: no branch`, in each
+    spelling the tool reads.
+  - SUPPRESS-4: Forbidden for ruff are `ruff: ignore[...]`, `ruff: file-ignore[...]` and `ruff: disable[...]`, in each
+    spelling ruff reads.
+  - SUPPRESS-5: There is one `suppression` finding per form and line. Its fact names the form and what it does to which
+    tool; its fix names the way out.
+  - SUPPRESS-6: No comment, table or configuration clears a finding or switches the rule off.
+  - SUPPRESS-7: A file Python cannot decode, or whose comments its tokenizer cannot read, makes the rule `unparsable`.
+
+  | Form | Fact | Fix |
+  |---|---|---|
+  | `type: ignore` | `type: ignore silences the type checker` | A |
+  | `pyright:` | `a pyright: comment sets pyright in the file` | C |
+  | `mypy:` | `a mypy: comment sets mypy in the file` | C |
+  | `pragma: no cover`, `pragma: no branch` | `pragma: no cover silences coverage`, `pragma: no branch silences coverage` | B |
+  | `ruff: ignore`, `ruff: file-ignore`, `ruff: disable` | `ruff: ignore silences ruff`, `ruff: file-ignore silences ruff`, `ruff: disable silences ruff` | B |
+
+  - A: `change the code, or reach the untyped member through another typed member, a Protocol or a stub; pyright: ignore is no way out`
+  - B: `change the code, or set a rule that misfits once in the tool's own configuration, beside its reason`
+  - C: `delete the comment, since a type checker's settings stand in [tool.pyright] alone, and change the code a finding then names`
+
+  The two setting rows do not say "silences", because `# pyright: reportUnusedImport=true` or `# mypy: strict` tightens.
+  They are findings all the same, since settings belong in the table ([type checking](proof.md#type-checking), rule 2).
+  Fix A offers no configuration, because rule 5 there forbids lowering a finding anywhere.
+
+  Not judged: `noqa`, `NOSONAR`, `eslint-disable` and `pyright: ignore`; other kinds of file, and Python without a
+  suffix. coverage matches raw text, so `if x and "# pragma: no cover":` excludes a line although the text is a string,
+  and a repository's own exclusion pattern without `#` makes prose an exclusion. mypy with `--no-native-parser` reads
+  raw text too: `# mypy: ignore-errors` at the start of a line inside a triple-quoted string switches the file off.
+  `isort: skip`, `isort: skip_file`, `isort: off` and their `ruff: isort:` forms silence only the import order (I001);
+  ruff reads `isort: skip` in the middle of prose, without its own `#`, so no pattern under SUPPRESS-2 covers them.
 - `python-security` judges:
   - SECURITY-1: every tracked regular `.py` file in any directory with the `S` codes of quality's own ruff (an exact pin
     in quality's `pyproject.toml` that serves its own lint too):
@@ -1258,26 +1294,20 @@ It applies these rules:
   is exempt in tests (SECURITY-10); a rule-specific noqa with a reason is green (SECURITY-13); „das ziel war ja kein
   noqa und kein nosonar etc!“ and „der geheimnisscan sollte dann von quality kommen“.
 
-  A finding that has no code route is cleared by an entry of `[[marker.allow]]` in `quality/config.toml`: a count of
-  findings in one file, held until a date. quality sets no latest `until`.
-
-  - MARKERALLOW-1: Each entry has exactly `path`, `tool`, `rule`, `count`, `upstream`, `until`, `item`, `date` and `reason`, and one entry stands per `path`, `tool` and `rule`.
-  - MARKERALLOW-2: `path` is the exact tracked path of one file, `tool` is `python-security` or `sonar`, `reason` is one line, and `item` and `date` are the operator's ruling.
-  - MARKERALLOW-3: `rule` is an `S` code other than S603 and S606, the codes of the process owner, for `python-security`, and a Sonar rule key `<repository>:S<digits>`, like `python:S4790`, for `sonar`.
-  - MARKERALLOW-4: `count` is a whole number of at least 1, `upstream` an `https` URL of the issue or documentation that keeps the gap open, and `until` a TOML date without a time.
-  - MARKERALLOW-5: A malformed entry is exit `2`, naming it by its position (`[[marker.allow]] entry 2`); a repeated `path`, `tool` and `rule` is exit `2` too, naming the repeated identity.
-  - MARKERALLOW-6: `quality check` reads the table as its own, so a refused table refuses only `python-security`; the verdict and the door read it with the whole config.
-  - MARKERALLOW-7: A `python-security` entry counts the findings of its `rule` in its `path` that neither the test exemption nor a reasoned `noqa` clears.
-  - MARKERALLOW-8: When their number equals `count` and today (UTC) is no later than `until`, each is cleared and stands as an [`allowed` row](output.md#notes) on its line, which a clean row counts.
-  - MARKERALLOW-9: More than `count`: none is cleared, each stays red, and its fix names `count`.
-  - MARKERALLOW-10: Fewer than `count` but at least one: they are cleared, and the entry is a `can fall` finding at `quality/config.toml`, with the fix to lower `count` to the number found.
-  - MARKERALLOW-11: None: the entry is an `unused` finding at `quality/config.toml`, with the fix to delete it.
-  - MARKERALLOW-12: After `until` each finding is red again, its fact ending `exception ran out on <until> (<item>)`.
-  - MARKERALLOW-13: `can fall` and `unused` are findings, so the run is red.
-  - MARKERALLOW-14: A `sonar` entry is read, validated and declared like any other, and no rule clears or admits anything by it. A Sonar finding with no code route is excluded by a `[[sonar.allow]]` entry instead ([sonar](sonar.md#a-sonar-exception-for-one-rule-in-one-file)).
-
-  A new entry, a higher `count` and a later `until` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-96 to
-  VERDICT-99). An entry clears quality's finding only, and a caller whose own ruff selects the code still sees it.
+  - MARKERALLOW-1 (retired).
+  - MARKERALLOW-2 (retired).
+  - MARKERALLOW-3 (retired).
+  - MARKERALLOW-4 (retired).
+  - MARKERALLOW-5 (retired).
+  - MARKERALLOW-6 (retired).
+  - MARKERALLOW-7 (retired).
+  - MARKERALLOW-8 (retired).
+  - MARKERALLOW-9 (retired).
+  - MARKERALLOW-10 (retired).
+  - MARKERALLOW-11 (retired).
+  - MARKERALLOW-12 (retired).
+  - MARKERALLOW-13 (retired).
+  - MARKERALLOW-14 (retired).
 - `python-print` judges:
   - PRINT-1: `T201` (`print`) and `T203` (`pprint`)
   - PRINT-2: from `python-security`'s run, over the same files, with the same deafness to the repository's ruff settings
@@ -1376,6 +1406,31 @@ It applies these rules:
   A finding reads `! src/shop/sign_in.py:12  test kit  webauth.testing.FakeIssuer of overnightworks-webauth`. Named gaps:
   a string import, an attribute chain without an import, a script an image copies, a package outside `src/`, a shipped
   module with a test file's name.
+- `type-check` judges the form of each `[tool.pyright]` table and never runs pyright:
+  - TYPECHECK-1: **The tables.** The `[tool.pyright]` table of each Python project (PRIVATE-3) is judged on its own. In a repository without one, only TYPECHECK-13 can have a finding.
+  - TYPECHECK-2: **What a table covers.** The tracked `.py` and `.pyi` files under an `include` entry, or under the table's folder when `include` is absent or empty, and under no `exclude` entry; entries are read relative to that folder.
+  - TYPECHECK-3: **Names pyright skips.** Below the table's folder, a covered file is not checked when a part of its path is `node_modules` or `__pycache__`, or starts with a dot or `__editable__.`, even where `include` names it.
+  - TYPECHECK-4: **Environments pyright skips.** A folder where pyright starts (an `include` folder, else the table's own) or one below it that holds `pyvenv.cfg`, `conda-meta`, `bin/activate` or `Scripts/activate` is unchecked with everything in it; what `include` names deeper is checked.
+  - TYPECHECK-5: **A skipped file.** A covered file that TYPECHECK-3 or TYPECHECK-4 leaves unchecked, and no other table checks, is `invalid` at the marker, else at the skipped folder or file, once for each: `pyright skips it although [tool.pyright] covers it`.
+  - TYPECHECK-6: **Keys.** A table holds only the keys that rule 2 of Type checking lists, and `strict`; any other key is one `invalid` finding at its line: `[tool.pyright] <key> is not one the standard lists`.
+  - TYPECHECK-7: **Reports.** A `report…` key holds `"error"`; any other value is one `invalid` finding at its line: `[tool.pyright] <key> is not "error"`.
+  - TYPECHECK-8: **Environments in a table.** `executionEnvironments` is a list of entries that hold only `root` and `extraPaths`; any other key is the finding of TYPECHECK-6, named `executionEnvironments.<key>`; any other value is `invalid`: `[tool.pyright] executionEnvironments is not a list of entries`.
+  - TYPECHECK-9: **Path lists.** `include`, `exclude` and `strict` are lists of relative paths without `*`, `?` or `\`; any other value is one `invalid` finding: `[tool.pyright] <key> is not a list of relative paths without a pattern`.
+  - TYPECHECK-10: **Modes.** `typeCheckingMode` is `strict`, `standard` or `basic`; any other value is one `invalid` finding: `[tool.pyright] typeCheckingMode is not strict, standard or basic`.
+  - TYPECHECK-11: **Excluded files.** An `exclude` entry over tracked Python files that no other table checks is one `invalid` finding: `exclude "<entry>" leaves <N> Python files unchecked`.
+  - TYPECHECK-12: **An empty table.** A table that checks no tracked file is one `invalid` finding: `[tool.pyright] checks no tracked file`. An entry whose files are gone, beside one that holds a file, is none.
+  - TYPECHECK-13: **Another file.** Each tracked `pyrightconfig.json` is one `invalid` finding, with or without a table: `pyright reads it instead of [tool.pyright]`.
+  - TYPECHECK-14: **The pin.** A repository with a table and no tracked lock that holds the package `pyright` has one `unpinned` finding at its first table: `no lock holds pyright`.
+  - TYPECHECK-15: **The locks.** They are each `uv.lock`, read as `fleet-source` reads it, and each `pnpm-lock.yaml`, which holds the package where a line is `pyright@<version>:` after two spaces, as pnpm writes it.
+  - TYPECHECK-16: **The fix.** Every finding has the fix `follow Type checking in overnightworks/quality docs/proof.md`.
+  - TYPECHECK-17: **Refusals.** A `pyproject.toml` or a lock that cannot be read makes the rule `cannot judge`, naming the file. A value TYPECHECK-9 or TYPECHECK-10 refuses counts as absent for the other findings. Without a table no lock is read.
+  - TYPECHECK-18: **No marker, no switch.** No comment, table or configuration clears a finding or switches the rule off.
+
+  A finding reads `! pyproject.toml:41  invalid  [tool.pyright] ignore is not one the standard lists`. Named gaps:
+
+  - **Green although something is not checked:** code behind another platform or another version than `pythonPlatform` or `pythonVersion` names (both keys are allowed, and pyright skips that code); `.pyw` files and scripts without a suffix; a `[tool.pyright]` table of a `pyproject.toml` below another project's `tests/`; a `pyrightconfig.json` or an environment that a CI step writes; a lock that holds pyright but is not the one the call runs from; a `pyright: ignore` comment, which `suppression-comment` does not judge; a stub of the repository's own module, also in `typings/`, which pyright reads without a key; an environment marker that pyright reaches only through a tracked symlinked folder or inside a submodule; a file that an `exclude` entry below a tracked symlinked folder leaves out, since pyright then passes over the folder the link names as already walked; an entry that leaves the repository and comes back through a folder name only the type job's checkout has.
+  - **Red although pyright checks it:** an `include` entry that is a symlinked folder, whose files git lists elsewhere; a table over nothing but `.pyw` files or scripts without a suffix that `include` names one by one, which counts as empty.
+  - **Left to the review of the change until step 2 of #1547:** a lower mode, a dropped `include` or `strict` entry and a removed table or one written as `[[tool.pyright]]`, which the diff of the table shows; a checked file that moves out of the table's folders, and a deleted `py.typed`, which it does not show.
 - `dead-code` judges:
   - DEAD-1: `dead-code`, in the `code` area, reads every tracked regular `.py` file of the production half, a file's half being SIZE-3's; only a use in such a file counts, so a name only tests use is dead.
   - DEAD-2: quality runs the vulture its `pyproject.toml` pins in its own process, over the trees quality parsed; the repository's `[tool.vulture]` table, vulture's command line and vulture's packaged whitelists take no part.
@@ -3307,14 +3362,14 @@ spec, tap and junit reporters.
 
 Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own `--durations` or `--durations-min`; a configuration in `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini` or `setup.cfg`; `-p no:terminal`.
 
-`coverage-floor`, in the `dependencies` area beside `pytest-durations`, holds coverage.py to rule 1 of Joined coverage (R9): each configuration holds its one floor as `fail_under`, and no call passes a floor on its command line ([proof](proof.md#joined-coverage)).
+`coverage-floor`, in the `dependencies` area beside `pytest-durations`, holds coverage.py to rule 1 of Joined coverage (R9): each configuration holds its one floor as `fail_under`, that floor is 100, and no call passes a floor on its command line ([proof](proof.md#joined-coverage)).
 
 - COVFLOOR-1: **The configurations.** Each `pyproject.toml` the `python-floor` rule reads that holds a `[tool.coverage.*]` table, and each file that a coverage call names with `--rcfile` or a pytest call with `--cov-config`, each counted once.
 - COVFLOOR-2: **A named file.** It is read in the step's `working-directory`, else its job's `defaults.run.working-directory`, else the root, which a directory written with `${{ }}` stands for; a name not tracked there is `invalid` (`coverage configuration <name> is not tracked`).
 - COVFLOOR-3: **Its format.** A name ending in `.toml` is read as TOML, its floor in `[tool.coverage.report]`; any other as INI, its floor in `[report]` or `[coverage:report]`, as coverage.py reads a file named to it.
 - COVFLOOR-4: **The floor.** A configuration whose `fail_under` is missing or no number above zero is one `no floor` finding at the key's line, else its report table's or section's line, else its first coverage table's line.
-- COVFLOOR-5: **Its words.** The fact is `coverage sets no fail_under` or `fail_under is not a number above zero`; the fix is `set fail_under to the measured total in <table>`, the table or section the file uses.
-- COVFLOOR-6: **No configuration.** A repository without a configuration whose workflows hold a measuring call, a pytest call with `--cov` or a coverage call, is one `no floor` finding at the first such call: `no pyproject.toml or named file configures coverage`.
+- COVFLOOR-5: **Its words.** The fact is `coverage sets no fail_under` or `fail_under is not a number above zero`; the fix is `set fail_under to 100 in <table>`, the table or section the file uses.
+- COVFLOOR-6: **No configuration.** A repository without a configuration is one `no floor` finding, `no pyproject.toml or named file configures coverage`: at its workflows' first coverage call or pytest call with `--cov`, else at its first pytest table (DURATIONS-1).
 - COVFLOOR-7: Its fix is `add fail_under to [tool.coverage.report] in pyproject.toml`.
 - COVFLOOR-8: **The flag.** A coverage call that passes `--fail-under` and a pytest call that passes `--cov-fail-under`, whatever the value, zero included, are each one `floor flag` finding at the call's first line.
 - COVFLOOR-9: So is `--cov-fail-under` in the `addopts` of a `pyproject.toml` the `python-floor` rule reads (RANDOM-4), at the key's line.
@@ -3324,9 +3379,29 @@ Not covered, named: a call, `PYTEST_ADDOPTS` or `-o addopts=` that sets its own 
 - COVFLOOR-13: **Reading.** A line holding the word `coverage` that the reader cannot finish is `invalid` (`command cannot be read to its end`), as is a run-time command in such a script (`command is built at run time, coverage cannot be read`).
 - COVFLOOR-14: A pytest line the reader cannot finish or finds built at run time is `invalid` under `pytest-workers` (PYTEST-6), and under `coverage-floor` too only where COVFLOOR-13 reads it.
 - COVFLOOR-15: **What cannot be read.** A workflow, a `pyproject.toml` or a named configuration that cannot be read or parsed is exit `2` naming the file (PYTEST-9, DURATIONS-6).
-- COVFLOOR-16: **No marker, no switch.** Nothing clears a finding and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+- COVFLOOR-16: **No marker, no switch.** Nothing but COVFLOOR-17's entry clears a finding, and no configuration switches the rule off. It first ships in v0.31.0, so a gate pinned below it shows `not in <tag>` in the fleet matrix's column (FLEET-18).
+- COVFLOOR-17: **The target.** From v0.42.0, a `fail_under` above zero and below 100 is one `low floor` finding at the key's line, unless a `[[coverage.allow]]` entry names its file and the same number.
+- COVFLOOR-18: **Its words.** The fact is `fail_under is 98.5, below 100` or, beside an entry, `fail_under is 98.5, its [[coverage.allow]] entry names 98.7`; the fix names the table, or asks for one number in both.
+- COVFLOOR-19: **The entry.** It has exactly `path`, `floor`, `ends`, `item`, `date` and `reason`: the configuration's tracked file, its `fail_under`, the open item that owns the way to 100, and the operator's ruling that lets it in.
+- COVFLOOR-20: An entry whose `path` names no coverage configuration, or names one whose `fail_under` is 100 or more, is one `unused` finding at that path, with the fix to delete the entry.
+- COVFLOOR-21: A malformed entry, an unknown or missing key, a `floor` that is no number above zero and below 100, and a second entry for one `path` are exit `2`, naming the entry.
+- COVFLOOR-22: `quality check` reads the `[coverage]` table as its own, so a refused table refuses only `coverage-floor`; the verdict and the door read it with the whole config.
 
-Not covered, named: a flag in a script file, a Makefile, a mise task, `package.json` or `PYTEST_ADDOPTS`; a configuration named by `COVERAGE_RCFILE`; `.coveragerc`, `.coveragerc.toml`, `setup.cfg` and `tox.ini`, which coverage.py reads before `pyproject.toml` and no covered repository holds; a repository that configures coverage only in these files or through `COVERAGE_RCFILE` gets COVFLOOR-6's finding until it moves its configuration; a top-level `[report]` in a named `.toml` file, which coverage.py also reads; `--cov-config` in `addopts`; a pytest call behind `python -m coverage run -m pytest`, which the runner path does not read; the tool's own name as an option value of a runner (`uv run --with coverage coverage report`), a property of the shared reader that CATALOG-31 names: the reader takes that value as the call's first word, so a floor flag or a named configuration behind it is not read and `uv run --with coverage pytest` reads as a coverage call; a `cd` or `uv run --directory` before the call; a workflow-level `defaults.run.working-directory`; an abbreviation of `--fail-under` that coverage.py's option parser accepts; `--precision` and `--cov-precision`; separate line and branch floors, which `fail_under` cannot hold.
+An entry as `quality/config.toml` holds it: `ends` names the item that owns the way to 100, `item` and `date` the ruling.
+
+```toml
+[[coverage.allow]]
+path = "pyproject.toml"
+floor = 98.5
+ends = "overnightworks/shop#42"
+item = "overnightworks/shop#43"
+date = 2026-12-07
+reason = "the export job has no test yet"
+```
+
+A new entry and a lower `floor` are loosenings ([gate](gate.md#declared-loosenings), VERDICT-108 to VERDICT-110).
+
+Not covered, named: a flag in a script file, a Makefile, a mise task, `package.json` or `PYTEST_ADDOPTS`; a configuration named by `COVERAGE_RCFILE`, which, as a nested `.coveragerc` can, shadows a judged configuration; `.coveragerc`, `.coveragerc.toml`, `setup.cfg` and `tox.ini`, which coverage.py reads before `pyproject.toml` and no covered repository holds; a repository that configures coverage only in these files or through `COVERAGE_RCFILE` gets COVFLOOR-6's finding until it moves its configuration; a top-level `[report]` in a named `.toml` file, which coverage.py also reads; `--cov-config` in `addopts`; a pytest call behind `python -m coverage run -m pytest`, which the runner path does not read; the tool's own name as an option value of a runner (`uv run --with coverage coverage report`), a property of the shared reader that CATALOG-31 names: the reader takes that value as the call's first word, so a floor flag or a named configuration behind it is not read and `uv run --with coverage pytest` reads as a coverage call; a `cd` or `uv run --directory` before the call; a workflow-level `defaults.run.working-directory`; an abbreviation of `--fail-under` that coverage.py's option parser accepts; `--precision` and `--cov-precision`; separate line and branch floors, which `fail_under` cannot hold; a configuration removed while another one stays or is added; a measuring call removed while its configuration stays; a floor flag or another configuration that a workflow line passes to a repository script as an argument; vitest's `thresholds` and any other JavaScript floor; a floor a script or a Makefile judges; whether the item in `ends` is open.
 
 The `logging` rule, in the `code` area, judges a repository against the machine rules of the fleet standard "Logging" with
 logline's own checker, `logline.check.check` of the logline release quality pins. quality holds no copy of the standard's

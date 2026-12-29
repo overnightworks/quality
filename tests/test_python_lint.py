@@ -3,13 +3,12 @@ import os
 import re
 import subprocess
 from collections.abc import Sequence
-from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from quality import check, deadline, installation, program_owners, python_lint, scanners
-from quality.config_allowances import PROGRAM_OWNER_HEADING, MarkerAllowance, MarkerTool, ProgramOwner
+from quality.config_allowances import PROGRAM_OWNER_HEADING, ProgramOwner
 from quality.config_entries import CONFIG_PATH
 from quality.output import SEPARATOR
 from quality.python_lint import LintError, RuffFinding, UnparsablePython
@@ -27,7 +26,6 @@ from tests.support.check import (
 )
 from tests.support.door import nothing_installed
 from tests.support.layout import in_index
-from tests.support.marker_allowances import MARKER, TODAY, marker_allowance
 from tests.support.python_lint import EVAL, OWNER, PRINT, PRINT_REASON, fake_ruff, program_owner, ruff_entry
 from tests.support.scanners import never_located
 
@@ -57,10 +55,8 @@ def linted(
     return python_lint.Lint(tuple(records), texts, test_files, one_file)
 
 
-def secured(
-    lint: python_lint.Lint, allowances: Sequence[MarkerAllowance] = (), today: date = TODAY, owners: Sequence[ProgramOwner] = ()
-) -> RuleResult:
-    return python_lint.judge_security(lint, allowances, owners, today)
+def secured(lint: python_lint.Lint, owners: Sequence[ProgramOwner] = ()) -> RuleResult:
+    return python_lint.judge_security(lint, owners)
 
 
 def printing(lint: python_lint.Lint, owners: Sequence[ProgramOwner] = ()) -> RuleResult:
@@ -183,61 +179,6 @@ def test_a_shared_path_a_pickle_load_or_an_url_open_stays_red_in_a_test_file(cod
     """SECURITY-11: S108, S301 and S310 are not exempt in tests."""
     finding = record(code=code, path="tests/test_a.py")
     assert judged("x\n", finding, frozenset({finding.path})) != []
-
-
-THE_FILE, ANOTHER_FILE, CONFIG_ROW = "src/p/a.py", "src/p/b.py", "quality/config.toml"
-PLAIN_LINES = "run(argv)\nrun(argv)\n"
-NOQA_ON_LINE_ONE = "run(argv)  # noqa: S307 - argv is fixed words\nrun(argv)\n"
-
-
-def found(line: int = 1, path: str = THE_FILE) -> RuffFinding:
-    """The finding of the code `MARKER` allows."""
-    return record(code=MARKER.rule, line=line, noqa_line=line, path=path)
-
-
-YESTERDAY = TODAY - timedelta(days=1)
-INSECURE_1, INSECURE_2 = (f"{THE_FILE}:1", FindingEvent.INSECURE), (f"{THE_FILE}:2", FindingEvent.INSECURE)
-SECOND_RECORD = found(2)
-CLEARING = {
-    "count met": (PLAIN_LINES, [found(), SECOND_RECORD], {"count": 2}, [], [f"{THE_FILE}:1", f"{THE_FILE}:2"], ""),
-    "until is today": (PLAIN_LINES, [found()], {"until": TODAY}, [], [f"{THE_FILE}:1"], ""),
-    "more than count": (PLAIN_LINES, [found(), SECOND_RECORD], {}, [INSECURE_1, INSECURE_2], [], "at most 1"),
-    "fewer than count": (
-        PLAIN_LINES, [found()], {"count": 3}, [(CONFIG_ROW, FindingEvent.CAN_FALL)], [f"{THE_FILE}:1"], "lower count to 1"
-    ),
-    "no finding": (
-        PLAIN_LINES, [], {}, [(CONFIG_ROW, FindingEvent.UNUSED)], [], "delete its [[marker.allow]] entry from quality/config.toml"
-    ),
-    "until passed": (PLAIN_LINES, [found()], {"until": YESTERDAY}, [INSECURE_1], [], f"exception ran out on {YESTERDAY} (#768)"),
-    "another code in the file": (
-        PLAIN_LINES, [found(), record(line=2, noqa_line=2)], {}, [INSECURE_2], [f"{THE_FILE}:1"], ""
-    ),
-    "another file": (
-        PLAIN_LINES, [found(path=ANOTHER_FILE)], {}, [(CONFIG_ROW, FindingEvent.UNUSED), (f"{ANOTHER_FILE}:1", FindingEvent.INSECURE)], [], ""
-    ),
-    "a noqa-cleared finding is not counted": (NOQA_ON_LINE_ONE, [found(), SECOND_RECORD], {}, [], [f"{THE_FILE}:2"], ""),
-    "a sonar entry": (PLAIN_LINES, [found()], {"tool": MarkerTool.SONAR, "rule": "python:S4790"}, [INSECURE_1], [], ""),
-}
-
-
-@pytest.mark.parametrize(("text", "records", "changes", "rows", "allowed", "needle"), CLEARING.values(), ids=CLEARING.keys())
-def test_an_allowance_clears_exactly_its_count_of_a_rules_findings_in_its_file_until_its_until(text, records, changes, rows, allowed, needle):
-    """MARKERALLOW-7, MARKERALLOW-8, MARKERALLOW-9, MARKERALLOW-10, MARKERALLOW-11, MARKERALLOW-12, MARKERALLOW-13, MARKERALLOW-14: an entry clears the findings of its rule in its file that no exemption or noqa
-    clears when their number is its count and today is no later than its until, as allowed notes; any other case stays
-    red or is a finding of the entry itself."""
-    lint = linted(records, {THE_FILE: text, ANOTHER_FILE: text})
-    result = secured(lint, [marker_allowance(**changes)], TODAY)
-    assert [(finding.location, finding.event) for finding in result.findings] == rows
-    assert [(note.location, note.event) for note in result.notes] == [(location, NoteEvent.ALLOWED) for location in allowed]
-    assert needle in " ".join(f"{finding.fact} {finding.fix}" for finding in result.findings)
-
-
-def test_an_entry_for_a_code_the_test_exemption_clears_is_unused():
-    """MARKERALLOW-7, MARKERALLOW-11: a finding the test exemption clears is not counted, so its entry is unused."""
-    finding = record(code="S106", path="tests/test_a.py")
-    allowance = marker_allowance(path=finding.path, rule=finding.code)
-    result = secured(linted([finding], {finding.path: "x\n"}, frozenset({finding.path})), [allowance])
-    assert [(row.location, row.event) for row in result.findings] == [(CONFIG_ROW, FindingEvent.UNUSED)]
 
 
 @pytest.mark.parametrize(
@@ -497,7 +438,7 @@ def test_a_syntax_error_is_unparsable_and_the_other_rules_are_still_judged(build
     assert code == 2
     assert f"{refusal_row('code')}2 reasons" in output
     assert "✗ ruff cannot parse src/p/bad.py" in output
-    assert list(refusals(repo)) == [Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
+    assert list(refusals(repo)) == [Rule.SUPPRESSION_COMMENT, Rule.PYTHON_SECURITY, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE]
     assert env_row_stands(output)
 
 
@@ -570,7 +511,7 @@ def test_a_print_in_a_file_tokenize_cannot_read_refuses_only_python_print(build_
     binary = fake_ruff(elsewhere, f"cat {elsewhere / 'report.json'}")
     code, output = run(capsys, repo, lambda: str(binary))
     assert (code, f"{refusal_row('code')}2 reasons" in output, "✗ cannot read the comments of src/p/a.py" in output) == (2, True, True), output
-    assert list(refusals(repo, lambda: str(binary))) == [Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE], output
+    assert list(refusals(repo, lambda: str(binary))) == [Rule.SUPPRESSION_COMMENT, Rule.PYTHON_PRINT, Rule.PRIVATE_NAME, Rule.DEAD_CODE], output
 
 
 def test_a_finding_in_a_file_nested_past_the_tokenizers_limit_cannot_be_judged(build_repo):

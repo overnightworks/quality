@@ -1,8 +1,11 @@
 """The door reads an added `[[root.allow]]` or `[[layout.allow]]` entry through the verdict's one judgement."""
 
+import datetime
+
 import pytest
 
 from tests.support.allowances import EACH_TABLE, FIX, RULED, RULING
+from tests.support.coverage_allowances import coverage_allowance
 from tests.support.dead_allowances import allowance_config, library_config
 from tests.support.merge import GATE_CONFIG, ONE_JOB, SONAR_GREEN, FakeGh, run
 from tests.support.verdict_renames import pulled
@@ -81,10 +84,28 @@ def test_the_door_shows_a_refused_base_without_an_ends_example_and_names_the_bas
     assert (code, "ends" in err, "fix it on main first" in err) == (2, False, True)
 
 
-def test_the_door_lands_an_added_dead_allowance_and_library_with_their_rulings_as_the_verdict_prints_them(tmp_path, capsys):
-    """VERDICT-100, VERDICT-102: each entry is declared by its own item and date, shown with its reason, and landable."""
-    gh = pulled(tmp_path, None, None, base_config=ONE_JOB, merge_config=ONE_JOB + allowance_config() + library_config(), checks=SONAR_GREEN)
+def test_the_door_lands_added_dead_and_coverage_entries_with_their_rulings_as_the_verdict_prints_them(tmp_path, capsys):
+    """VERDICT-100, VERDICT-102, VERDICT-108: each entry is declared by its own item and date, shown with its reason, and landable."""
+    entries = allowance_config() + library_config() + coverage_allowance()
+    gh = pulled(tmp_path, None, None, base_config=ONE_JOB, merge_config=ONE_JOB + entries, checks=SONAR_GREEN)
     code, out, _ = run(gh, capsys)
     assert code == 0
+    assert (
+        "    ! coverage allowance adds ci/coverage.ini at 98.7 until #2481 · #2481 of 2026-12-07\n        reason: the ratchet raises it to 100\n"
+    ) in out
     assert "    ! dead allowance adds Order in src/p/orders.py · 2 · #1356 of 2026-12-07\n        reason: the export job\n" in out
     assert "    ! dead library adds p.contract · #1356 of 2026-12-07\n        reason: the storefront imports it\n" in out
+
+
+def test_the_door_stops_at_a_date_moved_back_and_shows_its_fix(tmp_path, capsys):
+    """VERDICT-111: the first of two steps that would loosen by the first ruling is refused, so nothing is merged."""
+    gh = pulled(
+        tmp_path, None, None, base_config=ONE_JOB + coverage_allowance(),
+        merge_config=ONE_JOB + coverage_allowance(date=datetime.date(2026, 11, 1)), checks=SONAR_GREEN,
+    )
+    code, out, _ = run(gh, capsys)
+    lines = (
+        "    ! coverage allowance dates ci/coverage.ini back to 2026-11-01\n"
+        "        fix: write its date 2026-12-07 back; a new ruling carries a later date\n"
+    )
+    assert (code, lines in out, gh.merge_calls) == (1, True, [])

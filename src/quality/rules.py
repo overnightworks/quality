@@ -87,13 +87,13 @@ class Area(StrEnum):
 
     help_line: str
 
-    FILES = "files", "what the repository tracks: layout, tests, env files, compose ports, the Python floor, literal page text, catalog texts in test locators"
+    FILES = "files", "what the repository tracks: layout, tests, env files, compose ports, the Python floor, literal page text, catalog texts in test locators, comments that silence a tool"
     DEBT = "debt", "size, near copies, test twins, copied test helpers and job time limits against the debt ceiling (quality/baseline.toml), spec IDs no test cites, and spec rules a change makes too long"
     IMPORTS = "imports", "the import contracts"
     SECRETS = "secrets", "secrets in the committed history"
     WORKFLOWS = "workflows", "GitHub workflows: lint, security, concurrency, the workflows a pull request triggers, pytest -n, pytest calls that can run the live layer, run-time installs, the lag of the gate pin behind quality's releases, the languages standard's catalog-check and render-pass, the mandatory coverage join, and the Dependabot entry that moves quality's pins"
     DEPENDENCIES = "dependencies", "known advisories, fleet package sources and their Dependabot entry, the shuffling of pytest (plugin in lockfiles, addopts, workflow calls), of vitest (config) and of node --test (workflow calls), pytest's per-test durations (addopts) and coverage floors (configurations, workflow calls)"
-    CODE = "code", "Python source: security findings, print calls, logging, private names, test kits and dead code"
+    CODE = "code", "Python source: security findings, print calls, logging, private names, test kits, pyright tables and dead code"
 
     def __new__(cls, word: str, help_line: str) -> Self:
         member = str.__new__(cls, word)
@@ -139,11 +139,13 @@ class Rule(StrEnum):
     LOCATOR_TEXT = "locator-text", Area.FILES, RELEASE_0_21, Switch.CATALOG_DECLARATION
     PYTHON_FLOOR = "python-floor", Area.FILES, "v0.8.0", Switch.ALWAYS
     NAMING = "naming", Area.FILES, RELEASE_0_23, Switch.ALWAYS
+    SUPPRESSION_COMMENT = "suppression-comment", Area.FILES, None, Switch.ALWAYS
     PYTHON_SECURITY = "python-security", Area.CODE, "v0.9.0", Switch.ALWAYS
     PYTHON_PRINT = "python-print", Area.CODE, "v0.9.0", Switch.ALWAYS
     LOGGING = "logging", Area.CODE, RELEASE_0_23, Switch.REPORT_ONLY, SwitchChange(RELEASE_0_39, Switch.LOGLINE_DECLARATION)
     PRIVATE_NAME = "private-name", Area.CODE, RELEASE_0_31, Switch.ALWAYS
     KIT_IMPORT = "kit-import", Area.CODE, RELEASE_0_40, Switch.ALWAYS
+    TYPE_CHECK = "type-check", Area.CODE, None, Switch.ALWAYS
     DEAD_CODE = "dead-code", Area.CODE, RELEASE_0_37, Switch.ALWAYS
     LEAK = "secret", Area.SECRETS, RELEASE_0_1, Switch.ALWAYS
     WORKFLOW_LINT = "workflow-lint", Area.WORKFLOWS, RELEASE_0_1, Switch.ALWAYS

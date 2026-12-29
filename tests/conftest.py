@@ -28,7 +28,7 @@ from tests.support.fleet import (
     dated,
     write_fleet,
 )
-from tests.support.git_repositories import as_default_branch, make_repo
+from tests.support.git_repositories import RepoBuilder, as_default_branch, make_repo
 from tests.support.github_remote import with_github_remote
 from tests.support.scanners import CLEAN_SCANS, OUTPUTS, fake_scanner, serving, write_mise
 from tests.support.secrets import FAKE_KEY
@@ -69,7 +69,6 @@ EVENT_DETAIL_ARGUMENTS = {
 # What an integration module gets without naming it, so no test of it reaches a real scanner or github.com by accident.
 STAND_INS = pytest.mark.usefixtures("served_scanners", "unserved_github")
 
-RepoBuilder = Callable[[dict[str, str]], Path]
 Responder = Callable[[http.server.BaseHTTPRequestHandler], None]
 
 

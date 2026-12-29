@@ -8,33 +8,16 @@ import re
 import subprocess
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
 from packaging.version import Version
 
 from quality import comments, layout, process, program_owners, ratchet, repository, scanners
-from quality.config_allowances import (
-    MARKER_ALLOWANCE_HEADING,
-    PROCESS_OWNER_CODES,
-    PROGRAM_OWNER_HEADING,
-    MarkerAllowance,
-    MarkerTool,
-    ProgramOwner,
-)
+from quality.config_allowances import PROCESS_OWNER_CODES, PROGRAM_OWNER_HEADING, ProgramOwner
 from quality.config_entries import CONFIG_PATH
 from quality.deadline import RunDeadline
 from quality.output import SEPARATOR
-from quality.report import (
-    CannotJudge,
-    Finding,
-    FindingEvent,
-    Note,
-    NoteEvent,
-    RuleResult,
-    allowance_entry_finding,
-    allowance_remaining_fix,
-)
+from quality.report import CannotJudge, Finding, FindingEvent, Note, NoteEvent, RuleResult
 from quality.rules import Rule
 
 SECURITY_FAMILY = "S"
@@ -52,7 +35,6 @@ LINT_FAILURE = "Failed to lint"
 NOQA_DIRECTIVE = re.compile(r"\s*noqa\b", re.IGNORECASE)
 REASONED_NOQA = re.compile(r" ?noqa: (?P<codes>[A-Z]+\d+(?:, [A-Z]+\d+)*) - (?P<reason>[^,]+)", re.ASCII)
 OWNER_PREFIX = "# ruff:"
-BYTE_ORDER_MARK = comments.BYTE_ORDER_MARK
 
 
 class LintError(Exception):
@@ -93,17 +75,6 @@ class Lint:
 
 
 @dataclass(frozen=True)
-class Counted:
-    """An allowance with the findings it counts: those of its rule in its file that no exemption or noqa clears."""
-
-    allowance: MarkerAllowance
-    records: tuple[RuffFinding, ...]
-
-    def clears(self, today: date) -> bool:
-        return not self.allowance.ran_out(today) and len(self.records) <= self.allowance.count
-
-
-@dataclass(frozen=True)
 class ReasonedNoqa:
     codes: frozenset[str]
     reason: str
@@ -119,7 +90,7 @@ class OutputOwner:
 
 def candidates(modes: Mapping[str, str]) -> list[str]:
     """Every tracked regular `.py` file: no link, and nothing inside a gitlink, which the index never lists."""
-    return [path for path, mode in modes.items() if mode in process.REGULAR_FILE_MODES and path.endswith(PYTHON_SUFFIX)]
+    return process.regular_files(modes, PYTHON_SUFFIX)
 
 
 def read_files(root: Path, modes: Mapping[str, str]) -> dict[str, PythonFile]:
@@ -145,7 +116,7 @@ def source_text(name: str, content: bytes) -> str:
         ruff_reads = content.decode("utf-8")
     except ratchet.PARSE_ERRORS as error:
         raise LintError(f"cannot read {name}: {error}") from error
-    translated = ruff_reads.replace("\r\n", "\n").replace("\r", "\n").removeprefix(BYTE_ORDER_MARK)
+    translated = ruff_reads.replace("\r\n", "\n").replace("\r", "\n").removeprefix(comments.BYTE_ORDER_MARK)
     if translated != python_reads:
         raise LintError(f"cannot read {name}: its PEP 263 encoding makes Python read other text than UTF-8")
     return ruff_reads
@@ -176,32 +147,16 @@ def judged(lint: Lint | CannotJudge, judge: Callable[[Lint], RuleResult]) -> Rul
         return CannotJudge(str(error))
 
 
-def judge_security(lint: Lint, allowances: Sequence[MarkerAllowance], owners: Sequence[ProgramOwner], today: date) -> RuleResult:
+def judge_security(lint: Lint, owners: Sequence[ProgramOwner]) -> RuleResult:
     """The `S` records that stay red: an exempt code in a test file is green, so is one whose noqa_row carries a
     reasoned noqa naming it, and so are S603 and S606 in a file that owns the processes of its program, by entry or as a
-    one-file program, each such file standing as one note and each entry that owns nothing as a finding. An allowance of
-    `python-security` clears the records of its rule in its file that none of these clears, all of them when there are
-    at most its `count` and `today` is no later than its `until`. Findings are sorted by path, line and code; the extent
-    counts every file ruff judged."""
+    one-file program, each such file standing as one note and each entry that owns nothing as a finding. Findings are
+    sorted by path, line and code; the extent counts every file ruff judged."""
     program = program_owners.ProgramOwners(tuple(owners), lint.one_file_programs)
     uncleared, owned = _without_process_owners(program, _uncleared_security(lint))
-    counted = [
-        Counted(allowance, tuple(record for record in uncleared if (record.path, record.code) == (allowance.path, allowance.rule)))
-        for allowance in allowances
-        if allowance.tool is MarkerTool.PYTHON_SECURITY
-    ]
-    counting = {record: entry for entry in counted for record in entry.records}
     findings: list[Finding] = program.unused(program_owners.PROCESS, Rule.PYTHON_SECURITY, owned)
-    notes: list[Note] = list(owned.values())
-    for record in uncleared:
-        entry = counting.get(record)
-        if entry is not None and entry.clears(today):
-            held = f"until {entry.allowance.until} ({entry.allowance.item})"
-            notes.append(Note(record.path, NoteEvent.ALLOWED, SEPARATOR.join((record.code, held, entry.allowance.reason)), record.line))
-        else:
-            findings.append(_security_finding(record, entry, today))
-    findings += [finding for entry in counted if (finding := _entry_finding(entry, today)) is not None]
-    return RuleResult(_sorted(findings), len(lint.texts), False, tuple(notes))
+    findings += [_security_finding(record) for record in uncleared]
+    return RuleResult(_sorted(findings), len(lint.texts), False, tuple(owned.values()))
 
 
 def _without_process_owners(program: program_owners.ProgramOwners, records: Sequence[RuffFinding]) -> tuple[list[RuffFinding], dict[str, Note]]:
@@ -321,30 +276,14 @@ def _reasoned_noqa(directive: str) -> ReasonedNoqa | None:
     return ReasonedNoqa(frozenset(reasoned["codes"].split(", ")), reasoned["reason"])
 
 
-def _security_finding(record: RuffFinding, entry: Counted | None, today: date) -> Finding:
-    fact = f"{record.code} {record.message}"
+def _security_finding(record: RuffFinding) -> Finding:
     fix = (
         f"start the process through the program's one process owner, named in {PROGRAM_OWNER_HEADING} of {CONFIG_PATH}"
         if record.code in PROCESS_OWNER_CODES
         else f"remove the cause, or where it is deliberate end line {record.noqa_line} with "
         f"`# noqa: {record.code} - <reason>`, a reason with a letter and no comma"
     )
-    if entry is not None:
-        allowance = entry.allowance
-        if allowance.ran_out(today):
-            fact = SEPARATOR.join((fact, f"exception ran out on {allowance.until} ({allowance.item})"))
-            fix = f"remove the cause, or write the operator's ruling for a later until on its {MARKER_ALLOWANCE_HEADING} entry in {CONFIG_PATH}"
-        else:
-            fix = allowance_remaining_fix(MARKER_ALLOWANCE_HEADING, allowance.count)
-    return Finding(Rule.PYTHON_SECURITY, record.path, record.line, fact, fix, event=FindingEvent.INSECURE)
-
-
-def _entry_finding(entry: Counted, today: date) -> Finding | None:
-    allowance = entry.allowance
-    return allowance_entry_finding(
-        Rule.PYTHON_SECURITY, f"{allowance.rule} in {allowance.path}", MARKER_ALLOWANCE_HEADING, allowance.count,
-        len(entry.records), entry.clears(today),
-    )
+    return Finding(Rule.PYTHON_SECURITY, record.path, record.line, f"{record.code} {record.message}", fix, event=FindingEvent.INSECURE)
 
 
 def _print_finding(record: RuffFinding) -> Finding:
