@@ -100,7 +100,7 @@ def test_a_marker_counts_in_the_folders_pyright_walks_into(folder, settings, mar
         pytest.param({"strict": ["src/*"]}, {SHOP}, id="a pattern that matches a folder holds what is in it"),
         pytest.param({"strict": ["src/*.py"]}, set(), id="`*` stays inside one name"),
         pytest.param({"strict": ["src/**/?.py"]}, {SHOP}, id="`**` is any folders and `?` one character"),
-        pytest.param({"strict": ["src/shop?"]}, set(), id="`?` is exactly one character"),
+        pytest.param({"strict": ["src/s?", "src/shop?", "src/shop?a.py"]}, set(), id="`?` is exactly one character"),
         pytest.param({"strict": ["src/sho"]}, set(), id="an entry ends at the end of a name"),
         pytest.param({"strict": ["src/shop/a.p."]}, set(), id="any other character stands for itself"),
         pytest.param({"strict": ["src/shop/**/a.py"]}, {SHOP}, id="`**` is also no folder"),
