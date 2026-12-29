@@ -225,8 +225,9 @@ rows, by area:
   `spec-length` finding is `too long` at the rule's definition, one row per rule, as in
   `! docs/spec.md:12  too long  spec rule ST-02 has 57 words · limit 40` over the fix `shorten it, or split it into rules that
   each have an ID and a citing test` (SPECLENGTH-1). Where `HEAD` has no merge base with `origin/main` the rule refuses, `spec rule
-  length cannot be judged, HEAD has no merge base with origin/main`, with the next step `git fetch origin main` or, in a shallow
-  clone, `git fetch --unshallow` ([refusals](#refusals), SPECLENGTH-7, SPECLENGTH-8).
+  length cannot be judged, HEAD has no merge base with origin/main`, with the next step
+  `git fetch origin +main:refs/remotes/origin/main` or, in a shallow clone, `git fetch --unshallow`
+  ([refusals](#refusals), SPECLENGTH-7, SPECLENGTH-8).
 
 The `env-file` fix's own wording stands in [rules](rules.md).
 
@@ -297,7 +298,7 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
   `· <path[:line]>  <event>  <fact>`,
 - ROW-16: with no `fix:` of its own.
 
-- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `open` (test-twin),
+- ROW-41: Its events are `allowed` (python-floor, dependencies, secrets, python-security, python-print and dead-code), `affected` (dependencies, ROW-44), `open` (test-twin),
   `not measured` (ROW-43), `unused` and `warning` (import-contract) and `unused` (secret).
 - ROW-43: A `not measured` note stands for a Python file the size rule cannot parse, or a script file that is not UTF-8 or
   nested too deeply to read, without a ceiling file.
@@ -312,6 +313,9 @@ that cannot check is `✗ <area>  not checked  <reason>` ([Refusals](#refusals))
     · src/shop/process.py  allowed  process owner of shop · every process of the command starts here
     · scripts/sync.py  allowed  one-file program
 ```
+
+- ROW-44: An advisory that ADVISORY-57 makes a note is an `affected` row, its fact the finding's, ending in `already on
+  main`; a clean dependencies row counts such notes last, as ` · K affected on main`.
 
 The verdict's `time` row is a note whose events are `measured` and `not measured` ([the gate](gate.md)).
 

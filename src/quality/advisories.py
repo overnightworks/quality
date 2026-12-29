@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -6,7 +7,7 @@ import stat
 import time
 import urllib.error
 import zipfile
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
@@ -14,13 +15,23 @@ from pathlib import Path, PurePosixPath
 
 from packaging.version import InvalidVersion, Version
 
-from quality import pip_requirements, process, repository, scanners, web
+from quality import checkout, pip_requirements, process, repository, scanners, web
 from quality.config import ADVISORY_ALLOWANCE_HEADING, AdvisoryAllowance
 from quality.config_entries import CONFIG_PATH
 from quality.deadline import Deadline, RunDeadline, RunDeadlineSpent
 from quality.output import SEPARATOR
 from quality.pip_requirements import Requirement
-from quality.report import Finding, FindingEvent, LockExtent, Note, NoteEvent, RuleResult, shell_word
+from quality.report import (
+    CannotJudge,
+    Finding,
+    FindingEvent,
+    LockExtent,
+    Note,
+    NoteEvent,
+    Reason,
+    RuleResult,
+    shell_word,
+)
 from quality.rules import Rule
 from quality.scanners import ScannerError
 
@@ -41,6 +52,10 @@ NOT_MODIFIED = 304
 KEPT_ETAG = re.compile(r'"[!#-~]+"')  # strong and visible ASCII, so it is one line of the copy and of a header
 OSV_URL = "https://osv.dev/vulnerability/"
 NO_FIXED_VERSION = "no fixed version listed"  # what osv lists, not a claim that no fix exists
+MALICIOUS_PREFIX = "MAL-"  # the ids of the OpenSSF malicious packages records
+EMBEDDED_MALICIOUS_CODE = "CWE-506"  # marks an advisory about a malicious release that has no such id
+ON_DEFAULT_BRANCH = f" on {checkout.REMOTE_DEFAULT_BRANCH}"  # follows the name of a lock of the default branch's side
+DEFAULT_BRANCH_DIRECTORY = "default-branch"  # where in the scratch directory the locks of that side are written
 
 
 @dataclass(frozen=True)
@@ -77,15 +92,23 @@ class Floor:
 
 @dataclass(frozen=True)
 class Affected:
-    """One advisory group that affects one package in one tracked lock file; `ids` are every id and alias of the
-    group, `fact` is the finding's row and `fix` what a person does, a `Floor` where the command is written only once
-    the printed findings of its package are known."""
+    """One advisory group that affects one package in one tracked lock file; `package` is its name as its ecosystem
+    compares it, `ids` are every id and alias of the group, `fact` is the finding's row, `fix` what a person does, a
+    `Floor` where the command is written only once the printed findings of its package are known, and `malicious` whether
+    the group lists the package as malware."""
 
     lock: str
     ecosystem: str
+    package: str
     ids: frozenset[str]
     fact: str
     fix: str | Floor
+    malicious: bool
+
+    def same_advisory(self, other: Affected) -> bool:
+        """Whether `other` is this advisory on this package in this lock, at whatever version: one shared id or alias."""
+        here = (self.lock, self.ecosystem, self.package)
+        return here == (other.lock, other.ecosystem, other.package) and not self.ids.isdisjoint(other.ids)
 
     def finding(self, fix: str, *later_facts: str) -> Finding:
         return Finding(
@@ -138,39 +161,109 @@ def is_lock(name: str) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class Unallowed:
+    """A group no allowance allows, and what its row says after the group's own fact."""
+
+    group: Affected
+    later_facts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Allowances:
+    """What the allowances make of the affected groups: those they leave unallowed, the notes of those they allow, and the
+    findings about the allowances themselves."""
+
+    unallowed: tuple[Unallowed, ...]
+    notes: tuple[Note, ...]
+    findings: tuple[Finding, ...]
+
+
+@dataclass(frozen=True)
+class _Scanner:
+    """What the scans of one run share: the osv-scanner, the databases placed below `scratch` and what they list, and how
+    a path reads in its words."""
+
+    binary: Path
+    scratch: Path
+    listed_records: ListedRecords
+    known: list[tuple[Path, str]]
+    deadline: RunDeadline
+    log: scanners.ScannerLog
+
+    def report(
+        self, handovers: Sequence[Handover], names_by_path: Mapping[str, list[str]], side: str = ""
+    ) -> OsvReport:
+        """What osv-scanner says of `handovers`; a refusal and the `-v` log call each lock by its tracked name followed
+        by `side`."""
+        with _paths_named(names_by_path, self.known, side):
+            # cwd is the scratch directory so that nothing in the scanned repository is read by accident.
+            command = [
+                str(self.binary), "scan", "source", "--offline", f"--local-db-path={self.scratch}",
+                f"--config={OSV_CONFIG}", "--format=json", "--all-vulns", "--all-packages", "--allow-no-lockfiles",
+                *[f"--lockfile={handover.parse_as}:{handover.path}" for handover in handovers],
+            ]
+            done = self.deadline.run(command, cwd=self.scratch)
+            self.log(scanners.OSV_SCANNER, done.returncode, _without_paths(done.stderr, names_by_path, self.known, side))
+            expected = {str(handover.path): handover.expected for handover in handovers if handover.expected is not None}
+            return _findings(
+                done.returncode, done.stdout, done.stderr, names_by_path, expected, self.listed_records, side
+            )
+
+
+@contextlib.contextmanager
+def _paths_named(names_by_path: Mapping[str, list[str]], known: list[tuple[Path, str]], side: str = "") -> Iterator[None]:
+    """A scanner or process refusal raised inside names every path as the gate names it."""
+    try:
+        yield
+    except process.ProcessError as error:
+        raise ScannerError(_without_paths(str(error), names_by_path, known, side)) from None
+
+
 def scan(
     locks: Mapping[str, Path], root: Path, allowances: Sequence[AdvisoryAllowance], today: date,
     deadline: RunDeadline, log: scanners.ScannerLog = scanners.no_log,
     *, cache: Path | None, sleep: Callable[[float], None] = time.sleep, fetch: web.BoundedFetch = web.fetch_within,
 ) -> RuleResult:
     """The advisories that affect the lock files `locks` (tracked name -> absolute path), with the repository's
-    allowances applied; no lock needs no scanner, and leaves every allowance matching nothing. `cache` is quality's
-    user cache directory, below which a copy of each archive is kept with its ETag; None keeps none. `sleep` and `fetch`
-    are the ports a test replaces."""
+    allowances applied, and only those the change adds to the default branch's side as findings; no lock needs no
+    scanner, and leaves every allowance matching nothing. `cache` is quality's user cache directory, below which a copy
+    of each archive is kept with its ETag; None keeps none. `sleep` and `fetch` are the ports a test replaces."""
     if not locks:
-        return apply_allowances([], allowances, today, LockExtent(0, 0))
-    names_by_path = _names_by_path(locks)
+        return RuleResult(list(apply_allowances([], allowances, today).findings), LockExtent(0, 0), False)
     binary = scanners.located(scanners.OSV_SCANNER, deadline.run)
     with process.scratch_directory() as scratch:
         known = [(root.resolve(), "<repository>"), (binary.parent.resolve(), "<scanner>"), (scratch, "<scratch>")]
-        try:
-            handovers = _handovers(root, locks, scratch, names_by_path)
+        names_by_path = _names_by_path(locks)
+        with _paths_named(names_by_path, known):
+            handovers = _handovers(root, locks, scratch, names_by_path, "")
             ecosystems = sorted({lock_kind(name).ecosystem for name in locks})
-            report = _scan(binary, ecosystems, handovers, scratch, cache, names_by_path, deadline, sleep, fetch, known, log)
-        except process.ProcessError as error:
-            raise ScannerError(_without_paths(str(error), names_by_path, known)) from None
-    return apply_allowances(report.affected, allowances, today, LockExtent(len(locks), report.packages))
+            listed_records = _place_databases(scratch, ecosystems, cache, deadline, sleep, fetch)
+        scanner = _Scanner(binary, scratch, listed_records, known, deadline, log)
+        report = scanner.report(handovers, names_by_path)
+        matched = apply_allowances(report.affected, allowances, today)
+        judged, held, refusal = matched.unallowed, frozenset(), None
+        candidates = [entry.group for entry in matched.unallowed if not entry.group.malicious]
+        if candidates:
+            try:
+                held = _held_on_default_branch(scanner, root, candidates)
+            except (CannotJudge, process.ProcessError) as error:
+                judged = tuple(entry for entry in matched.unallowed if entry.group.malicious)
+                refusal = _not_judged(error)
+    findings, held_notes = judge_unallowed(judged, held)
+    return RuleResult(
+        [*findings, *matched.findings], LockExtent(len(locks), report.packages), False, (*matched.notes, *held_notes),
+        refusal,
+    )
 
 
-def apply_allowances(
-    affected: Iterable[Affected], allowances: Sequence[AdvisoryAllowance], today: date, extent: LockExtent
-) -> RuleResult:
+def apply_allowances(affected: Iterable[Affected], allowances: Sequence[AdvisoryAllowance], today: date) -> Allowances:
     """Each group is allowed by the one allowance naming any of its ids in its lock, until that allowance's `until`
     (inclusive); two allowances on one group allow it for neither, and an allowance no group uses is a finding."""
     by_lock: dict[str, list[AdvisoryAllowance]] = {}
     for allowance in allowances:
         by_lock.setdefault(allowance.lock, []).append(allowance)
-    printed: list[tuple[Affected, tuple[str, ...]]] = []
+    unallowed: list[Unallowed] = []
     notes: list[Note] = []
     used: set[AdvisoryAllowance] = set()
     conflicts: dict[tuple[AdvisoryAllowance, ...], None] = {}
@@ -180,31 +273,91 @@ def apply_allowances(
         if len(matching) > 1:
             conflicts.setdefault(matching, None)
         if len(matching) != 1:
-            printed.append((group, ()))
+            unallowed.append(Unallowed(group))
         elif matching[0].ran_out(today):
-            printed.append((group, (f"allowance ran out on {matching[0].until} ({matching[0].item})",)))
+            unallowed.append(Unallowed(group, (f"allowance ran out on {matching[0].until} ({matching[0].item})",)))
         else:
             notes.append(_allowed_note(group, matching[0]))
-    findings = _affected_findings(printed)
-    findings += [_conflict(entries) for entries in conflicts]
+    findings = [_conflict(entries) for entries in conflicts]
     findings += [_orphan(allowance) for allowance in allowances if allowance not in used]
-    return RuleResult(findings, extent, False, tuple(notes))
+    return Allowances(tuple(unallowed), tuple(notes), tuple(findings))
 
 
-def _affected_findings(printed: Sequence[tuple[Affected, tuple[str, ...]]]) -> list[Finding]:
+def judge_unallowed(unallowed: Sequence[Unallowed], held: Collection[Affected]) -> tuple[list[Finding], list[Note]]:
+    """A group of `held` is a note, since the default branch's side has it already; every other one is added and a
+    finding."""
+    findings = _affected_findings([entry for entry in unallowed if entry.group not in held])
+    notes = [
+        Note(
+            entry.group.lock, NoteEvent.AFFECTED,
+            SEPARATOR.join((entry.group.fact, *entry.later_facts, f"already on {checkout.DEFAULT_BRANCH}")),
+        )
+        for entry in unallowed if entry.group in held
+    ]
+    return findings, notes
+
+
+def _held_on_default_branch(scanner: _Scanner, root: Path, candidates: Sequence[Affected]) -> frozenset[Affected]:
+    """The candidates the default branch's side holds. That side is the merge base of HEAD and origin/main; the default
+    branch itself, where that base is HEAD and HEAD is detached or on it, has no other side and holds nothing."""
+    base = checkout.merge_base_with_default_branch(root, f"HEAD has no merge base with {checkout.REMOTE_DEFAULT_BRANCH}")
+    head = process.unborn_aware_head_commit(root, dict(os.environ))
+    if base == head and checkout.checked_out_branch(root) in (None, checkout.DEFAULT_BRANCH):
+        return frozenset()
+    on_side = _affected_at(scanner, root, base, sorted({candidate.lock for candidate in candidates}))
+    return frozenset(
+        candidate for candidate in candidates if any(candidate.same_advisory(group) for group in on_side)
+    )
+
+
+def _affected_at(scanner: _Scanner, root: Path, commit: str, names: Sequence[str]) -> list[Affected]:
+    """The groups that affect the locks `names` as `commit` holds them, written into a directory of their own; a lock
+    the commit does not hold affects nothing."""
+    directory = scanner.scratch / DEFAULT_BRANCH_DIRECTORY
+    locks = {}
+    for name in names:
+        link_leaves = f"{name}{ON_DEFAULT_BRANCH} is a link that leads out of the commit"
+        unfetched = f"{name}{ON_DEFAULT_BRANCH}: its content could not be fetched"
+        content = checkout.file_at(root, commit, name, link_leaves, unfetched)
+        if content is None:
+            continue
+        target = directory / name
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        except OSError as error:
+            raise ScannerError(f"{name}{ON_DEFAULT_BRANCH}: cannot write it for the scan: {error.strerror}") from error
+        locks[name] = target
+    if not locks:
+        return []
+    names_by_path = _names_by_path(locks)
+    with _paths_named(names_by_path, scanner.known, ON_DEFAULT_BRANCH):
+        handovers = _handovers(directory, locks, directory, names_by_path, ON_DEFAULT_BRANCH)
+    return scanner.report(handovers, names_by_path, ON_DEFAULT_BRANCH).affected
+
+
+def _not_judged(error: CannotJudge | process.ProcessError) -> CannotJudge:
+    reason = error.reason if isinstance(error, CannotJudge) else Reason(str(error))
+    return CannotJudge(f"advisories cannot be judged, {reason.fact}", reason.next_steps)
+
+
+def _affected_findings(printed: Sequence[Unallowed]) -> list[Finding]:
     """The findings of the printed groups with their later facts. Those of one package and lock that need a floor stand
     together under one command, at the highest of their floors."""
-    blocks: dict[tuple[str, str] | int, list[tuple[Affected, tuple[str, ...]]]] = {}
-    for position, (group, later_facts) in enumerate(printed):
-        key = (group.lock, _comparable(group.fix.package, group.ecosystem)) if isinstance(group.fix, Floor) else position
-        blocks.setdefault(key, []).append((group, later_facts))
+    blocks: dict[tuple[str, str] | int, list[Unallowed]] = {}
+    for position, entry in enumerate(printed):
+        group = entry.group
+        key = (group.lock, group.package) if isinstance(group.fix, Floor) else position
+        blocks.setdefault(key, []).append(entry)
     findings = []
     for block in blocks.values():
-        floors = [group.fix for group, _ in block if isinstance(group.fix, Floor)]
+        floors = [entry.group.fix for entry in block if isinstance(entry.group.fix, Floor)]
         highest = max(floors, key=lambda floor: Version(floor.version), default=None)
         findings += [
-            group.finding(_upgrade(group.lock, highest.word) if highest else group.fix, *later_facts)
-            for group, later_facts in block
+            entry.group.finding(
+                _upgrade(entry.group.lock, highest.word) if highest else entry.group.fix, *entry.later_facts
+            )
+            for entry in block
         ]
     return findings
 
@@ -229,18 +382,20 @@ def _orphan(allowance: AdvisoryAllowance) -> Finding:
     )
 
 
-def _handovers(root: Path, locks: Mapping[str, Path], scratch: Path, names_by_path: dict[str, list[str]]) -> list[Handover]:
+def _handovers(
+    root: Path, locks: Mapping[str, Path], scratch: Path, names_by_path: dict[str, list[str]], side: str
+) -> list[Handover]:
     """What osv-scanner reads for each lock. A requirements file is read by it as written, and the wheel lines it
     skips are handed over beside it as a scratch file of `name==version` lines, judged under the same tracked name."""
     handovers = []
     for name, path in locks.items():
         kind = lock_kind(name)
         if not path.stat().st_size:
-            raise ScannerError(f"{name} is empty")
+            raise ScannerError(f"{name}{side} is empty")
         if kind is not REQUIREMENTS_KIND:
             handovers.append(Handover(kind.parse_as, path))
             continue
-        requirements = _read_requirements(root, name)
+        requirements = _read_requirements(root, name, side)
         wheels = tuple(requirement for requirement in requirements if requirement.is_wheel)
         handovers.append(Handover(kind.parse_as, path, tuple(requirement for requirement in requirements if not requirement.is_wheel)))
         if wheels:
@@ -248,35 +403,17 @@ def _handovers(root: Path, locks: Mapping[str, Path], scratch: Path, names_by_pa
             try:
                 wheel_file.write_text("".join(f"{wheel.name}=={wheel.version}\n" for wheel in wheels))
             except OSError as error:
-                raise ScannerError(f"{name}: cannot write the wheel pins for the scan: {error.strerror}") from error
+                raise ScannerError(f"{name}{side}: cannot write the wheel pins for the scan: {error.strerror}") from error
             names_by_path[str(wheel_file)] = [name]
             handovers.append(Handover(kind.parse_as, wheel_file, wheels))
     return handovers
 
 
-def _read_requirements(root: Path, name: str) -> tuple[Requirement, ...]:
+def _read_requirements(root: Path, name: str, side: str) -> tuple[Requirement, ...]:
     try:
         return pip_requirements.read(repository.read_text(root, name) or "")
     except (pip_requirements.RequirementsError, repository.RepositoryFileError) as error:
-        raise ScannerError(f"{name}: {error}") from error
-
-
-def _scan(
-    binary: Path, ecosystems: Sequence[str], handovers: Sequence[Handover], scratch: Path, cache: Path | None,
-    names_by_path: dict[str, list[str]], deadline: RunDeadline, sleep: Callable[[float], None], fetch: web.BoundedFetch,
-    known: list[tuple[Path, str]], log: scanners.ScannerLog,
-) -> OsvReport:
-    listed_records = _place_databases(scratch, ecosystems, cache, deadline, sleep, fetch)
-    # cwd is the scratch directory so that nothing in the scanned repository is read by accident.
-    command = [
-        str(binary), "scan", "source", "--offline", f"--local-db-path={scratch}", f"--config={OSV_CONFIG}",
-        "--format=json", "--all-vulns", "--all-packages", "--allow-no-lockfiles",
-        *[f"--lockfile={handover.parse_as}:{handover.path}" for handover in handovers],
-    ]
-    done = deadline.run(command, cwd=scratch)
-    log(scanners.OSV_SCANNER, done.returncode, _without_paths(done.stderr, names_by_path, known))
-    expected = {str(handover.path): handover.expected for handover in handovers if handover.expected is not None}
-    return _findings(done.returncode, done.stdout, done.stderr, names_by_path, expected, listed_records)
+        raise ScannerError(f"{name}{side}: {error}") from error
 
 
 def _names_by_path(locks: Mapping[str, Path]) -> dict[str, list[str]]:
@@ -500,11 +637,13 @@ def _deadline_exceeded(ecosystem: str) -> ScannerError:
     return ScannerError(f"the {ecosystem} advisory database download exceeded {DATABASE_DOWNLOAD_DEADLINE_SECONDS} seconds")
 
 
-def _without_paths(text: str, names_by_path: Mapping[str, list[str]], directories: list[tuple[Path, str]]) -> str:
+def _without_paths(
+    text: str, names_by_path: Mapping[str, list[str]], directories: list[tuple[Path, str]], side: str
+) -> str:
     """`text` with every lock, the checkout and the scanner and scratch directories named as the gate names them.
 
     osv-scanner prints some paths without the leading slash, so both forms are replaced, the longest first."""
-    replacements = [(path, names[0]) for path, names in names_by_path.items()]
+    replacements = [(path, f"{names[0]}{side}") for path, names in names_by_path.items()]
     replacements += [(str(directory), label) for directory, label in directories]
     replacements += [(path.lstrip("/"), label) for path, label in replacements]
     for path, label in sorted(replacements, key=lambda replacement: len(replacement[0]), reverse=True):
@@ -514,17 +653,17 @@ def _without_paths(text: str, names_by_path: Mapping[str, list[str]], directorie
 
 def _findings(
     exit_code: int, report_text: str, stderr: str, names_by_path: Mapping[str, list[str]],
-    expected: Mapping[str, tuple[Requirement, ...]], listed_records: ListedRecords,
+    expected: Mapping[str, tuple[Requirement, ...]], listed_records: ListedRecords, side: str,
 ) -> OsvReport:
     return scanners.agreeing_report(
         scanners.OSV_SCANNER, (OSV_FINDINGS_FOUND,), exit_code, stderr,
-        partial(_read_report, report_text, names_by_path, expected, listed_records), lambda report: len(report.affected),
+        partial(_read_report, report_text, names_by_path, expected, listed_records, side), lambda report: len(report.affected),
     )
 
 
 def _read_report(
     report_text: str, names_by_path: Mapping[str, list[str]], expected: Mapping[str, tuple[Requirement, ...]],
-    listed_records: ListedRecords,
+    listed_records: ListedRecords, side: str,
 ) -> OsvReport:
     """The findings of the report and the packages it lists; for each file in `expected`, the packages the report lists
     for it must be exactly those, and no record of `listed_records` that lists a package's version may be missing."""
@@ -543,14 +682,14 @@ def _read_report(
                 for group in _package_findings(name, package)
             ]
             for package in packages:
-                _check_reported(names_by_path[source][0], package, listed_records)
+                _check_reported(f"{names_by_path[source][0]}{side}", package, listed_records)
             identities = {_package_identity(package) for package in packages}
             for name in names_by_path[source]:
                 counted.setdefault(name, set()).update(identities)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise ScannerError(f"cannot read the {scanners.OSV_SCANNER} report: {error!r}") from error
     for path, requirements in expected.items():
-        _check_listed(names_by_path[path][0], requirements, listed.get(path, set()))
+        _check_listed(f"{names_by_path[path][0]}{side}", requirements, listed.get(path, set()))
     return OsvReport(list(dict.fromkeys(affected)), sum(len(found) for found in counted.values()))
 
 
@@ -615,10 +754,19 @@ def _package_findings(lock: str, package: dict) -> list[Affected]:
         records_of_group = [records[identifier] for identifier in [named, *others] if identifier in records]
         state, fix = _remedy(lock, name, version, named, ecosystem, records_of_group)
         groups.append(Affected(
-            lock, ecosystem, ids,
-            SEPARATOR.join(filter(None, (f"{name} {version}", named, state))), fix,
+            lock, ecosystem, _comparable(name, ecosystem), ids,
+            SEPARATOR.join(filter(None, (f"{name} {version}", named, state))), fix, _malicious(ids, records_of_group),
         ))
     return groups
+
+
+def _malicious(ids: frozenset[str], records: list[dict]) -> bool:
+    """Whether a group of these ids and records lists its package as malware."""
+    weaknesses = [
+        weakness for record in records
+        for weakness in _strings(_typed(record.get("database_specific", {}), dict).get("cwe_ids", []))
+    ]
+    return any(identifier.startswith(MALICIOUS_PREFIX) for identifier in ids) or EMBEDDED_MALICIOUS_CODE in weaknesses
 
 
 def _remedy(

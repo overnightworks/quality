@@ -403,7 +403,8 @@ Ruled by the operator:
 - A loosening is declared and stays red, and only the door merges it.
 - A declared removal of a mandatory job is no longer judged.
 - The door may merge legacy Sonar findings and a declared loosening in one run.
-- Only the door moves an allowance's `until` later, because that date is what brings the advisory back to red.
+- Only the door moves an allowance's `until` later, because that date is what brings the advisory back to red on the default
+  branch and wherever a change adds it.
 - An allowance is its own declaration, with no second `[[gate.loosened]]` entry.
 - An agent runs the door on the operator's standing permission, and nothing asks him before a merge.
 

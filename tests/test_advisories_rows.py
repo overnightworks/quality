@@ -45,7 +45,7 @@ from tests.support.check import (
 from tests.support.door import PinnedJudging, check_door
 from tests.support.scanners import OUTPUTS, fake_scanner, lacking
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.on_default_branch]
 
 FINDING_REPORT = OUTPUTS / "osv-scanner-finding.json"
 RECORDED = package_of(json.loads(FINDING_REPORT.read_text(encoding="utf-8")))

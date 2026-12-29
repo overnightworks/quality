@@ -260,6 +260,7 @@ class FindingEvent(StrEnum):
 class NoteEvent(StrEnum):
     """What a note's row says; a separate enum, so a finding can never carry one of these."""
 
+    AFFECTED = "affected"
     ALLOWED = "allowed"
     DROP = "drop"
     DROPPED = "dropped"
@@ -401,9 +402,11 @@ type Extent = int | LockExtent | StagedExtent | TwinExtent
 @dataclass(frozen=True)
 class RuleResult:
     """What a rule judged: its `findings`, its `extent` (how much its area row says it covered), `measured_only` when
-    it judged without enforcing, and the `notes` it reports without asking for a change."""
+    it judged without enforcing, the `notes` it reports without asking for a change, and the `refusal` where it could not
+    judge a part, beside whose findings it stands."""
 
     findings: list[Finding]
     extent: Extent
     measured_only: bool
     notes: tuple[Note, ...] = ()
+    refusal: CannotJudge | None = None

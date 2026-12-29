@@ -2856,8 +2856,8 @@ table and no configuration; the rules it counts are the ones CITE-1 defines. It 
   link by its visible words, a bold title as written. The ID, list markers, pipes and `·` count none.
 - SPECLENGTH-7: **No merge base.** A tree with a live rule over 40 words, where `HEAD` has no merge base with `origin/main`, is exit
   `2`: `spec rule length cannot be judged, HEAD has no merge base with origin/main`.
-- SPECLENGTH-8: **The next step.** It is `git fetch origin main`, or `git fetch --unshallow` where `origin/main` is here and the
-  clone is shallow.
+- SPECLENGTH-8: **The next step.** It is `git fetch origin +main:refs/remotes/origin/main`, or `git fetch --unshallow` where
+  `origin/main` is here and the clone is shallow.
 - SPECLENGTH-9: **Git is asked only where needed.** A tree with no live rule over 40 words is clean without `origin/main`, and a
   depth-1 clone on main's own commit has `HEAD` as its base.
 - SPECLENGTH-10: **No switch.** The rule is red with and without `quality/baseline.toml`, whatever tables it holds, and it adds
@@ -2919,6 +2919,30 @@ workspace's `minimumReleaseAge` first needs `name@version` in `minimumReleaseAge
 Where osv lists a fix for several release lines, a version above the floor can still be affected; the next run then names
 the next floor.
 
+- ADVISORY-57: **A change.** Except under ADVISORY-59 (the default branch itself) and ADVISORY-62 (malicious), an unallowed
+  advisory is a finding only where the change adds it; one the default branch holds is a note: `· <lock>  affected
+  <package> <version> · <id> · already on main`.
+- ADVISORY-58: **The default branch's side.** It is the merge base of `HEAD` and `origin/main`, for a pull request, a merge
+  queue's run and a local checkout alike; no event name, input or configuration chooses it.
+- ADVISORY-59: **The default branch itself.** Where `origin/main` contains `HEAD`, and `HEAD` is detached or on `main`, every
+  unallowed advisory is a finding, uncommitted edits or not, so main's push run and the release gate stay red.
+- ADVISORY-60: **Held.** The default branch holds an advisory where its lock at the same tracked path lists the same package,
+  at any version, under a group that shares an id or alias; an allowance there changes nothing.
+- ADVISORY-61: **Added.** Every other advisory is added: one in a new, moved or renamed lock, in a second lock, or on a
+  package the default branch's lock does not list with it.
+- ADVISORY-62: **Malicious.** An unallowed advisory whose group has an id or alias starting with `MAL-`, or a record of
+  CWE-506 (embedded malicious code), is a finding in every run, held or not.
+
+A record of malware with neither mark, such as an old npm record titled `Malicious package in ...`, is judged like any other
+advisory.
+
+- ADVISORY-63: **One set of data.** One run judges both sides, with one osv-scanner and the same archives; it reads and scans
+  the default branch's locks only where a finding depends on them.
+- ADVISORY-64: **A side not judged.** Where a finding depends on it, and no merge base exists or a lock there cannot be
+  read or scanned, the rule is exit `2` with the next step, never a note; other findings still print.
+- ADVISORY-65: **A link there.** A lock that is a link on the default branch is followed inside that commit: one that leads to
+  nothing holds no advisory, and one that leads out of the commit cannot be judged.
+
 - ADVISORY-28: A package name that needs quoting prints quoted in the command;
 - ADVISORY-29: one that no shell word can hold (a control or format character) gets `fix: see <url>`, or `in <dir>/: see
   <url>` for a nested lock, so no command is printed that would not work.
@@ -2948,8 +2972,8 @@ reason = "gradio caps pillow<13; no image input"
   none allows it`.
 - ALLOW-3: `until` is the re-check date and `date` the day of the ruling, both TOML dates without a time; `item` and `reason`
   are as in a [declared loosening](gate.md#declared-loosenings).
-- ALLOW-4: The allowance holds through `until` (in UTC) and the advisory is red again from the next day: its row ends in `·
-  allowance ran out on <until> (<item>)`.
+- ALLOW-4: The allowance holds through `until` (in UTC); from the next day the advisory is judged as if none allowed it
+  (ALLOW-8), and its row says `allowance ran out on <until> (<item>)`.
 - ALLOW-10: quality sets no latest `until`,
 - ALLOW-19: and an advisory with no fixed version is allowed like any other.
 - ALLOW-6: Each allowed advisory stands as a row under the dependencies row, after the area's findings and their `fix:`, and
@@ -2984,7 +3008,8 @@ Ruled by the operator:
 
 - An exception stands per advisory in `quality/config.toml`, with a reason, an item and a date (ALLOW-1).
 - A new exception is a loosening: the pull request stays red until the door merges it (VERDICT-64).
-- ALLOW-8: From the merge on, the advisory is green until the date and red again after it.
+- ALLOW-8: From the merge on, the advisory is green until the date, and red again after it on the default branch and wherever
+  a change adds the advisory.
 - No agent can silence an advisory alone.
 - A pull request cannot move the re-check date later without the operator: a later `until` for an existing exception is
   a loosening like a new one (VERDICT-64).
@@ -3120,7 +3145,8 @@ Ruled by the operator:
   any other.
 - NPM-2: Nothing in the repository's own files silences an advisory; only a real fix in the lock, an upgrade or an override,
   counts.
-- Open npm advisories keep the bump pull request red (ADVISORY-31).
+- A pull request is red only for an advisory it adds, so one that starts judging locks the default branch already holds
+  lands, and the default branch is red until each advisory is fixed or allowed (ADVISORY-57, ADVISORY-59).
 
 When a repository's frontend and its lock are gone, the npm database is no longer downloaded and an
 entry for it is a finding until it is deleted. A repository that falls back to an older quality leaves such an entry

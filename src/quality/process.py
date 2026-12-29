@@ -324,14 +324,14 @@ def run(
 @overload
 def run(
     command: list[str], cwd: Path | None = ..., env: dict[str, str] | None = ..., timeout: float | None = ..., *,
-    encoding: None, input_text: str | None = ...,
+    encoding: None, input_text: str | bytes | None = ...,
 ) -> subprocess.CompletedProcess[bytes]: ...
 def run(
     command: list[str], cwd: Path | None = None, env: dict[str, str] | None = None, timeout: float | None = None,
-    encoding: str | None = "utf-8", *, input_text: str | None = None,
+    encoding: str | None = "utf-8", *, input_text: str | bytes | None = None,
 ) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
     """`command`'s exit and output, decoded as UTF-8 whatever the locale; `encoding=None` keeps the bytes; `input_text`
-    is written to its stdin."""
+    is written to its stdin, bytes where `encoding=None`."""
     with _failures_as_process_errors(command):
         try:
             return subprocess.run(

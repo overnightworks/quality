@@ -220,7 +220,8 @@ def check_advisories(
     root: Path, tracked: list[str], document: ConfigDocument | CannotJudge, deadline: RunDeadline,
     log: scanners.ScannerLog, cache: Path | None,
 ) -> RuleResult:
-    """The allowances' `until` is judged against today's date in UTC, read here, once."""
+    """The allowances' `until` is judged against today's date in UTC, read here, once; an advisory the default branch's
+    side holds is a note, and a side that cannot be judged stands as the result's refusal beside the other findings."""
     allowances = _from_config(document, ConfigDocument.advisories)
     locks = {name: checkout.judged(repository.resolve_file, root, name) for name in checkout.on_disk(root, [n for n in tracked if advisories.is_lock(n)])}
     try:
@@ -395,7 +396,7 @@ def _rule_verdict(rule: Rule, judged: Judged) -> RuleVerdict:
     if foreign:
         raise ValueError(f"a check judging {rule} returned findings under {', '.join(foreign)}")
     if isinstance(judged, RuleResult):
-        return RuleVerdict(rule, tuple(findings), measured_only=judged.measured_only, notes=judged.notes, extent=judged.extent)
+        return RuleVerdict(rule, tuple(findings), judged.refusal, judged.measured_only, judged.notes, judged.extent)
     return RuleVerdict(rule, tuple(findings), notes=() if isinstance(judged, list) else judged.notes)
 
 

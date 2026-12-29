@@ -21,6 +21,12 @@ WORKFLOW_DIRECTORY = PurePosixPath(".github/workflows")
 YAML_SUFFIXES = frozenset({".yml", ".yaml"})
 ACTION_FILES = frozenset({"action.yml", "action.yaml"})
 INDEX_MODE = re.compile(r"[0-7]{6}")
+SYMLINK_MODE = "120000"
+GITLINK_MODE = "160000"
+GIT_FATAL = 128  # git's exit where it gives up on a command, as when a blobless clone cannot fetch a blob
+BLOB_ANSWER = re.compile(rb"([0-9a-f]+) blob \d+")  # `cat-file --batch-check` of a name that resolves to a file
+LINK_OUT_ANSWER = b"symlink "  # and of one a link leads out of the commit
+BRANCH_PREFIX = "refs/heads/"
 # git's sentence when the search up from the path finds no repository, read in the C locale; a git that words it
 # differently leaves the refusal general, which stays true.
 NO_REPOSITORY_SENTENCE = b"fatal: not a git repository (or any"
@@ -43,7 +49,8 @@ QUALITY_REMOTE = re.compile(
 ORIGIN_REMOTE = "origin"
 REMOTE_DEFAULT_BRANCH = f"{ORIGIN_REMOTE}/{DEFAULT_BRANCH}"
 DEFAULT_BRANCH_REF = f"refs/remotes/{REMOTE_DEFAULT_BRANCH}"
-FETCH_DEFAULT_BRANCH_STEP = Command(f"git fetch {ORIGIN_REMOTE} {DEFAULT_BRANCH}")
+# the refspec creates the ref in a single-branch clone too, where a bare branch name fetches without one
+FETCH_DEFAULT_BRANCH_STEP = Command(f"git fetch {ORIGIN_REMOTE} +{DEFAULT_BRANCH}:{DEFAULT_BRANCH_REF}")
 
 
 class OutsideWorkTree(CannotJudge):
@@ -66,11 +73,17 @@ def _refusal_without_git(path: Path, what: str, reason: object) -> CannotJudge:
     return CannotJudge(f"{path} is not a readable git repository: {what} ({reason})")
 
 
-def _git_listing(path: Path, command: list[str], answers: frozenset[int] = frozenset({0})) -> subprocess.CompletedProcess:
-    """git's answer for the repository at `path`, asked in the C locale so its words read the same everywhere; one that
-    refuses with an exit outside `answers`, or does not run, is a repository git cannot read."""
+def _git_listing(
+    path: Path, command: list[str], answers: frozenset[int] = frozenset({0}), *, input_bytes: bytes | None = None
+) -> subprocess.CompletedProcess:
+    """git's answer for the repository at `path`, asked in the C locale so its words read the same everywhere, with
+    `input_bytes` on its stdin; one that refuses with an exit outside `answers`, or does not run, is a repository git
+    cannot read."""
     try:
-        done = process.run(["git", "-C", str(path.absolute()), *command], env={**os.environ, "LC_ALL": "C"}, encoding=None)
+        done = process.run(
+            ["git", "-C", str(path.absolute()), *command], env={**os.environ, "LC_ALL": "C"}, encoding=None,
+            input_text=input_bytes,
+        )
     except OSError as error:
         raise _refusal_without_git(path, "the working directory cannot be read", repository.os_error_reason(error)) from error
     except process.ProcessError as error:
@@ -153,6 +166,55 @@ def blobs_of(root: Path, name: str) -> tuple[str, ...]:
 
 def blob(root: Path, revision: str) -> bytes:
     return _git_listing(root, ["cat-file", "blob", revision]).stdout
+
+
+def _content_answer(root: Path, command: list[str], unfetched: CannotJudge, input_bytes: bytes | None = None) -> bytes:
+    """git's output for a question that reads the objects behind a file of a commit. git giving up on it raises
+    `unfetched`; any other failure keeps its own reason."""
+    done = _git_listing(root, command, frozenset({0, GIT_FATAL}), input_bytes=input_bytes)
+    if done.returncode == GIT_FATAL:
+        raise unfetched
+    return done.stdout
+
+
+def file_at(root: Path, commit: str, name: str, link_leaves: str, unfetched: str) -> bytes | None:
+    """The bytes of the file `commit` tracks at `name`, a link there followed inside that commit; None where it tracks
+    none, a submodule or a name it reaches only through a directory link included, or the link leads to nothing. A link
+    that leads out of the commit cannot be judged: `CannotJudge` with `link_leaves`; nor can a file git does not hand
+    over, as in a partial clone whose remote is gone: with `unfetched`."""
+    asked = f"{commit}:{name}"
+    git_here = f"git -C {shell_word(str(root))}"
+    refusal = CannotJudge(unfetched, (Command(f"{git_here} cat-file blob {shell_word(asked)}"),))
+    # `ls-tree` follows no link, unlike `cat-file`; `./` keeps a leading `:` from being read as pathspec magic
+    listing = _content_answer(root, ["ls-tree", "--full-tree", "-z", commit, "--", f"./{name}"], refusal)
+    tracked = listing_records(listing)
+    if not tracked or tracked[0].mode == GITLINK_MODE:
+        return None
+    command = ["cat-file", "--batch-check", "--follow-symlinks"]
+    # `cat-file blob` of a link prints its text and succeeds, so a link's step asks git what quality asked
+    if tracked[0].mode == SYMLINK_MODE:
+        shows_why = f"printf '%s\\n' {shell_word(asked)} | {git_here} {' '.join(command)}"
+        refusal = CannotJudge(unfetched, (Command(shows_why),))
+    answer = _content_answer(root, [*command, "-z"], refusal, os.fsencode(asked) + b"\0")
+    # git holds no object for a tracked file and did not try to fetch one
+    if answer == os.fsencode(asked) + b" missing\n":
+        raise refusal
+    header = answer.partition(b"\n")[0]
+    if header.startswith(LINK_OUT_ANSWER):
+        raise CannotJudge(link_leaves)
+    resolved = BLOB_ANSWER.fullmatch(header)
+    if not resolved:
+        return None
+    blob_id = resolved[1].decode()
+    blob_refusal = CannotJudge(unfetched, (Command(f"{git_here} cat-file blob {blob_id}"),))
+    return _content_answer(root, ["cat-file", "blob", blob_id], blob_refusal)
+
+
+def checked_out_branch(root: Path) -> str | None:
+    """The branch HEAD names, None where HEAD is detached."""
+    # git's quiet answer for a detached HEAD is exit 1
+    done = _git_listing(root, ["symbolic-ref", "--quiet", "HEAD"], frozenset({0, 1}))
+    return os.fsdecode(done.stdout).strip().removeprefix(BRANCH_PREFIX) if done.returncode == 0 else None
 
 
 @dataclass(frozen=True)
