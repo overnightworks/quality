@@ -76,6 +76,12 @@ def copy_file(etag: str, archive: bytes) -> bytes:
     return etag.encode() + b"\n" + archive
 
 
+def write_copy(path: Path, content: bytes) -> None:
+    """A copy file at `path` that holds `content`, in a cache directory that did not exist."""
+    path.parent.mkdir(parents=True)
+    path.write_bytes(content)
+
+
 def reporting(report: Path, exit_code: int, stderr: str = "") -> str:
     """Shell for a fake osv-scanner that prints `report` (@LOCK@ read as the last lock passed) and exits."""
     return (

@@ -17,6 +17,7 @@ from tests.support.advisories import (
     reporting,
     tracked_lock_repo,
     uv_lock,
+    write_copy,
     zipped,
 )
 from tests.support.check import is_clean
@@ -27,7 +28,6 @@ pytestmark = pytest.mark.integration
 
 NPM_LOCK = "pnpm-lock.yaml"
 NEW_ADVISORY = advisory("GHSA-dddd-eeee-ffff")
-MISSING = object()
 
 
 @pytest.fixture
@@ -113,8 +113,8 @@ WITH_AND_WITHOUT_A_COPY = pytest.mark.parametrize("with_copy", [False, True], id
 
 
 def test_an_unchanged_archive_is_not_downloaded_again(run, published_databases, copy_of, database_root):
-    """ADVISORY-43, ADVISORY-44: the server confirms the copy: the second run sends the ETag the server sent, receives
-    no body and judges as the first."""
+    """ADVISORY-43, ADVISORY-44, ADVISORY-50: the server confirms the copy: the second run sends the ETag the server
+    sent, receives no body and judges as the first."""
     first, second = run(), run()
     archive = published_bytes(database_root)
     assert (first[0], second[0], is_clean(second[1])) == (0, 0, True)
@@ -191,8 +191,7 @@ def test_a_not_modified_to_a_request_that_sent_no_etag_is_exit_2_and_keeps_nothi
     archive = published_bytes(database_root)
     held = etag_of(archive)
     if copied is not None:
-        copy_of().parent.mkdir(parents=True)
-        copy_of().write_bytes(copy_file(held, copied(archive)))
+        write_copy(copy_of(), copy_file(held, copied(archive)))
     before = directory_of(copy_of())
     named = stated(held)
     in_turn = iter(named)
@@ -254,8 +253,7 @@ def test_a_confirmed_copy_that_cannot_be_read_whole_is_downloaded_again(
     """ADVISORY-55: whatever its reading raises, such a copy is no copy: the server's archive is scanned and kept."""
     publish_database(archive=records_zip(advisory(), compression=zipfile.ZIP_DEFLATED))
     archive = published_bytes(database_root)
-    copy_of().parent.mkdir(parents=True)
-    copy_of().write_bytes(copy_file(etag_of(archive), damage(archive)))
+    write_copy(copy_of(), copy_file(etag_of(archive), damage(archive)))
     seen = scanned()
     code, _ = run()
     assert (code, seen.read_bytes(), statuses(published_databases)) == (0, archive, [304, 200])
@@ -289,8 +287,7 @@ def test_a_download_that_cannot_be_read_whole_is_exit_2_and_kept_nowhere(
 )
 def test_a_copy_whose_first_line_is_no_etag_is_no_copy(run, published_databases, copy_of, database_root, held):
     """ADVISORY-51: the run asks with a plain request and keeps what it brings."""
-    copy_of().parent.mkdir(parents=True)
-    copy_of().write_bytes(held(published_bytes(database_root)))
+    write_copy(copy_of(), held(published_bytes(database_root)))
     code, _ = run()
     assert (code, statuses(published_databases), published_databases.asked[0].if_none_match) == (0, [200], None)
     run()

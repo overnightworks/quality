@@ -8,7 +8,7 @@ import pytest
 
 from quality import advisories, deadline, web
 from quality.scanners import ScannerError
-from tests.support.advisories import copy_file, etag_of, uv_lock, zipped
+from tests.support.advisories import copy_file, etag_of, uv_lock, write_copy, zipped
 
 pytestmark = pytest.mark.integration
 
@@ -104,8 +104,7 @@ def scan(build_repo, tmp_path):
 
     def keep_copy(archive: bytes) -> None:
         """A copy of the database's ETag beside `archive`."""
-        run.copy.parent.mkdir(parents=True)
-        run.copy.write_bytes(copy_file(etag_of(DATABASE), archive))
+        write_copy(run.copy, copy_file(etag_of(DATABASE), archive))
 
     run.state = state
     run.copy = advisories.cached_archive(cache, "PyPI")
