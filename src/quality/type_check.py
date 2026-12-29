@@ -28,7 +28,6 @@ PINNED_PACKAGE = "pyright"
 # pnpm names a package it locks on a line of its own, two spaces deep.
 PNPM_PINNED = re.compile(rb"^ {2}pyright@[^\s:]+:\r?$", re.MULTILINE)
 HEADING = re.compile(r"\s*\[\[?\s*tool\s*\.\s*pyright\s*(?:\.\s*([\w.-]+)\s*)?\]")
-NO_LINE = re.compile(r"(?!)")
 FIX = "follow Type checking in overnightworks/quality docs/proof.md"
 
 
@@ -134,7 +133,7 @@ def _line(text: str, key: str | None, section: str) -> int | None:
     shown = None if key is None else _key_line(text, key, section)
     if shown is not None:
         return shown
-    table = pytest_options.table_lines(text, _heading_name, TABLE_NAME, NO_LINE)
+    table = pytest_options.table_lines(text, _heading_name, TABLE_NAME)
     return table.table or table.first
 
 
@@ -156,7 +155,7 @@ def _assignment_line(text: str, key: str, section: str) -> int | None:
 
 
 def _heading_line(text: str, section: str) -> int | None:
-    return pytest_options.table_lines(text, _heading_name, section, NO_LINE).table
+    return pytest_options.table_lines(text, _heading_name, section).table
 
 
 def _inline_line(text: str, key: str, start: int) -> int:
